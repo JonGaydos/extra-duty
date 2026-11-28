@@ -7,12 +7,9 @@ import { FormField, Input, Select, TextArea } from "@/ui/components/FormField";
 import { Notice } from "@/ui/components/Notice";
 import { dollars } from "@/ui/components/PayLabel";
 import { Icon } from "@/ui/icons";
-import { applyEditAction, previewEditAction, quickEditAction, type EditWire } from "./actions";
+import { applyEditAction, previewEditAction, type EditWire } from "./actions";
 import { addPosition, changePositionType } from "./detail-summary";
-import { RateRangeNotice, typedCents } from "./RateRangeNotice";
 import { useCoordAction } from "./status";
-import { useConflictGuard } from "./conflict-guard";
-import type { RateRange } from "@/domain/jobs/rate";
 import { useRowKeys } from "@/ui/use-row-keys";
 
 type Position = { positionTypeId: string; count: number };
@@ -104,103 +101,6 @@ export function ConflictOverride({ conflicts, confirmed, onConfirmed, reason, on
         </FormField>
       ) : null}
     </div>
-  );
-}
-
-const samePositions = (a: Position[], b: Position[]) => JSON.stringify(a.map((p) => [p.positionTypeId, Number(p.count)])) === JSON.stringify(b.map((p) => [p.positionTypeId, Number(p.count)]));
-
-export type QuickEditInitial = { rate: string; startTime: string; endTime: string; description: string; positions: Position[] };
-
-/**
- * Quick edit on the detail page: rate, start and end time, positions and description in place, saved together.
- * On a series it applies to this detail or to this and the later ones; times apply on each detail's own date.
- */
-export function QuickEdit({ jobId, initial, types, defaultTypeId, seriesLater, started, range, approved, approver = true }: Readonly<{ jobId: string; initial: QuickEditInitial; types: Option[]; defaultTypeId: string; seriesLater: number; started: boolean; range: RateRange; approved: boolean; approver?: boolean }>) {
-  const [v, setV] = useState(initial);
-  const [scope, setScope] = useState<"one" | "series">("one");
-  const [reason, setReason] = useState("");
-  const { run, busy, error } = useCoordAction();
-  const guard = useConflictGuard(error);
-  // Only a time change can alter the deputy conflicts: it hides the shown list and drops the override.
-  const change = (next: QuickEditInitial) => {
-    if (next.startTime !== v.startTime || next.endTime !== v.endTime) guard.touch();
-    setV(next);
-  };
-  const edit: EditWire = {};
-  if (v.rate !== initial.rate) edit.rate = v.rate;
-  if (!started && v.startTime !== initial.startTime) edit.startTime = v.startTime;
-  if (!started && v.endTime !== initial.endTime) edit.endTime = v.endTime;
-  if (v.description !== initial.description) edit.description = v.description;
-  if (!samePositions(v.positions, initial.positions)) edit.positions = v.positions;
-  if (reason.trim()) edit.rateOverrideReason = reason;
-  if (guard.override) edit.conflictOverride = guard.override;
-  const changed = Object.keys(edit).some((k) => k !== "rateOverrideReason" && k !== "conflictOverride");
-  return (
-    <form
-      aria-label="Quick edit"
-      className="flex flex-col gap-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        guard.submitted();
-        run(
-          () => quickEditAction({ jobId, scope, edit }),
-          () => {
-            setReason("");
-            guard.reset();
-          },
-        );
-      }}
-    >
-      {seriesLater > 1 ? (
-        <fieldset className="m-0 flex flex-col gap-0.5 border-0 p-0">
-          <legend className="mb-1 text-sm font-medium text-muted">Save to</legend>
-          <label className="flex min-h-11 items-center gap-2">
-            <input type="radio" name="quick-scope" checked={scope === "one"} onChange={() => {
-                setScope("one");
-                guard.touch();
-              }} className={check} />This detail only
-          </label>
-          <label className="flex min-h-11 items-center gap-2">
-            <input type="radio" name="quick-scope" checked={scope === "series"} onChange={() => {
-                setScope("series");
-                guard.touch();
-              }} className={check} />
-            This and later details in the series ({seriesLater})
-          </label>
-        </fieldset>
-      ) : null}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <FormField label="Rate per hour">
-          <Input inputMode="decimal" value={v.rate} onChange={(e) => change({ ...v, rate: e.target.value })} required />
-        </FormField>
-        <FormField label="Start time" hint={started ? "Started" : undefined}>
-          <Input type="time" value={v.startTime} onChange={(e) => change({ ...v, startTime: e.target.value })} disabled={started} required />
-        </FormField>
-        <FormField label="End time">
-          <Input type="time" value={v.endTime} onChange={(e) => change({ ...v, endTime: e.target.value })} disabled={started} required />
-        </FormField>
-      </div>
-      <RateRangeNotice rateCents={typedCents(v.rate)} range={range} reason={reason} onReason={setReason} canApprove={scope === "one"} approved={approved && v.rate === initial.rate} approver={approver} />
-      <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium text-muted">Positions</span>
-        <PositionsEditor value={v.positions} onChange={(positions) => change({ ...v, positions })} types={types} defaultTypeId={defaultTypeId} idPrefix="quick" />
-      </div>
-      <FormField label="Description">
-        <TextArea value={v.description} onChange={(e) => change({ ...v, description: e.target.value })} maxLength={4000} rows={3} />
-      </FormField>
-      <p className="m-0 text-xs text-muted">People on the detail are alerted when the rate, times, positions or description change.</p>
-      <ConflictOverride {...guard.props} idPrefix="quick" />
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" busy={busy} disabled={!changed || (guard.conflicts.length > 0 && guard.confirmed && !guard.override)}>
-          {guard.override ? "Save with override" : "Save changes"}
-        </Button>
-        {changed ? (
-          <Button type="button" variant="secondary" onClick={() => change(initial)}>
-            Undo changes
-          </Button>
-        ) : null}
-      </div>
-    </form>
   );
 }
 

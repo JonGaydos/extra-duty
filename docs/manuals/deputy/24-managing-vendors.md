@@ -21,7 +21,7 @@ On **Details** and **Calendar**, your vendors' details show **Manage**.
 
 Open one of your vendors' details and choose **Manage this detail**. There you can:
 
-- Edit it, or use **Quick edit** for the rate, times, description and positions.
+- Edit it with **Edit detail**, above the detail: every field is in that one form.
 - **Hold**, **Release** or **Release now**.
 - **Assign someone** or **Remove** a person. When the placement breaks a rule, such as an overlap or an hour cap, you see the rules and can assign anyway with a reason, as a coordinator does.
 - See the sign-up history, approve or decline the vendor's requests and changes, attach a contract, and copy or repeat the detail.

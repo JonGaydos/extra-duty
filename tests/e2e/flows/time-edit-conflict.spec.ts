@@ -13,12 +13,13 @@ test("time edit that double-books the assigned deputy: the conflict shows and th
 
   const coordinator = await session(agency.coordinator, { viewport: PHONE });
   await coordinator.goto(`/jobs/${first.id}?tab=manage`);
-  const form = coordinator.getByRole("form", { name: "Quick edit" });
+  await coordinator.getByRole("button", { name: "Edit detail" }).click();
+  const form = coordinator.getByRole("form", { name: "Edit detail" });
   await form.getByLabel("End time").fill("22:30");
   await form.getByRole("button", { name: "Save changes" }).click();
 
   await test.step("the conflict is listed and nothing is saved", async () => {
-    const conflicts = coordinator.getByTestId("quick-conflicts");
+    const conflicts = coordinator.getByTestId("edit-conflicts");
     await expect(conflicts).toContainText(`${agency.deputy.name} on #${first.number}`);
     await expect(conflicts).toContainText(`Overlaps Detail #${second.number}`);
     expect((await one<{ end: string }>("select to_char(end_at at time zone 'America/Chicago', 'HH24:MI') as end from jobs where id = $1", [first.id])).end).toBe("21:00");

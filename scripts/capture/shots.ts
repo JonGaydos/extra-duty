@@ -420,14 +420,15 @@ coord("07-attach-contract", 1, D, async (page, ctx) => {
   await signedUpDetail(page, ctx);
 }, { stagingOnly: true, target: (page) => main(page).getByRole("form", { name: "Attach contract" }) });
 
+// The one edit form: Edit detail above the detail, then the form open across the full width.
 coord("08-quick-and-bulk-edit", 1, D, async (page, ctx) => {
   await signedUpDetail(page, ctx);
-}, { stagingOnly: true, target: card("Quick edit") });
+  await top(main(page).getByRole("button", { name: "Edit detail" }));
+}, { stagingOnly: true });
 coord("08-quick-and-bulk-edit", 3, D, async (page, ctx) => {
   await signedUpDetail(page, ctx);
-  await main(page).getByRole("button", { name: "Edit detail" }).first().click();
-  await top(main(page).getByRole("heading", { name: "Edit detail" }));
-}, { stagingOnly: true });
+  await main(page).getByRole("button", { name: "Edit detail" }).click();
+}, { stagingOnly: true, target: (page) => main(page).getByTestId("edit-detail") });
 coord("08-quick-and-bulk-edit", 2, D, async (page) => {
   await page.goto("/jobs");
   const boxes = main(page).getByRole("checkbox", { name: /^Select (?!all)/ });
@@ -528,6 +529,18 @@ coord("23-personnel-activity-report", 1, D, visit("/coordinate/reports/activity"
 
 coord("24-users-and-ranks", 1, D, visit("/admin/users"));
 coord("24-users-and-ranks", 2, D, visit("/admin/ranks"));
+coord("24-users-and-ranks", 4, D, async (page) => {
+  await page.goto("/admin/users");
+  const boxes = main(page).getByRole("checkbox", { name: /^Select (?!all)/ });
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await main(page).getByRole("button", { name: "Change selected" }).click();
+  const bar = main(page).locator("div").filter({ has: page.getByRole("heading", { name: "Change 2 people" }) }).last();
+  await bar.getByLabel("Change", { exact: true }).selectOption("flag_add");
+  await bar.getByLabel("Special flag").selectOption({ index: 1 });
+  await main(page).getByRole("button", { name: "Review change" }).click();
+  await top(main(page).getByRole("heading", { name: /^Change 2 people$/ }));
+});
 // The departure checklist before anything changes: a deputy with upcoming sign-ups, and unbilled or unpaid work if any.
 coord("24-users-and-ranks", 3, D, async (page, ctx) => {
   const row = await one<{ id: string }>(

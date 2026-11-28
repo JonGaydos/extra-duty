@@ -134,6 +134,41 @@ export async function updateDetailAction(input: { jobId: string; detail: DetailW
   });
 }
 
+/**
+ * The detail page's one edit form. This detail only: everything, date and times included (as updateDetailAction).
+ * This and later details in the series: everything but the date, and changed times apply on each detail's own date
+ * (as the former quick edit did), all in one transaction.
+ */
+export async function editDetailAction(input: {
+  jobId: string;
+  detail: DetailWire;
+  date: string;
+  scope: "one" | "series";
+  times?: { startTime: string; endTime: string };
+  conflictOverride?: { reason: string; fingerprints: Record<string, string> };
+}): Promise<ActionResult> {
+  if (input.scope === "one" || !input.times) return updateDetailAction(input);
+  return act(async (actor, tx) => {
+    const full = detailInput({ ...input.detail, safetyNotes: "", safetyAddresses: [] }, input.date);
+    const patch: Partial<JobInput> = { ...full };
+    delete patch.vendorId;
+    delete patch.safety;
+    delete patch.opsPlanDueAt;
+    delete patch.startAt;
+    delete patch.endAt;
+    delete patch.flex;
+    delete patch.rateOverrideReason;
+    if (input.detail.newContact) {
+      const c = await addVendorContactForJob(actor, tx, input.jobId, input.detail.newContact);
+      Object.assign(patch, { contactName: c.name, contactPhone: c.phone });
+    }
+    const saved = await updateJob(actor, tx, input.jobId, patch, "series");
+    const ids = await seriesIds(tx, input.jobId, "series");
+    await applyEdit(actor, tx, ids, editPatch({ ...input.times!, ...(input.conflictOverride ? { conflictOverride: input.conflictOverride } : {}) }));
+    return { ok: true, message: `Saved ${saved.length} details.` };
+  });
+}
+
 export async function saveSafetyAction(input: { jobId: string; notes: string; addresses: Array<{ address: string; description: string; lat?: number | null; lng?: number | null; source?: "auto" | "manual" }> }): Promise<ActionResult> {
   return actOutsideTx(async (actor) => {
     assertCan(actor, "job.update", { vendorId: await withTx((tx) => jobVendorId(tx, input.jobId)) });
@@ -633,11 +668,3 @@ export async function applyEditAction(input: { jobIds: string[]; edit: EditWire 
   });
 }
 
-/** Quick edit from the detail page: this detail, or this and the later details of its series. */
-export async function quickEditAction(input: { jobId: string; scope: "one" | "series"; edit: EditWire }): Promise<ActionResult> {
-  return act(async (actor, tx) => {
-    const ids = await seriesIds(tx, input.jobId, input.scope === "series" ? "series" : "one");
-    const rows = await applyEdit(actor, tx, ids, editPatch(input.edit));
-    return { ok: true, message: rows.length === 1 ? "Saved." : `Saved on ${rows.length} details.` };
-  });
-}
