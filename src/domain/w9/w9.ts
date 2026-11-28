@@ -201,15 +201,19 @@ export async function pendingW9Reviews(tx: Tx): Promise<PendingW9[]> {
     .orderBy(asc(w9s.uploadedAt), asc(w9s.id));
 }
 
-/** Owner, coordinators and admins. Every read is audited; the audit row holds no file content. */
+/**
+ * Owner, coordinators and admins. The person's latest W-9, or with `w9Id` one from their history. Every read is
+ * audited, a view in the page (`inline`) the same as a download; the audit row holds no file content.
+ */
 export async function readW9(
   actor: Actor,
   tx: Tx,
   userId: string,
   storage?: Storage,
+  opts: { w9Id?: string; inline?: boolean } = {},
 ): Promise<{ filename: string; body: Buffer; uploadedAt: Date }> {
   assertCan(actor, "w9.read", { ownerUserId: userId });
-  const w9 = await currentW9(tx, userId);
+  const w9 = opts.w9Id === undefined ? await currentW9(tx, userId) : await historyW9(tx, userId, opts.w9Id);
   if (!w9) throw new NotFoundError("No W-9 on file.");
   const [row] = await tx.select().from(files).where(eq(files.id, w9.fileId));
   if (!row) throw new NotFoundError("No W-9 on file.");
@@ -219,9 +223,32 @@ export async function readW9(
     action: "w9.read",
     entityType: "w9",
     entityId: w9.id,
-    after: { userId, fileId: w9.fileId },
+    after: { userId, fileId: w9.fileId, w9Id: w9.id, ...(opts.inline ? { view: "inline" } : {}) },
   });
   return { filename: row.filename, body, uploadedAt: w9.uploadedAt };
+}
+
+/**
+ * A W-9's facts for the full-page viewer, never the file: for the owner, coordinators and admins. Null for anyone
+ * else and for no such W-9 alike, so the answer never says which.
+ */
+export async function w9ForViewer(actor: Actor, tx: Tx, w9Id: string): Promise<{ w9: W9Row; name: string } | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(w9Id)) return null;
+  const [row] = await tx.select({ w9: w9s, name: users.name }).from(w9s).innerJoin(users, eq(users.id, w9s.userId)).where(eq(w9s.id, w9Id));
+  if (!row) return null;
+  try {
+    assertCan(actor, "w9.read", { ownerUserId: row.w9.userId });
+  } catch {
+    return null;
+  }
+  return row;
+}
+
+/** One of the person's W-9s by id; null when it is not theirs (or not an id at all). */
+async function historyW9(tx: Tx, userId: string, w9Id: string): Promise<W9Row | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(w9Id)) return null;
+  const [row] = await tx.select().from(w9s).where(and(eq(w9s.id, w9Id), eq(w9s.userId, userId)));
+  return row ?? null;
 }
 
 /**

@@ -11,6 +11,8 @@ You need an approved W-9 on file to sign up for details. Vendors also often ask 
 
 The file is stored encrypted. Only you and the extra duty office can open it, and every time someone opens it, it is logged.
 
+To check what you uploaded, choose **View W-9** on the card: the form is drawn right there, without downloading it. **Open in new tab** shows it on a page of its own.
+
 ## Review
 
 Every new W-9 starts as **Pending review**. A coordinator checks it and either approves it or says what to fix.

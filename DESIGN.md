@@ -418,6 +418,9 @@ The agency Calendar (every detail the person may see; vendors use their portal) 
 - **Status stripe:** a 4 px rounded stripe at the left of each entry (6 px in lists), steady, never animated: open `cal-open` green, filled `cal-filled` red, not released or held `cal-unreleased` amber, past `cal-past` dark blue-gray, vendor request coordinator purple, canceled field gray with the text struck through. Each stripe is 3:1 or better on surfaces in both themes, and every entry also carries its status in words (a chip in lists, screen-reader text in the grid). A legend ("Color key") sits under the calendar. "(you)" marks the viewer's own details.
 - **Bulk edit:** staff lists (Details, Calendar list view) put a 44 px checkbox before each row and "Edit selected" above; the edit opens inline with a before and after preview and saves every detail or none.
 
+### PDF viewer
+`PdfViewer` draws a PDF (a W-9) inside the page with the bundled PDF reader: one canvas per page, as wide as its box, in a scrolling `sunken` region with a 1 px line and a 12 px radius, labeled and focusable so the keyboard scrolls it. Each page is an image named "W-9 for (name), page 1 of 4". While it loads it says "Opening the W-9."; when it cannot draw the file it shows a danger notice that points to Open in new tab or Download. The file is fetched with no-store and the PDF's own scripts never run. On the W-9 review screen it sits beside Approve and Reject (stacked on phones); elsewhere a "View W-9" toggle (tertiary, with a turning chevron) draws it below, beside an "Open in new tab" action link to the full-page viewer at /w9/(id).
+
 ### Check List
 `CheckList` shows each rule with a check (success-ink) or a cross (danger-ink), the rule in words, an optional right-aligned fact ("8 / 16 h"), and "Met" or "Not met" for screen readers. Used for sign-up eligibility and caps.
 

@@ -49,6 +49,45 @@ test("W-9 review: locked until approved, rejected with a reason, approved, then 
     await expect(deputy.getByRole("status").filter({ hasText: "W-9 uploaded." })).toBeVisible();
   });
 
+  await test.step("the reviewer sees the W-9 drawn beside Approve and Reject, and in a new tab, without downloading it", async () => {
+    await coordinator.goto("/coordinate");
+    await coordinator.getByRole("region", { name: /^W-9 to review/ }).getByRole("link", { name: `Review W-9, ${kai.name}` }).click();
+    const card = coordinator.locator("#w9");
+    const viewer = card.getByTestId("pdf-viewer").first();
+    await expect(viewer).toHaveAttribute("data-state", "ready");
+    await expect(viewer.getByRole("img", { name: /page 1 of 1$/ })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Approve" })).toBeVisible();
+    // Side by side on the desktop: the decision is to the right of the form.
+    const form = (await viewer.boundingBox())!;
+    const approve = (await card.getByRole("button", { name: "Approve" }).boundingBox())!;
+    expect(approve.x).toBeGreaterThan(form.x + form.width - 1);
+    await coordinator.screenshot({ path: `test-results/screenshots/w9-review-viewer-desktop.png`, fullPage: true });
+
+    const [tab] = await Promise.all([coordinator.context().waitForEvent("page"), card.getByRole("link", { name: "Open in new tab" }).first().click()]);
+    await expect(tab).toHaveURL(/\/w9\/[0-9a-f-]+$/);
+    await expect(tab.getByRole("heading", { level: 1, name: `W-9 for ${kai.name}` })).toBeVisible();
+    await expect(tab.getByTestId("pdf-viewer")).toHaveAttribute("data-state", "ready");
+    await tab.close();
+
+    // The file itself answers inline, never cached, sandboxed with no scripts.
+    const res = await coordinator.request.get(`/api/v1/users/${kai.id}/w9?inline=1`);
+    expect(res.headers()["content-disposition"]).toMatch(/^inline/);
+    expect(res.headers()["cache-control"]).toContain("no-store");
+    expect(res.headers()["content-security-policy"]).toContain("sandbox");
+    const views = await sql<{ n: string }>("select count(*) as n from audit_log a join w9s w on w.id = a.entity_id where w.user_id = $1 and a.action = 'w9.read' and a.after->>'view' = 'inline'", [kai.id]);
+    expect(Number(views[0].n)).toBeGreaterThanOrEqual(2);
+  });
+
+  await test.step("the deputy views their own W-9 on Profile; another deputy cannot open it", async () => {
+    await deputy.goto("/profile");
+    await deputy.locator("#w9").getByRole("button", { name: "View W-9" }).click();
+    await expect(deputy.locator("#w9").getByTestId("pdf-viewer")).toHaveAttribute("data-state", "ready");
+    const [w9] = await sql<{ id: string }>("select id from w9s where user_id = $1 and current", [kai.id]);
+    const stranger = await session(await agency.addDeputy(`Lee Stone ${agency.tag}`), { viewport: PHONE });
+    expect((await stranger.goto(`/w9/${w9.id}`))?.status()).toBe(404);
+    expect((await stranger.request.get(`/api/v1/users/${kai.id}/w9?inline=1`)).status()).toBeGreaterThanOrEqual(403);
+  });
+
   await test.step("the coordinator approves it with the signature date, which starts as the upload day; no form revision is asked", async () => {
     await coordinator.goto("/coordinate");
     await coordinator.getByRole("region", { name: /^W-9 to review/ }).getByRole("link", { name: `Review W-9, ${kai.name}` }).click();

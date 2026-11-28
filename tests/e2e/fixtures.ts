@@ -561,6 +561,25 @@ export async function pdfText(content: Buffer): Promise<string> {
 
 /** A small valid PDF, for W-9s, ops plans and contracts. */
 export function pdf(label: string): { name: string; mimeType: string; buffer: Buffer } {
-  const body = `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 0/Kids[]>>endobj\n% ${label}\ntrailer<</Root 1 0 R>>\n%%EOF\n`;
+  // One real letter-size page with the label written on it, so a PDF reader can draw it (the W-9 viewer).
+  const text = label.replace(/[^\w .,'-]/g, "");
+  const content = `BT /F1 18 Tf 72 720 Td (${text}) Tj ET`;
+  const objects = [
+    "<</Type/Catalog/Pages 2 0 R>>",
+    "<</Type/Pages/Count 1/Kids[3 0 R]>>",
+    "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>",
+    "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    `<</Length ${content.length}>>stream\n${content}\nendstream`,
+  ];
+  let body = `%PDF-1.4\n% ${label}\n`;
+  const offsets = objects.map((o, i) => {
+    const at = Buffer.byteLength(body);
+    body += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    return at;
+  });
+  const xref = Buffer.byteLength(body);
+  const entries = offsets.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("");
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${entries}`;
+  body += `trailer<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF\n`;
   return { name: `${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf`, mimeType: "application/pdf", buffer: Buffer.from(body) };
 }

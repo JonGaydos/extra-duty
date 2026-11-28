@@ -16,6 +16,28 @@ export function attachment(body: Buffer, contentType: string, filename: string):
   });
 }
 
+/**
+ * A PDF shown in the page (the W-9 viewer): inline, but never run as a page of the app. It is a PDF or nothing; it is
+ * not cached by the browser, a proxy or a service worker; the browser may not guess another type; and its own
+ * content security policy sandboxes it with no scripts, no requests out and no framing by other sites.
+ */
+export function inlinePdf(body: Buffer, filename: string): Response {
+  const safe = filename.replace(/[^\w.\- ]+/g, "_").slice(0, 120) || "document.pdf";
+  return new Response(new Uint8Array(body), {
+    headers: {
+      "content-type": "application/pdf",
+      "content-disposition": `inline; filename="${safe}"`,
+      "x-content-type-options": "nosniff",
+      "cache-control": "no-store, private, max-age=0",
+      pragma: "no-cache",
+      // Kept the same as W9_FILE_CSP in next.config.mjs (a unit test checks).
+      "content-security-policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'",
+      "x-frame-options": "SAMEORIGIN",
+      "referrer-policy": "no-referrer",
+    },
+  });
+}
+
 /** A request body over an upload limit. File routes answer it with 413. */
 export class TooLargeError extends DomainError {
   constructor(message = "The upload is too large. Files can be at most 20 MB.") {

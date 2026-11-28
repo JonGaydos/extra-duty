@@ -71,6 +71,8 @@ const bool = z.enum(["true", "false"]).transform((v) => v === "true");
 const page = z.coerce.number().int().min(1).meta({ description: "1-based page number." });
 const text = z.string();
 const optText = z.string().nullable().optional();
+/** A W-9 file: one from the history by id, and `inline=1` to show it in the page instead of downloading it. */
+const W9_FILE_QUERY = z.object({ w9: z.string().optional(), inline: z.enum(["1"]).optional() }).loose();
 const ids = z.array(z.string());
 
 const safety = z
@@ -369,7 +371,15 @@ export const routes = define({
   // Profile
   "PUT /me/maps-app": { tag: "Profile", summary: "Choose the maps app", body: z.object({ app: z.enum(["google", "apple", "osm", "ask"]) }), response: z.object({ app: text }) },
   "PUT /me/theme": { tag: "Profile", summary: "Choose day or night", body: z.object({ theme: z.enum(["day", "night", "system"]) }), response: z.object({ theme: text }) },
-  "GET /me/w9": { tag: "Profile", summary: "Download your W-9", w9: true, hideForbidden: true, response: file("application/pdf", "The W-9.") },
+  "GET /me/w9": {
+    tag: "Profile",
+    summary: "Download or view your W-9",
+    description: "Your latest W-9, or one from your history by its id (`w9`). With `inline=1` it answers inline for the in-page viewer: no-store, nosniff and a sandboxing content security policy without scripts. Every read is audited. API keys need the w9 scope.",
+    w9: true,
+    hideForbidden: true,
+    query: W9_FILE_QUERY,
+    response: file("application/pdf", "The W-9."),
+  },
   "POST /me/w9": { tag: "Profile", summary: "Upload your W-9", w9: true, form: { file: "A PDF up to 20 MB." }, response: z.object({ uploadedAt: text }) },
 
   // Deputy notes
@@ -508,7 +518,15 @@ export const routes = define({
     response: z.object({ vendorIds: z.array(text) }),
   },
   "DELETE /users/{id}/suspension": { tag: "Users", summary: "Lift a suspension", response: record("The user.") },
-  "GET /users/{id}/w9": { tag: "Users", summary: "Download a person's W-9", description: "The owner, coordinators and admins; every read is audited. API keys need the w9 scope.", w9: true, hideForbidden: true, response: file("application/pdf", "The W-9.") },
+  "GET /users/{id}/w9": {
+    tag: "Users",
+    summary: "Download or view a person's W-9",
+    description: "The owner, coordinators and admins. The latest W-9, or one from the person's history by its id (`w9`). With `inline=1` it answers inline for the in-page viewer: no-store, nosniff and a sandboxing content security policy without scripts. Every read and view is audited. API keys need the w9 scope.",
+    w9: true,
+    hideForbidden: true,
+    query: W9_FILE_QUERY,
+    response: file("application/pdf", "The W-9."),
+  },
   "POST /users/{id}/w9": {
     tag: "Users",
     summary: "Upload a W-9 for a person",

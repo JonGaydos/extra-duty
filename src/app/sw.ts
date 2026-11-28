@@ -11,7 +11,7 @@
 type Waitable = { waitUntil(p: Promise<unknown>): void };
 type PushEventLike = Waitable & { data: { json(): unknown; text(): string } | null };
 type NotificationEventLike = Waitable & { notification: { close(): void; data?: { url?: string } } };
-type FetchEventLike = { request: { mode: string }; respondWith(r: Promise<Response>): void };
+type FetchEventLike = { request: { mode: string; url: string }; respondWith(r: Promise<Response>): void };
 type WindowClientLike = { url: string; focus(): Promise<unknown> };
 
 type ServiceWorkerScope = {
@@ -67,6 +67,8 @@ function serviceWorker(sw: ServiceWorkerScope, offlineHtml: string): void {
 
   sw.addEventListener("fetch", (e) => {
     if (e.request.mode !== "navigate") return;
+    // Files and API answers (a W-9 opened in its own tab) never pass through the worker, so it can never keep one.
+    if (new URL(e.request.url).pathname.startsWith("/api/")) return;
     e.respondWith(
       fetch(e.request as Request).catch(
         () => new Response(offlineHtml, { status: 503, headers: { "content-type": "text/html; charset=utf-8" } }),
