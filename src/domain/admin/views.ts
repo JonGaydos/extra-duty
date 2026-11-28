@@ -213,7 +213,11 @@ type ReviewSummary = {
 };
 
 export type AccessReviewOverview = {
-  open: (ReviewSummary & { pending: Array<{ itemId: string; userId: string; name: string; email: string; role: Role; lastSignInAt: Date | null }> }) | null;
+  open:
+    | (ReviewSummary & {
+        pending: Array<{ itemId: string; userId: string; name: string; email: string; role: Role; lastSignInAt: Date | null; rankId: string | null; rankName: string | null; flags: Array<{ id: string; name: string }> }>;
+      })
+    | null;
   past: ReviewSummary[];
 };
 
@@ -237,12 +241,25 @@ export async function accessReviewOverview(actor: Actor, tx: Tx): Promise<Access
   let open: AccessReviewOverview["open"] = null;
   if (openReview) {
     const pending = await tx
-      .select({ itemId: accessReviewItems.id, userId: users.id, name: users.name, email: users.email, role: users.role, lastSignInAt: users.lastSignInAt })
+      .select({ itemId: accessReviewItems.id, userId: users.id, name: users.name, email: users.email, role: users.role, lastSignInAt: users.lastSignInAt, rankId: users.rankId, rankName: ranks.name })
       .from(accessReviewItems)
       .innerJoin(users, eq(users.id, accessReviewItems.userId))
+      .leftJoin(ranks, eq(ranks.id, users.rankId))
       .where(and(eq(accessReviewItems.reviewId, openReview.id), isNull(accessReviewItems.decision)))
       .orderBy(asc(users.name));
-    open = { ...openReview, pending };
+    const flags = byUser(
+      await tx
+        .select({ userId: userQualifications.userId, id: qualifications.id, name: qualifications.name })
+        .from(userQualifications)
+        .innerJoin(qualifications, eq(qualifications.id, userQualifications.qualificationId))
+        .where(isNull(userQualifications.revokedAt))
+        .orderBy(asc(qualifications.name)),
+    );
+    // Vendor logins have no rank or flags; they show as they are.
+    open = {
+      ...openReview,
+      pending: pending.map((p) => (p.role === "vendor" ? { ...p, rankId: null, rankName: null, flags: [] } : { ...p, flags: [...new Map((flags.get(p.userId) ?? []).map((f) => [f.id, { id: f.id, name: f.name }])).values()] })),
+    };
   }
   return { open, past: reviews.filter((r) => r.completedAt) };
 }

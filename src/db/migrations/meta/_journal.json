@@ -351,6 +351,13 @@
       "when": 1795896714913,
       "tag": "0049_users_list_filters",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1795897370986,
+      "tag": "0050_access_review_snapshots",
+      "breakpoints": true
     }
   ]
 }

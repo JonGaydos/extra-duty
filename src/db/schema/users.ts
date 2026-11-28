@@ -80,6 +80,10 @@ export const accessReviewItems = pgTable(
     decidedBy: text("decided_by").references(() => users.id),
     decidedAt: tstz("decided_at"),
     note: text("note"),
+    /** The role, rank and special flags the reviewer confirmed (Keep) or left (Changed), at the decision. */
+    snapshot: jsonb("snapshot"),
+    /** A change made through the review: the role, rank and flags before and after. */
+    changes: jsonb("changes"),
     ...timestamps,
   },
   (t) => [index("access_review_items_review_idx").on(t.reviewId)],

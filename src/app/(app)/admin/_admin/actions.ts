@@ -42,7 +42,7 @@ import { CATALOG, GROUP_LABEL, type RecipientGroup } from "@/domain/notification
 import { applyRankChange, deleteRank, previewRankChange, renameRank, setRankActive, type RankChange } from "@/domain/ranks/ranks";
 import { removeAgencyLogo } from "@/domain/settings/logo";
 import { agencyDateOnly } from "@/domain/time/agency-time";
-import { decideAccessReviewItem, startAccessReview, type ReviewDecision } from "@/domain/users/access-review";
+import { changeThroughReview, decideAccessReviewItem, keepAccessReviewItems, planKeepItems, startAccessReview, type ReviewChangeInput, type ReviewDecision } from "@/domain/users/access-review";
 import { liftSuspension, suspendUser } from "@/domain/users/suspension";
 import { writeOffDetail, type DepartureChecklist } from "@/domain/users/departure";
 import { createUser, deactivateUser, departureChecklist, getUserOrThrow, reactivateUser, updateUser } from "@/domain/users/users";
@@ -449,6 +449,27 @@ export async function startReviewAction(): Promise<ActionResult> {
     const r = await startAccessReview(tx, new Date(), actor);
     if (!r) throw new ValidationError("A review is already open. Finish it first.");
     return { ok: true, message: "Access review started. Decide each account below." };
+  });
+}
+
+/** The Keep all (or Keep selected) confirm step, as JSON in `value`. */
+export async function planKeepAction(itemIds: string[]): Promise<ActionResult> {
+  return act(async (actor, tx) => ({ ok: true, value: JSON.stringify(await planKeepItems(actor, tx, itemIds)) }));
+}
+
+export async function keepItemsAction(itemIds: string[], include: string[]): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    const r = await keepAccessReviewItems(actor, tx, itemIds, include);
+    const left = r.excluded ? ` ${plural(r.excluded, "account was", "accounts were")} left to decide one by one.` : "";
+    return { ok: true, message: `Kept ${plural(r.kept, "account")}.${left}` };
+  });
+}
+
+/** Needs change, made in place: role, rank and flags change under the usual rules, and the item is recorded as Changed. */
+export async function reviewChangeAction(itemId: string, input: ReviewChangeInput): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await changeThroughReview(actor, tx, itemId, input);
+    return { ok: true, message: "Changed and recorded." };
   });
 }
 

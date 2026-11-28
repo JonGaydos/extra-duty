@@ -13,4 +13,4 @@ export const PRESET_CONTEXT_LABEL: Record<NotePresetContext, string> = {
   send_back: "Coordinator sends an invoice back",
 };
 
-export const DECISION_LABEL = { keep: "Keep", change: "Needs change", deactivate: "Turn off" } as const;
+export const DECISION_LABEL = { keep: "Keep", change: "Changed", deactivate: "Turn off" } as const;

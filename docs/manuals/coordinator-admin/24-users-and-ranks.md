@@ -2,12 +2,39 @@
 
 ## Users
 
-1. Open **Management**, then **Users**. Tabs show **Active**, **Suspended** and **Turned off** accounts.
-2. Choose **Invite user**. Enter the name, email, phone, **Role** (Personnel, Coordinator or Admin), **Rank** and **Badge number**. Choose **Send invite**. The link to set a password works for 7 days.
+1. Open **Management**, then **Users**. Tabs show **Active**, **Suspended** and **Turned off** accounts. On a desktop the list is a table; on a phone each person is a card. Each shows:
+   - the name and email, the role and rank, and the special flags
+   - **Mailing address**: **On file**, **Incomplete** (no street, city, state or ZIP code) or **Missing**. It prints on their invoices.
+   - **W-9**: **Current**, **Pending review**, **Expiring** (a W-9 request is due within 30 days), **Expired** (a request's due date passed without a new approved W-9) or **Missing**
+   - **Sign-in**: **Invited** (never signed in), **Active** or **Locked out**, and the last sign-in date
+2. Choose a column heading to sort by it; choose it again to reverse the order. Open **Filters** to show only a role, a rank, people who have or lack a special flag, or an address, W-9 or sign-in status, and choose **Apply filters**. The filters stay in the page address, so you can share the link. Tick **Remember my filters** to see them again next time. **Reset** clears them. The search box finds a name or email.
 
    ![Users](../images/coordinator-admin/24-users-and-ranks-1-desktop.webp)
 
-3. Open a person to edit them, grant **Special flags** (such as Incident Commander), choose the vendors a deputy manages (see [Vendor managers](34-vendor-managers.md)), review or upload their **W-9** (see [W-9 review and requests](32-w9-review-and-requests.md)), **Resend invite**, suspend them, or **Deactivate user**. Only admins can change admin accounts. Nothing is deleted; history stays.
+3. Choose **Invite user**. Enter the name, email, phone, **Role** (Personnel, Coordinator or Admin), **Rank** and **Badge number**. Choose **Send invite**. The link to set a password works for 7 days.
+4. Open a person to edit them, add or fix their **Mailing address** (the same address field as their own Profile), grant **Special flags** (such as Incident Commander), choose the vendors a deputy manages (see [Vendor managers](34-vendor-managers.md)), review or upload their **W-9** (see [W-9 review and requests](32-w9-review-and-requests.md)), **Resend invite**, suspend them, or **Deactivate user**. Only admins can change admin accounts. Nothing is deleted; history stays.
+5. Under **Access**, **Reset password** emails them the usual link to choose a new password. You never see or set their password. It is not sent to a turned-off account, and only admins can send it to an admin. **Sign them out everywhere** ends their sessions on every device. Both ask first and go in the audit log.
+
+## Changing many people at once
+
+1. Tick the box beside each person, **Select all on this page**, or **Select all (number) matching** to take everyone the filters show. For example, filter **W-9** to **Missing**, then select them.
+2. Choose **Change selected** and pick the change: **Add a special flag**, **Remove a special flag**, **Change rank**, **Change role**, **Send a password reset email** or **Resend the invite** (for Invited people only). A rank or role change needs a **Reason**.
+3. Choose **Review change**. The list shows who will change and how, and who is skipped and why, such as "Already has Motors." or "You cannot change your own role."
+4. Choose **Change (number) people**. Each person is changed on their own, so one refusal never undoes the others. The result lists who changed and who was skipped. Each change has its own entry in the audit log, all tied to one bulk change.
+
+   ![Bulk change](../images/coordinator-admin/24-users-and-ranks-4-desktop.webp)
+
+Only admins change anyone to or from admin, nobody changes their own role, and the last active admin stays an admin.
+
+## Access review
+
+Once a year (Management, **Access review**) you confirm that every account still needs its access. Each row shows the role, rank and special flags, so you check access and credentials together.
+
+1. Use the filters to show one role, rank or special flag (for example everyone with K9), or by **Last sign-in**, and choose **Show**.
+2. Decide each account: **Keep** confirms the role, rank and flags as shown. **Needs change** opens the role, rank and flags in place; change them, give a **Reason** and choose **Save change**. The same rules as on the Users list apply, and the decision is recorded as **Changed**. **Turn off** uses the departure flow below.
+3. To keep many at once, tick them (or **Select all shown**) and choose **Keep selected**, or choose **Keep all remaining**. The confirm step gives the count and leaves out accounts that never signed in, have not signed in for 90 days or more, and admin accounts (unless you are an admin). Tick any of those to keep them anyway, then choose **Keep (number) accounts**. Each account gets its own decision in the report and the audit log.
+
+The review report lists every account with its role, rank and flags as confirmed, and every change made during the review with the before and after.
 
 ## When someone leaves
 
