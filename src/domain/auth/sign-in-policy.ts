@@ -192,6 +192,48 @@ export async function completePasswordReset(db: Db, userId: string): Promise<voi
   });
 }
 
+/** The identifier prefix Better Auth gives a password reset token's verification row (its value is the user id). */
+const RESET_TOKEN_PREFIX = "reset-password:";
+
+/** Removes every reset link waiting for this account, so none still works. Deactivation calls it. */
+export async function revokeResetTokens(tx: Db | Tx, userId: string): Promise<void> {
+  await tx.delete(verifications).where(and(eq(verifications.value, userId), like(verifications.identifier, `${RESET_TOKEN_PREFIX}%`)));
+}
+
+/** Whether an account may get or use a reset link: only one that is turned on. A locked account may (the reset unlocks it). */
+async function mayReset(db: Db | Tx, userId: string): Promise<boolean> {
+  const [u] = await db.select({ active: users.active }).from(users).where(eq(users.id, userId));
+  return u?.active === true;
+}
+
+/**
+ * Before a reset link is emailed: false, with the link just made removed and a system audit entry, for an account
+ * that is turned off. The caller then sends nothing; the request's answer is the same as for an unknown address.
+ */
+export async function allowResetEmail(db: Db, userId: string): Promise<boolean> {
+  if (await mayReset(db, userId)) return true;
+  await db.transaction(async (tx) => {
+    await revokeResetTokens(tx, userId);
+    await recordAudit(tx, { actor: "system", action: "auth.password_reset_blocked", entityType: "user", entityId: userId, reason: "Account is deactivated. No email was sent." });
+  });
+  return false;
+}
+
+/**
+ * Before a reset link is opened or used: a link whose account has been turned off since is removed, so the reset
+ * refuses it with its usual "invalid token" answer and nothing tells the account's status.
+ */
+export async function dropResetTokenOfInactive(db: Db, token: unknown): Promise<void> {
+  if (typeof token !== "string" || !token) return;
+  const [v] = await db.select({ userId: verifications.value }).from(verifications).where(eq(verifications.identifier, `${RESET_TOKEN_PREFIX}${token}`));
+  if (v && !(await mayReset(db, v.userId))) await revokeResetTokens(db, v.userId);
+}
+
+/** Whether a sign-in code may be emailed to this account: never to one that is turned off. */
+export async function mayGetSignInCode(db: Db, userId: string): Promise<boolean> {
+  return mayReset(db, userId);
+}
+
 /** Whether this role must enter an emailed code at sign-in (Security settings). Admins always must. */
 export function signInCodeRequired(role: string, codes: AgencySettings["security"]["signInCodes"]): boolean {
   if (role === "coordinator" || role === "personnel" || role === "vendor") return codes[role];

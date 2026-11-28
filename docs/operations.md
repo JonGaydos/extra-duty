@@ -119,6 +119,23 @@ when the container is recreated.
 
 The email server (SMTP or a provider) is set inside the app by an admin (Management, System, Email), not here.
 
+## Account states and sign-in
+
+| State | Sign in | Password reset email | Sign-in codes |
+| ----- | ------- | -------------------- | ------------- |
+| On | Yes | Yes | Yes |
+| Locked (unused past the inactivity limit, or locked by staff) | No | Yes: a reset unlocks the account | After the reset |
+| Turned off (deactivated, including by the access review) | No: "This account is deactivated." | Never | Never |
+| Suspended | Yes: a suspension stops sign-ups only | Yes | Yes |
+
+Forgot password answers a turned-off account exactly as it answers an address with no account, and sends nothing;
+the refused request is in the audit log as a system entry ("Password reset refused: account turned off").
+Turning an account off ends its sessions, calendar feeds and API keys and removes every reset link already emailed;
+a link opened later answers "This reset link is not valid or has expired", the same as an expired one. A reset link
+is also checked against the account when it is used, so a link for an account turned off any other way fails the
+same way. Invites cannot be sent to, or accepted for, a turned-off account. After an account is turned back on,
+Forgot password works again (old links, feeds and keys stay ended).
+
 ## Backups
 
 Back up three things, every night, and keep copies off the machine:

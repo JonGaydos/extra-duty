@@ -28,6 +28,7 @@ Decisions and requests from the owner made during the build, from 2026-11-23 on.
   - The vendor record shows its fields one per line.
 
 - **Sign-in codes per role (2026-11-26).** Management, Security has an admin-only "Require emailed sign-in codes" switch for coordinators, deputies and vendors, on by default. Admins always need a code, because they can change the email server and security settings and export all data. Turning a role off needs a confirmation that warns the site holds W-9s with Social Security numbers and pay records, is audited with before and after values, and applies at the next sign-in while open sessions stay. Throttling and lockout do not change, and the native app's bearer sessions follow the same rule.
+- **No reset for turned-off accounts (2026-11-28).** A deactivated account gets no password reset email, through any path (Forgot password, including the inactivity-lock reset), and no sign-in code. Forgot password answers exactly as for an unknown address, and the refused request is audited as a system entry with no email sent. Deactivation removes reset links already emailed, and a link is checked again when used, so one used after deactivation is refused with the usual "not valid or has expired" message. Reactivating the account lets reset work again. Invites, invite resends, calendar feeds and API keys already refuse turned-off accounts. Suspended accounts can still sign in (a suspension stops sign-ups only), so they keep password reset.
 
 ## Details and scheduling
 

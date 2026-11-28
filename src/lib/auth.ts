@@ -13,7 +13,10 @@ import {
   checkSessionAllowed,
   clearAttempts,
   completePasswordReset,
+  allowResetEmail,
   applySignInCodeRule,
+  dropResetTokenOfInactive,
+  mayGetSignInCode,
   forgetAttempt,
   normalizeEmail,
   recordSignIn,
@@ -97,11 +100,21 @@ async function pendingTwoFactorUser(ctx: HookCtx): Promise<string | null> {
   return v && v.expiresAt > new Date() ? v.value : null;
 }
 
+/** The reset link's two steps: opening it (GET /reset-password/:token) and choosing the new password (POST /reset-password). */
+const isResetUse = (path: string | undefined) => path === "/reset-password" || path === "/reset-password/:token" || (path?.startsWith("/reset-password/") ?? false);
+
 function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthPlugin {
   return {
     id: "extra-duty-sign-in-policy",
     hooks: {
       before: [
+        {
+          // A link sent before the account was turned off answers like an expired one.
+          matcher: (ctx) => isResetUse(ctx.path),
+          handler: createAuthMiddleware(async (ctx) => {
+            await dropResetTokenOfInactive(db, ctx.body?.token ?? ctx.params?.token);
+          }),
+        },
         {
           matcher: (ctx) => THROTTLED_PATHS.has(ctx.path ?? ""),
           handler: createAuthMiddleware(async (ctx) => {
@@ -215,11 +228,17 @@ export function createAuth(o: CreateAuthOptions) {
       // Not awaited: a request for an address with an account must answer as fast as one without, so the
       // response time never reveals which addresses have accounts. A failed send is logged without the link.
       // better-auth expects a promise: it resolves at once, and a throw while starting the send still rejects it.
+      // An account that is turned off gets nothing (its new link is removed and the block audited), and the answer
+      // is the same as for an unknown address.
       sendResetPassword: ({ user, url }) =>
         new Promise<void>((resolve) => {
-          resetEmail(db, user.email, url).then((msg) => o.emailSender.send(msg)).catch((err: unknown) => {
-            console.error("password reset email failed:", err instanceof Error ? err.message : String(err));
-          });
+          allowResetEmail(db, user.id)
+            .then(async (allowed) => {
+              if (allowed) await o.emailSender.send(await resetEmail(db, user.email, url));
+            })
+            .catch((err: unknown) => {
+              console.error("password reset email failed:", err instanceof Error ? err.message : String(err));
+            });
           resolve();
         }),
       onPasswordReset: async ({ user }) => {
@@ -252,7 +271,9 @@ export function createAuth(o: CreateAuthOptions) {
           allowedAttempts: security.emailCodeAttempts,
           storeOTP: "hashed",
           // On staging the sender delivers it only to STAGING_EMAIL_ALLOWLIST; anything else goes to the outbox.
+          // Never to an account turned off since its sign-in began.
           sendOTP: async ({ user, otp }) => {
+            if (!(await mayGetSignInCode(db, user.id))) return;
             await o.emailSender.send(await codeEmail(db, user.email, otp, security.emailCodeMinutes));
           },
         },

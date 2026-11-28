@@ -22,6 +22,8 @@
 
 4. Choose **Turn off account**. An admin with API keys sees the keys that will stop working and must tick the box first. You cannot turn off your own account or the last active admin.
 
+Turning the account off signs the person out everywhere, ends their calendar feeds and API keys, and cancels any password reset link already emailed. **Forgot password** sends them nothing while the account is off.
+
 After that, the person's page reads "Deactivated on (date) by (name): (reason). Last day (date)." and lists what is left:
 
 - **Not billed yet**: choose **Bill for them** to bill the detail on their behalf, or **Write off** with a reason. The same list is on the **To-do** page under **Left the agency: not billed**.

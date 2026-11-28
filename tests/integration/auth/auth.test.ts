@@ -9,6 +9,7 @@ import { useTestDb } from "../../setup/test-db";
 import { accounts, auditLog, authThrottle, invites, ranks, sessions, trainingOutbox, users, vendors, vendorUsers, verifications } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { acceptInvite, createInvite } from "@/domain/auth/invites";
+import { deactivateUser, reactivateUser } from "@/domain/users/users";
 import { getActor, requireActor } from "@/domain/auth/session";
 import { ForbiddenError, UnauthenticatedError, ValidationError } from "@/domain/errors";
 import { pruneThrottle, THROTTLE_WINDOW_MS } from "@/domain/auth/sign-in-policy";
@@ -470,6 +471,82 @@ describe("authentication", () => {
   });
 
   describe("blocked accounts", () => {
+    /** Reset links waiting in the outbox for `email` (the send runs after the answer, so give it a moment). */
+    async function resetLinks(email: string): Promise<string[]> {
+      await new Promise((r) => setTimeout(r, 300));
+      return mailTo(email)
+        .filter((m) => m.subject === "Reset your password")
+        .map((m) => /\/api\/auth\/reset-password\/([A-Za-z0-9_-]+)\?callbackURL=/.exec(m.text)?.[1] ?? "");
+    }
+    const resetRequest = (email: string) => auth.api.requestPasswordReset({ body: { email, redirectTo: "/reset-password" } });
+    const deactivate = (id: string) => get().db.transaction((tx) => deactivateUser(coordinator, tx, id, { reason: "Left the agency", lastDay: "2026-01-02" }));
+
+    test("a deactivated account gets no reset email, the answer matches an unknown address, and the block is audited", async () => {
+      const email = "reset-gone@example.test";
+      const id = await makeUser(email);
+      await deactivate(id);
+      const known = await resetRequest(email);
+      const unknown = await resetRequest("nobody-at-all@example.test");
+      expect(known).toEqual(unknown);
+      expect(await resetLinks(email)).toEqual([]);
+      const { db } = get();
+      await vi.waitFor(async () => {
+        const blocked = await db.select().from(auditLog).where(and(eq(auditLog.entityId, id), eq(auditLog.action, "auth.password_reset_blocked")));
+        expect(blocked).toHaveLength(1);
+        expect(blocked[0].actorUserId).toBeNull();
+      });
+      expect(await db.select().from(verifications).where(and(eq(verifications.value, id), like(verifications.identifier, "reset-password:%")))).toHaveLength(0);
+    });
+
+    test("a reset link sent before deactivation is refused afterward, with the generic message", async () => {
+      const email = "reset-before@example.test";
+      const id = await makeUser(email);
+      await resetRequest(email);
+      const [token] = await resetLinks(email);
+      expect(token).toBeTruthy();
+      await deactivate(id);
+      const { db } = get();
+      expect(await db.select().from(verifications).where(and(eq(verifications.value, id), like(verifications.identifier, "reset-password:%")))).toHaveLength(0);
+      const err = await authError(auth.api.resetPassword({ body: { newPassword: "a brand new password", token } }));
+      expect(err.status).toBe(400);
+      expect(err.code).toBe("INVALID_TOKEN");
+    });
+
+    test("a reset link used after the account was turned off another way is refused too", async () => {
+      const email = "reset-flag@example.test";
+      const id = await makeUser(email);
+      await resetRequest(email);
+      const [token] = await resetLinks(email);
+      // Turned off without the deactivation step (for example directly in the database): the token row is still there.
+      await get().db.update(users).set({ active: false }).where(eq(users.id, id));
+      const err = await authError(auth.api.resetPassword({ body: { newPassword: "a brand new password", token } }));
+      expect(err.code).toBe("INVALID_TOKEN");
+    });
+
+    test("after reactivation the reset works again", async () => {
+      const email = "reset-back@example.test";
+      const id = await makeUser(email);
+      await deactivate(id);
+      await get().db.transaction((tx) => reactivateUser(coordinator, tx, id, "Came back"));
+      await resetRequest(email);
+      const [token] = await resetLinks(email);
+      expect(token).toBeTruthy();
+      await auth.api.resetPassword({ body: { newPassword: "a brand new password", token } });
+      const jar = await fullSignIn(email, "a brand new password");
+      expect(await getActor(jar.headers())).toMatchObject({ userId: id });
+    });
+
+    test("a deactivated account gets no sign-in code, even from a challenge started before", async () => {
+      const email = "code-gone@example.test";
+      const id = await makeUser(email);
+      const { jar } = await passwordStep(auth, email, PASSWORD);
+      const before = mailTo(email).length;
+      await get().db.update(users).set({ active: false }).where(eq(users.id, id));
+      await sendSignInCode(jar.headers()).catch(() => undefined);
+      await drain();
+      expect(mailTo(email)).toHaveLength(before);
+    });
+
     test("a deactivated user cannot sign in", async () => {
       const email = "gone@example.test";
       const id = await makeUser(email);
