@@ -365,6 +365,68 @@ test("a time edit that double-books a deputy lists the conflict and saves only w
   expect(audit.reason).toBe("Riley leaves early; second detail starts late");
 });
 
+test("closing the edit form drops the conflicts of the discarded edit", async ({ page, context }) => {
+  const first = await makeJob("Close conflict first", 13);
+  const second = await makeJob("Close conflict second", 13);
+  await rows("update jobs set start_at = start_at + interval '4 hours 30 minutes', end_at = end_at + interval '2 hours 30 minutes' where id = $1", [second]);
+  const riley = (await one<{ id: string }>("select id from users where email = $1", [COORD.signed.email])).id;
+  for (const id of [first, second]) {
+    const pos = await one<{ id: string }>("select id from job_positions where job_id = $1", [id]);
+    await rows("insert into assignments (id, job_id, job_position_id, user_id, status) values (gen_random_uuid()::text, $1, $2, $3, 'signed_up')", [id, pos.id, riley]);
+  }
+  await signInAs(context, "coordinator");
+  await page.setViewportSize(PHONE);
+  await page.goto(`/jobs/${first}?tab=manage`);
+  let form = await openEditor(page);
+  await form.getByLabel("End time").fill("22:30");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByTestId("edit-conflicts")).toContainText("Overlaps Detail #");
+  await form.getByRole("button", { name: "Close" }).click();
+  form = await openEditor(page);
+  await form.getByLabel("Description").fill("Only the description changes");
+  await expect(page.getByTestId("edit-conflicts")).toHaveCount(0);
+});
+
+test("a description-only edit alerts the people on the detail", async ({ page, context }) => {
+  const id = await makeJob("Description alert check", 14);
+  const riley = (await one<{ id: string }>("select id from users where email = $1", [COORD.signed.email])).id;
+  const pos = await one<{ id: string }>("select id from job_positions where job_id = $1", [id]);
+  await rows("insert into assignments (id, job_id, job_position_id, user_id, status) values (gen_random_uuid()::text, $1, $2, $3, 'signed_up')", [id, pos.id, riley]);
+  await signInAs(context, "coordinator");
+  await page.setViewportSize(PHONE);
+  await page.goto(`/jobs/${id}?tab=manage`);
+  const form = await openEditor(page);
+  await form.getByLabel("Description").fill("Enter by the north gate");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  const alerts = await rows<{ body: string }>("select body from notifications where user_id = $1 and type = 'job.changed' and title like '%Description alert check'", [riley]);
+  expect(alerts.map((a) => a.body)).toEqual(["The description changed."]);
+});
+
+test("a series edit of only the start time keeps each later detail's own end time", async ({ page, context }) => {
+  const a = await makeJob("Series sparse times", 15);
+  const b = await makeJob("Series sparse times", 16);
+  const series = await one<{ id: string }>("insert into job_series (id, name) values (gen_random_uuid()::text, 'Sparse times') returning id");
+  await rows("update jobs set series_id = $1 where id = any($2)", [series.id, [a, b]]);
+  // The later detail ends at 23:00, not 21:00.
+  await rows("update jobs set end_at = end_at + interval '2 hours' where id = $1", [b]);
+  await signInAs(context, "coordinator");
+  await page.setViewportSize(PHONE);
+  await page.goto(`/jobs/${a}?tab=manage`);
+  const form = await openEditor(page);
+  await form.getByLabel("This and later details in the series (2)").check();
+  await form.getByLabel("Start time").fill("16:00");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved 2 details." })).toBeVisible();
+  const times = await rows<{ id: string; start: string; end: string }>(
+    "select id, to_char(start_at at time zone 'America/Chicago', 'HH24:MI') as start, to_char(end_at at time zone 'America/Chicago', 'HH24:MI') as end from jobs where id = any($1)",
+    [[a, b]],
+  );
+  const byId = Object.fromEntries(times.map((t) => [t.id, `${t.start}-${t.end}`]));
+  expect(byId[a]).toBe("16:00-21:00");
+  expect(byId[b]).toBe("16:00-23:00");
+});
+
 test("Edit detail offers the same conflict override for a date move", async ({ page, context }) => {
   const first = await makeJob("Edit detail conflict first", 11);
   const second = await makeJob("Edit detail conflict second", 12);

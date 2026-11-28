@@ -192,8 +192,10 @@ async function applyOne(actor: Actor, tx: Tx, u: User, a: BulkUserAction, bulkId
 class Skip extends Error {}
 
 /** One person's change in a transaction of its own; the outcome goes into `result` (changed, or skipped with why). */
-async function runOne(actor: Actor, runTx: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>, id: string, action: BulkUserAction, ctx: Ctx, result: BulkResult, now: Date): Promise<void> {
-  let who: BulkPerson | null = null;
+async function runOne(actor: Actor, runTx: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>, loaded: BulkPerson, action: BulkUserAction, ctx: Ctx, result: BulkResult, now: Date): Promise<void> {
+  const id = loaded.id;
+  // As loaded at the start, until this transaction reads the account again; a failure before that still names them.
+  let who: BulkPerson = loaded;
   try {
     const change = await runTx(async (tx) => {
       const [u] = await tx.select().from(users).where(eq(users.id, id)).for("update");
@@ -205,12 +207,12 @@ async function runOne(actor: Actor, runTx: <T>(fn: (tx: Tx) => Promise<T>) => Pr
       await applyOne(actor, tx, u, action, result.bulkId, now);
       return text;
     });
-    result.changed.push({ ...who!, change });
+    result.changed.push({ ...who, change });
   } catch (e) {
     // Anything unexpected skips this person only; the people already changed stay changed.
     const known = e instanceof Skip || e instanceof DomainError;
     if (!known) console.error("bulk user change failed:", e instanceof Error ? e.message : String(e));
-    if (who) result.skipped.push({ ...(who as BulkPerson), reason: known ? (e as Error).message : "This could not be changed. Try again." });
+    result.skipped.push({ ...who, reason: known ? (e as Error).message : "This could not be changed. Try again." });
   }
 }
 
@@ -227,10 +229,10 @@ export async function runBulk(
 ): Promise<BulkResult> {
   assertCan(actor, "user.manage");
   const list = cleanIds(ids);
-  const { ctx, people } = await runTx(async (tx) => ({ ctx: await checkAction(tx, action), people: (await staffAccounts(tx, list)).map((u) => u.id) }));
+  const { ctx, people } = await runTx(async (tx) => ({ ctx: await checkAction(tx, action), people: (await staffAccounts(tx, list)).map(person) }));
   const result: BulkResult = { bulkId: uuidv7(), summary: actionSummary(action, ctx), changed: [], skipped: [] };
   // Sequential: one transaction per person, in order, so each result is final before the next starts.
-  for (const id of people) await runOne(actor, runTx, id, action, ctx, result, now);
+  for (const p of people) await runOne(actor, runTx, p, action, ctx, result, now);
   return result;
 }
 

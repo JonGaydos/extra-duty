@@ -14,3 +14,10 @@ export const PRESET_CONTEXT_LABEL: Record<NotePresetContext, string> = {
 };
 
 export const DECISION_LABEL = { keep: "Keep", change: "Changed", deactivate: "Turn off" } as const;
+
+/** "Changed" only when the item recorded access changes; a change decided with a note alone is "Needs change". */
+export function decisionLabel(i: { decision: keyof typeof DECISION_LABEL | null; changes: unknown }): string {
+  if (!i.decision) return "Not decided";
+  if (i.decision === "change" && !i.changes) return "Needs change";
+  return DECISION_LABEL[i.decision];
+}

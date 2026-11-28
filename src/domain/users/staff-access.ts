@@ -19,12 +19,21 @@ export type BulkTag = { bulkId?: string };
 
 const tagged = (after: Record<string, unknown>, tag?: BulkTag) => (tag?.bulkId ? { ...after, bulkId: tag.bulkId } : after);
 
-/** A staff account (not a vendor login) that `actor` may change. */
-async function staffTarget(actor: Actor, tx: Tx, userId: string) {
+/**
+ * A staff account (not a vendor login) that `actor` may change. With `lock`, the row stays locked until the commit,
+ * so a concurrent deactivation either lands first or waits.
+ */
+async function staffTarget(actor: Actor, tx: Tx, userId: string, lock = false) {
   assertCan(actor, "user.manage");
-  const u = await getUserOrThrow(tx, userId);
+  const u = lock ? await lockedUser(tx, userId) : await getUserOrThrow(tx, userId);
   if (u.role === "vendor") throw new NotFoundError("User not found.");
   assertCanTouchRole(actor, u.role);
+  return u;
+}
+
+async function lockedUser(tx: Tx, userId: string) {
+  const [u] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
+  if (!u) throw new NotFoundError("User not found.");
   return u;
 }
 
@@ -36,7 +45,7 @@ export const RESET_LIMIT_MESSAGE = "Too many password reset emails went to this 
  * account to the self-service limit (RESET_REQUEST_LIMIT). The email is queued and goes after the commit.
  */
 export async function sendStaffPasswordReset(actor: Actor, tx: Tx, userId: string, now: Date = new Date(), tag?: BulkTag): Promise<void> {
-  const u = await staffTarget(actor, tx, userId);
+  const u = await staffTarget(actor, tx, userId, true);
   if (!u.active) throw new ValidationError("This account is turned off. Reactivate it before sending a password reset.");
   const since = new Date(now.getTime() - RESET_REQUEST_LIMIT.window * 1000);
   const [{ n }] = await tx

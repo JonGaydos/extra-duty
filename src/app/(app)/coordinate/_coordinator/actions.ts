@@ -129,7 +129,7 @@ export async function updateDetailAction(input: { jobId: string; detail: DetailW
       // An approved out-of-range rate belongs to one detail; a series edit never carries it.
       delete patch.rateOverrideReason;
     }
-    const saved = await updateJob(actor, tx, input.jobId, patch, input.scope);
+    const saved = await updateJob(actor, tx, input.jobId, patch, input.scope, { alertContent: true });
     return { ok: true, message: saved.length === 1 ? "Saved." : `Saved ${saved.length} details.` };
   });
 }
@@ -144,10 +144,11 @@ export async function editDetailAction(input: {
   detail: DetailWire;
   date: string;
   scope: "one" | "series";
-  times?: { startTime: string; endTime: string };
+  /** Only the clock times that changed; one left out stays as each detail has it. */
+  times?: { startTime?: string; endTime?: string };
   conflictOverride?: { reason: string; fingerprints: Record<string, string> };
 }): Promise<ActionResult> {
-  if (input.scope === "one" || !input.times) return updateDetailAction(input);
+  if (input.scope === "one" || !(input.times?.startTime || input.times?.endTime)) return updateDetailAction(input);
   return act(async (actor, tx) => {
     const full = detailInput({ ...input.detail, safetyNotes: "", safetyAddresses: [] }, input.date);
     const patch: Partial<JobInput> = { ...full };
@@ -162,7 +163,8 @@ export async function editDetailAction(input: {
       const c = await addVendorContactForJob(actor, tx, input.jobId, input.detail.newContact);
       Object.assign(patch, { contactName: c.name, contactPhone: c.phone });
     }
-    const saved = await updateJob(actor, tx, input.jobId, patch, "series");
+    // Positions and description alert here; the times alert from applyEdit below, so nothing is told twice.
+    const saved = await updateJob(actor, tx, input.jobId, patch, "series", { alertContent: true });
     const ids = await seriesIds(tx, input.jobId, "series");
     await applyEdit(actor, tx, ids, editPatch({ ...input.times!, ...(input.conflictOverride ? { conflictOverride: input.conflictOverride } : {}) }));
     return { ok: true, message: `Saved ${saved.length} details.` };

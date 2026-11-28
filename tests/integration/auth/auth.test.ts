@@ -523,6 +523,16 @@ describe("authentication", () => {
       expect(err.code).toBe("INVALID_TOKEN");
     });
 
+    test("a reset token in the query string is refused for an account turned off another way", async () => {
+      const email = "reset-flag-query@example.test";
+      const id = await makeUser(email);
+      await resetRequest(email);
+      const [token] = await resetLinks(email);
+      await get().db.update(users).set({ active: false }).where(eq(users.id, id));
+      const err = await authError(auth.api.resetPassword({ body: { newPassword: "a brand new password" }, query: { token } }));
+      expect(err.code).toBe("INVALID_TOKEN");
+    });
+
     test("after reactivation the reset works again", async () => {
       const email = "reset-back@example.test";
       const id = await makeUser(email);

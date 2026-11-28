@@ -10,7 +10,7 @@ import { StatTile } from "@/ui/components/StatTile";
 import { Table } from "@/ui/components/Table";
 import { PageTitle } from "../../../_personnel/TabLinks";
 import { dateLabel } from "../../../_personnel/format";
-import { DECISION_LABEL, ROLE_LABEL } from "../../_admin/labels";
+import { decisionLabel, ROLE_LABEL } from "../../_admin/labels";
 import { managementActor } from "../../_admin/session";
 import type { Role } from "@/domain/actor";
 
@@ -52,6 +52,7 @@ export default async function AccessReviewReportPage({ params }: Readonly<Props>
       <div className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
         <StatTile label="Kept" value={String(report.counts.keep)} />
         <StatTile label="Changed" value={String(report.counts.change)} />
+        {report.counts.needsChange ? <StatTile label="Needs change" value={String(report.counts.needsChange)} /> : null}
         <StatTile label="Turned off" value={String(report.counts.deactivate)} />
         <StatTile label="Not decided" value={String(report.counts.pending)} tone={report.counts.pending ? "warning" : undefined} />
       </div>
@@ -64,7 +65,7 @@ export default async function AccessReviewReportPage({ params }: Readonly<Props>
           { header: "Role", render: (i) => ROLE_LABEL[(snap(i)?.role ?? i.userRole) as Role] ?? i.userRole },
           { header: "Rank", render: (i) => (i.userRole === "vendor" ? "" : (snap(i)?.rank ?? "No rank")) },
           { header: "Special flags", render: (i) => (i.userRole === "vendor" ? "" : snap(i)?.flags.join(", ") || "None") },
-          { header: "Decision", render: (i) => (i.decision ? DECISION_LABEL[i.decision] : "Not decided") },
+          { header: "Decision", render: (i) => decisionLabel(i) },
           { header: "Note", render: (i) => i.note ?? "" },
           { header: "Decided by", render: (i) => (i.decidedBy ? (names.get(i.decidedBy) ?? "") : "") },
           { header: "When", render: (i) => (i.decidedAt ? dateLabel(i.decidedAt) : "") },

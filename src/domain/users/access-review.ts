@@ -197,9 +197,16 @@ export async function keepAccessReviewItems(actor: Actor, tx: Tx, itemIds: unkno
   const plan = await planKeepItems(actor, tx, itemIds, now);
   const chosen = [...plan.keep, ...plan.excluded.filter((e) => include.includes(e.itemId))];
   const bulkId = uuidv7();
-  // Sequential: each decision is written, and the review completed after the last, in this transaction.
-  for (const c of chosen) await decideAccessReviewItem(actor, tx, c.itemId, { decision: "keep" }, now, { bulkId });
-  return { bulkId, kept: chosen.length, excluded: plan.excluded.length - (chosen.length - plan.keep.length) };
+  let kept = 0;
+  // Sequential: each decision is written, and the review completed after the last, in this transaction. An item
+  // another reviewer decided since the plan is left as they decided it.
+  for (const c of chosen) {
+    const [current] = await tx.select({ decision: accessReviewItems.decision }).from(accessReviewItems).where(eq(accessReviewItems.id, c.itemId)).for("update");
+    if (!current || current.decision) continue;
+    await decideAccessReviewItem(actor, tx, c.itemId, { decision: "keep" }, now, { bulkId });
+    kept += 1;
+  }
+  return { bulkId, kept, excluded: plan.excluded.filter((e) => !include.includes(e.itemId)).length };
 }
 
 export type ReviewChangeInput = { role?: StaffRole; rankId?: string | null; addFlagIds?: string[]; removeFlagIds?: string[]; reason: string; note?: string };
@@ -215,6 +222,8 @@ export async function changeThroughReview(actor: Actor, tx: Tx, itemId: string, 
   const [item] = await tx.select().from(accessReviewItems).where(eq(accessReviewItems.id, itemId));
   if (!item) throw new NotFoundError("Review item not found.");
   if (item.decision) throw new ValidationError("This item has already been decided.");
+  // Locked first, so the before snapshot cannot change under a concurrent edit until this commits.
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, item.userId)).for("update");
   const before = await accessSnapshot(tx, item.userId);
   if (before.role === "vendor") throw new ValidationError("Vendor logins have no role, rank or flags to change here.");
   const reason = typeof input.reason === "string" ? input.reason.trim() : "";
@@ -260,7 +269,8 @@ export async function accessReviewReminderRecipients(
 export type AccessReviewReport = {
   review: Review;
   items: (Item & { userName: string; userEmail: string; userRole: string })[];
-  counts: { keep: number; change: number; deactivate: number; pending: number };
+  /** `change` counts recorded access changes; `needsChange` counts a change decided with only a note (no change made). */
+  counts: { keep: number; change: number; needsChange: number; deactivate: number; pending: number };
 };
 
 export async function accessReviewReport(actor: Actor, tx: Tx, reviewId: string): Promise<AccessReviewReport> {
@@ -274,7 +284,7 @@ export async function accessReviewReport(actor: Actor, tx: Tx, reviewId: string)
     .where(eq(accessReviewItems.reviewId, reviewId))
     .orderBy(asc(users.name));
   const items = rows.map((r) => ({ ...r.item, userName: r.name, userEmail: r.email, userRole: r.role }));
-  const counts = { keep: 0, change: 0, deactivate: 0, pending: 0 };
-  for (const i of items) counts[i.decision ?? "pending"]++;
+  const counts = { keep: 0, change: 0, needsChange: 0, deactivate: 0, pending: 0 };
+  for (const i of items) counts[i.decision === "change" && !i.changes ? "needsChange" : (i.decision ?? "pending")]++;
   return { review, items, counts };
 }

@@ -153,14 +153,21 @@ export function EditDetail({ jobId, initial, date, options, seriesLater, started
     if (clearsConflicts(k)) guard.touch();
   };
   const locations = options.locations.filter((l) => l.vendorId === d.vendorId);
-  const timesChanged = d.startTime !== initial.startTime || d.endTime !== initial.endTime;
+  // Only the clock times that changed: a series edit sets each on every later detail, so an unchanged end time
+  // must not overwrite a later detail's own end.
+  const changedTimes = {
+    ...(d.startTime === initial.startTime ? {} : { startTime: d.startTime }),
+    ...(d.endTime === initial.endTime ? {} : { endTime: d.endTime }),
+  };
+  const timesChanged = Object.keys(changedTimes).length > 0;
   const changed = JSON.stringify(d) !== JSON.stringify(initial) || day !== date;
   const close = () => {
     setOpen(false);
     setD(initial);
     setDay(date);
     setScope("one");
-    guard.reset();
+    // The conflicts listed were for the discarded edit; the next save lists its own.
+    guard.touch();
   };
   if (!open)
     return (
@@ -180,7 +187,7 @@ export function EditDetail({ jobId, initial, date, options, seriesLater, started
         onSubmit={(e) => {
           e.preventDefault();
           guard.submitted();
-          const times = scope === "series" && timesChanged && !started ? { startTime: d.startTime, endTime: d.endTime } : undefined;
+          const times = scope === "series" && timesChanged && !started ? changedTimes : undefined;
           run(() => editDetailAction({ jobId, detail: d, date: day, scope, ...(times ? { times } : {}), ...(guard.override ? { conflictOverride: guard.override } : {}) }), () => {
             guard.reset();
             setOpen(false);

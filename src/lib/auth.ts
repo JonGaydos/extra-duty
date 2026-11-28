@@ -114,7 +114,8 @@ function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthP
           // A link sent before the account was turned off answers like an expired one.
           matcher: (ctx) => isResetUse(ctx.path),
           handler: createAuthMiddleware(async (ctx) => {
-            await dropResetTokenOfInactive(db, ctx.body?.token ?? ctx.params?.token);
+            // The endpoint's own order: the body's token, then the query string's; the link's path for GET.
+            await dropResetTokenOfInactive(db, ctx.body?.token || ctx.query?.token || ctx.params?.token);
           }),
         },
         {

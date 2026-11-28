@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { AddressStatus, SignInStatus, W9Status } from "@/domain/users/account-labels";
 import type { BulkPlan, BulkResult, BulkUserAction } from "@/domain/users/bulk";
 import { Button } from "@/ui/components/Button";
@@ -142,14 +142,14 @@ function ChangeFields({ d, set, flags, ranks, canAdmin, needsReason }: Readonly<
   );
 }
 
-function PlanView({ plan, busy, onRun, onBack }: Readonly<{ plan: BulkPlan; busy: boolean; onRun: (() => void) | null; onBack: () => void }>) {
+function PlanView({ plan, busy, onRun, onBack }: Readonly<{ plan: BulkPlan; busy: boolean; onRun: () => void; onBack: () => void }>) {
   return (
     <div className="flex flex-col gap-3 rounded-md border border-line p-3">
       <p className="m-0 font-semibold">{plan.summary}</p>
       {plan.apply.length ? <PeopleList title={`Will change (${plan.apply.length})`} people={plan.apply.map((p) => ({ ...p, note: p.change }))} /> : <Notice tone="warning">Nobody selected can take this change.</Notice>}
       {plan.skip.length ? <PeopleList title={`Skipped (${plan.skip.length})`} people={plan.skip.map((p) => ({ ...p, note: p.reason }))} /> : null}
       <div className="flex flex-wrap gap-2">
-        {plan.apply.length && onRun ? (
+        {plan.apply.length ? (
           <Button busy={busy} onClick={onRun}>
             {plan.apply.length === 1 ? "Change 1 person" : `Change ${plan.apply.length} people`}
           </Button>
@@ -165,15 +165,31 @@ function PlanView({ plan, busy, onRun, onBack }: Readonly<{ plan: BulkPlan; busy
 /** The bulk bar: choose the change, then a confirm step that lists who changes and who is skipped, then the result. */
 function BulkBar({ ids, flags, ranks, canAdmin, onDone }: Readonly<{ ids: string[]; flags: Option[]; ranks: Option[]; canAdmin: boolean; onDone: () => void }>) {
   const [d, setD] = useState<Draft>({ kind: "", flagId: "", rankId: "", role: "personnel", reason: "" });
-  const [plan, setPlan] = useState<BulkPlan | null>(null);
+  // The preview with the change and people it was asked for: Change runs exactly that, never a later draft.
+  const [planned, setPlanned] = useState<{ plan: BulkPlan; ids: string[]; action: BulkUserAction } | null>(null);
   const [result, setResult] = useState<BulkResult | null>(null);
   const { run, busy } = useCoordAction();
+  // Bumped on every edit, so a preview that answers after the draft changed is dropped.
+  const draftVersion = useRef(0);
   const action = toAction(d);
   const needsReason = d.kind === "rank" || d.kind === "role";
   const ready = !!action && (!needsReason || d.reason.trim().length > 0);
   const set = (patch: Partial<Draft>) => {
+    draftVersion.current += 1;
     setD({ ...d, ...patch });
-    setPlan(null);
+    setPlanned(null);
+  };
+  const review = (a: BulkUserAction) => {
+    const version = draftVersion.current;
+    const forIds = ids;
+    run(
+      () => bulkPlanAction(forIds, a),
+      (r) => {
+        if (draftVersion.current !== version) return;
+        setPlanned({ plan: JSON.parse(r.value ?? "null"), ids: forIds, action: a });
+      },
+      { refresh: false, quiet: true },
+    );
   };
 
   if (result) return <ResultCard result={result} onDone={onDone} />;
@@ -182,11 +198,16 @@ function BulkBar({ ids, flags, ranks, canAdmin, onDone }: Readonly<{ ids: string
     <Card tone="accent" as="div">
       <CardTitle>Change {ids.length === 1 ? "1 person" : `${ids.length} people`}</CardTitle>
       <ChangeFields d={d} set={set} flags={flags} ranks={ranks} canAdmin={canAdmin} needsReason={needsReason} />
-      {plan ? (
-        <PlanView plan={plan} busy={busy} onRun={action ? () => run(() => bulkRunAction(ids, action), (r) => setResult(JSON.parse(r.value ?? "null"))) : null} onBack={() => setPlan(null)} />
+      {planned ? (
+        <PlanView
+          plan={planned.plan}
+          busy={busy}
+          onRun={() => run(() => bulkRunAction(planned.ids, planned.action), (r) => setResult(JSON.parse(r.value ?? "null")))}
+          onBack={() => setPlanned(null)}
+        />
       ) : (
         <div className="flex flex-wrap gap-2">
-          <Button disabled={!ready} busy={busy} onClick={() => action && run(() => bulkPlanAction(ids, action), (r) => setPlan(JSON.parse(r.value ?? "null")), { refresh: false, quiet: true })}>
+          <Button disabled={!ready} busy={busy} onClick={() => action && review(action)}>
             Review change
           </Button>
           <Button variant="secondary" onClick={onDone}>

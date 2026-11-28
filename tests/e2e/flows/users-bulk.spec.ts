@@ -98,3 +98,40 @@ test("users: filter W-9 Missing, add Motors to five, see the address, send a res
     await expect(coordinator.getByRole("table", { name: "Changes made during the review" })).toContainText("Dog retired");
   });
 });
+
+test("users: a bulk preview that answers after the change was edited is dropped, and Change applies the change shown", async ({ agency, session }) => {
+  const p = await agency.addDeputy(`Fay Nowell ${agency.tag}`);
+  const coordinator = await session(agency.coordinator, { viewport: DESKTOP });
+  await coordinator.goto(`/admin/users?q=${agency.tag.toLowerCase()}`);
+  await coordinator.getByRole("table", { name: "Users" }).getByLabel(`Select ${p.name}`).check();
+  await coordinator.getByRole("button", { name: "Change selected" }).click();
+  const bar = coordinator.locator("div").filter({ has: coordinator.getByRole("heading", { name: "Change 1 person" }) }).last();
+  await bar.getByLabel("Change", { exact: true }).selectOption("flag_add");
+  await bar.getByLabel("Special flag").selectOption({ label: "Motors" });
+
+  // Hold the first preview's answer until the change has been edited.
+  let hold = true;
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await coordinator.route("**/admin/users**", async (route) => {
+    if (hold && route.request().method() === "POST" && route.request().headers()["next-action"]) {
+      hold = false;
+      await held;
+    }
+    await route.continue();
+  });
+  const answered = coordinator.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"]);
+  await bar.getByRole("button", { name: "Review change" }).click();
+  await bar.getByLabel("Special flag").selectOption({ label: "K9" });
+  release();
+  await answered;
+  await expect(bar.getByText("Will change (1)")).toHaveCount(0);
+
+  await bar.getByRole("button", { name: "Review change" }).click();
+  await expect(bar.getByText("Will change (1)")).toBeVisible();
+  await expect(bar).toContainText("K9");
+  await bar.getByRole("button", { name: "Change 1 person" }).click();
+  await expect(coordinator.getByRole("heading", { name: /: done$/ })).toBeVisible();
+  const held2 = await sql<{ name: string }>("select q.name from user_qualifications uq join qualifications q on q.id = uq.qualification_id where uq.user_id = $1 and uq.revoked_at is null", [p.id]);
+  expect(held2.map((r) => r.name)).toEqual(["K9"]);
+});

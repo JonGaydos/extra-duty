@@ -255,7 +255,7 @@ function W9Card({ rec, history, today }: Readonly<{ rec: UserRec; history: W9His
         // The form beside the decision: the W-9 on the left, Approve and Reject on the right (stacked on a phone).
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
           <W9ReviewViewer userId={u.id} w9Id={latest.id} title={`W-9 for ${u.name}, waiting for review`} />
-          <W9Review w9Id={latest.id} name={u.name} today={today} uploadedOn={agencyDayKey(latest.uploadedAt)} />
+          <W9Review key={latest.id} w9Id={latest.id} name={u.name} today={today} uploadedOn={agencyDayKey(latest.uploadedAt)} />
         </div>
       ) : null}
       {older.length ? (

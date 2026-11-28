@@ -86,6 +86,7 @@ describe("access review", () => {
     expect(await db.transaction((tx) => accessReviewReminderRecipients(tx))).toBeNull();
 
     const report = await db.transaction((tx) => accessReviewReport(coordinator, tx, review.id));
-    expect(report.counts).toEqual({ keep: 1, change: 1, deactivate: 1, pending: 0 });
+    // A change decided with no recorded access change counts as Needs change.
+    expect(report.counts).toEqual({ keep: 1, change: 0, needsChange: 1, deactivate: 1, pending: 0 });
   });
 });

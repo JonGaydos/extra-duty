@@ -336,23 +336,19 @@ export async function editOne(actor: Actor, tx: Tx, before: Job, patch: Partial<
   let change: JobChange | null = null;
   let conflicts: ScheduleConflict[] = [];
   let resolved = true;
-  const job = await updateOne(
-    actor,
-    tx,
-    before,
-    patch,
-    await getSettings(tx),
+  const job = await updateOne(actor, tx, before, patch, {
+    settings: await getSettings(tx),
     positions,
     scope,
-    (c) => {
+    collect: (c) => {
       change = c;
     },
-    (c, ok) => {
+    onConflicts: (c, ok) => {
       conflicts = c;
       resolved = ok;
     },
-    true,
-  );
+    collectConflicts: true,
+  });
   return { job, change, conflicts, resolved };
 }
 
@@ -487,16 +483,19 @@ async function auditRate(actor: Actor, tx: Tx, before: Job, after: Job, rateChan
   }
 }
 
-/** The lines of the change alert. Quick and bulk edit (collecting) also tell people when the positions or description changed. */
-function changeDetails(before: Job, after: Job, rateChanged: boolean, positionsChanged: boolean, collecting: boolean): string[] {
+/**
+ * The lines of the change alert. With `content` (quick and bulk edit, and the detail's edit form) they also tell
+ * people when the positions or description changed.
+ */
+function changeDetails(before: Job, after: Job, rateChanged: boolean, positionsChanged: boolean, content: boolean): string[] {
   const details: string[] = [];
   if (rateChanged) details.push(`The hourly rate changed from ${money(before.rateCents)} to ${money(after.rateCents)}.`);
   if (after.startAt.getTime() !== before.startAt.getTime() || after.endAt.getTime() !== before.endAt.getTime()) {
     details.push(`The time changed to ${when(after.startAt)} to ${when(after.endAt)}.`);
   }
   if (after.locationId !== before.locationId) details.push("The location changed.");
-  if (collecting && positionsChanged) details.push("The positions changed.");
-  if (collecting && after.description !== before.description) details.push("The description changed.");
+  if (content && positionsChanged) details.push("The positions changed.");
+  if (content && after.description !== before.description) details.push("The description changed.");
   return details;
 }
 
@@ -568,23 +567,24 @@ async function applySafetyEdit(actor: Actor, tx: Tx, before: Job, after: Job, sa
   }
 }
 
-async function updateOne(
-  actor: Actor,
-  tx: Tx,
-  before: Job,
-  patch: Partial<JobInput>,
-  settings: AgencySettings,
-  positions: Normalized[] | null,
-  scope: "one" | "series",
-  collect?: (c: JobChange) => void,
-  onConflicts?: (c: ScheduleConflict[], resolved: boolean) => void,
+type UpdateOneOptions = {
+  settings: AgencySettings;
+  positions: Normalized[] | null;
+  scope: "one" | "series";
+  collect?: (c: JobChange) => void;
+  onConflicts?: (c: ScheduleConflict[], resolved: boolean) => void;
   /**
    * Quick and bulk edit: never throw on deputy conflicts; save past them and report whether a valid override covered
    * them, so the caller checks every detail in save order and refuses the whole edit (rolling it back) if any is
    * unresolved. Never set from a client.
    */
-  collectConflicts = false,
-): Promise<Job> {
+  collectConflicts?: boolean;
+  /** Also alert a positions or description change (always on when collecting). */
+  alertContent?: boolean;
+};
+
+async function updateOne(actor: Actor, tx: Tx, before: Job, patch: Partial<JobInput>, o: UpdateOneOptions): Promise<Job> {
+  const { settings, positions, scope, collect, onConflicts, collectConflicts = false } = o;
   assertJobEditable(before, patch);
 
   const vendor = await assertEditRefs(tx, before, patch);
@@ -618,7 +618,7 @@ async function updateOne(
 
   if (Object.keys(set).length || positionsChanged) await auditJobUpdate(actor, tx, before, after, positionsChanged ? positionsBefore : null);
   await auditRate(actor, tx, before, after, rateChanged, Boolean(hasSignups));
-  await alertChange(tx, before, after, changeDetails(before, after, rateChanged, positionsChanged, Boolean(collect)), collect);
+  await alertChange(tx, before, after, changeDetails(before, after, rateChanged, positionsChanged, Boolean(collect) || Boolean(o.alertContent)), collect);
   if (patch.safety) await applySafetyEdit(actor, tx, before, after, patch.safety, Boolean(hasSignups));
   if (scope === "one" && patch.confidential !== undefined && patch.confidential !== after.confidential) {
     after = await setConfidential(actor, tx, before.id, patch.confidential, patch.confidentialReason ?? "");
@@ -631,13 +631,13 @@ async function updateOne(
  * in the same series; times cannot be changed that way. Rate and safety changes on
  * a job with sign-ups write audit rows. A change to the rate, times, location or officer safety alerts the job's audience.
  */
-export async function updateJob(actor: Actor, tx: Tx, id: string, patch: Partial<JobInput>, scope: "one" | "series"): Promise<Job[]> {
+export async function updateJob(actor: Actor, tx: Tx, id: string, patch: Partial<JobInput>, scope: "one" | "series", opts: { alertContent?: boolean } = {}): Promise<Job[]> {
   assertCan(actor, "job.update", { vendorId: await jobVendorId(tx, id) });
-  return updateJobUnchecked(actor, tx, id, patch, scope);
+  return updateJobUnchecked(actor, tx, id, patch, scope, opts);
 }
 
 /** updateJob without the policy check, for services that have authorized the actor themselves (vendor portal). */
-export async function updateJobUnchecked(actor: Actor, tx: Tx, id: string, patch: Partial<JobInput>, scope: "one" | "series"): Promise<Job[]> {
+export async function updateJobUnchecked(actor: Actor, tx: Tx, id: string, patch: Partial<JobInput>, scope: "one" | "series", opts: { alertContent?: boolean } = {}): Promise<Job[]> {
   const first = await getRow(tx, id);
   let targets = [first];
   if (scope === "series" && first.seriesId) {
@@ -654,7 +654,7 @@ export async function updateJobUnchecked(actor: Actor, tx: Tx, id: string, patch
   const positions = patch.positions ? await normalizePositions(tx, patch.positions, settings) : null;
   const out: Job[] = [];
   // Sequential: each detail of the series is saved in order in this transaction.
-  for (const t of targets) out.push(await updateOne(actor, tx, t, patch, settings, positions, scope));
+  for (const t of targets) out.push(await updateOne(actor, tx, t, patch, { settings, positions, scope, alertContent: opts.alertContent }));
   return out;
 }
 

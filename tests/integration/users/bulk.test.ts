@@ -212,4 +212,42 @@ describe("Users list statuses, bulk changes and staff account actions", () => {
     await expect(db.transaction((tx) => updateMailingAddressFor(coordinator, tx, people[3], "x".repeat(501)))).rejects.toBeInstanceOf(ValidationError);
     await expect(db.transaction((tx) => updateMailingAddressFor(coordinator, tx, admin.userId, "1 A St, B, FL 32400"))).rejects.toBeInstanceOf(ForbiddenError);
   });
+
+  test("a person whose transaction fails before the read is reported as skipped, and the rest still change", async () => {
+    const { db } = get();
+    const a = (await makeUser(db, "personnel", "txfail-a@example.test")).row.id;
+    const b = (await makeUser(db, "personnel", "txfail-b@example.test")).row.id;
+    const [first] = (await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, [a, b]))).sort((x, y) => x.name.localeCompare(y.name));
+    let calls = 0;
+    // The first transaction loads the people; the next is the first person's, which fails before it reads them.
+    const failing: typeof runTx = (fn) => {
+      calls += 1;
+      return calls === 2 ? Promise.reject(new Error("connection lost")) : runTx(fn);
+    };
+    const r = await runBulk(admin, failing, [a, b], { kind: "flag_add", qualificationId: k9 });
+    expect(r.skipped).toEqual([expect.objectContaining({ id: first.id, reason: "This could not be changed. Try again." })]);
+    expect(r.changed.map((p) => p.id)).toEqual([a, b].filter((id) => id !== first.id));
+  });
+
+  test("a staff password reset waits for a deactivation in progress, then is refused", async () => {
+    const { db } = get();
+    const target = (await makeUser(db, "personnel", "race-reset@example.test")).row.id;
+    let reset: Promise<void> | undefined;
+    let settled = false;
+    await db.transaction(async (tx) => {
+      await tx.update(users).set({ active: false }).where(eq(users.id, target));
+      reset = db.transaction((t2) => sendStaffPasswordReset(admin, t2, target));
+      reset.then(
+        () => (settled = true),
+        () => (settled = true),
+      );
+      await new Promise((r) => setTimeout(r, 500));
+      // The reset must not have read the row before this deactivation commits.
+      expect(settled).toBe(false);
+    });
+    await expect(reset!).rejects.toThrow("This account is turned off");
+    const tokens = await db.select().from(verifications).where(eq(verifications.value, target));
+    expect(tokens).toEqual([]);
+  });
 });
+
