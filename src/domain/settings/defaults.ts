@@ -60,6 +60,7 @@ export const DEFAULT_SETTINGS: AgencySettings = {
   vendorCanSetRate: false,
   vendorSeesAssignedNames: true,
   personnelCanMessageAll: true,
+  mapProvider: { provider: "osm", browserKeyEnc: "", serverKeyEnc: "" },
   mapTileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   mapAttribution: "© OpenStreetMap contributors",
   /**

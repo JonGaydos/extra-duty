@@ -102,3 +102,28 @@ export async function sendTestEmailAction(): Promise<ActionResult> {
     return { ok: true, message: `Test email sent to ${to}.` };
   }, false);
 }
+
+export type MapProviderForm = { provider: string; browserKey: string; serverKey: string; clearServerKey: boolean };
+
+/**
+ * Saves the map provider (admins only, audited). The Google keys are write-only, as the email password is: a blank
+ * field keeps the saved key. Google needs a browser key; without one it is refused rather than saved half done.
+ */
+export async function saveMapProviderAction(f: MapProviderForm): Promise<ActionResult> {
+  return systemAct(async (actor, tx): Promise<ActionResult> => {
+    if (f.provider !== "osm" && f.provider !== "google") return { ok: false, error: "Choose OpenStreetMap or Google.", fields: { provider: "Choose a provider." } };
+    const current = (await getSettings(tx)).mapProvider;
+    if (f.provider === "google" && !f.browserKey.trim() && !current.browserKeyEnc) {
+      return { ok: false, error: "Enter the browser key to use Google. Nothing was saved.", fields: { browserKey: "Enter the browser key." } };
+    }
+    await updateSettings(actor, tx, {
+      mapProvider: {
+        provider: f.provider,
+        ...secretPatch("browserKey", false, f.browserKey.trim()),
+        ...secretPatch("serverKey", f.clearServerKey, f.serverKey.trim()),
+      },
+    });
+    return { ok: true, message: f.provider === "google" ? "Map settings saved. Maps and address checks use Google." : "Map settings saved. Maps and address checks use OpenStreetMap." };
+  });
+}
+

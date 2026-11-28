@@ -8,7 +8,7 @@
 type Env = Record<string, string | undefined>;
 
 /** Settings that hold a web address. VAPID_SUBJECT may also be a mailto: address. */
-const URL_SETTINGS = new Set(["APP_URL", "BETTER_AUTH_URL", "S3_ENDPOINT", "VAPID_SUBJECT", "MAP_TILE_URL", "NOMINATIM_URL"]);
+const URL_SETTINGS = new Set(["APP_URL", "BETTER_AUTH_URL", "S3_ENDPOINT", "VAPID_SUBJECT", "MAP_TILE_URL", "NOMINATIM_URL", "GOOGLE_MAPS_JS_URL", "GOOGLE_GEOCODE_URL"]);
 
 /** Settings the app runs without. Passwords are left out: a real password may start with "#". */
 const OPTIONAL_SETTINGS = [

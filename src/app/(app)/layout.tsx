@@ -13,6 +13,8 @@ import { TopNav } from "@/ui/shell/TopNav";
 import { MapsPreferenceProvider } from "@/ui/components/MapsLink";
 import { MapConfigProvider } from "@/ui/components/MapConfig";
 import { getSettings } from "@/domain/settings/settings";
+import { mapConfigFor } from "@/domain/settings/map-provider";
+import { googleKeyProblem } from "@/domain/vendors/geocode";
 import { agencyLogoInfo } from "@/domain/settings/logo";
 import { THEME_COOKIE, ThemeSync, parseTheme } from "@/ui/theme";
 import { trainingConfigured } from "@/db/client";
@@ -50,7 +52,8 @@ export default async function AppLayout({ children }: Readonly<{ children: React
     logo: await agencyLogoInfo(tx).catch(() => null),
   }));
   const ack = ackBannerText(acks);
-  const mapConfig = { tileUrl: settings.mapTileUrl, attribution: settings.mapAttribution, center: settings.mapDefaultCenter };
+  // The browser key only (a public key, restricted by website); a refused server key shows staff a warning too.
+  const mapConfig = mapConfigFor(settings, { staff, extraWarning: googleKeyProblem()?.message });
 
   return (
     <MapsPreferenceProvider initial={profile.mapsApp}>

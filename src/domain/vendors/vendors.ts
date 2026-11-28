@@ -17,6 +17,7 @@ import { geocodeAddress } from "./geocode";
 import { outsideRange, rateRangeMessage } from "../jobs/rate";
 import type { SendSchedule } from "../invoices/send-schedule";
 import { getSettings } from "../settings/settings";
+import { geocoderFor } from "../settings/map-provider";
 import { cleanChangedContactName, cleanContactName } from "../contact-name";
 import { cleanChangedPhone, cleanPhone } from "../phone";
 import { isEmail } from "@/lib/is-email";
@@ -279,12 +280,12 @@ export async function resolvePaymentHold(
 export type LocationInput = { name: string; address: string | null; notes?: string | null; pin?: { lat: number; lng: number; source: "auto" | "manual" } | null };
 
 /** The pin columns for an address: the field's pin when it sent one, else a lookup that may find nothing. */
-async function pinFor(address: string | null, pin: LocationInput["pin"]) {
+async function pinFor(tx: Tx, address: string | null, pin: LocationInput["pin"]) {
   if (pin) {
     checkCoords(pin.lat, pin.lng);
     return { lat: pin.lat, lng: pin.lng, geocodeSource: pin.source };
   }
-  const found = address && pin === undefined ? await geocodeAddress(address) : null;
+  const found = address && pin === undefined ? await geocodeAddress(address, geocoderFor(await getSettings(tx))) : null;
   return { lat: found?.lat ?? null, lng: found?.lng ?? null, geocodeSource: "auto" as const };
 }
 
@@ -314,7 +315,7 @@ export async function addLocation(actor: Actor, tx: Tx, vendorId: string, input:
   const address = cleanText(input.address);
   const [row] = await tx
     .insert(vendorLocations)
-    .values({ vendorId, name, address, ...(await pinFor(address, input.pin)), notes: cleanText(input.notes) })
+    .values({ vendorId, name, address, ...(await pinFor(tx, address, input.pin)), notes: cleanText(input.notes) })
     .returning();
   await recordAudit(tx, { actor, action: "vendor_location.create", entityType: "vendor_location", entityId: row.id, before: null, after: row });
   return row;
@@ -332,9 +333,9 @@ export async function updateLocation(actor: Actor, tx: Tx, locationId: string, i
   const address = input.address === undefined ? before.address : cleanText(input.address);
   if (address !== before.address) {
     // A new address makes the old pin (automatic or manual) stale.
-    Object.assign(patch, { address, ...(await pinFor(address, input.pin)) });
+    Object.assign(patch, { address, ...(await pinFor(tx, address, input.pin)) });
   } else if (input.pin && (input.pin.lat !== before.lat || input.pin.lng !== before.lng || input.pin.source !== before.geocodeSource)) {
-    Object.assign(patch, await pinFor(address, input.pin));
+    Object.assign(patch, await pinFor(tx, address, input.pin));
   }
   if (Object.keys(patch).length === 0) return before;
   const [after] = await tx.update(vendorLocations).set(patch).where(eq(vendorLocations.id, locationId)).returning();

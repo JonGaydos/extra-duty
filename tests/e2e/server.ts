@@ -84,7 +84,7 @@ try {
 mkdirSync("test-results", { recursive: true });
 const log = openSync("test-results/e2e-server.log", "w");
 const nominatim = await startFakeNominatim(E2E.nominatimPort);
-const env = { ...process.env, ...E2E.appEnv, ...(stagingDemo ? { APP_ENV: "staging", STORAGE_LOCAL_DIR: "test-results/e2e-storage" } : {}), DATABASE_URL: tdb.url, NEXT_DIST_DIR: ".next-e2e", NOMINATIM_URL: `http://127.0.0.1:${E2E.nominatimPort}/search` };
+const env = { ...process.env, ...E2E.appEnv, ...(stagingDemo ? { APP_ENV: "staging", STORAGE_LOCAL_DIR: "test-results/e2e-storage" } : {}), DATABASE_URL: tdb.url, NEXT_DIST_DIR: ".next-e2e", NOMINATIM_URL: `http://127.0.0.1:${E2E.nominatimPort}/search`, GOOGLE_MAPS_JS_URL: `http://127.0.0.1:${E2E.nominatimPort}/maps/api/js`, GOOGLE_GEOCODE_URL: `http://127.0.0.1:${E2E.nominatimPort}/maps/api/geocode/json` };
 // E2E_REUSE_BUILD=1 starts the last e2e build as is (faster reruns); leave it off after changing app code.
 // The repository root, from this file, so the Next binary is found by an absolute path.
 const nextBin = resolve(fileURLToPath(new URL("../..", import.meta.url)), "node_modules/.bin/next");

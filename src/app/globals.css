@@ -36,9 +36,17 @@
     background: var(--color-surface);
     color: var(--color-ink);
   }
-  .ed-map .leaflet-marker-icon:focus-visible {
+  /* Pins on a Google map: the same pill, placed by the map, dragged by its own pointer handling. */
+  .ed-map .ed-gpin {
+    cursor: pointer;
+    touch-action: none;
+    white-space: nowrap;
+  }
+  .ed-map .leaflet-marker-icon:focus-visible,
+  .ed-map .ed-gpin:focus-visible {
     outline: none;
   }
+  .ed-map .ed-gpin:focus-visible .ed-pin-label,
   .ed-map .leaflet-marker-icon:focus-visible .ed-pin-label {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;

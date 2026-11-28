@@ -390,7 +390,11 @@ export const routes = define({
   "POST /deputy-notes/{id}/retire": { tag: "Deputy notes", summary: "Retire a note", response: record("The note.") },
 
   // Geocoding
-  "GET /geocode": { tag: "Places", summary: "Look an address up on OpenStreetMap", query: z.object({ q: z.string().optional() }).loose(), response: z.object({ status: z.enum(["match", "none", "unavailable"]), match: z.unknown() }) },
+  "GET /geocode": {
+    tag: "Places",
+    summary: "Look an address up",
+    description: "On the agency's map provider: OpenStreetMap, or Google when an admin chose it. `osm=1` asks OpenStreetMap whatever the provider (the address field sends it when its Google map fell back, so maps and lookups stay together).",
+    query: z.object({ q: z.string().optional(), osm: z.enum(["1"]).optional() }).loose(), response: z.object({ status: z.enum(["match", "none", "unavailable"]), match: z.unknown() }) },
 
   // Messages
   "GET /messages": { tag: "Messages", summary: "Inbox", query: z.object({ text: z.string().optional(), unreadOnly: bool.optional(), page: page.optional() }).loose(), response: anything("A page of the inbox.") },

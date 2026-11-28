@@ -107,7 +107,7 @@ function PositionRates({ card }: Readonly<{ card: JobCard }>) {
 }
 
 /** Officer safety notes and addresses, each with who added or edited it and a map. */
-export function SafetyCard({ safety, tileUrl, attribution }: Readonly<{ safety: Safety; tileUrl: string; attribution: string }>) {
+export function SafetyCard({ safety }: Readonly<{ safety: Safety }>) {
   return (
     <Card tone="danger" aria-labelledby="safety-title">
       <h2 id="safety-title" className="m-0 flex items-center gap-2 text-title font-semibold text-danger-ink md:text-base">
@@ -131,7 +131,7 @@ export function SafetyCard({ safety, tileUrl, attribution }: Readonly<{ safety: 
               </span>
               <MapsLink address={a.address} lat={a.lat} lng={a.lng} />
               {a.lat !== null && a.lng !== null ? (
-                <SafetyMap tileUrl={tileUrl} attribution={attribution} pin={{ id: a.id, lat: a.lat, lng: a.lng, label: "Safety", name: `Officer safety address: ${a.address}`, tone: "safety" }} />
+                <SafetyMap pin={{ id: a.id, lat: a.lat, lng: a.lng, label: "Safety", name: `Officer safety address: ${a.address}`, tone: "safety" }} />
               ) : null}
             </li>
           ))}

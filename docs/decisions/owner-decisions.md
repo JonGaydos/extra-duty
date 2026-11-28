@@ -21,6 +21,11 @@ Decisions and requests from the owner made during the build, from 2026-11-23 on.
   - Addresses are checked against OpenStreetMap only. The field offers "Did you mean", or "Keep as entered" with a "Not verified" badge, and never blocks saving.
   - Detail and safety addresses have a pin that can be dragged.
   - Address links offer Google Maps, Apple Maps and OpenStreetMap, with "Remember my choice".
+- **Google Maps as an optional map provider (2026-11-28).** Management, Map has a "Map provider" choice, OpenStreetMap (the default) or Google, admin only and audited. This changes "Addresses are checked against OpenStreetMap only" (2026-11-24).
+  - With Google, maps and address checks switch together, as Google's terms require: every map (the Map page, officer safety maps and the address pin maps) is a Google map with Street, Satellite and Hybrid; address checks use Google Geocoding; single-line address fields offer Places suggestions as the person types; Google's own credits replace the OpenStreetMap attribution. Draggable pins, keyboard pin moves, Ctrl + wheel zoom and Open in Maps links work as before.
+  - The browser key (public by design, restricted by website in Google's console) and an optional server key for geocoding (restricted by IP address) are stored encrypted like the email password, shown back only as set or not set, and never in the audit log; the server key never reaches the browser. Without a server key, lookups use the browser key.
+  - With no key, a key that cannot be read or a key Google refuses, maps and lookups fall back to OpenStreetMap together, with a warning only coordinators and admins see. Saving is never blocked.
+  - The operations guide covers the billing account, key restrictions, a budget cap, privacy (addresses go to Google) and that Google's pricing changes.
 - **Phone numbers and contacts (2026-11-24).**
   - Every phone field formats as ###-###-#### and must have 10 digits.
   - Contact names must contain a letter.

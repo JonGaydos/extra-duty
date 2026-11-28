@@ -100,6 +100,8 @@ export const agencySettingsSchema = z.object({
   vendorCanSetRate: z.boolean(),
   vendorSeesAssignedNames: z.boolean(),
   personnelCanMessageAll: z.boolean(),
+  /** OpenStreetMap or Google for maps and address checks together; the Google keys are stored encrypted. Admins only. */
+  mapProvider: z.object({ provider: z.enum(["osm", "google"]), browserKeyEnc: z.string(), serverKeyEnc: z.string() }),
   mapTileUrl: z.string().min(1),
   mapAttribution: z.string(),
   mapDefaultCenter: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), zoom: int.min(1).max(19) }),
@@ -141,12 +143,13 @@ export type AgencySettings = z.infer<typeof agencySettingsSchema>;
 type SettingKey = keyof AgencySettings;
 
 /** Keys only admins may change. Every other key is open to coordinators and admins. */
-const ADMIN_SETTING_KEYS = ["email", "security"] as const satisfies readonly SettingKey[];
+const ADMIN_SETTING_KEYS = ["email", "security", "mapProvider"] as const satisfies readonly SettingKey[];
 
 type DeepPartial<T> = T extends readonly unknown[] ? T : T extends object ? { [K in keyof T]?: DeepPartial<T[K]> } : T;
 
-/** Plaintext `password` and `apiKey` are accepted on input and stored encrypted. */
-export type SettingsPatch = DeepPartial<Omit<AgencySettings, "email">> & {
+/** Plaintext `password`, `apiKey` and the Google keys are accepted on input and stored encrypted. */
+export type SettingsPatch = DeepPartial<Omit<AgencySettings, "email" | "mapProvider">> & {
+  mapProvider?: { provider?: AgencySettings["mapProvider"]["provider"]; browserKey?: string; serverKey?: string };
   email?: DeepPartial<AgencySettings["email"]> & {
     apiKey?: string;
     smtp?: DeepPartial<AgencySettings["email"]["smtp"]> & { password?: string };
@@ -203,6 +206,7 @@ function maskSecrets(s: AgencySettings, prev?: AgencySettings): AgencySettings {
   return {
     ...s,
     email: { ...s.email, apiKeyEnc: mask(s.email.apiKeyEnc, prev?.email.apiKeyEnc), smtp: { ...s.email.smtp, passwordEnc: mask(s.email.smtp.passwordEnc, prev?.email.smtp.passwordEnc) } },
+    mapProvider: { ...s.mapProvider, browserKeyEnc: mask(s.mapProvider.browserKeyEnc, prev?.mapProvider.browserKeyEnc), serverKeyEnc: mask(s.mapProvider.serverKeyEnc, prev?.mapProvider.serverKeyEnc) },
   };
 }
 
@@ -312,6 +316,16 @@ function storedEmail(patchEmail: NonNullable<SettingsPatch["email"]>): Record<st
   return email;
 }
 
+/** The map provider patch as stored: a new Google key encrypted, an empty one cleared, an absent one kept. */
+function storedMapProvider(patch: NonNullable<SettingsPatch["mapProvider"]>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (patch.provider !== undefined) out.provider = patch.provider;
+  const key = (v: unknown) => (typeof v === "string" && v.trim() ? encryptSecret(v.trim()) : "");
+  if (patch.browserKey !== undefined) out.browserKeyEnc = key(patch.browserKey);
+  if (patch.serverKey !== undefined) out.serverKeyEnc = key(patch.serverKey);
+  return out;
+}
+
 /**
  * updateSettings with its side effects reported: when the release day or time changes, details that have not
  * opened yet get new release dates and `releaseDatesMoved` says how many (null when release did not change).
@@ -324,6 +338,7 @@ export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): 
   const toMerge: Record<string, unknown> = { ...patch };
   if (patch.agency?.phone !== undefined) toMerge.agency = { ...patch.agency, phone: cleanChangedPhone(patch.agency.phone, before.agency.phone) ?? "" };
   if (patch.email) toMerge.email = storedEmail(patch.email);
+  if (patch.mapProvider) toMerge.mapProvider = storedMapProvider(patch.mapProvider);
 
   const merged = deepMerge(before as unknown as Record<string, unknown>, toMerge);
   if (merged.signupWarningText !== before.signupWarningText) {
@@ -365,6 +380,11 @@ export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): 
       before: { signInCodes: before.security.signInCodes },
       after: { signInCodes: after.security.signInCodes },
     });
+  }
+  if (JSON.stringify(after.mapProvider) !== JSON.stringify(before.mapProvider)) {
+    // Its own entry, so a change of map provider or key is easy to find. Keys show only as set or changed.
+    const masked = maskSecrets(after, before).mapProvider;
+    await recordAudit(tx, { actor, action: "settings.map_provider", entityType: "settings", entityId: id, before: { mapProvider: maskSecrets(before).mapProvider }, after: { mapProvider: masked } });
   }
   let releaseDatesMoved: number | null = null;
   if (after.releaseDayOfMonth !== before.releaseDayOfMonth || after.releaseTime !== before.releaseTime) {

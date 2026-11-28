@@ -15,10 +15,13 @@ export const GEOCODE_PER_USER_PER_MINUTE = 20;
 const MATCH_TTL_MS = 24 * 3_600_000;
 const MISS_TTL_MS = 3_600_000;
 const DEFAULT_ENDPOINT = "https://nominatim.openstreetmap.org/search";
+const GOOGLE_ENDPOINT = "https://maps.googleapis.com/maps/api/geocode/json";
 /** Generic on purpose: no person, email or agency name goes to the outside service. */
 const USER_AGENT = "Signal90/1.0";
 
 export type LatLng = { lat: number; lng: number };
+/** Where lookups go: OpenStreetMap Nominatim, or Google Geocoding with the agency's server key. */
+export type GeocodeProvider = { kind: "osm" } | { kind: "google"; key: string };
 type GeocodeMatch = LatLng & { label: string };
 export type Lookup = { status: "match"; match: GeocodeMatch } | { status: "none" } | { status: "unavailable" };
 
@@ -29,10 +32,18 @@ let lastStart = 0;
 let waiting = 0;
 let queue: Promise<void> = Promise.resolve();
 const perUser = new Map<string, number[]>();
+/** The last time Google refused the server key, for the staff warning; cleared by an answer it accepts. */
+let keyProblem: { at: Date; message: string } | null = null;
+
+/** Why Google refused the key on the last lookup, or null. Never holds the key. */
+export function googleKeyProblem(): { at: Date; message: string } | null {
+  return keyProblem;
+}
 
 /** Test hook: clears the cache and rate-limit state, optionally shortening the spacing. */
 export function resetGeocoder(opts: { intervalMs?: number } = {}): void {
   cache.clear();
+  keyProblem = null;
   intervalMs = opts.intervalMs ?? GEOCODE_MIN_INTERVAL_MS;
   lastStart = 0;
   waiting = 0;
@@ -93,19 +104,77 @@ function parse(body: unknown): GeocodeMatch | null {
   return { lat, lng, label: matchLabel(first) ?? "" };
 }
 
+/** Google's answer: the first result's address without the country, and its point. */
+function parseGoogle(body: { results?: unknown }): GeocodeMatch | null {
+  const first = Array.isArray(body.results) ? (body.results[0] as { formatted_address?: unknown; geometry?: { location?: { lat?: unknown; lng?: unknown } } } | undefined) : undefined;
+  const lat = Number(first?.geometry?.location?.lat);
+  const lng = Number(first?.geometry?.location?.lng);
+  if (!first || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  const label = typeof first.formatted_address === "string" ? first.formatted_address.replace(/,\s*USA$/, "") : "";
+  return { lat, lng, label };
+}
+
+/**
+ * One Google Geocoding request (US addresses). Refused keys are remembered for the staff warning (without the key) and
+ * answer "denied", so the caller can fall back to OpenStreetMap; anything else that fails answers "unavailable".
+ */
+async function googleLookup(address: string, key: string, signal: AbortSignal): Promise<Lookup | "denied"> {
+  const endpoint = process.env.GOOGLE_GEOCODE_URL || GOOGLE_ENDPOINT;
+  const url = `${endpoint}?address=${encodeURIComponent(address)}&components=country:US&key=${encodeURIComponent(key)}`;
+  const res = await fetch(url, { headers: { Accept: "application/json" }, signal });
+  if (!res.ok) return { status: "unavailable" };
+  const body = (await res.json()) as { status?: unknown; results?: unknown };
+  if (body.status === "REQUEST_DENIED") {
+    keyProblem = { at: new Date(), message: "Google refused the server key for address checks, so they use OpenStreetMap. Check the key and its restrictions in Google's console." };
+    return "denied";
+  }
+  if (body.status === "ZERO_RESULTS") {
+    keyProblem = null;
+    return { status: "none" };
+  }
+  if (body.status !== "OK") return { status: "unavailable" };
+  keyProblem = null;
+  const match = parseGoogle(body);
+  return match ? { status: "match", match } : { status: "none" };
+}
+
+/** A Google lookup with the person's allowance, the cache and a time limit; a refused key falls back to OpenStreetMap. */
+async function lookupGoogle(address: string, cacheKey: string, apiKey: string, user: string | undefined): Promise<Lookup> {
+  if (user !== undefined && !takeUserLookup(user)) return { status: "unavailable" };
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), GEOCODE_TIMEOUT_MS);
+  try {
+    const r = await googleLookup(address.trim(), apiKey, abort.signal);
+    // The person's allowance was already taken for this lookup.
+    if (r === "denied") return await lookupAddress(address);
+    if (r.status !== "unavailable") remember(`google:${cacheKey}`, r);
+    return r;
+  } catch {
+    return { status: "unavailable" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Looks an address up on OpenStreetMap Nominatim (US addresses). At most one request per second across the whole
  * server, matches cached for a day and misses for an hour. Every lookup answers within 7 seconds: a turn more than
  * 5 seconds off answers at once, and the request's own timeout (5 seconds) shrinks to fit. With `user`, one person
  * gets at most 20 lookups a minute. A failure, a timeout, a full queue or a used-up allowance answers
  * "unavailable" and is not cached: the address field shows Not verified and saving still goes ahead.
+ *
+ * With `provider` Google, it asks Google Geocoding instead: no one-a-second spacing (Google's limits are per key), the
+ * same per-person allowance, cache and time limit, and a key Google refuses falls back to OpenStreetMap for that
+ * lookup (googleKeyProblem then says why, for staff). Nothing about the person goes to either service.
  */
-export async function lookupAddress(address: string, opts: { user?: string } = {}): Promise<Lookup> {
+export async function lookupAddress(address: string, opts: { user?: string; provider?: GeocodeProvider } = {}): Promise<Lookup> {
   const started = Date.now();
+  const google = opts.provider?.kind === "google" ? opts.provider : null;
   const key = address.trim().replace(/\s+/g, " ").toLowerCase();
   if (!key) return { status: "none" };
-  const hit = cached(key);
+  const hit = cached(google ? `google:${key}` : key);
   if (hit) return hit;
+  if (google) return lookupGoogle(address, key, google.key, opts.user);
   if (waiting >= GEOCODE_MAX_WAITING || turnWait() > MAX_TURN_WAIT_MS) return { status: "unavailable" };
   if (opts.user !== undefined && !takeUserLookup(opts.user)) return { status: "unavailable" };
   await takeTurn();
@@ -132,8 +201,23 @@ export async function lookupAddress(address: string, opts: { user?: string } = {
   }
 }
 
+/**
+ * The agency's lookup provider from the current mode's settings (live or training), for lookups made outside a
+ * transaction. OpenStreetMap when the settings cannot be read: a lookup never blocks a save.
+ */
+export async function currentGeocoder(): Promise<GeocodeProvider> {
+  try {
+    const { withTx } = await import("@/db/client");
+    const { getSettings } = await import("../settings/settings");
+    const { geocoderFor } = await import("../settings/map-provider");
+    return geocoderFor(await withTx((tx) => getSettings(tx)));
+  } catch {
+    return { kind: "osm" };
+  }
+}
+
 /** The point for an address, or null when there is none or the lookup failed: a missing pin never blocks saving. */
-export async function geocodeAddress(address: string): Promise<LatLng | null> {
-  const r = await lookupAddress(address);
+export async function geocodeAddress(address: string, provider?: GeocodeProvider): Promise<LatLng | null> {
+  const r = await lookupAddress(address, { provider });
   return r.status === "match" ? { lat: r.match.lat, lng: r.match.lng } : null;
 }
