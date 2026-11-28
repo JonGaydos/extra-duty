@@ -171,10 +171,28 @@ The training database and files are not backed up; they are rebuilt automaticall
 
 ## 6. Updates
 
+Update with `scripts/update.sh`. It makes the folder match the new release exactly: files the release added or
+changed are copied in, and files it no longer has are removed, so a page taken out of the app cannot stay behind
+and break the build. Then it runs `docker compose up -d --build`.
+
     cd /opt/extra-duty
     ./backup.sh
-    git pull
-    docker compose up -d --build
+    scripts/update.sh --dry-run
+    scripts/update.sh
+
+- In a git clone (step 2), it fetches the branch's upstream and makes the folder match it; the clone is left clean.
+  Commits made in the clone itself stop it.
+- Otherwise, give it the release tarball, as an address or a downloaded file:
+  `scripts/update.sh --source https://<address of the release tarball>`.
+- It lists every file it would add (`+`), change (`~`) and remove (`-`), then asks before changing anything.
+  `--dry-run` lists and stops; `--yes` skips the question (for a script).
+- It never touches these: `.env`, `app.env`, `docker-compose.override.yml`, the `files` folder (and the
+  `FILES_PATH` folder when it is inside the install), `backups`, `backup.sh`, `var`, `.git` and any file ending in
+  `.local`. Put any other file of your own outside the install folder, or it is removed.
+- It refuses to run in a folder that does not look like an install, or with a download that is not a release.
+- It never touches Docker volumes and never runs `docker compose down`, so the database and the files stay.
+
+Do not unpack a release tarball over the folder with `tar`: that keeps files the new release removed.
 
 The `migrate` container runs once with the new version (database updates), then `web` and `worker` restart on it.
 Check `docker compose logs migrate` and the site. If you run a staging copy, update it first and check it there
@@ -258,7 +276,8 @@ Signal 90 runs on an Unraid server with the same files. The differences:
              - "8380:80"
 
    `!override` needs Docker Compose 2.24 or newer (`docker compose version`). On an older version, change the
-   `ports` lines of the `caddy` service in `docker-compose.yml` itself instead (and again after each `git pull`).
+   `ports` lines of the `caddy` service in `docker-compose.yml` itself instead (and again after each update, which
+   puts the release's `docker-compose.yml` back).
 5. **Address.** Leave `SITE_DOMAIN` empty (plain HTTP on the local network; see "HTTPS or plain HTTP" above) and set
    `BETTER_AUTH_URL=http://<server IP>:8380` in `app.env`, where `<server IP>` is the Unraid server's address.
    Automatic HTTPS with a domain needs ports 80 and 443 from the internet to reach Caddy, which this port change
@@ -266,6 +285,15 @@ Signal 90 runs on an Unraid server with the same files. The differences:
 6. **Start and back up.** `docker compose up -d --build`, then sections 3 and 4. In the backup and restore scripts,
    use `cd /mnt/user/appdata/extra-duty` and a backup folder on the array, such as
    `/mnt/user/backups/extra-duty`.
+7. **Update.** From the Unraid terminal, as in section 6:
+
+       cd /mnt/user/appdata/extra-duty
+       ./backup.sh
+       scripts/update.sh --dry-run
+       scripts/update.sh
+
+   The `files` folder from step 3 and `docker-compose.override.yml` from step 4 are kept. If you use the Compose
+   Manager plugin, run the update from the terminal anyway; the plugin's own update does not remove old files.
 
 ## Troubleshooting
 

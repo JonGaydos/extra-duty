@@ -1,0 +1,238 @@
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+
+/**
+ * scripts/update.sh against throwaway folders: an "install" and a "release" built here, and a stand-in `docker`
+ * on PATH that only records its arguments. Nothing touches a real install or Docker.
+ */
+const SCRIPT = resolve("scripts/update.sh");
+let root: string;
+let install: string;
+let dockerLog: string;
+let fakeBin: string;
+
+function put(dir: string, files: Record<string, string>): void {
+  for (const [path, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), body);
+  }
+}
+
+const APP = {
+  "docker-compose.yml": "services: {}\n",
+  Dockerfile: "FROM node\n",
+  "package.json": '{ "name": "extra-duty" }\n',
+};
+
+/** The old release, as an install that has been running a while. */
+function makeInstall(): void {
+  put(install, {
+    ...APP,
+    "src/app/old-page/page.tsx": "removed in the new release\n",
+    "src/gone/deep/er/file.ts": "a whole folder the release dropped\n",
+    "src/app/kept/page.tsx": "old body\n",
+    "src/same.ts": "same\n",
+    ".env": "FILES_PATH=/placeholder\n",
+    "app.env": "SECRETS_KEY=x\n",
+    "docker-compose.override.yml": "services: {}\n",
+    "files/live/w9.bin": "encrypted\n",
+    "backups/2026-11-01/dump": "dump\n",
+    "backup.sh": "#!/bin/sh\n",
+    "notes.local": "mine\n",
+    "docker/caddy.local": "mine too\n",
+  });
+  writeFileSync(join(install, ".env"), `FILES_PATH=${join(install, "uploads")}\n`);
+  put(install, { "uploads/live/contract.bin": "kept\n" });
+  mkdirSync(join(install, "scripts"), { recursive: true });
+  writeFileSync(join(install, "scripts/update.sh"), readFileSync(SCRIPT));
+  chmodSync(join(install, "scripts/update.sh"), 0o755);
+}
+
+/** The new release as a tarball with one top folder, like a code host's download. */
+function makeTarball(files: Record<string, string> = {}): string {
+  const rel = join(root, "release-src");
+  const top = join(rel, "extra-duty-1.2.0");
+  put(top, {
+    ...APP,
+    "src/app/kept/page.tsx": "new body\n",
+    "src/same.ts": "same\n",
+    "src/app/new-page/page.tsx": "added\n",
+    ".env.example": "SITE_DOMAIN=\n",
+    "scripts/update.sh": readFileSync(SCRIPT, "utf8"),
+    ...files,
+  });
+  const tarball = join(root, "release.tar.gz");
+  expect(spawnSync("tar", ["-czf", tarball, "-C", rel, "extra-duty-1.2.0"]).status).toBe(0);
+  return tarball;
+}
+
+function run(args: string[], input = "", cwd = install) {
+  const r = spawnSync("bash", [join(cwd, "scripts/update.sh"), ...args], {
+    cwd,
+    input,
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}`, FAKE_DOCKER_LOG: dockerLog },
+  });
+  return { code: r.status, out: `${r.stdout}${r.stderr}` };
+}
+
+const read = (path: string) => readFileSync(join(install, path), "utf8");
+const dockerCalls = () => (existsSync(dockerLog) ? readFileSync(dockerLog, "utf8").trim().split("\n") : []);
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "ed-update-"));
+  install = join(root, "install");
+  fakeBin = join(root, "bin");
+  dockerLog = join(root, "docker.log");
+  mkdirSync(install);
+  mkdirSync(fakeBin);
+  writeFileSync(join(fakeBin, "docker"), '#!/bin/sh\necho "$*" >> "$FAKE_DOCKER_LOG"\n');
+  chmodSync(join(fakeBin, "docker"), 0o755);
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe("scripts/update.sh", () => {
+  test("refuses a folder that is not an install", () => {
+    mkdirSync(join(install, "scripts"));
+    writeFileSync(join(install, "scripts/update.sh"), readFileSync(SCRIPT));
+    writeFileSync(join(install, "readme.txt"), "something else\n");
+    const r = run(["--yes", "--source", makeTarball()]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("does not look like a Signal 90 install");
+    expect(read("readme.txt")).toBe("something else\n");
+    expect(dockerCalls()).toEqual([]);
+  });
+
+  test("refuses a download that is not a release, and changes nothing", () => {
+    makeInstall();
+    const bad = join(root, "bad.tar.gz");
+    put(join(root, "bad"), { "index.html": "not a release\n" });
+    spawnSync("tar", ["-czf", bad, "-C", join(root, "bad"), "index.html"]);
+    const r = run(["--yes", "--source", bad]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("is not a Signal 90 release");
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+    expect(dockerCalls()).toEqual([]);
+  });
+
+  test("a dry run lists what would change and changes nothing", () => {
+    makeInstall();
+    const r = run(["--dry-run", "--source", makeTarball()]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("- src/app/old-page/page.tsx");
+    expect(r.out).toContain("+ src/app/new-page/page.tsx");
+    expect(r.out).toContain("~ src/app/kept/page.tsx");
+    expect(r.out).not.toContain("src/same.ts");
+    expect(r.out).toContain("Dry run: nothing was changed.");
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+    expect(existsSync(join(install, "src/app/new-page"))).toBe(false);
+    expect(dockerCalls()).toEqual([]);
+  });
+
+  test("never lists kept files: settings, the files folder, backups and *.local", () => {
+    makeInstall();
+    const r = run(["--dry-run", "--source", makeTarball()]);
+    const listed = r.out
+      .split("\n")
+      .filter((l) => /^[-+~] /.test(l))
+      .map((l) => l.slice(2));
+    expect(listed.length).toBeGreaterThan(0);
+    for (const kept of [".env", "app.env", "docker-compose.override.yml", "files/", "uploads/", "backups/", "backup.sh", "notes.local", "docker/caddy.local"]) {
+      expect(listed.filter((p) => p === kept || (kept.endsWith("/") && p.startsWith(kept))), kept).toEqual([]);
+    }
+  });
+
+  test("asks first, and a no leaves everything as it was", () => {
+    makeInstall();
+    const r = run(["--source", makeTarball()], "n\n");
+    expect(r.out).toContain("Apply these changes and rebuild?");
+    expect(r.out).toContain("Nothing was changed.");
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+    expect(dockerCalls()).toEqual([]);
+  });
+
+  test("applies the release with deletion, keeps local files, then rebuilds without touching volumes", () => {
+    makeInstall();
+    const r = run(["--source", makeTarball()], "y\n");
+    expect(r.code, r.out).toBe(0);
+    expect(existsSync(join(install, "src/app/old-page"))).toBe(false);
+    expect(existsSync(join(install, "src/gone"))).toBe(false);
+    expect(read("src/app/new-page/page.tsx")).toBe("added\n");
+    expect(read("src/app/kept/page.tsx")).toBe("new body\n");
+    expect(read(".env.example")).toBe("SITE_DOMAIN=\n");
+    expect(read("app.env")).toBe("SECRETS_KEY=x\n");
+    expect(read(".env")).toContain("FILES_PATH=");
+    expect(read("docker-compose.override.yml")).toBe("services: {}\n");
+    expect(read("files/live/w9.bin")).toBe("encrypted\n");
+    expect(read("uploads/live/contract.bin")).toBe("kept\n");
+    expect(read("backups/2026-11-01/dump")).toBe("dump\n");
+    expect(read("backup.sh")).toBe("#!/bin/sh\n");
+    expect(read("notes.local")).toBe("mine\n");
+    expect(read("docker/caddy.local")).toBe("mine too\n");
+    expect(dockerCalls()).toEqual(["compose up -d --build"]);
+    expect(r.out).not.toMatch(/down|-v\b/);
+  });
+
+  test("--yes skips the question", () => {
+    makeInstall();
+    const r = run(["--yes", "--source", makeTarball()]);
+    expect(r.code, r.out).toBe(0);
+    expect(existsSync(join(install, "src/app/old-page"))).toBe(false);
+    expect(dockerCalls()).toEqual(["compose up -d --build"]);
+  });
+
+  test("without --yes and with no answer, it stops", () => {
+    makeInstall();
+    const r = run(["--source", makeTarball()], "");
+    expect(r.code).not.toBe(0);
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+    expect(dockerCalls()).toEqual([]);
+  });
+
+  test("in a git clone it takes the upstream branch, removes leftovers and leaves the clone clean", () => {
+    const git = (cwd: string, ...args: string[]) => {
+      const r = spawnSync("git", ["-c", "user.email=t@example.test", "-c", "user.name=Test", "-c", "init.defaultBranch=main", ...args], { cwd, encoding: "utf8" });
+      expect(r.status, r.stderr).toBe(0);
+      return r.stdout.trim();
+    };
+    const origin = join(root, "origin");
+    const work = join(root, "work");
+    mkdirSync(work);
+    git(root, "init", "-q", "--bare", origin);
+    git(root, "clone", "-q", origin, work);
+    put(work, { ...APP, "src/app/old-page/page.tsx": "old\n", "src/keep.ts": "v1\n", ".gitignore": ".env\napp.env\n" });
+    mkdirSync(join(work, "scripts"));
+    writeFileSync(join(work, "scripts/update.sh"), readFileSync(SCRIPT));
+    git(work, "add", "-A");
+    git(work, "commit", "-q", "-m", "v1");
+    git(work, "push", "-q", "origin", "HEAD:main");
+    rmSync(install, { recursive: true });
+    git(root, "clone", "-q", origin, install);
+    put(install, { "app.env": "SECRETS_KEY=x\n", ".env": "", "src/stray-from-an-old-tarball.ts": "left behind\n" });
+    rmSync(join(work, "src/app/old-page"), { recursive: true });
+    put(work, { "src/keep.ts": "v2\n" });
+    git(work, "add", "-A");
+    git(work, "commit", "-q", "-m", "v2");
+    git(work, "push", "-q", "origin", "HEAD:main");
+
+    const r = run(["--yes"]);
+    expect(r.code, r.out).toBe(0);
+    expect(read("src/keep.ts")).toBe("v2\n");
+    expect(existsSync(join(install, "src/app/old-page"))).toBe(false);
+    expect(existsSync(join(install, "src/stray-from-an-old-tarball.ts"))).toBe(false);
+    expect(read("app.env")).toBe("SECRETS_KEY=x\n");
+    expect(git(install, "status", "--porcelain")).toBe("");
+    expect(git(install, "rev-parse", "HEAD")).toBe(git(work, "rev-parse", "HEAD"));
+    expect(dockerCalls()).toEqual(["compose up -d --build"]);
+  });
+
+  test("outside a git clone it needs --source", () => {
+    makeInstall();
+    const r = run(["--yes"]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("--source");
+  });
+});

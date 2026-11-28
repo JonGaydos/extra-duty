@@ -177,5 +177,9 @@ then enters them again (Management, System, Email).
 4. Deploy the same image to production. The release step runs once, then web and the worker start on the new
    version.
 
+With Docker Compose, `scripts/update.sh` does steps 3 and 4 on one machine: it makes the install folder match the
+release (removing files the release no longer has, keeping the settings files, the files folder and backups) and
+runs `docker compose up -d --build`. See self-hosting.md, section 6.
+
 Rolling back to an older image is safe only when the new version added no migrations; otherwise restore the backup
 taken in step 2.
