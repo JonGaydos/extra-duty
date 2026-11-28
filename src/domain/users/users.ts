@@ -111,7 +111,13 @@ export async function createUser(actor: Actor, tx: Tx, input: CreateUserInput): 
   return row;
 }
 
-export async function updateUser(actor: Actor, tx: Tx, id: string, input: UpdateUserInput): Promise<User> {
+/** The audit entry's after (with the bulk id, when there is one) and reason. */
+function auditExtras(after: User, audit: { bulkId?: string; reason?: string }): { after: unknown; reason?: string } {
+  return { after: audit.bulkId ? { ...after, bulkId: audit.bulkId } : after, ...(audit.reason ? { reason: audit.reason } : {}) };
+}
+
+/** `audit` ties the entry to a bulk change and carries its reason (rank and role changes from Users and the access review). */
+export async function updateUser(actor: Actor, tx: Tx, id: string, input: UpdateUserInput, audit: { bulkId?: string; reason?: string } = {}): Promise<User> {
   assertCan(actor, "user.manage");
   const before = await getUserOrThrow(tx, id);
   assertCanTouchRole(actor, before.role);
@@ -137,7 +143,7 @@ export async function updateUser(actor: Actor, tx: Tx, id: string, input: Update
   if (!Object.keys(patch).length) return before;
 
   const [after] = await tx.update(users).set(patch).where(eq(users.id, id)).returning();
-  await recordAudit(tx, { actor, action: "user.update", entityType: "user", entityId: id, before, after });
+  await recordAudit(tx, { actor, action: "user.update", entityType: "user", entityId: id, before, ...auditExtras(after, audit) });
   return after;
 }
 

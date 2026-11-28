@@ -74,6 +74,14 @@ const optText = z.string().nullable().optional();
 /** A W-9 file: one from the history by id, and `inline=1` to show it in the page instead of downloading it. */
 const W9_FILE_QUERY = z.object({ w9: z.string().optional(), inline: z.enum(["1"]).optional() }).loose();
 const ids = z.array(z.string());
+const bulkAction = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("flag_add"), qualificationId: text }),
+  z.object({ kind: z.literal("flag_remove"), qualificationId: text }),
+  z.object({ kind: z.literal("rank"), rankId: z.string().nullable(), reason: text }),
+  z.object({ kind: z.literal("role"), role: z.enum(["personnel", "coordinator", "admin"]), reason: text }),
+  z.object({ kind: z.literal("password_reset") }),
+  z.object({ kind: z.literal("resend_invite") }),
+]);
 
 const safety = z
   .object({
@@ -485,6 +493,34 @@ export const routes = define({
     summary: "Change a user",
     body: z.object({ name: text, phone: z.string().nullable(), role: z.enum(["admin", "coordinator", "personnel", "vendor"]), rankId: z.string().nullable(), badgeNumber: z.string().nullable(), mailingAddress: z.string().nullable() }).partial(),
     response: record("The user."),
+  },
+  "POST /users/bulk/preview": {
+    tag: "Users",
+    summary: "Preview a bulk change",
+    description: "Coordinators and admins. Changes nothing: who the change applies to and what changes, and who is skipped and why.",
+    readOnly: true,
+    body: z.object({ ids, action: bulkAction }),
+    response: anything("The people to change (`apply`) and the people skipped with the reason (`skip`)."),
+  },
+  "POST /users/bulk": {
+    tag: "Users",
+    summary: "Change many users at once",
+    description:
+      "Coordinators and admins, up to 500 people. Add or remove a special flag, change the rank or role (with a reason), send a password reset email or resend the invite. Each person changes in a transaction of their own; people the change does not apply to, or a rule blocks, are skipped with the reason. Every change is audited per person under one `bulkId`. Changing to or from admin is admins only; nobody changes their own role; the last admin stays.",
+    body: z.object({ ids, action: bulkAction }),
+    response: anything("`bulkId`, the people `changed` and the people `skipped` with the reason."),
+  },
+  "POST /users/{id}/password-reset": {
+    tag: "Users",
+    summary: "Send a password reset email",
+    description: "The standard reset email. Refused for a turned-off account; admins only for an admin account; limited per account like Forgot password. Audited.",
+    response: ok,
+  },
+  "POST /users/{id}/sign-out": {
+    tag: "Users",
+    summary: "Sign someone out everywhere",
+    description: "Ends every open session of the account. Not your own. Audited.",
+    response: z.object({ sessionsEnded: z.number().int() }),
   },
   "GET /users/{id}/deactivate/preview": {
     tag: "Users",

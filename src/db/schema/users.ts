@@ -51,6 +51,8 @@ export const users = pgTable(
     preferredMapsApp: mapsApp("preferred_maps_app"),
     /** The person's own Calendar and Details filters ("My details only", remembered filters); never shared. */
     detailFilters: jsonb("detail_filters"),
+    /** The person's remembered Management, Users filters (staff only); never shared. */
+    userListFilters: jsonb("user_list_filters"),
     ...timestamps,
   },
   (t) => [index("users_rank_idx").on(t.rankId)],

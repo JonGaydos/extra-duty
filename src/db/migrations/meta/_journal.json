@@ -344,6 +344,13 @@
       "when": 1795843325008,
       "tag": "0048_audit_records",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1795896714913,
+      "tag": "0049_users_list_filters",
+      "breakpoints": true
     }
   ]
 }

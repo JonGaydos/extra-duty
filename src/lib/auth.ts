@@ -12,6 +12,8 @@ import {
   SESSION_BLOCK_MESSAGES,
   checkSessionAllowed,
   clearAttempts,
+  RESET_REQUEST_LIMIT,
+  RESET_TOKEN_SECONDS,
   completePasswordReset,
   allowResetEmail,
   applySignInCodeRule,
@@ -84,7 +86,7 @@ function throttleError(kind: ThrottleKind, retryAfterMs: number): APIError {
 const IP_RATE_LIMITS = {
   "/sign-in/*": { window: 60, max: 60 },
   "/two-factor/*": { window: 60, max: 120 },
-  "/request-password-reset": { window: 600, max: 20 },
+  "/request-password-reset": RESET_REQUEST_LIMIT,
 } as const;
 
 const THROTTLED_PATHS = new Set(["/sign-in/email", "/two-factor/send-otp", "/two-factor/verify-otp"]);
@@ -223,7 +225,7 @@ export function createAuth(o: CreateAuthOptions) {
       disableSignUp: true,
       minPasswordLength: security.passwordMinLength,
       maxPasswordLength: 128,
-      resetPasswordTokenExpiresIn: 3600,
+      resetPasswordTokenExpiresIn: RESET_TOKEN_SECONDS,
       revokeSessionsOnPasswordReset: true,
       // Not awaited: a request for an address with an account must answer as fast as one without, so the
       // response time never reveals which addresses have accounts. A failed send is logged without the link.

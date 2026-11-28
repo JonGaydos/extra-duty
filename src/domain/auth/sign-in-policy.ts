@@ -193,7 +193,11 @@ export async function completePasswordReset(db: Db, userId: string): Promise<voi
 }
 
 /** The identifier prefix Better Auth gives a password reset token's verification row (its value is the user id). */
-const RESET_TOKEN_PREFIX = "reset-password:";
+export const RESET_TOKEN_PREFIX = "reset-password:";
+/** How long a reset link works. */
+export const RESET_TOKEN_SECONDS = 3600;
+/** Reset emails: at most `max` in `window` seconds (per address requesting; for staff sends, per account). */
+export const RESET_REQUEST_LIMIT = { window: 600, max: 20 } as const;
 
 /** Removes every reset link waiting for this account, so none still works. Deactivation calls it. */
 export async function revokeResetTokens(tx: Db | Tx, userId: string): Promise<void> {

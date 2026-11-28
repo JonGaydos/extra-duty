@@ -17,6 +17,9 @@ function clean(v: string | null | undefined, max: number, label: string): string
   return t || null;
 }
 
+/** The mailing address as stored, the same check for the person's own Profile and for staff. Blank is null. */
+export const cleanMailingAddress = (v: string | null | undefined) => clean(v, MAX_ADDRESS, "Mailing address");
+
 /** The signed-in person's own contact details. Email is the sign-in name and changes only through a coordinator. */
 export async function getOwnContact(actor: Actor, tx: Tx): Promise<OwnContact> {
   assertCan(actor, "profile.updateOwn", { ownerUserId: actor.userId });
@@ -33,7 +36,7 @@ export async function updateOwnContact(actor: Actor, tx: Tx, input: { phone: str
   assertCan(actor, "profile.updateOwn", { ownerUserId: actor.userId });
   const before = await getOwnContact(actor, tx);
   const phone = cleanChangedPhone(input.phone, before.phone);
-  const mailingAddress = clean(input.mailingAddress, MAX_ADDRESS, "Mailing address");
+  const mailingAddress = cleanMailingAddress(input.mailingAddress);
   await tx.update(users).set({ phone, mailingAddress, updatedAt: new Date() }).where(eq(users.id, actor.userId));
   const after = { ...before, phone, mailingAddress };
   await recordAudit(tx, {

@@ -104,12 +104,14 @@ test("a coordinator invites a user", async ({ page, context }) => {
   await page.setViewportSize(DESKTOP);
   await page.goto("/admin/users");
   await page.getByRole("button", { name: "Invite user" }).click();
+  // The invite form, apart from the list's filters (which also have Role and Rank).
+  const invite = page.locator("form").filter({ has: page.getByRole("button", { name: "Send invite" }) });
   await page.getByLabel("Name", { exact: true }).fill("Jordan Invited");
   await page.getByLabel("Email", { exact: true }).fill("jordan.invited@e2e.test");
   // Coordinators cannot create admin accounts, so the choice is not offered.
-  await expect(page.getByLabel("Role").locator("option", { hasText: "Admin" })).toHaveCount(0);
-  await page.getByLabel("Role").selectOption({ label: "Personnel" });
-  await page.getByLabel("Rank").selectOption({ label: "CSO" });
+  await expect(invite.getByLabel("Role").locator("option", { hasText: "Admin" })).toHaveCount(0);
+  await invite.getByLabel("Role").selectOption({ label: "Personnel" });
+  await invite.getByLabel("Rank").selectOption({ label: "CSO" });
   await page.getByRole("checkbox", { name: "School Resource Deputy" }).check();
   await page.getByRole("button", { name: "Send invite" }).click();
   await expect(page.getByRole("status")).toContainText("Invite sent to jordan.invited@e2e.test.");

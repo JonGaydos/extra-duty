@@ -93,6 +93,7 @@ export async function grantQualification(
   tx: Tx,
   userId: string,
   qualificationId: string,
+  tag?: { bulkId?: string },
 ): Promise<UserQualification> {
   assertCan(actor, "qualification.manage");
   await assertCanTouchUser(actor, tx, userId);
@@ -110,7 +111,7 @@ export async function grantQualification(
     entityType: "user",
     entityId: userId,
     before: null,
-    after: grant,
+    after: tag?.bulkId ? { ...grant, bulkId: tag.bulkId } : grant,
   });
   return grant;
 }
@@ -121,6 +122,7 @@ export async function revokeQualification(
   tx: Tx,
   userId: string,
   qualificationId: string,
+  tag?: { bulkId?: string },
 ): Promise<UserQualification> {
   assertCan(actor, "qualification.manage");
   await assertCanTouchUser(actor, tx, userId);
@@ -137,7 +139,7 @@ export async function revokeQualification(
     entityType: "user",
     entityId: userId,
     before,
-    after,
+    after: tag?.bulkId ? { ...after, bulkId: tag.bulkId } : after,
   });
   return after;
 }

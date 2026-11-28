@@ -27,7 +27,7 @@ export function appUrl(): string {
 }
 
 /** Queues the email (sent after commit) with a one-time link, valid 7 days, for the user to set a password. Coordinators and admins only; only admins invite admins. */
-export async function createInvite(actor: Actor, tx: Tx, userId: string): Promise<void> {
+export async function createInvite(actor: Actor, tx: Tx, userId: string, tag?: { bulkId?: string }): Promise<void> {
   if (actor.role !== "admin" && actor.role !== "coordinator") {
     throw new ForbiddenError("Only coordinators and admins can send invites.");
   }
@@ -50,7 +50,7 @@ export async function createInvite(actor: Actor, tx: Tx, userId: string): Promis
     action: "user.invite",
     entityType: "user",
     entityId: userId,
-    after: { inviteId: row.id, expiresAt },
+    after: { inviteId: row.id, expiresAt, ...(tag?.bulkId ? { bulkId: tag.bulkId } : {}) },
   });
 
   const { agency } = await getSettings(tx);

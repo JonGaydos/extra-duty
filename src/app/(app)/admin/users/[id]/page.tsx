@@ -16,7 +16,7 @@ import { PageTitle } from "../../../_personnel/TabLinks";
 import { dateLabel, dateTime, dayLabel } from "../../../_personnel/format";
 import { ROLE_LABEL } from "../../_admin/labels";
 import { managementActor } from "../../_admin/session";
-import { AccessActions, EditAccount, GrantFlag, ManagedVendors, LiftSuspension, ReactivateForm, RevokeFlag, SuspendForm, WriteOffDetail } from "../UserActions";
+import { AccessActions, EditAccount, EditMailingAddress, GrantFlag, ManagedVendors, LiftSuspension, ReactivateForm, RevokeFlag, SuspendForm, WriteOffDetail } from "../UserActions";
 import { UNPAID_STATUS_LABEL } from "../departure-labels";
 import { ActionLink, ButtonLink } from "@/ui/components/Button";
 import { dollars } from "@/ui/components/PayLabel";
@@ -30,6 +30,8 @@ import { W9Review } from "../W9Review";
 import { W9ReviewViewer, W9View } from "../../../_shared/W9View";
 import { managedVendorIdsOf } from "@/domain/vendors/managers";
 import { vendorDirectory } from "@/domain/coordinator/views";
+import { addressStatus } from "@/domain/users/account-status";
+import { AddressChip } from "../status-chips";
 
 export const metadata: Metadata = { title: "User" };
 
@@ -137,15 +139,24 @@ function AccountCard({ rec, ranks, canPickAdmin }: Readonly<{ rec: UserRec; rank
         items={[
           { label: "Email", value: <EmailLinks emails={[u.email]} /> },
           { label: "Phone", value: u.phone ? <PhoneLink phone={u.phone} /> : null },
+          {
+            label: "Mailing address",
+            value: (
+              <span className="flex flex-col items-start gap-1">
+                <AddressChip status={addressStatus(u.mailingAddress)} />
+                {u.mailingAddress ? <span className="whitespace-pre-line">{u.mailingAddress}</span> : null}
+              </span>
+            ),
+          },
           { label: "Role", value: ROLE_LABEL[u.role] },
           { label: "Rank", value: rec.rankName },
           { label: "Badge", value: u.badgeNumber },
-          { label: "Mailing address", value: u.mailingAddress ? <span className="whitespace-pre-line">{u.mailingAddress}</span> : null },
           { label: "Last sign-in", value: u.lastSignInAt ? dateTime(u.lastSignInAt) : "Never" },
           { label: "Invite", value: inviteText(rec.invite) },
           { label: "Locked", value: lockedText(u) },
         ]}
       />
+      {rec.canChange && u.active ? <EditMailingAddress userId={u.id} mailingAddress={u.mailingAddress ?? ""} /> : null}
       {rec.canChange && u.active ? (
         <EditAccount
           userId={u.id}
