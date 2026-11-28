@@ -52,7 +52,7 @@ test("weekly batch: approved and queued, sent together with a cover sheet; a pai
     await drew.getByRole("button", { name: "Send invoice" }).click();
     await expect(drew.getByRole("status").filter({ hasText: "Invoice approved. It goes out with the vendor's next invoice send." })).toBeVisible();
     await drew.goto("/billing?tab=waiting");
-    await expect(drew.getByRole("article").filter({ hasText: title })).toContainText(/Queued for the weekly send on /);
+    await expect(drew.getByRole("article").filter({ hasText: title })).toContainText(/Scheduled to send .+, with the weekly send\./);
   });
 
   await test.step("the coordinator sends the batch: the paid invoice reads Paid and adds nothing to the total", async () => {

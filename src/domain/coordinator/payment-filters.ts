@@ -5,7 +5,7 @@ import type { Party } from "@/domain/billing/payments";
  * The Payments page filters. They live in the address bar (a GET form), so Back keeps them and a link shares them.
  * Within Status any checked option matches; every other filter narrows.
  */
-export const PAYMENT_STATUSES = ["vendor", "deputy", "coordinator", "overdue", "vendor_paid", "hold", "not_confirmed"] as const;
+export const PAYMENT_STATUSES = ["vendor", "deputy", "coordinator", "overdue", "vendor_paid", "hold", "scheduled", "not_confirmed"] as const;
 export type PaymentStatusFilter = (typeof PAYMENT_STATUSES)[number];
 
 export const DAY_PRESETS = { "0-7": { min: 0, max: 7 }, "8-30": { min: 8, max: 30 }, "31-": { min: 31, max: null } } as const;
@@ -116,6 +116,7 @@ function statusMatches(r: PaymentFilterRow, s: PaymentStatusFilter): boolean {
       return r.vendorReportsPaid;
     case "hold":
       return r.vendorOnHold;
+    case "scheduled":
     case "not_confirmed":
       return false;
   }
@@ -132,16 +133,30 @@ function commonMatches(r: PaymentFilterRow, f: PaymentFilters): boolean {
   return true;
 }
 
-/** An unpaid invoice (on the board, or approved and not sent). */
+/** Statuses that bring in a list of their own instead of narrowing the board. */
+const OWN_LISTS: readonly PaymentStatusFilter[] = ["scheduled", "not_confirmed"];
+
+/** An unpaid invoice on the board (someone's turn). */
 export function matchesBoardRow(r: PaymentFilterRow, f: PaymentFilters): boolean {
-  const board = f.statuses.filter((s) => s !== "not_confirmed");
-  // Only Vendor not confirmed chosen: that list alone.
+  const board = f.statuses.filter((s) => !OWN_LISTS.includes(s));
+  // Only lists of their own chosen (Scheduled to send, Vendor not confirmed): those lists alone.
   if (f.statuses.length && !board.length) return false;
   if (board.length && !board.some((s) => statusMatches(r, s))) return false;
   if (f.days.min !== null && r.day < f.days.min) return false;
   if (f.days.max !== null && r.day > f.days.max) return false;
   if (f.sent === "sent" && !r.sent) return false;
   if (f.sent === "unsent" && r.sent) return false;
+  return commonMatches(r, f);
+}
+
+/**
+ * An approved invoice not sent yet: queued for the vendor's scheduled send, or approved without sending. Nobody's
+ * turn has started, so it shows with no status chosen or with Scheduled to send, never under Sent or a days range.
+ */
+export function matchesQueuedRow(r: PaymentFilterRow, f: PaymentFilters): boolean {
+  if (f.statuses.length && !f.statuses.includes("scheduled")) return false;
+  if (f.days.min !== null || f.days.max !== null) return false;
+  if (f.sent === "sent") return false;
   return commonMatches(r, f);
 }
 

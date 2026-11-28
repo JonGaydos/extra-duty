@@ -632,7 +632,7 @@ export type MyInvoice = {
   openIssue: boolean;
   canReport: boolean;
   closedReason: string | null;
-  /** On a queued invoice: "Queued for the weekly send on Fri, Nov 27." */
+  /** On a queued invoice: "Scheduled to send Fri, Nov 27, with the weekly send." */
   queuedSend: string | null;
 };
 

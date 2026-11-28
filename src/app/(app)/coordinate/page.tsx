@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { rateDollars } from "@/domain/jobs/rate";
 import Link from "next/link";
 import { withTx } from "@/ui/shell/request";
-import { coordinatorTodo } from "@/domain/coordinator/views";
+import { coordinatorTodo, type CoordinatorTodo } from "@/domain/coordinator/views";
 import { waitingText } from "@/domain/invoices/batch";
 import { sendDayLabel } from "@/domain/invoices/send-schedule";
 import { agencyDateParts } from "@/domain/time/agency-time";
@@ -181,6 +181,20 @@ function OverdueAckSection({ t }: Readonly<{ t: Todo }>) {
   );
 }
 
+/** Information only: queued invoices whose send day is still ahead. Not counted in the to-do total. */
+function ScheduledSends({ sends }: Readonly<{ sends: CoordinatorTodo["scheduledSends"] }>) {
+  if (!sends.length) return null;
+  return (
+    <ul aria-label="Scheduled to send" className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-muted">
+      {sends.map((s) => (
+        <li key={s.day} className="flex min-h-11 items-center">
+          <Link href="/coordinate/send-invoices">{s.text}</Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * The coordinator's to-do list: everything waiting on a coordinator, most urgent first. Sections with nothing in
  * them are left out.
@@ -346,6 +360,8 @@ export default async function TodoPage() {
           </Rows>
         </CountSection>
       ) : null}
+
+      <ScheduledSends sends={t.scheduledSends} />
 
       {t.issues.length ? (
         <CountSection title="Payment issues with you" count={t.issues.length}>

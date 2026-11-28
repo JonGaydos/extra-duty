@@ -107,6 +107,7 @@ Decisions and requests from the owner made during the build, from 2026-11-23 on.
   - Payments has a quiet "Vendor not confirmed" filter for deputy-confirmed invoices the vendor never marked: no counts, no alerts, never overdue.
   - Reports count an invoice as paid once the deputy confirms it.
   - Invoices the deputy already confirmed under the old rule were closed as paid by the release step, each with a system audit entry.
+- **Scheduled to send on Payments (2026-11-28).** Approved invoices that are not with the vendor yet are never invisible. Payments has a fourth card, **Scheduled to send**, with the count and total of invoices queued for a vendor's scheduled send and invoices approved without sending (each counted once), linking to Send invoices. The list shows queued invoices with "Sends <day, date>" from the vendor's schedule beside the existing **Approved, not sent** group (no date), and the Status filter has "Scheduled to send" (in the page address, so links and Back keep it; Payments has no saved filters). To-do adds an information line per send day still ahead ("3 invoices scheduled to send Fri, Dec 4"), linking to Send invoices and never raising the count. The deputy's queued invoice reads "Scheduled to send <date>, with the weekly send." Turns and response clocks are unchanged: they start when the invoice is sent.
 - **Resend and PDF (2026-11-24).**
   - Staff can resend any sent invoice, with an optional extra address. The W-9 never goes to that extra address.
   - Staff can download any invoice as a PDF.

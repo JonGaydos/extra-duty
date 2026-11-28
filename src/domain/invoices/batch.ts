@@ -120,7 +120,7 @@ export function queuedSendOf(
   return { schedule, day: queuedSendDay(schedule, s, inv.readyAt, now) };
 }
 
-/** "Queued for the weekly send on Fri, Nov 27." for a ready invoice; null for any other or an immediate schedule. */
+/** "Scheduled to send Fri, Nov 27, with the weekly send." for a ready invoice; null for any other or an immediate schedule. */
 export function queuedSendFor(
   inv: { status: Invoice["status"]; readyAt: Date | null; sentAt: Date | null; paidSendQueued: boolean },
   vendorSchedule: SendSchedule | null,

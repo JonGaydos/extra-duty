@@ -80,7 +80,7 @@ export function sendDayLabel(dayKey: string): string {
   return dayFmt.format(new Date(toUtc(dayKey))).replace(/[  ]/g, " ");
 }
 
-/** What a payee reads on a queued invoice: "Queued for the weekly send on Fri, Nov 27." */
+/** What a payee and staff read on a queued invoice: "Scheduled to send Fri, Nov 27, with the weekly send." */
 export function queuedSendText(schedule: Exclude<SendSchedule, "immediate">, dayKey: string): string {
-  return `Queued for the ${LABEL[schedule]} send on ${sendDayLabel(dayKey)}.`;
+  return `Scheduled to send ${sendDayLabel(dayKey)}, with ${sendName(schedule)}.`;
 }

@@ -14,6 +14,7 @@ const STATUS_TEXT: Record<PaymentStatusFilter, string> = {
   overdue: "Overdue",
   vendor_paid: "Vendor reports paid",
   hold: "Vendor on hold",
+  scheduled: "Scheduled to send",
   not_confirmed: "Vendor not confirmed",
 };
 

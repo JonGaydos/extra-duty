@@ -37,10 +37,10 @@ import { lockedPeople } from "../billing/lock";
 import { isOverdue, paidLabel, responsibleDueAt, type Party } from "../billing/payments";
 import { NotFoundError } from "../errors";
 import { formatInvoiceNumber } from "../invoices/invoices";
-import { dueInvoiceBatches, queuedSendFor, type VendorBatch } from "../invoices/batch";
+import { dueInvoiceBatches, queuedSendFor, queuedSendOf, type VendorBatch } from "../invoices/batch";
 import { approveLine, sendLine, type SendLineInvoice } from "../invoices/send-line";
 import { listInvoicesForReview, sendableLater, type ReviewRow } from "../invoices/review";
-import { effectiveSchedule, scheduleText, type SendSchedule } from "../invoices/send-schedule";
+import { effectiveSchedule, scheduleText, sendDayLabel, type SendSchedule } from "../invoices/send-schedule";
 import { upcomingMissingContract } from "../jobs/contract-status";
 import { opsPlanDueAt } from "../ops-plans/ops-plans";
 import { scheduledPayCents } from "../planning/recommend";
@@ -50,7 +50,7 @@ import { findOpenReview } from "../users/access-review";
 import { lockedDetailsForTodo } from "../vendor-portal/holds";
 import { releaseAt } from "../release/release";
 import { positionRateCents } from "../jobs/rate";
-import { agencyDateParts, agencyInstant } from "../time/agency-time";
+import { agencyDateParts, agencyDayKey, agencyInstant } from "../time/agency-time";
 import type { Cents } from "../types";
 
 /**
@@ -103,7 +103,14 @@ export type CoordinatorTodo = {
   offeredNotTaken: OfferedNotTaken[];
   /** Messages past their acknowledgement due date that some recipients have not acknowledged. */
   overdueAcks: OverdueAck[];
+  /**
+   * Information only, never counted: approved invoices queued for a send day still ahead, per day
+   * ("3 invoices scheduled to send Fri, Dec 4"). Owner request 2026-11-28.
+   */
+  scheduledSends: ScheduledSend[];
 };
+
+export type ScheduledSend = { day: string; count: number; text: string };
 
 export type RateRow = { jobId: string; title: string; vendorName: string; startAt: Date; rateCents: Cents };
 
@@ -390,7 +397,82 @@ export async function coordinatorTodo(actor: Actor, tx: Tx, now: Date = new Date
     w9Reviews: await pendingW9Reviews(tx),
     offeredNotTaken: await offeredNotTaken(tx, now),
     overdueAcks: await overdueAcknowledgements(tx, now),
+    scheduledSends: isStaff(actor) ? scheduledSendsFrom(await queuedRows(tx, settings, now), now) : [],
   };
+}
+
+/** Per send day still ahead, how many queued invoices go then, soonest first. */
+function scheduledSendsFrom(rows: ScheduledRow[], now: Date): ScheduledSend[] {
+  const today = agencyDayKey(now);
+  const byDay = new Map<string, number>();
+  for (const r of rows) if (r.sendDay > today) byDay.set(r.sendDay, (byDay.get(r.sendDay) ?? 0) + 1);
+  return [...byDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, count]) => ({ day, count, text: `${count} ${count === 1 ? "invoice" : "invoices"} scheduled to send ${sendDayLabel(day)}` }));
+}
+
+export type ScheduledRow = {
+  id: string;
+  number: string;
+  payeeName: string;
+  payeeUserId: string;
+  vendorId: string;
+  vendorName: string;
+  jobTitle: string;
+  totalCents: Cents;
+  /** When it was approved and queued. */
+  readyAt: Date;
+  /** The vendor's next send day for it (agency date key). */
+  sendDay: string;
+  /** "Sends Fri, Dec 4" */
+  sendsText: string;
+};
+
+/** Approved invoices waiting for their vendor's scheduled send (not paid ones going out marked paid), soonest send first. */
+async function queuedRows(tx: Tx, s: AgencySettingsLike, now: Date): Promise<ScheduledRow[]> {
+  const rows = await tx
+    .select({ inv: invoices, payeeName: users.name, vendorName: vendors.name, vendorSchedule: vendors.invoiceSendSchedule, jobTitle: jobs.title })
+    .from(invoices)
+    .innerJoin(users, eq(users.id, invoices.payeeUserId))
+    .innerJoin(vendors, eq(vendors.id, invoices.vendorId))
+    .innerJoin(assignments, eq(assignments.id, invoices.assignmentId))
+    .innerJoin(jobs, eq(jobs.id, assignments.jobId))
+    .where(eq(invoices.status, "ready_to_send"))
+    .orderBy(asc(invoices.number));
+  const out: ScheduledRow[] = [];
+  for (const r of rows) {
+    const readyAt = r.inv.readyAt ?? r.inv.updatedAt;
+    // A vendor moved to "right away" since: it goes with the next run, today.
+    const sendDay = queuedSendOf({ ...r.inv, readyAt }, r.vendorSchedule, s, now)?.day ?? agencyDayKey(now);
+    out.push({
+      id: r.inv.id,
+      number: formatInvoiceNumber(s.invoiceNumberPrefix, r.inv.number),
+      payeeName: r.payeeName,
+      payeeUserId: r.inv.payeeUserId,
+      vendorId: r.inv.vendorId,
+      vendorName: r.vendorName,
+      jobTitle: r.jobTitle,
+      totalCents: r.inv.totalCents,
+      readyAt,
+      sendDay,
+      sendsText: `Sends ${sendDayLabel(sendDay)}`,
+    });
+  }
+  return out.sort((a, b) => a.sendDay.localeCompare(b.sendDay) || a.number.localeCompare(b.number));
+}
+
+/** Payments' "Scheduled to send": approved invoices queued for a vendor's scheduled send. Staff only. */
+export async function scheduledInvoices(actor: Actor, tx: Tx, now: Date = new Date()): Promise<ScheduledRow[]> {
+  assertCan(actor, "invoice.review");
+  return queuedRows(tx, await getSettings(tx), now);
+}
+
+/** The "Scheduled to send" card: queued invoices plus those approved without sending, each once. */
+export function scheduledCard(scheduled: Array<{ id: string; totalCents: Cents }>, unsent: Array<{ id: string; totalCents: Cents }>): { count: number; cents: Cents } {
+  const all = new Map([...scheduled, ...unsent].map((r) => [r.id, r.totalCents]));
+  let cents = 0;
+  for (const c of all.values()) cents += c;
+  return { count: all.size, cents };
 }
 
 export type UnsentRow = { id: string; number: string; payeeName: string; payeeUserId: string; vendorId: string; vendorName: string; jobTitle: string; totalCents: Cents; createdAt: Date; deputyPaid: boolean };
@@ -580,7 +662,7 @@ export type StaffInvoice = {
   sentAt: Date | null;
   /** How this vendor's approved invoices go out (its override, else the agency setting). */
   sendSchedule: SendSchedule;
-  /** On a queued invoice: "Queued for the weekly send on Fri, Nov 27." */
+  /** On a queued invoice: "Scheduled to send Fri, Nov 27, with the weekly send." */
   queuedSend: string | null;
   /** The vendor's "Email approved invoices to this vendor": pre-selects Approve and send, or Approve, don't send. */
   sendByDefault: boolean;

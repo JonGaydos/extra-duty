@@ -403,10 +403,10 @@ describe("batched invoice sending", () => {
     const d = await detail([p]);
     const inv = await bill(p, d.rows[0].id, d.job);
     const [mine] = await db.transaction((tx) => myInvoices(p, tx, WEDNESDAY, inv.id));
-    expect(mine.queuedSend).toBe("Queued for the weekly send on Fri, Jan 4.");
+    expect(mine.queuedSend).toBe("Scheduled to send Fri, Jan 4, with the weekly send.");
     const staff = await db.transaction((tx) => staffInvoice(fx.coord, tx, inv.id, WEDNESDAY));
     expect(staff.status).toBe("ready_to_send");
-    expect(staff.queuedSend).toBe("Queued for the weekly send on Fri, Jan 4.");
+    expect(staff.queuedSend).toBe("Scheduled to send Fri, Jan 4, with the weekly send.");
   });
 
   test("a queued invoice can still be edited or sent back before it goes", async () => {
@@ -645,7 +645,7 @@ describe("batched invoice sending", () => {
     const inv = await bill(p, d.rows[0].id, d.job);
     const saturday = agencyInstant(2036, 1, 5, 9, 0);
     const [mine] = await db.transaction((tx) => myInvoices(p, tx, saturday, inv.id));
-    expect(mine.queuedSend).toBe("Queued for the weekly send on Fri, Jan 11.");
+    expect(mine.queuedSend).toBe("Scheduled to send Fri, Jan 11, with the weekly send.");
   });
 
   test("personnel cannot list or send batches", async () => {

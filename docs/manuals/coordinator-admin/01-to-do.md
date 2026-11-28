@@ -16,7 +16,8 @@ Coordinators and admins see the same tabs and pages as deputies: **Home**, **Det
    ![The To-do page](../images/coordinator-admin/01-to-do-1-desktop.webp)
 
 2. Act from the row, such as **Review**, **Add contract**, **Approve and send** or **Lift lock**, or open the item for the full page.
-3. Choose **New detail** to post a detail. When the **Sign-up locks** group lists you, its **Open my billing** button takes you to the details to bill or the payments to confirm.
+3. A line such as "3 invoices scheduled to send Fri, Dec 4" tells you about invoices queued for a vendor's send day that is still ahead. It is for information only and is not counted in the to-do total; it links to **Send invoices**. On the send day the vendor moves to the **Send invoices** group.
+4. Choose **New detail** to post a detail. When the **Sign-up locks** group lists you, its **Open my billing** button takes you to the details to bill or the payments to confirm.
 
 ## Your staff controls on the shared pages
 

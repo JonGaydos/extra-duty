@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { activePaymentFilters, matchesBoardRow, matchesNotConfirmedRow, parsePaymentFilters, type PaymentFilterRow } from "@/domain/coordinator/payment-filters";
+import { activePaymentFilters, matchesBoardRow, matchesNotConfirmedRow, matchesQueuedRow, parsePaymentFilters, type PaymentFilterRow } from "@/domain/coordinator/payment-filters";
 
 const row = (o: Partial<PaymentFilterRow> = {}): PaymentFilterRow => ({
   party: "vendor",
@@ -78,5 +78,27 @@ describe("Payments filters", () => {
     expect(matchesBoardRow(row({ sent: false }), parsePaymentFilters({ sent: "unsent" }))).toBe(true);
     expect(matchesBoardRow(row({ sent: true }), parsePaymentFilters({ sent: "unsent" }))).toBe(false);
     expect(parsePaymentFilters({ sent: "maybe" }).sent).toBeNull();
+  });
+
+  test("Scheduled to send: queued and approved-not-sent invoices, alone or beside other statuses; never a board row", () => {
+    const queued = row({ party: null, sent: false, day: 0 });
+    expect(matchesQueuedRow(queued, parsePaymentFilters({}))).toBe(true);
+    const f = parsePaymentFilters({ status: "scheduled" });
+    expect(f.statuses).toEqual(["scheduled"]);
+    expect(activePaymentFilters(f)).toBe(1);
+    expect(matchesQueuedRow(queued, f)).toBe(true);
+    expect(matchesBoardRow(row(), f)).toBe(false);
+    expect(matchesNotConfirmedRow(row(), f)).toBe(false);
+    // Another status alone leaves the queued list out; with Scheduled to send beside it, both show.
+    expect(matchesQueuedRow(queued, parsePaymentFilters({ status: "vendor" }))).toBe(false);
+    const both = parsePaymentFilters({ status: ["vendor", "scheduled"] });
+    expect(matchesQueuedRow(queued, both)).toBe(true);
+    expect(matchesBoardRow(row({ party: "vendor" }), both)).toBe(true);
+    // Not sent yet, and no turn has started: Sent and a days-waiting range leave it out; the common filters apply.
+    expect(matchesQueuedRow(queued, parsePaymentFilters({ sent: "sent" }))).toBe(false);
+    expect(matchesQueuedRow(queued, parsePaymentFilters({ sent: "unsent" }))).toBe(true);
+    expect(matchesQueuedRow(queued, parsePaymentFilters({ days: "0-7" }))).toBe(false);
+    expect(matchesQueuedRow(queued, parsePaymentFilters({ vendor: "v2" }))).toBe(false);
+    expect(matchesQueuedRow(queued, parsePaymentFilters({ vendor: "v1", status: "scheduled" }))).toBe(true);
   });
 });
