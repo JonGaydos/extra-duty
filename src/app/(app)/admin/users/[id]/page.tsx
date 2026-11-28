@@ -23,7 +23,7 @@ import { dollars } from "@/ui/components/PayLabel";
 import { CountSection, Row, Rows } from "../../../coordinate/_coordinator/ui";
 import { Disclosure } from "@/ui/components/Disclosure";
 import { Icon } from "@/ui/icons";
-import { W9_FORM_REVISIONS, w9History, type W9HistoryRow } from "@/domain/w9/w9";
+import { w9History, type W9HistoryRow } from "@/domain/w9/w9";
 import { signedText, W9StatusChip } from "../../../_shared/w9";
 import { W9Upload } from "../../../profile/forms";
 import { W9Review } from "../W9Review";
@@ -237,7 +237,7 @@ function W9Card({ rec, history, today }: Readonly<{ rec: UserRec; history: W9His
       ) : (
         <p className="m-0 text-sm text-muted">No W-9 on file. They cannot sign up for details until one is approved.</p>
       )}
-      {latest?.status === "pending" ? <W9Review w9Id={latest.id} name={u.name} today={today} revisions={W9_FORM_REVISIONS} /> : null}
+      {latest?.status === "pending" ? <W9Review w9Id={latest.id} name={u.name} today={today} uploadedOn={agencyDayKey(latest.uploadedAt)} /> : null}
       {older.length ? (
         <Disclosure label={`Earlier W-9s (${older.length})`} openLabel="Hide earlier W-9s">
           <ul className="m-0 flex list-none flex-col divide-y divide-divider p-0">

@@ -3,7 +3,7 @@ import { DESKTOP, PHONE, agencyAt, expect, pdf, sql, test } from "../fixtures";
 /**
  * Owner decisions 2026-11-27: a deputy without an approved W-9 is sign-up locked; their upload waits on the
  * coordinator's To-do as "W-9 to review"; a rejection says why; the approval records the signature date and form
- * revision, the deputy is told, and sign-up opens. A staff upload for the person and a renewal request are covered too.
+ * date, the deputy is told, and sign-up opens. A staff upload for the person and a renewal request are covered too.
  */
 test("W-9 review: locked until approved, rejected with a reason, approved, then sign-up opens", async ({ agency, session }) => {
   const title = `Pier fireworks ${agency.tag}`;
@@ -49,17 +49,19 @@ test("W-9 review: locked until approved, rejected with a reason, approved, then 
     await expect(deputy.getByRole("status").filter({ hasText: "W-9 uploaded." })).toBeVisible();
   });
 
-  await test.step("the coordinator approves it with the signature date and revision", async () => {
+  await test.step("the coordinator approves it with the signature date, which starts as the upload day; no form revision is asked", async () => {
     await coordinator.goto("/coordinate");
     await coordinator.getByRole("region", { name: /^W-9 to review/ }).getByRole("link", { name: `Review W-9, ${kai.name}` }).click();
     const card = coordinator.locator("#w9");
     await card.getByRole("button", { name: "Approve" }).click();
+    await expect(card.getByLabel("Signature date")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+    await expect(card.getByLabel("IRS form revision")).toHaveCount(0);
     await card.getByLabel("Signature date").fill(`${new Date().getFullYear()}-01-02`);
-    await card.getByLabel("IRS form revision").fill("March 2024");
     await card.getByRole("button", { name: "Approve W-9" }).click();
     await expect(coordinator.getByText("W-9 approved. They were told.")).toBeVisible();
     await expect(card).toContainText("Approved");
-    await expect(card).toContainText("March 2024 form");
+    await expect(card).toContainText(`Signed Jan 2, ${new Date().getFullYear()}`);
+    await expect(card).not.toContainText("form revision");
   });
 
   await test.step("the deputy can sign up now", async () => {

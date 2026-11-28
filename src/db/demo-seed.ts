@@ -65,7 +65,7 @@ type DemoOpsPlan = WithId<Omit<Ins<typeof opsPlans>, "id">> & {
   version: { submittedBy: string; submittedAt: Date; decision: "agreed" | "pending"; decidedBy: string | null; decidedAt: Date | null } | null;
 };
 /** A demo W-9: the file is a stand-in PDF, stored encrypted like an upload. */
-type DemoW9 = { userId: string; status: "pending" | "approved" | "rejected"; uploadedAt: Date; signedOn: string | null; formRevision: string | null; rejectReason: string | null; reviewedBy: string | null; current: boolean };
+type DemoW9 = { userId: string; status: "pending" | "approved" | "rejected"; uploadedAt: Date; signedOn: string | null; rejectReason: string | null; reviewedBy: string | null; current: boolean };
 type DemoAudit = { action: string; entityType: string; entityId: string; actorUserId: string | null; at: Date; reason?: string; before?: unknown; after?: unknown };
 
 export type DemoData = {
@@ -225,7 +225,6 @@ export function buildDemoData(today: Date): DemoData {
     status,
     uploadedAt: new Date(today.getTime() - daysAgo * DAY),
     signedOn: status === "approved" ? `${year}-01-${String(5 + (daysAgo % 20)).padStart(2, "0")}` : null,
-    formRevision: status === "approved" ? "March 2024" : null,
     rejectReason: null,
     reviewedBy: status === "pending" ? null : coordinator.id,
     current: true,

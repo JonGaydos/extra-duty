@@ -11,6 +11,6 @@ const W9_PDF = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n% Tes
 export async function seedApprovedW9(db: Db, userId: string, signedOn = `${new Date().getFullYear()}-01-15`): Promise<void> {
   await db.transaction(async (tx) => {
     const file = await storeFile("system", tx, { kind: "w9", filename: "W-9.pdf", contentType: "application/pdf", body: W9_PDF, ownerUserId: userId }, { only: "pdf" });
-    await tx.insert(w9s).values({ userId, fileId: file.id, current: true, status: "approved", signedOn, formRevision: "March 2024", reviewedAt: new Date() });
+    await tx.insert(w9s).values({ userId, fileId: file.id, current: true, status: "approved", signedOn, reviewedAt: new Date() });
   });
 }

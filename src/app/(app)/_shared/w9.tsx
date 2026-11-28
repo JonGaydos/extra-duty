@@ -16,9 +16,8 @@ export function W9StatusChip({ status }: Readonly<{ status: W9Row["status"] }>) 
   return <Chip tone={STATUS[status].tone}>{STATUS[status].label}</Chip>;
 }
 
-/** "Signed Jan 15, 2026, March 2024 form", or "Signature date unknown" for a W-9 approved when review began. */
-export function signedText(w9: Pick<W9Row, "signedOn" | "formRevision" | "grandfathered">): string {
+/** "Signed Jan 15, 2026", or "Signature date unknown" for a W-9 approved when review began. */
+export function signedText(w9: Pick<W9Row, "signedOn" | "grandfathered">): string {
   if (!w9.signedOn) return w9.grandfathered ? "On file before W-9 review began. Signature date unknown" : "Signature date unknown";
-  const form = w9.formRevision ? `, ${w9.formRevision} form` : "";
-  return `Signed ${dayText(w9.signedOn)}${form}`;
+  return `Signed ${dayText(w9.signedOn)}`;
 }

@@ -38,7 +38,7 @@ describe("a vendor that requires a W-9 signed this year", () => {
     storage = createLocalStorage(await mkdtemp(join(tmpdir(), "extra-duty-w9-year-")));
     payee = await f.person("Deputy Sheriff", { w9: false });
     const row = await get().db.transaction((tx) => uploadW9(payee, tx, PDF, "w9.pdf", storage));
-    await get().db.transaction((tx) => reviewW9(f.coord, tx, row.id, { decision: "approve", signedOn: "2025-12-01", formRevision: "March 2024" }, NOW));
+    await get().db.transaction((tx) => reviewW9(f.coord, tx, row.id, { decision: "approve", signedOn: "2025-12-01" }, NOW));
   });
 
   test("staff turn the setting on; it is off by default", async () => {
@@ -63,7 +63,7 @@ describe("a vendor that requires a W-9 signed this year", () => {
   test("the vendor page lists the payee until a W-9 signed this year is approved; billing is never blocked", async () => {
     expect((await get().db.transaction((tx) => vendorW9Gaps(f.coord, tx, f.vendorId, NOW))).map((g) => g.userId)).toEqual([payee.userId]);
     const row = await get().db.transaction((tx) => uploadW9(payee, tx, PDF, "w9.pdf", storage));
-    await get().db.transaction((tx) => reviewW9(f.coord, tx, row.id, { decision: "approve", signedOn: "2026-11-20", formRevision: "March 2024" }, NOW));
+    await get().db.transaction((tx) => reviewW9(f.coord, tx, row.id, { decision: "approve", signedOn: "2026-11-20" }, NOW));
     expect(await get().db.transaction((tx) => vendorW9Gaps(f.coord, tx, f.vendorId, NOW))).toEqual([]);
     const inv = await invoiceFor(payee);
     const w9 = await get().db.transaction((tx) => readW9ForInvoiceEmail(tx, inv.id, storage, undefined, NOW));

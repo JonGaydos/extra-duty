@@ -7,7 +7,7 @@ import { files, w9s } from "@/db/schema";
 export async function approveCurrentW9(db: Db, userId: string, signedOn = "2026-01-15"): Promise<void> {
   await db
     .update(w9s)
-    .set({ status: "approved", signedOn, formRevision: "March 2024", reviewedAt: new Date() })
+    .set({ status: "approved", signedOn, reviewedAt: new Date() })
     .where(and(eq(w9s.userId, userId), eq(w9s.current, true)));
 }
 
@@ -20,7 +20,7 @@ export async function giveApprovedW9(db: Db, userId: string, opts: { signedOn?: 
   await db.update(w9s).set({ current: false }).where(and(eq(w9s.userId, userId), eq(w9s.current, true)));
   const [row] = await db
     .insert(w9s)
-    .values({ userId, fileId: file.id, current: true, status: "approved", signedOn: opts.signedOn === undefined ? "2026-01-15" : opts.signedOn, formRevision: "March 2024", uploadedAt: opts.uploadedAt ?? new Date(), reviewedAt: new Date() })
+    .values({ userId, fileId: file.id, current: true, status: "approved", signedOn: opts.signedOn === undefined ? "2026-01-15" : opts.signedOn, uploadedAt: opts.uploadedAt ?? new Date(), reviewedAt: new Date() })
     .returning();
   return row.id;
 }

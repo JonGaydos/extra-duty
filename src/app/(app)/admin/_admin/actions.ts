@@ -101,10 +101,10 @@ export async function suspendUserAction(input: { id: string; reason: string; unt
   });
 }
 
-/** Approve a pending W-9 with its signature date and form revision, or reject it with a reason. */
-export async function reviewW9Action(input: { w9Id: string; decision: "approve" | "reject"; signedOn?: string; formRevision?: string; reason?: string }): Promise<ActionResult> {
+/** Approve a pending W-9 with its signature date, or reject it with a reason. */
+export async function reviewW9Action(input: { w9Id: string; decision: "approve" | "reject"; signedOn?: string; reason?: string }): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    const review = input.decision === "approve" ? { decision: "approve" as const, signedOn: input.signedOn ?? "", formRevision: input.formRevision ?? "" } : { decision: "reject" as const, reason: input.reason ?? "" };
+    const review = input.decision === "approve" ? { decision: "approve" as const, signedOn: input.signedOn ?? "" } : { decision: "reject" as const, reason: input.reason ?? "" };
     const row = await reviewW9(actor, tx, input.w9Id, review);
     return { ok: true, message: row.status === "approved" ? "W-9 approved. They were told." : "W-9 not approved. They were told why and asked for a new one." };
   });

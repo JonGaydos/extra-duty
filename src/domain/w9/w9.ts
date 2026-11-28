@@ -13,9 +13,6 @@ import { getStorage, type Storage } from "@/lib/storage";
 
 export type W9Row = typeof w9s.$inferSelect;
 
-/** IRS form revisions offered at approval; any other revision can be typed. */
-export const W9_FORM_REVISIONS = ["March 2024", "October 2018"] as const;
-const MAX_REVISION = 40;
 const MAX_REASON = 500;
 
 /** The person's latest upload, whatever its review status. */
@@ -116,16 +113,14 @@ export async function uploadW9For(actor: Actor, tx: Tx, userId: string, body: Bu
   return storeW9(actor, tx, userId, body, storage);
 }
 
-export type W9Review = { decision: "approve"; signedOn: string; formRevision: string } | { decision: "reject"; reason: string };
+/** Approve with the signature date, or reject with a reason. (A form revision is no longer asked; one sent is ignored.) */
+export type W9Review = { decision: "approve"; signedOn: string } | { decision: "reject"; reason: string };
 
-function checkApproval(input: { signedOn?: unknown; formRevision?: unknown }, now: Date): { signedOn: string; formRevision: string } {
+function checkApproval(input: { signedOn?: unknown }, now: Date): { signedOn: string } {
   const signedOn = typeof input.signedOn === "string" ? input.signedOn.trim() : "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(signedOn) || Number.isNaN(Date.parse(`${signedOn}T12:00:00Z`))) throw new ValidationError("Enter the date the W-9 was signed.");
   if (signedOn > agencyDayKey(now)) throw new ValidationError("The signature date cannot be in the future.");
-  const formRevision = typeof input.formRevision === "string" ? input.formRevision.trim() : "";
-  if (!formRevision) throw new ValidationError("Enter the IRS form revision, such as March 2024.");
-  if (formRevision.length > MAX_REVISION) throw new ValidationError(`The form revision can be at most ${MAX_REVISION} characters.`);
-  return { signedOn, formRevision };
+  return { signedOn };
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -136,7 +131,7 @@ export function dayText(key: string): string {
 }
 
 /**
- * Approves a pending W-9 with its signature date and IRS form revision, or rejects it with a reason. The person is
+ * Approves a pending W-9 with its signature date, or rejects it with a reason. The person is
  * told either way (a rejection says why and links to the upload). Audited with before and after.
  */
 export async function reviewW9(actor: Actor, tx: Tx, w9Id: string, input: W9Review, now: Date = new Date()): Promise<W9Row> {
@@ -160,7 +155,7 @@ export async function reviewW9(actor: Actor, tx: Tx, w9Id: string, input: W9Revi
     .set({ ...patch, reviewedBy: actor.userId, reviewedAt: now })
     .where(eq(w9s.id, w9.id))
     .returning();
-  const snap = (r: W9Row) => ({ status: r.status, signedOn: r.signedOn, formRevision: r.formRevision, rejectReason: r.rejectReason });
+  const snap = (r: W9Row) => ({ status: r.status, signedOn: r.signedOn, rejectReason: r.rejectReason });
   await recordAudit(tx, {
     actor,
     action: row.status === "approved" ? "w9.approve" : "w9.reject",

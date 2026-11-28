@@ -15,7 +15,7 @@ The file is stored encrypted. Only you and the extra duty office can open it, an
 
 Every new W-9 starts as **Pending review**. A coordinator checks it and either approves it or says what to fix.
 
-- **Approved:** the card shows the date it was signed and the form revision. You get an alert.
+- **Approved:** the card shows the date it was signed. You get an alert.
 - **Not approved:** the alert and the card say why (for example "Line 2 missing" or "Not signed"), with a link back here. Fix the form and upload it again.
 - A coordinator can also upload a W-9 for you, for example a paper form you handed in. It is reviewed the same way.
 

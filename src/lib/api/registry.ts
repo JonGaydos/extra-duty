@@ -538,12 +538,12 @@ export const routes = define({
   "POST /users/{id}/w9/review": {
     tag: "Users",
     summary: "Approve or reject a person's W-9",
-    description: "Coordinators and admins, for the person's latest W-9 while it is pending. Approve with the signature date (YYYY-MM-DD) and the IRS form revision; reject with a reason. The person is notified; audited.",
+    description: "Coordinators and admins, for the person's latest W-9 while it is pending. Approve with the signature date (YYYY-MM-DD), which cannot be in the future; reject with a reason. The person is notified; audited.",
     body: z.discriminatedUnion("decision", [
-      z.object({ decision: z.literal("approve"), signedOn: text, formRevision: text }),
+      z.object({ decision: z.literal("approve"), signedOn: text }),
       z.object({ decision: z.literal("reject"), reason: text }),
     ]),
-    response: z.object({ id: text, status: text, signedOn: optText, formRevision: optText, rejectReason: optText }),
+    response: z.object({ id: text, status: text, signedOn: optText, rejectReason: optText }),
   },
 
   // Vendors

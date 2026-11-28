@@ -12,7 +12,7 @@ Every new W-9 starts as **Pending review**, whether the person uploaded it in **
 
 2. The person's page opens at the **W-9** card. Choose **Download** to open the form. The download is logged under your name.
 3. Choose **Approve** or **Reject**.
-   - **Approve**: enter the **Signature date** from the signature line and the **IRS form revision** from the top left of the form (pick March 2024 or October 2018, or type another). Choose **Approve W-9**.
+   - **Approve**: check the **Signature date** against the signature line. It starts as the day the W-9 was uploaded; change it if the form shows another date. It cannot be in the future. Choose **Approve W-9**.
    - **Reject**: enter a **Reason**, such as "Line 2 missing" or "Not signed". Choose **Reject W-9**. The person sees the reason with a link to upload again.
 
    ![Reviewing a W-9 on the person's page](../images/coordinator-admin/32-w9-review-and-requests-2-desktop.webp)

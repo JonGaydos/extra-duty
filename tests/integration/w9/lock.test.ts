@@ -52,7 +52,7 @@ describe("the W-9 sign-up lock", () => {
     const row = await f.run((tx) => uploadW9(me, tx, PDF, "w9.pdf", storage));
     const checks = await failed(f.run((tx) => signUp(me, tx, positionId, { warningVersion: 1, jobId: job.id })));
     expect(checks[0].message).toBe("Your W-9 needs to be approved before you can sign up");
-    await f.run((tx) => reviewW9(f.coord, tx, row.id, { decision: "approve", signedOn: "2026-01-10", formRevision: "March 2024" }));
+    await f.run((tx) => reviewW9(f.coord, tx, row.id, { decision: "approve", signedOn: "2026-01-10" }));
     const a = await f.run((tx) => signUp(me, tx, positionId, { warningVersion: 1, jobId: job.id }));
     expect(a.status).toBe("signed_up");
   });
