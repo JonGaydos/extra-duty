@@ -6,13 +6,23 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 
 /**
  * scripts/update.sh against throwaway folders: an "install" and a "release" built here, and a stand-in `docker`
- * on PATH that only records its arguments. Nothing touches a real install or Docker.
+ * on PATH that records its arguments and answers `compose config` from a file the test writes (no file: it fails,
+ * as Compose does when it cannot read the settings). Nothing touches a real install or Docker.
  */
 const SCRIPT = resolve("scripts/update.sh");
 let root: string;
 let install: string;
 let dockerLog: string;
 let fakeBin: string;
+let composeConfig: string;
+
+/** What `docker compose config` prints for the files mount: a host folder (a bind mount) or the named volume. */
+function setFilesMount(source: string | null): void {
+  const mount = source
+    ? `      - type: bind\n        source: ${source}\n        target: /data\n        bind:\n          create_host_path: true\n`
+    : "      - type: volume\n        source: files\n        target: /data\n        volume: {}\n";
+  writeFileSync(composeConfig, `name: extra-duty\nservices:\n  web:\n    image: extra-duty:latest\n    volumes:\n${mount}`);
+}
 
 function put(dir: string, files: Record<string, string>): void {
   for (const [path, body] of Object.entries(files)) {
@@ -45,6 +55,7 @@ function makeInstall(): void {
     "docker/caddy.local": "mine too\n",
   });
   writeFileSync(join(install, ".env"), `FILES_PATH=${join(install, "uploads")}\n`);
+  setFilesMount(join(install, "uploads"));
   put(install, { "uploads/live/contract.bin": "kept\n" });
   mkdirSync(join(install, "scripts"), { recursive: true });
   writeFileSync(join(install, "scripts/update.sh"), readFileSync(SCRIPT));
@@ -74,7 +85,7 @@ function run(args: string[], input = "", cwd = install) {
     cwd,
     input,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}`, FAKE_DOCKER_LOG: dockerLog },
+    env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}`, FAKE_DOCKER_LOG: dockerLog, FAKE_COMPOSE_CONFIG: composeConfig },
   });
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 }
@@ -87,9 +98,13 @@ beforeEach(() => {
   install = join(root, "install");
   fakeBin = join(root, "bin");
   dockerLog = join(root, "docker.log");
+  composeConfig = join(root, "compose-config.yml");
   mkdirSync(install);
   mkdirSync(fakeBin);
-  writeFileSync(join(fakeBin, "docker"), '#!/bin/sh\necho "$*" >> "$FAKE_DOCKER_LOG"\n');
+  writeFileSync(
+    join(fakeBin, "docker"),
+    '#!/bin/sh\nif [ "$1 $2" = "compose config" ]; then cat "$FAKE_COMPOSE_CONFIG" 2>/dev/null; exit; fi\necho "$*" >> "$FAKE_DOCKER_LOG"\n',
+  );
   chmodSync(join(fakeBin, "docker"), 0o755);
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -212,6 +227,7 @@ describe("scripts/update.sh", () => {
     rmSync(install, { recursive: true });
     git(root, "clone", "-q", origin, install);
     put(install, { "app.env": "SECRETS_KEY=x\n", ".env": "", "src/stray-from-an-old-tarball.ts": "left behind\n" });
+    setFilesMount(null);
     rmSync(join(work, "src/app/old-page"), { recursive: true });
     put(work, { "src/keep.ts": "v2\n" });
     git(work, "add", "-A");
@@ -234,5 +250,67 @@ describe("scripts/update.sh", () => {
     const r = run(["--yes"]);
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("--source");
+  });
+
+  test("keeps the files folder Compose resolves, from a spaced or interpolated FILES_PATH", () => {
+    makeInstall();
+    // Compose reads `FILES_PATH = ./${DIR}` and reports the folder as an absolute path, not always normalized.
+    writeFileSync(join(install, ".env"), "DIR=store\nFILES_PATH = ./${DIR}\n");
+    setFilesMount(`${install}/src/../store/`);
+    put(install, { "store/live/w9.bin": "kept\n" });
+    const r = run(["--yes", "--source", makeTarball()]);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).not.toContain("store/");
+    expect(read("store/live/w9.bin")).toBe("kept\n");
+  });
+
+  test("stops and changes nothing when Compose cannot resolve the files folder", () => {
+    makeInstall();
+    rmSync(composeConfig);
+    const r = run(["--yes", "--source", makeTarball()]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("docker compose config");
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+    expect(read("uploads/live/contract.bin")).toBe("kept\n");
+    expect(dockerCalls()).toEqual([]);
+  });
+
+  test("refuses a plain http:// source", () => {
+    makeInstall();
+    const r = run(["--yes", "--source", "http://example.test/release.tar.gz"]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("https://");
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+    expect(dockerCalls()).toEqual([]);
+  });
+
+  test("replaces a file with a folder of the same name", () => {
+    makeInstall();
+    put(install, { config: "an old file\n" });
+    const r = run(["--yes", "--source", makeTarball({ "config/default.json": "{}\n" })]);
+    expect(r.code, r.out).toBe(0);
+    expect(read("config/default.json")).toBe("{}\n");
+    expect(dockerCalls()).toEqual(["compose up -d --build"]);
+  });
+
+  test("replaces a folder with a file of the same name", () => {
+    makeInstall();
+    put(install, { "config/default.json": "{}\n", "config/deep/x.json": "{}\n" });
+    const r = run(["--yes", "--source", makeTarball({ config: "now a file\n" })]);
+    expect(r.code, r.out).toBe(0);
+    expect(read("config")).toBe("now a file\n");
+    expect(dockerCalls()).toEqual(["compose up -d --build"]);
+  });
+
+  test("stops before changing anything when a folder to replace holds kept files", () => {
+    makeInstall();
+    put(install, { "config/default.json": "{}\n", "config/site.local": "mine\n" });
+    const r = run(["--yes", "--source", makeTarball({ config: "now a file\n" })]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("config");
+    expect(read("config/site.local")).toBe("mine\n");
+    expect(read("config/default.json")).toBe("{}\n");
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+    expect(dockerCalls()).toEqual([]);
   });
 });

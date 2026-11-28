@@ -91,7 +91,12 @@ export async function buildDataDir(dir: string, port: number, prepare: (url: (da
 /** Starts Postgres on a copy of a stopped data directory (from buildDataDir); stop() deletes the copy. */
 export async function startCopiedDb(source: string, opts: { port: number; database: string }): Promise<TestDb> {
   const dir = await mkdtemp(join(tmpdir(), "extra-duty-pg-"));
-  await cp(source, dir, { recursive: true });
+  try {
+    await cp(source, dir, { recursive: true });
+  } catch (err) {
+    await rm(dir, { recursive: true, force: true });
+    throw err;
+  }
   const pg = cluster(dir, opts.port);
   try {
     await pg.start();

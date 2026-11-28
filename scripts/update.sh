@@ -28,22 +28,28 @@ die() {
 
 # A Signal 90 checkout: the Compose file, the Dockerfile and the app's package name.
 looks_like_app() {
-  [[ -f "$1/docker-compose.yml" && -f "$1/Dockerfile" && -f "$1/package.json" ]] && grep -q '"name": *"extra-duty"' "$1/package.json"
+  local dir=$1
+  [[ -f "$dir/docker-compose.yml" && -f "$dir/Dockerfile" && -f "$dir/package.json" ]] && grep -q '"name": *"extra-duty"' "$dir/package.json"
 }
 
-# The FILES_PATH folder from .env, relative to the install, when it is inside it; else nothing.
+# The host folder Compose mounts for the files (FILES_PATH), relative to the install, when it is inside it; else
+# nothing. Compose itself reads .env, so spacing, quotes and ${...} values count as Compose counts them. Fails when
+# Compose cannot read the settings.
 files_path_inside() {
-  local dir=$1 value
-  [[ -f "$dir/.env" ]] || return 0
-  value=$(grep -E '^[[:space:]]*FILES_PATH=' "$dir/.env" | tail -n 1 | cut -d= -f2- | sed -e 's/[[:space:]]*$//' -e 's/^["'\'']//' -e 's/["'\'']$//') || true
-  [[ -n "$value" ]] || return 0
-  case "$value" in
-    "$dir"/*) value=${value#"$dir"/} ;;
-    /*) return 0 ;;
-    ./*) value=${value#./} ;;
+  local dir=$1 config kind source
+  config=$(cd "$dir" && docker compose config 2>/dev/null) || return 1
+  read -r kind source < <(awk '
+    $1 == "-" && $2 == "type:" { kind = $3; source = "" }
+    $1 == "source:" { source = $0; sub(/^[[:space:]]*source:[[:space:]]*/, "", source); gsub(/^"|"$/, "", source) }
+    $1 == "target:" && $2 == "/data" { print kind, source; exit }
+  ' <<< "$config") || true
+  [[ "$kind" == "bind" && -n "$source" ]] || return 0
+  source=$(realpath -ms -- "$source")
+  case "$source" in
+    "$dir") die "FILES_PATH is the install folder itself; give the files a folder of their own" ;;
+    "$dir"/*) echo "${source#"$dir"/}" ;;
+    *) ;;
   esac
-  value=${value%/}
-  [[ -n "$value" && "$value" != ".." && "$value" != ../* ]] && echo "$value"
   return 0
 }
 
@@ -55,6 +61,7 @@ is_kept() {
     .env | app.env | docker-compose.override.yml | backup.sh) return 0 ;;
     .git | .git/* | files | files/* | backups | backups/* | var | var/*) return 0 ;;
     *.local | */*.local) return 0 ;;
+    *) ;;
   esac
   for d in "${KEEP_DIRS[@]}"; do
     [[ "$p" == "$d" || "$p" == "$d"/* ]] && return 0
@@ -64,7 +71,8 @@ is_kept() {
 
 # Every file and link under a folder, relative to it, sorted.
 list_files() {
-  (cd "$1" && find . \( -type f -o -type l \) -print | sed 's|^\./||' | LC_ALL=C sort)
+  local dir=$1
+  (cd "$dir" && find . \( -type f -o -type l \) -print | sed 's|^\./||' | LC_ALL=C sort)
 }
 
 # Puts the release in $tmp/release (from --source, or the git upstream).
@@ -73,10 +81,11 @@ fetch_release() {
   mkdir -p "$tmp/unpacked" "$tmp/release"
   if [[ -n "$source" ]]; then
     local tarball=$source
-    if [[ "$source" =~ ^https?:// ]]; then
+    if [[ "$source" =~ ^https:// ]]; then
       tarball="$tmp/release.tar.gz"
       echo "Downloading $source"
-      curl -fsSL -o "$tarball" "$source" || die "could not download $source"
+      # HTTPS only, redirects included, so nobody on the way can swap the release.
+      curl --proto '=https' --proto-redir '=https' -fsSL -o "$tarball" "$source" || die "could not download $source"
     fi
     [[ -f "$tarball" ]] || die "no such file: $tarball"
     tar -xzf "$tarball" -C "$tmp/unpacked" || die "could not unpack $tarball"
@@ -139,7 +148,8 @@ main() {
     esac
     shift
   done
-  if [[ -n "$source" && ! "$source" =~ ^https?:// ]]; then
+  [[ "$source" =~ ^[Hh][Tt][Tt][Pp]:// ]] && die "give the release as an https:// address, not http://; nothing was changed"
+  if [[ -n "$source" && ! "$source" =~ ^https:// ]]; then
     source=$(cd "$(dirname "$source")" && pwd)/$(basename "$source")
   fi
 
@@ -149,7 +159,7 @@ main() {
     die "$dir does not look like a Signal 90 install (it needs docker-compose.yml, Dockerfile, package.json and app.env); nothing was changed"
   fi
   local inside
-  inside=$(files_path_inside "$dir")
+  inside=$(files_path_inside "$dir") || die "could not read the files folder with docker compose config (check .env and docker-compose.yml); nothing was changed"
   [[ -n "$inside" ]] && KEEP_DIRS+=("$inside")
 
   local tmp
@@ -172,8 +182,25 @@ main() {
   done < <(list_files "$RELEASE")
   while IFS= read -r p; do
     is_kept "$p" && continue
-    [[ -e "$RELEASE/$p" || -L "$RELEASE/$p" ]] || removed+=("$p")
+    # A file the release has as a folder goes too, so the folder can take its place.
+    [[ -L "$RELEASE/$p" || (-e "$RELEASE/$p" && ! -d "$RELEASE/$p") ]] || removed+=("$p")
   done < <(list_files "$dir")
+  # A file or folder the release replaces with the other kind must not hold or be a kept file.
+  local a f
+  for p in "${added[@]}" "${changed[@]}"; do
+    a=$(dirname "$p")
+    while [[ "$a" != "." ]]; do
+      if [[ -L "$dir/$a" || (-e "$dir/$a" && ! -d "$dir/$a") ]] && is_kept "$a"; then
+        die "the release has a folder $a where the install keeps a file of its own; move it, then run the update again. Nothing was changed"
+      fi
+      a=$(dirname "$a")
+    done
+    if [[ -d "$dir/$p" && ! -L "$dir/$p" ]]; then
+      while IFS= read -r f; do
+        is_kept "$p/$f" && die "the release has a file $p where the install has a folder holding $p/$f, which is kept; move it, then run the update again. Nothing was changed"
+      done < <(list_files "$dir/$p")
+    fi
+  done
 
   echo "Install: $dir"
   for p in "${removed[@]}"; do echo "- $p"; done
@@ -198,13 +225,22 @@ main() {
     fi
   fi
 
-  for p in "${added[@]}" "${changed[@]}"; do place "$RELEASE/$p" "$dir/$p"; done
+  # Removals first, so a file the release turns into a folder (or the other way round) is out of the way. A run
+  # stopped part way is finished by running the update again.
   local d
   for p in "${removed[@]}"; do
     rm -f "$dir/$p"
     # Folders the removal emptied go too, up the tree, never a kept one.
     d=$(dirname "$p")
     while [[ "$d" != "." ]] && ! is_kept "$d" && rmdir "$dir/$d" 2>/dev/null; do d=$(dirname "$d"); done
+  done
+  for p in "${added[@]}" "${changed[@]}"; do
+    # A folder the release replaces with a file holds only empty folders now.
+    if [[ -d "$dir/$p" && ! -L "$dir/$p" ]]; then
+      find "$dir/$p" -depth -type d -empty -delete
+      [[ -e "$dir/$p" ]] && die "could not replace the folder $p with the release's file"
+    fi
+    place "$RELEASE/$p" "$dir/$p"
   done
   if [[ -n "$UPSTREAM" ]]; then
     # The files now match the upstream commit; move the branch there so the clone is clean.

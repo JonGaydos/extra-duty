@@ -183,11 +183,13 @@ and break the build. Then it runs `docker compose up -d --build`.
 - In a git clone (step 2), it fetches the branch's upstream and makes the folder match it; the clone is left clean.
   Commits made in the clone itself stop it.
 - Otherwise, give it the release tarball, as an address or a downloaded file:
-  `scripts/update.sh --source https://<address of the release tarball>`.
+  `scripts/update.sh --source https://<address of the release tarball>`. It downloads over HTTPS only and refuses an
+  `http://` address.
 - It lists every file it would add (`+`), change (`~`) and remove (`-`), then asks before changing anything.
   `--dry-run` lists and stops; `--yes` skips the question (for a script).
 - It never touches these: `.env`, `app.env`, `docker-compose.override.yml`, the `files` folder (and the
-  `FILES_PATH` folder when it is inside the install), `backups`, `backup.sh`, `var`, `.git` and any file ending in
+  `FILES_PATH` folder when it is inside the install, as `docker compose config` reports it; it stops if Compose
+  cannot read the settings), `backups`, `backup.sh`, `var`, `.git` and any file ending in
   `.local`. Put any other file of your own outside the install folder, or it is removed.
 - It refuses to run in a folder that does not look like an install, or with a download that is not a release.
 - It never touches Docker volumes and never runs `docker compose down`, so the database and the files stay.
@@ -275,9 +277,10 @@ Signal 90 runs on an Unraid server with the same files. The differences:
            ports: !override
              - "8380:80"
 
-   `!override` needs Docker Compose 2.24 or newer (`docker compose version`). On an older version, change the
-   `ports` lines of the `caddy` service in `docker-compose.yml` itself instead (and again after each update, which
-   puts the release's `docker-compose.yml` back).
+   `!override` needs Docker Compose 2.24 or newer (`docker compose version`), and so does this setup: update Unraid
+   (or its Compose plugin) first if the version is older. Do not change the `ports` lines in `docker-compose.yml`
+   itself; the updater puts the release's `docker-compose.yml` back and starts Compose at once, which then tries
+   ports 80 and 443.
 5. **Address.** Leave `SITE_DOMAIN` empty (plain HTTP on the local network; see "HTTPS or plain HTTP" above) and set
    `BETTER_AUTH_URL=http://<server IP>:8380` in `app.env`, where `<server IP>` is the Unraid server's address.
    Automatic HTTPS with a domain needs ports 80 and 443 from the internet to reach Caddy, which this port change

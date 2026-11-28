@@ -68,12 +68,14 @@ export E2E_REUSE_BUILD=1 E2E_PREPARED=1
 
 # The queue: one spec per line. Each lane takes the next one under a lock.
 printf '%s\n' "${SPECS[@]}" > "$RUN/queue"
+touch "$RUN/results"
 next_spec() {
   flock "$RUN/queue.lock" sh -c 'head -n 1 "$1"; sed -i 1d "$1"' _ "$RUN/queue"
 }
 
 run_lane() {
-  lane_env "$1"
+  local lane=$1
+  lane_env "$lane"
   free_ports
   local spec name t0 code result child=""
   trap '[[ -n "$child" ]] && kill -INT "$child" 2>/dev/null; wait; exit 130' INT TERM
@@ -91,16 +93,19 @@ run_lane() {
     result=$(grep -E '^\s+[0-9]+ (passed|failed|flaky|interrupted|skipped|did not run)' "$RUN/specs/$name.log" | tr -s ' ' | sed 's/^ //' | paste -sd ',' -)
     [[ "$code" = 124 ]] && result="stopped after ${SPEC_TIMEOUT:-900} s; $result"
     printf '%s|%s|%s|%s|%s\n' "$name" "$spec" "$code" "${result:-exit $code}" "$(($(date +%s) - t0))" >> "$RUN/results"
-    echo "lane $1: $name: ${result:-exit $code} ($(($(date +%s) - t0)) s)"
+    echo "lane $lane: $name: ${result:-exit $code} ($(($(date +%s) - t0)) s)"
     free_ports
   done
+  return 0
 }
 
 for ((n = 0; n < LANES; n++)); do
   run_lane "$n" &
   lanes+=($!)
 done
-wait "${lanes[@]}"
+# A lane stopped by a signal exits non-zero, and the spec it had taken may have no result.
+lane_failed=0
+for pid in "${lanes[@]}"; do wait "$pid" || lane_failed=1; done
 lanes=()
 
 read -r peak peak_anon < "$RUN/memory"
@@ -116,7 +121,12 @@ failed=()
 while IFS='|' read -r name spec code result _; do
   [[ "$code" != 0 ]] && failed+=("$spec")
 done < "$RUN/results"
-if [[ ${#failed[@]} -gt 0 ]]; then
+# Every spec needs a result: one a stopped lane took and never finished counts as failed.
+for spec in "${SPECS[@]}"; do
+  cut -d'|' -f2 "$RUN/results" | grep -qxF -- "$spec" || failed+=("$spec")
+done
+[[ $lane_failed -ne 0 ]] && echo "A lane stopped before its queue was done." | tee -a "$RUN/summary.txt"
+if [[ ${#failed[@]} -gt 0 || $lane_failed -ne 0 ]]; then
   {
     echo
     echo "Failed (${#failed[@]}): ${failed[*]}"
