@@ -1,6 +1,6 @@
 import EmbeddedPostgres from "embedded-postgres";
 import { createServer } from "node:net";
-import { mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runMigrations } from "../../src/db/migrate";
@@ -22,6 +22,26 @@ function openPort(): Promise<number> {
 }
 
 /**
+ * A throwaway cluster in `dir`. Its data is never synced to disk (it is deleted on stop), which makes start, migrate
+ * and stop several times faster and changes nothing a test can see.
+ */
+function cluster(dir: string, port: number, persistent = false): EmbeddedPostgres {
+  return new EmbeddedPostgres({
+    databaseDir: dir,
+    user: "postgres",
+    password: "postgres",
+    port,
+    persistent,
+    initdbFlags: ["--no-sync"],
+    postgresFlags: ["-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"],
+    onLog: () => {},
+    onError: (err) => console.error(err),
+  });
+}
+
+const urlFor = (port: number, database: string) => `postgres://postgres:postgres@127.0.0.1:${port}/${database}`;
+
+/**
  * Starts a throwaway Postgres (temp data dir, free port) and returns its URL.
  * Call once per test file (beforeAll) and stop() in afterAll.
  * All Drizzle migrations are applied before it returns. `port` fixes the
@@ -30,27 +50,58 @@ function openPort(): Promise<number> {
 export async function startTestDb(opts: { port?: number } = {}): Promise<TestDb> {
   const dir = await mkdtemp(join(tmpdir(), "extra-duty-pg-"));
   const port = opts.port ?? (await openPort());
-  const pg = new EmbeddedPostgres({
-    databaseDir: dir,
-    user: "postgres",
-    password: "postgres",
-    port,
-    persistent: false,
-    onLog: () => {},
-    onError: (err) => console.error(err),
-  });
+  const pg = cluster(dir, port);
   try {
     await pg.initialise();
     await pg.start();
     await pg.createDatabase("test");
-    await runMigrations(`postgres://postgres:postgres@127.0.0.1:${port}/test`);
+    await runMigrations(urlFor(port, "test"));
   } catch (err) {
     await pg.stop().catch(() => {});
     await rm(dir, { recursive: true, force: true });
     throw err;
   }
   return {
-    url: `postgres://postgres:postgres@127.0.0.1:${port}/test`,
+    url: urlFor(port, "test"),
+    async stop() {
+      try {
+        await pg.stop();
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  };
+}
+
+/**
+ * Builds a data directory at `dir` (which must not exist yet) and leaves it stopped: `prepare` runs against the
+ * cluster on `port` with the URL of its "postgres" database. Used for the e2e template (tests/e2e/template-db.ts).
+ */
+export async function buildDataDir(dir: string, port: number, prepare: (url: (database: string) => string, pg: EmbeddedPostgres) => Promise<void>): Promise<void> {
+  const pg = cluster(dir, port, true);
+  await pg.initialise();
+  await pg.start();
+  try {
+    await prepare((database) => urlFor(port, database), pg);
+  } finally {
+    await pg.stop();
+  }
+}
+
+/** Starts Postgres on a copy of a stopped data directory (from buildDataDir); stop() deletes the copy. */
+export async function startCopiedDb(source: string, opts: { port: number; database: string }): Promise<TestDb> {
+  const dir = await mkdtemp(join(tmpdir(), "extra-duty-pg-"));
+  await cp(source, dir, { recursive: true });
+  const pg = cluster(dir, opts.port);
+  try {
+    await pg.start();
+  } catch (err) {
+    await pg.stop().catch(() => {});
+    await rm(dir, { recursive: true, force: true });
+    throw err;
+  }
+  return {
+    url: urlFor(opts.port, opts.database),
     async stop() {
       try {
         await pg.stop();

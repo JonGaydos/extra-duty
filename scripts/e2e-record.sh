@@ -6,7 +6,7 @@
 #
 # Usage: scripts/e2e-record.sh [spec file ...]   (default: every tests/e2e/flows/*.spec.ts)
 # SPEC_TIMEOUT (seconds, default 900) ends a spec that runs too long; what finished is kept.
-# The first spec builds the app; the rest reuse that build.
+# The app is built once (tests/e2e/build-cache.ts) and reused while the source is unchanged; E2E_REUSE_BUILD=0 rebuilds.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 source scripts/e2e-env.sh
@@ -43,11 +43,10 @@ merge() {
 
 # A run that was killed outright can leave its app, database and mail catcher behind.
 free_ports
-first=1
+if [[ "${E2E_REUSE_BUILD:-1}" = 0 ]]; then rm -f .next-e2e/E2E_BUILD_KEY; fi
+export E2E_REUSE_BUILD=1
 for spec in "${SPECS[@]}"; do
   name=$(basename "$spec" .spec.ts)
-  if [[ "$first" = 1 ]]; then unset E2E_REUSE_BUILD; else export E2E_REUSE_BUILD=1; fi
-  first=0
   echo "== $name"
   # SIGINT first, so Playwright stops the test, closes its browsers (saving the video) and writes the blob report.
   PLAYWRIGHT_BLOB_OUTPUT_FILE="$RUN/blobs/$name.zip" timeout --signal=INT --kill-after=60 "${SPEC_TIMEOUT:-900}" \

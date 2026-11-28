@@ -16,14 +16,80 @@ Copy `app.env.example` to `.env.local` and fill in values. `npm run dev` starts 
 
     npm run test:unit          # fast unit tests
     npm run test:integration   # starts a throwaway Postgres; no database setup needed
-    npm run test:e2e           # Playwright; builds the app into .next-e2e and seeds its own database
     npx tsc --noEmit           # type check
     npm run lint               # ESLint
     npm run lint:sonar         # SonarCloud rules, about 2 minutes
 
 Run the unit and integration tests, the type check and the linter before opening a pull request. Add or update
-tests for every change in behavior. Run the end-to-end specs that cover the screens you changed, for example
-`npm run test:e2e -- tests/e2e/vendor.spec.ts`.
+tests for every change in behavior. The integration suite runs its files one after another; on a small machine,
+run it in parts by folder, for example `npx vitest run --project integration tests/integration/users`.
+
+### End-to-end tests
+
+Each Playwright run starts `tests/e2e/server.ts`, which:
+
+- starts an embedded Postgres from a copy of a template cluster (migrated and seeded once per source change, kept in
+  `.local-preview/e2e-template`), then adds the e2e accounts and fixtures and the training mode demo data
+- builds the app with `next build` into `.next-e2e` (so a running preview's `.next` is untouched), or reuses that
+  build, and starts it with `next start`
+
+Run the specs that cover the screens you changed:
+
+    source scripts/e2e-env.sh
+    E2E_REUSE_BUILD=1 npx playwright test tests/e2e/vendor.spec.ts tests/e2e/flows/give-away.spec.ts
+
+Run every spec and flow, each with its own server and database, in parallel lanes:
+
+    scripts/e2e-all.sh                       # everything, 3 lanes
+    LANES=2 scripts/e2e-all.sh               # fewer lanes on a machine with less memory
+    scripts/e2e-all.sh tests/e2e/admin.spec.ts tests/e2e/flows/reminders.spec.ts
+
+`scripts/e2e-all.sh` builds once, then runs the specs across the lanes. It prints a table of every spec with its
+time and result, the wall time and the peak memory, and exits non-zero when a spec failed, with the command to
+rerun the failed ones. Each lane needs about 1.5 GB of memory. Results are kept in `.local-preview/e2e-all/`.
+
+| Variable | Effect |
+| --- | --- |
+| `E2E_REUSE_BUILD=1` | Reuse `.next-e2e` when it was built from the current source. The key is a hash of `src`, `public`, the Next, TypeScript and PostCSS configs, `package-lock.json`, any `.env` files and every `NEXT_PUBLIC_` variable. A source change always rebuilds. `0` forces a build. |
+| `E2E_PORT`, `E2E_DB_PORT` | The app and database ports (`scripts/e2e-env.sh` sets 3220 and 54339). |
+| `E2E_NOMINATIM_PORT`, `E2E_SMTP_PORT` | The map and mail stand-ins (default: the app port plus 2 and plus 3). |
+| `E2E_LANE_DIR` | A folder of the server's own for its log and file storage, so parallel servers do not share them. |
+| `E2E_CHROMIUM` | A Chromium (or headless shell) to use when Playwright's own browser is not installed. |
+| `E2E_FIREFOX=1` | Adds Firefox for the app shell checks and the flows. |
+| `E2E_DEMO=staging` | Runs the server as a staging site on the demo agency (used by the screenshot capture). |
+| `E2E_SCREENSHOT_DIR` | Where specs save their screenshots (default `test-results/screenshots`). |
+| `LANES`, `SPEC_TIMEOUT` | `scripts/e2e-all.sh` only: the number of lanes (default 3) and the seconds before a spec is stopped (default 900). |
+
+The app build reads no environment value except `NEXT_PUBLIC_` variables (there are none today), so the test and
+staging servers share one build: APP_ENV, ports, the database and the secrets are read when the server starts. Two
+runs that build at the same moment would write the same folder, so start parallel runs with `scripts/e2e-all.sh`,
+which builds before its lanes start. Its lanes keep that build and template database for the whole run, but each
+spec's server still seeds with the source as it is when the spec starts, so do not change the source (a schema
+change in particular) while a run is going.
+
+`scripts/e2e-record.sh` records the flows with video and traces into dated folders, and `scripts/e2e-report.sh`
+serves a recorded run's report.
+
+### Manual screenshots
+
+    scripts/capture-local.sh                                   # every chapter (before a release)
+    scripts/capture-local.sh --only coordinator-admin/24 deputy/04
+
+The capture starts the e2e server as a staging site on the demo agency, reusing the cached build, and writes
+`docs/manuals/images`. `--only` retakes the chapters given (matched by the start of `manual/chapter`) and leaves the
+other images as they are.
+
+## Known pitfalls
+
+- **Deleted files left in an install.** Copying a release over an existing folder leaves files the release removed,
+  and a stale source file can break the type check or the build. Update an install with `scripts/update.sh`, which
+  makes the folder match the release.
+- **react-pdf and lineHeight.** A `lineHeight` on a page, or on a render-prop text such as "Page X of Y", makes
+  react-pdf drop that text, so page footers disappear. Keep `lineHeight` off pages and footers.
+- **tsx needs tsconfig.node.json.** `tsconfig.json` keeps JSX for Next, which makes tsx use the classic JSX
+  transform. Run scripts with `tsx --tsconfig tsconfig.node.json`.
+- **OpenStreetMap tiles need the origin.** The tile servers refuse requests without a Referer, so the app sends
+  `Referrer-Policy: strict-origin-when-cross-origin` (in `next.config.mjs`). A stricter policy breaks the maps.
 
 ## Code style
 
