@@ -318,7 +318,6 @@ export default async function UserPage({ params }: Readonly<Props>) {
   if (!data || data.rec.user.role === "vendor") notFound();
   const { rec, apiKeys, ranks, flags, w9, vendorList, managed } = data;
   const u = rec.user;
-  const reviewing = w9[0]?.status === "pending";
 
   return (
     <div className="flex flex-col gap-4.5">
@@ -329,17 +328,17 @@ export default async function UserPage({ params }: Readonly<Props>) {
       {!rec.canChange ? <Notice tone="info">Only admins can change admin accounts.</Notice> : null}
       <LeftAgency rec={rec} />
       <LeftOpenWork rec={rec} />
-      {/* A W-9 waiting for review takes the full width, so the form and the decision sit side by side. */}
-      {reviewing ? <W9Card rec={rec} history={w9} today={agencyDayKey(now)} /> : null}
       <div className="grid items-start gap-4.5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-4.5">
           <AccountCard rec={rec} ranks={ranks} canPickAdmin={actor.role === "admin"} />
           <FlagsCard rec={rec} flags={flags} />
           {u.role === "personnel" ? <ManagedVendorsCard rec={rec} vendors={vendorList} managed={managed} /> : null}
-          {reviewing ? null : <W9Card rec={rec} history={w9} today={agencyDayKey(now)} />}
         </div>
         {rec.canChange && u.active && u.id !== actor.userId ? <ManageCards rec={rec} today={agencyDayKey(now)} apiKeys={apiKeys} /> : null}
       </div>
+      {/* Full width, always in this one place (so an upload's result survives the refresh), so a W-9 waiting for review
+          sits beside Approve and Reject. */}
+      <W9Card rec={rec} history={w9} today={agencyDayKey(now)} />
     </div>
   );
 }
