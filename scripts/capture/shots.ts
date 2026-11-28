@@ -583,6 +583,8 @@ coord("32-w9-review-and-requests", 2, D, async (page, ctx) => {
   await page.goto(`/admin/users/${row.id}#w9`);
   await main(page).locator("#w9").getByRole("button", { name: "Approve" }).click();
   await main(page).locator("#w9").getByLabel("Signature date").waitFor();
+  // The W-9 drawn beside the decision.
+  await main(page).locator('#w9 [data-testid="pdf-viewer"][data-state="ready"]').first().waitFor();
 }, { stagingOnly: true, target: (page) => main(page).locator("#w9") });
 coord("32-w9-review-and-requests", 3, D, visit("/admin/w9"), { target: region("Ask for a new W-9") });
 // Everyone chosen after picking a recipient: the Undo note shows.

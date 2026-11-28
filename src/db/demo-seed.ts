@@ -129,6 +129,31 @@ const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").re
 /** A tiny PDF for the demo ops plans. */
 const DEMO_PDF = Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n% Demo ops plan (training data)\n%%EOF\n");
 
+/**
+ * A demo W-9: one real letter-size page that says it is demo data, so the in-page W-9 viewer can draw it. No form,
+ * no taxpayer details.
+ */
+function demoW9Pdf(): Buffer {
+  const content = "BT /F1 20 Tf 72 700 Td (Demo W-9) Tj 0 -30 Td /F1 12 Tf (Training and demo data only. Not a real form.) Tj ET";
+  const objects = [
+    "<</Type/Catalog/Pages 2 0 R>>",
+    "<</Type/Pages/Count 1/Kids[3 0 R]>>",
+    "<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>",
+    "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+    `<</Length ${content.length}>>stream\n${content}\nendstream`,
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets = objects.map((o, i) => {
+    const at = Buffer.byteLength(body);
+    body += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    return at;
+  });
+  const xref = Buffer.byteLength(body);
+  const entries = offsets.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("");
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${entries}trailer<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(body);
+}
+
 type Past =
   | "paid"
   | "paid_two"
@@ -699,7 +724,7 @@ export async function loadDemoData(tx: Tx, data: DemoData): Promise<void> {
   }
   // Sequential: each W-9 file is stored and recorded in this transaction.
   for (const w of data.w9s) {
-    const file = await storeFile("system", tx, { kind: "w9", filename: "W-9.pdf", contentType: "application/pdf", body: DEMO_PDF, ownerUserId: w.userId }, { only: "pdf" });
+    const file = await storeFile("system", tx, { kind: "w9", filename: "W-9.pdf", contentType: "application/pdf", body: demoW9Pdf(), ownerUserId: w.userId }, { only: "pdf" });
     await tx.insert(w9s).values({ ...w, fileId: file.id, reviewedAt: w.status === "pending" ? null : w.uploadedAt });
   }
   if (data.audit.length) await tx.insert(auditLog).values(data.audit.map((a) => ({ ...a, reason: a.reason ?? null, before: a.before ?? null, after: a.after ?? null })));
