@@ -63,6 +63,8 @@ export const agencySettingsSchema = z.object({
   email: z.object({
     provider: z.enum(["smtp", "postmark", "ses", "sendgrid", "mailgun"]),
     from: z.string(),
+    /** The name mail is sent under; blank uses the agency name, or "Signal 90" when there is none. */
+    fromName: z.string().max(100).default(""),
     smtp: z.object({
       host: z.string(),
       port: int.min(1).max(65535),

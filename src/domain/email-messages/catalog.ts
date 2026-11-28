@@ -1,6 +1,7 @@
 import { CATALOG, GROUP_LABEL, type CatalogEntry } from "../notifications/catalog";
 import { NOTIFICATION_TYPES, type NotificationType } from "../notifications/types";
 import type { PlaceholderKey } from "./placeholders";
+import { ALERT_DEFAULTS, DETAIL_FACTS, INVOICE_FACTS, type AlertDefault } from "./alert-defaults";
 
 /**
  * Every email the app sends, as an editable message (owner decision 2026-11-27): a default subject and body, the
@@ -26,12 +27,18 @@ export type MessageDef = {
   confidential?: true;
   /** Never emailed at present (unused or in-app-only types): kept for completeness, not listed. */
   hidden?: true;
+  /** The alert's own title and text for the preview and the test, written like the real one (alert emails only). */
+  sample?: { title: string; body: string };
+  /** The facts each send fills in (alert emails only): the detail's, the invoice's, or none. */
+  facts?: AlertDefault["facts"];
 };
 
 const BASE: readonly PlaceholderKey[] = ["person.firstName", "person.name", "agency.name"];
 const ALERT: readonly PlaceholderKey[] = [...BASE, "alert.title", "alert.body", "link"];
 const CONFIDENTIAL: readonly PlaceholderKey[] = ["person.firstName", "agency.name", "detail.date", "detail.time", "link"];
 const ALERT_BODY = "{{alert.body}}\n\nOpen in Signal 90: {{link}}";
+/** An alert email whose facts could not be read (its link names no detail or invoice): the alert's own words. */
+export const ALERT_FALLBACK_BODY = ALERT_BODY;
 
 /** Groups in the order the Email messages list shows them. */
 export const MESSAGE_GROUPS = [
@@ -240,7 +247,17 @@ const SPECIAL = {
 /** The group of an alert's email: its catalog category, with account alerts kept apart from sign-in emails. */
 const groupOfAlert = (e: CatalogEntry) => (e.category === "Account" ? "Account alerts" : e.category);
 
-/** Every other alert type: its email is the alert's title and text. Unused and in-app-only types are not listed. */
+/** The placeholders of an alert email: the person, the alert's own words, the link and the facts of its kind. */
+const factKeys = (d: AlertDefault | undefined): readonly PlaceholderKey[] => {
+  if (d?.facts === "detail") return DETAIL_FACTS;
+  if (d?.facts === "invoice") return INVOICE_FACTS;
+  return [];
+};
+
+/**
+ * Every other alert type: its own subject and body with the facts that matter for it (alert-defaults.ts), or the
+ * alert's title and text where it has none yet. Unused and in-app-only types are not listed.
+ */
 const ALERT_TYPES = NOTIFICATION_TYPES.filter((t) => !(t in SPECIAL));
 
 type AlertKey = Exclude<(typeof ALERT_TYPES)[number], keyof typeof SPECIAL>;
@@ -254,9 +271,11 @@ const ALERTS = Object.fromEntries(
       label: e.label,
       who: whoOf(e),
       when: e.description,
-      subject: "{{alert.title}}",
-      body: ALERT_BODY,
-      placeholders: ALERT,
+      subject: ALERT_DEFAULTS[t]?.subject ?? "{{alert.title}}",
+      body: ALERT_DEFAULTS[t]?.body ?? ALERT_BODY,
+      placeholders: [...ALERT, ...factKeys(ALERT_DEFAULTS[t])],
+      facts: ALERT_DEFAULTS[t]?.facts ?? "none",
+      ...(ALERT_DEFAULTS[t] ? { sample: ALERT_DEFAULTS[t].sample } : {}),
       ...(e.unused || e.inAppOnly ? { hidden: true as const } : {}),
     };
     return [t, def];

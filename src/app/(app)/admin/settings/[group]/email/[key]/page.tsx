@@ -31,7 +31,7 @@ export default async function EmailMessagePage({ params }: Readonly<Props>) {
   if (!key) notFound();
   const data = await withTx(async (tx) => {
     try {
-      return { ...(await messageForEditor(actor, tx, key)), samples: await previewValues(tx) };
+      return { ...(await messageForEditor(actor, tx, key)), samples: await previewValues(tx, key) };
     } catch (e) {
       if (e instanceof NotFoundError) return null;
       throw e;

@@ -45,6 +45,8 @@ const PROVIDERS = agencySettingsSchema.shape.email.shape.provider.options;
 export type EmailForm = {
   provider: string;
   from: string;
+  /** Blank uses the agency name. */
+  fromName?: string;
   host: string;
   port: string;
   secure: boolean;
@@ -75,12 +77,14 @@ export async function saveEmailAction(f: EmailForm): Promise<ActionResult> {
     }
     if (f.from.trim() && !/^[^<>]*<[^<>\s@]+@[^<>\s@]+>\s*$|^[^\s@<>]+@[^\s@<>]+$/.test(f.from.trim())) fields.from = "Enter an address, such as Signal 90 <noreply@agency.gov>.";
     if (!f.from.trim()) fields.from = "Enter the address mail is sent from.";
+    if ((f.fromName ?? "").trim().length > 100 || /["<>]/.test(f.fromName ?? "")) fields.fromName = "Enter a name of 100 characters or fewer, without quotes or angle brackets.";
     if (Object.keys(fields).length) return { ok: false, error: "Check the highlighted fields. Nothing was saved.", fields };
     const current = (await getSettings(tx)).email;
     await updateSettings(actor, tx, {
       email: {
         provider: f.provider as (typeof PROVIDERS)[number],
         from: f.from.trim(),
+        fromName: (f.fromName ?? "").trim(),
         region: f.region.trim(),
         smtp: {
           host: f.host.trim(),

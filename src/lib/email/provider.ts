@@ -2,7 +2,7 @@ import { decryptSecret } from "@/lib/crypto/secrets";
 import { currentMode } from "@/db/client";
 import { appEnvFromProcess } from "@/lib/env";
 import { guarded, keepInOutbox, outboxSender } from "./outbox";
-import { mailgunSender, postmarkSender, sendgridSender, sesSender, smtpSender } from "./adapters";
+import { mailgunSender, parseAddress, postmarkSender, sendgridSender, sesSender, smtpSender } from "./adapters";
 import type { EmailSender } from "./types";
 
 type EmailSettings = {
@@ -56,6 +56,17 @@ export function emailConfigProblem(e: EmailSettings): SettingsProblem | null {
  * Builds the adapter for the configured provider. Throws if the settings are incomplete. The outbox in training mode;
  * on staging the adapter is used only for allowlisted sign-in email (keepInOutbox), built when first needed.
  */
+/**
+ * The From header (owner request 2026-11-28): the sender name setting, else the agency name, else "Signal 90", with
+ * the address from the From address setting. A name typed into the From address is replaced, so every email goes out
+ * under one name. Quotes and angle brackets are left out of the name.
+ */
+export function senderAddress(from: string, fromName: string, agencyName: string): string {
+  const email = parseAddress(from).email;
+  const name = (fromName.trim() || agencyName.trim() || "Signal 90").replaceAll(/["<>\r\n]/g, "");
+  return email ? `"${name}" <${email}>` : "";
+}
+
 export function senderFromSettings(e: EmailSettings): EmailSender {
   if (currentMode() === "training") return outboxSender;
   if (appEnvFromProcess() === "staging") {

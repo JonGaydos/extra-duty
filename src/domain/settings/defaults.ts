@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS: AgencySettings = {
   email: {
     provider: "smtp",
     from: "",
+    fromName: "",
     smtp: { host: "", port: 587, secure: false, user: "", passwordEnc: "" },
     apiKeyEnc: "",
     region: "",

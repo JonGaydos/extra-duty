@@ -174,6 +174,9 @@ async function saveBilledInvoice(
   return { invoice, prior };
 }
 
+const payeeName = async (tx: Tx, userId: string): Promise<string> => (await tx.select({ name: users.name }).from(users).where(eq(users.id, userId)))[0]?.name ?? "the payee";
+const amountText = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 const reread = async (tx: Tx, id: string): Promise<Invoice> => (await tx.select().from(invoices).where(eq(invoices.id, id)))[0];
 
 /** After billing: sends, queues, approves or holds the invoice for review, and returns it as it now stands. */
@@ -217,7 +220,8 @@ async function deliverBill(
   await emit(tx, {
     recipients: await coordinatorAudience(tx),
     type: "invoice.review_waiting",
-    title: `Invoice ${formatInvoiceNumber(billed.invoiceNumberPrefix, invoice.number)} is waiting for review`,
+    // "Invoice ED-000004 from Carmen Caldwell, $480.00": who billed and how much, for push and the inbox.
+    title: `Invoice ${formatInvoiceNumber(billed.invoiceNumberPrefix, invoice.number)} from ${await payeeName(tx, invoice.payeeUserId)}, ${amountText(invoice.totalCents)}`,
     body: changed ? "The hours changed from the plan." : "The agency holds invoices for review before they go to the vendor.",
     link: await invoiceHrefById(tx, invoice.id),
   });

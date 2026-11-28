@@ -568,6 +568,7 @@ coord("36-email-messages", 1, D, async (page) => {
   await top(main(page).getByRole("region", { name: "Email messages" }));
 });
 coord("36-email-messages", 2, D, visit("/admin/settings/reminders/email/job.reminder"));
+coord("36-email-messages", 3, D, visit("/admin/settings/reminders/email/invoice.review_waiting"));
 
 coord("28-training-mode", 1, D, async (page) => {
   await page.goto("/coordinate");
