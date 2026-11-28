@@ -30,7 +30,7 @@ tests for every change in behavior. Run the end-to-end specs that cover the scre
 - TypeScript throughout. Follow the existing patterns in the files you touch, and keep changes focused.
 - Business rules live in `src/domain`, with role checks and audit logging. Pages and API routes call into it.
 - Schema changes go in `src/db/schema`, followed by `npm run db:generate` for the migration.
-- Screens follow [DESIGN.md](DESIGN.md) and [PRODUCT.md](PRODUCT.md): phone and desktop, day and night themes,
+- Screens follow [DESIGN.md](DESIGN.md): phone and desktop, day and night themes,
   WCAG 2.2 AA.
 - Interface copy is plain and professional, with no emojis.
 - Commit messages are a one-line imperative subject ("Add a vendor filter to reports").
