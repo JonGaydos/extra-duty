@@ -644,7 +644,10 @@ export function CancelDetail({ jobId, locked, latePayDefault }: Readonly<{ jobId
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => cancelDetailAction({ jobId, reason, cause: cancelCause(locked, forVendor), applyLateCancelPay: locked ? latePayDefault || applyPay : undefined }));
+        run(() => cancelDetailAction({ jobId, reason, cause: cancelCause(locked, forVendor), applyLateCancelPay: locked ? latePayDefault || applyPay : undefined }), () => {
+          setOpen(false);
+          setReason(locked ? "Vendor on payment hold" : "");
+        });
       }}
     >
       <FormField label="Reason" hint="Everyone on the detail is told.">
@@ -726,7 +729,11 @@ export function ConfidentialControl({ jobId, on }: Readonly<{ jobId: string; on:
           className="flex flex-col gap-2.5"
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => setConfidentialAction({ jobId, on: !on, reason }));
+            // Closed and cleared on success, so the card shows the new state and never a confirm step for the opposite change.
+            run(() => setConfidentialAction({ jobId, on: !on, reason }), () => {
+              setOpen(false);
+              setReason("");
+            });
           }}
         >
           <FormField label={on ? "Reason for making it not confidential" : "Reason for making it confidential"} hint={on ? "It will release on the normal schedule. Saved in the audit log." : "Backups and watches on it end. Saved in the audit log."}>
@@ -736,7 +743,14 @@ export function ConfidentialControl({ jobId, on }: Readonly<{ jobId: string; on:
             <Button type="submit" variant="secondary" busy={busy}>
               {label}
             </Button>
-            <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setOpen(false);
+                setReason("");
+              }}
+            >
               Keep as is
             </Button>
           </div>
@@ -758,7 +772,7 @@ export function WaiveLateCancel({ jobId }: Readonly<{ jobId: string }>) {
       className="flex flex-col gap-2.5"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => waiveLateCancelAction({ jobId, reason }));
+        run(() => waiveLateCancelAction({ jobId, reason }), () => setReason(""));
       }}
     >
       <FormField label="Reason to waive late cancellation pay">
@@ -803,7 +817,10 @@ export function ReactivateDetail({ jobId, preview }: Readonly<{ jobId: string; p
         className="flex flex-col gap-3 border-t border-divider pt-3"
         onSubmit={(e) => {
           e.preventDefault();
-          run(() => reactivateDetailAction({ jobId, reason }));
+          run(() => reactivateDetailAction({ jobId, reason }), () => {
+            setOpen(false);
+            setReason("");
+          });
         }}
       >
         <FormField label="Reason" hint="Kept in the detail's history for coordinators and admins. Deputies and the vendor do not see it.">
