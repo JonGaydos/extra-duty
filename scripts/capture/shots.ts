@@ -561,6 +561,12 @@ coord("24-users-and-ranks", 3, D, async (page, ctx) => {
 coord("25-settings", 1, D, visit("/admin"));
 coord("25-settings", 2, D, visit("/admin/seasons"));
 coord("25-settings", 3, D, visit("/admin/settings/reminders"));
+// The map provider card with Google chosen, so the key fields show. Nothing is saved.
+admin("25-settings", 4, D, async (page) => {
+  await page.goto("/admin/settings/map");
+  await main(page).getByRole("radio", { name: /^Google/ }).check();
+  await main(page).getByLabel("Browser key").waitFor();
+}, { target: card("Map provider") });
 
 coord("26-agency-notification-settings", 1, D, visit("/admin/settings/notifications"));
 coord("36-email-messages", 1, D, async (page) => {
