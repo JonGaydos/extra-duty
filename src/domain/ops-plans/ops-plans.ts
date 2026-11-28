@@ -24,6 +24,7 @@ import { HIDDEN_FROM_PERSONNEL } from "@/domain/jobs/jobs";
 import { getSettings } from "@/domain/settings/settings";
 import { agencyDateParts } from "@/domain/time/agency-time";
 import type { Storage } from "@/lib/storage";
+import { jobHrefById } from "@/domain/link-lookup";
 
 export type OpsPlanVersion = typeof opsPlanVersions.$inferSelect;
 /** Per job: `not_started` has no plan row yet; `denied` means the IC must resubmit. */
@@ -163,7 +164,7 @@ export async function submitOpsPlan(actor: Actor, tx: Tx, jobId: string, file: O
     after: { status: "submitted", versionId: version.id, version: prior.length + 1, fileId: stored.id },
   });
 
-  const link = `/jobs/${jobId}`;
+  const link = await jobHrefById(tx, jobId);
   const resubmitted = prior.length > 0;
   const reviewers = await eligibleReviewers(tx, jobId, actor.userId);
   if (reviewers.length > 0) {
@@ -235,7 +236,7 @@ export async function reviewOpsPlan(
 
   if (plan.jobId) {
     const [job] = await tx.select({ number: jobs.number, title: jobs.title }).from(jobs).where(eq(jobs.id, plan.jobId));
-    const link = `/jobs/${plan.jobId}`;
+    const link = await jobHrefById(tx, plan.jobId);
     const people = [...new Set([version.submittedBy, ic].filter((x): x is string => !!x))];
     if (input.decision === "denied") {
       await emit(

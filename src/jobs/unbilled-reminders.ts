@@ -7,6 +7,8 @@ import { emit } from "@/domain/notifications/notify";
 import { isJobLocked } from "@/domain/vendor-portal/holds";
 import { formatInvoiceNumber } from "@/domain/invoices/invoices";
 import { byText } from "@/lib/sort";
+import { invoiceHref, jobHref } from "@/domain/links";
+import { jobHrefById } from "@/domain/link-lookup";
 
 /** One failing row is logged and skipped so it cannot block the rest of the tick. */
 async function guarded(what: string, fn: () => Promise<number>): Promise<number> {
@@ -67,7 +69,7 @@ export async function billingReadyTick(now: Date): Promise<number> {
           type: "billing.ready",
           title: lateCancel ? `Bill late cancellation pay for Detail #${row.job.number}` : `Bill Detail #${row.job.number}`,
           body: lateCancel ? `${row.job.title} was canceled late and its end time has passed. Bill your late cancellation pay.` : `${row.job.title} has ended. Enter your hours and bill it.`,
-          link: `/jobs/${row.job.id}`,
+          link: jobHref(row.job),
         },
         now,
       );
@@ -109,8 +111,8 @@ export async function unbilledRemindersTick(now: Date): Promise<number> {
       );
       if (unbilled.length === 0 && waiting.length === 0) return 0;
       const lines = [
-        ...unbilled.map((u) => `Bill Detail #${u.jobNumber}, ${u.title}: /jobs/${u.jobId}`),
-        ...waiting.map((i) => `Confirm payment on invoice ${formatInvoiceNumber(s.invoiceNumberPrefix, i.number)}: /jobs/${i.jobId}`),
+        ...unbilled.map((u) => `Bill Detail #${u.jobNumber}, ${u.title}: ${jobHref({ number: u.jobNumber })}`),
+        ...waiting.map((i) => `Confirm payment on invoice ${formatInvoiceNumber(s.invoiceNumberPrefix, i.number)}: ${invoiceHref(i, s.invoiceNumberPrefix)}`),
       ];
       await tx.update(users).set({ unbilledReminderSentAt: now }).where(eq(users.id, userId));
       await emit(
@@ -120,7 +122,7 @@ export async function unbilledRemindersTick(now: Date): Promise<number> {
           type: "billing.unbilled_reminder",
           title: `${unbilled.length + waiting.length} ${unbilled.length + waiting.length === 1 ? "item needs" : "items need"} your attention`,
           body: lines.join("\n"),
-          link: unbilled.length > 0 ? `/jobs/${unbilled[0].jobId}` : `/jobs/${waiting[0].jobId}`,
+          link: unbilled.length > 0 ? (await jobHrefById(tx, unbilled[0].jobId)) : (await jobHrefById(tx, waiting[0].jobId)),
           jobIds: [...new Set([...unbilled.map((u) => u.jobId), ...waiting.map((i) => i.jobId)])],
         },
         now,

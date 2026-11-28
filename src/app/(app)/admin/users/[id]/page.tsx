@@ -32,6 +32,7 @@ import { managedVendorIdsOf } from "@/domain/vendors/managers";
 import { vendorDirectory } from "@/domain/coordinator/views";
 import { addressStatus } from "@/domain/users/account-status";
 import { AddressChip } from "../status-chips";
+import { invoicePath, jobHref } from "@/domain/links";
 
 export const metadata: Metadata = { title: "User" };
 
@@ -93,7 +94,7 @@ function LeftOpenWork({ rec }: Readonly<{ rec: UserRec }>) {
               <Row
                 key={b.assignmentId}
                 title={`#${b.jobNumber} ${b.vendorName}`}
-                href={`/jobs/${b.jobId}?tab=manage`}
+                href={jobHref({ number: b.jobNumber }, "?tab=manage")}
                 meta={`${dayLabel(b.startAt)}${b.lateCancel ? ". Late cancel pay" : ""}`}
                 actions={
                   <>
@@ -114,7 +115,7 @@ function LeftOpenWork({ rec }: Readonly<{ rec: UserRec }>) {
         {rec.unpaid.length ? (
           <Rows>
             {rec.unpaid.map((i) => (
-              <Row key={i.invoiceId} title={`${i.number} ${i.vendorName}`} href={`/invoices/${i.invoiceId}`} meta={`${dollars(i.totalCents)}. ${UNPAID_STATUS_LABEL[i.status] ?? i.status}. Detail #${i.jobNumber}. Vendors still owe it.`} />
+              <Row key={i.invoiceId} title={`${i.number} ${i.vendorName}`} href={invoicePath(i.number)} meta={`${dollars(i.totalCents)}. ${UNPAID_STATUS_LABEL[i.status] ?? i.status}. Detail #${i.jobNumber}. Vendors still owe it.`} />
             ))}
           </Rows>
         ) : (

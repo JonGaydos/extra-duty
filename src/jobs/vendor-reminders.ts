@@ -8,6 +8,7 @@ import { emit } from "@/domain/notifications/notify";
 import { vendorEmail } from "@/domain/payment-issues/issues";
 import { getSettings } from "@/domain/settings/settings";
 import { byText } from "@/lib/sort";
+import { invoiceHrefById } from "@/domain/link-lookup";
 
 /** The timeline note for each outcome of the vendor reminder email. */
 const REMINDER_NOTE = {
@@ -62,7 +63,7 @@ export async function responseDeadlinesTick(now: Date): Promise<number> {
               type: "payment_issue.overdue",
               title: "Payment issue overdue",
               body: `Invoice ${number} has been with the coordinators for more than ${s.responseDays.coordinator} days.`,
-              link: `/invoices/${id}`,
+              link: await invoiceHrefById(tx, id),
             },
             now,
           );

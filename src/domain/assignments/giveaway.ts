@@ -12,6 +12,8 @@ import { AGENCY_TZ } from "../time/agency-time";
 import { endSurplusOffers, openSpot } from "./backups";
 import { assignPerson } from "./coordinator";
 import { loadLocked, lockUser, signedUpCount, type Assignment, type Job, type SpotGiveaway } from "./signup";
+import { jobHref } from "@/domain/links";
+import { jobHrefById } from "@/domain/link-lookup";
 
 const HOUR_MS = 3_600_000;
 const day = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, month: "short", day: "numeric" }).format(d);
@@ -95,7 +97,7 @@ export async function cancelOffer(actor: Actor, tx: Tx, assignmentId: string, no
     type: "giveaway.canceled",
     title: `Your offer was canceled: #${row.number} ${row.title}`,
     body: "A coordinator canceled your offer to give this spot away. You stay on this detail and are expected to work it.",
-    link: `/jobs/${row.jobId}`,
+    link: await jobHrefById(tx, row.jobId),
   });
   return g;
 }
@@ -164,7 +166,7 @@ async function remindDue(tx: Tx, now: Date): Promise<{ reminded: number; ended: 
       type: "giveaway.reminder",
       title: `Your spot is still yours: #${r.job.number} ${r.job.title}`,
       body: "Nobody has taken over your spot yet. You are still expected to work this detail. Withdraw the offer if you can work it after all.",
-      link: `/jobs/${r.job.id}`,
+      link: jobHref(r.job),
     });
   }
   return { reminded: due.length, ended: started.length };

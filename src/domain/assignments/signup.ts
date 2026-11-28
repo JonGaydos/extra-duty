@@ -32,6 +32,7 @@ import { isRestricted } from "./restrictions";
 import { assertMaySeeJob, maySeeJob } from "../jobs/confidential";
 import { vendorAudience } from "../notifications/audiences";
 import { AGENCY_TZ } from "../time/agency-time";
+import { jobHref } from "@/domain/links";
 
 export type Assignment = typeof assignments.$inferSelect;
 export type JobWatch = typeof jobWatches.$inferSelect;
@@ -198,7 +199,7 @@ export async function takeOverOffered(
     reason: `Taken over by ${takerName}`,
   });
   const title = `#${job.number} ${job.title}`;
-  const link = `/jobs/${job.id}`;
+  const link = jobHref(job);
   await emit(tx, { recipients: [giver.userId], type: "giveaway.taken_over", title: `Your spot was taken over: ${title}`, body: `${takerName} took over your spot. You are no longer on this detail.`, link });
   await emit(tx, { recipients: [taker.userId], type: "giveaway.taken_over", title: `You took over a spot: ${title}`, body: `You replace ${giverName} as ${position.name}. You are expected to work it.`, link });
   if ((await getSettings(tx)).vendorSeesAssignedNames) {
@@ -647,7 +648,7 @@ async function shortTimeProblems(
 async function declineShort(tx: Tx, job: Job, a: typeof assignments.$inferSelect, reason: string, now: Date): Promise<void> {
   const [after] = await tx.update(assignments).set({ status: "canceled", removalReason: reason, updatedAt: now }).where(eq(assignments.id, a.id)).returning();
   await recordAudit(tx, { actor: "system", action: "assignment.short_declined", entityType: "assignment", entityId: a.id, before: a, after, reason });
-  await emit(tx, { recipients: [a.userId], type: "signup.short_declined", title: `Shorter shift declined: #${job.number} ${job.title}`, body: reason, link: `/jobs/${job.id}` });
+  await emit(tx, { recipients: [a.userId], type: "signup.short_declined", title: `Shorter shift declined: #${job.number} ${job.title}`, body: reason, link: jobHref(job) });
 }
 
 async function confirmShort(tx: Tx, job: Job, position: PositionInfo, a: typeof assignments.$inferSelect, now: Date): Promise<void> {
@@ -658,7 +659,7 @@ async function confirmShort(tx: Tx, job: Job, position: PositionInfo, a: typeof 
     type: "signup.short_confirmed",
     title: `Shorter shift confirmed: #${job.number} ${job.title}`,
     body: "Your shorter shift is confirmed.",
-    link: `/jobs/${job.id}`,
+    link: jobHref(job),
   });
 }
 

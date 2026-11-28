@@ -268,7 +268,7 @@ describe("billing lock, overrides and reminders", () => {
       const rows = await inbox(p.userId, "billing.ready");
       // only the job that ended 3 days ago: not 8 days ago, not canceled, not locked, not future
       expect(rows.map((r) => r.title)).toEqual([`Bill Detail #${recent.job.number}`]);
-      expect(rows[0].link).toBe(`/jobs/${recent.job.id}`);
+      expect(rows[0].link).toBe(`/jobs/${recent.job.number}`);
       expect((await db.select().from(assignments).where(eq(assignments.id, old.a.id)))[0].billReadyAlertedAt).toBeNull();
       await billingReadyTick(new Date(AFTER.getTime() + HOUR));
       expect(await inbox(p.userId, "billing.ready")).toHaveLength(1);
@@ -286,7 +286,7 @@ describe("billing lock, overrides and reminders", () => {
       await billingReadyTick(AFTER);
       const rows = await inbox(p.userId, "billing.ready");
       expect(rows.map((r) => r.title)).toEqual([`Bill late cancellation pay for Detail #${late.job.number}`]);
-      expect(rows[0].link).toBe(`/jobs/${late.job.id}`);
+      expect(rows[0].link).toBe(`/jobs/${late.job.number}`);
       await billingReadyTick(new Date(AFTER.getTime() + HOUR));
       expect(await inbox(p.userId, "billing.ready")).toHaveLength(1);
     });

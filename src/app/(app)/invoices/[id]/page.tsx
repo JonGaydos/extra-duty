@@ -19,8 +19,12 @@ import { clock, dateLabel, dayLabel, hoursText } from "../../_personnel/format";
 import { invoiceSentence } from "../../_personnel/invoice-text";
 import { StaffInvoice } from "./StaffInvoice";
 import { PAYEE_INVOICE_EVENT, eventLabel } from "./invoice-events";
+import { invoiceHrefById, invoiceIdByNumber } from "@/domain/link-lookup";
+import { parseInvoiceRef } from "@/domain/links";
 
 export const metadata: Metadata = { title: "Invoice" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -94,8 +98,18 @@ export default async function InvoicePage({ params }: Readonly<Props>) {
   const shell = await loadShell();
   if (!shell) redirect("/sign-in");
   const { actor } = shell;
-  const { id } = await params;
+  const { id: ref } = await params;
   if (actor.role === "vendor") redirect("/vendor/invoices");
+  // The address is the invoice number (/invoices/ED-000004). An old id address moves to it; either way the invoice
+  // shows only to someone who may see it.
+  if (UUID.test(ref)) {
+    const path = await withTx((tx) => invoiceHrefById(tx, ref).catch((e: unknown) => (e instanceof NotFoundError ? null : Promise.reject(e))));
+    if (!path) notFound();
+    redirect(path);
+  }
+  const n = parseInvoiceRef(ref);
+  const id = n === null ? null : await withTx((tx) => invoiceIdByNumber(tx, n));
+  if (!id) notFound();
   const now = new Date();
   const staff = actor.role === "coordinator" || actor.role === "admin";
   if (staff) return staffView(actor, id, now);

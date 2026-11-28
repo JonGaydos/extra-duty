@@ -71,7 +71,7 @@ type NoteRow = { id: string; body: string; vendorName: string; locationName: str
 type FlagRequestRow = { id: string; userName: string; qualificationName: string; note: string | null; requestedAt: Date };
 type MissingContractRow = { jobId: string; number: number; title: string; vendorId: string; vendorName: string; startAt: Date };
 type IssueRow = { issueId: string; invoiceId: string; number: string; vendorName: string; payeeName: string; totalCents: Cents; since: Date; day: number; limitDays: number };
-export type OpsRow = { jobId: string; opsPlanId: string | null; title: string; vendorName: string; startAt: Date; dueAt: Date | null; icName: string | null; version: number; waitingSince: Date | null; canReview: boolean; versionId: string | null };
+export type OpsRow = { jobId: string; jobNumber: number; opsPlanId: string | null; title: string; vendorName: string; startAt: Date; dueAt: Date | null; icName: string | null; version: number; waitingSince: Date | null; canReview: boolean; versionId: string | null };
 type UnfilledRow = { jobId: string; number: number; title: string; vendorName: string; startAt: Date; open: number };
 type LockRow = { userId: string; name: string; unbilled: number; unacknowledged: number };
 
@@ -112,7 +112,7 @@ export type CoordinatorTodo = {
 
 export type ScheduledSend = { day: string; count: number; text: string };
 
-export type RateRow = { jobId: string; title: string; vendorName: string; startAt: Date; rateCents: Cents };
+export type RateRow = { jobId: string; number: number; title: string; vendorName: string; startAt: Date; rateCents: Cents };
 
 /** Upcoming details outside the agency rate range, without an approved override, soonest first. */
 export async function ratesOutsideRange(tx: Tx, settings: Pick<AgencySettingsLike, "rateMinCents" | "rateMaxCents">, now: Date): Promise<RateRow[]> {
@@ -120,7 +120,7 @@ export async function ratesOutsideRange(tx: Tx, settings: Pick<AgencySettingsLik
   if (min === null && max === null) return [];
   const outside = or(min !== null ? sql`${jobs.rateCents} < ${min}` : undefined, max !== null ? sql`${jobs.rateCents} > ${max}` : undefined);
   return tx
-    .select({ jobId: jobs.id, title: jobs.title, vendorName: vendors.name, startAt: jobs.startAt, rateCents: jobs.rateCents })
+    .select({ jobId: jobs.id, number: jobs.number, title: jobs.title, vendorName: vendors.name, startAt: jobs.startAt, rateCents: jobs.rateCents })
     .from(jobs)
     .innerJoin(vendors, eq(vendors.id, jobs.vendorId))
     .where(and(gt(jobs.startAt, now), inArray(jobs.state, ["requested", "scheduled", "active"]), isNull(jobs.rateOverrideReason), outside))
@@ -202,7 +202,7 @@ export async function opsPlanQueue(actor: Actor, tx: Tx, now: Date = new Date())
     const dueAt = ic ? opsPlanDueAt(job, ic.icAssignedAt ?? ic.createdAt) : job.opsPlanDueAt;
     const mine = plan ? versions.filter((v) => v.opsPlanId === plan.id) : [];
     const latest = mine[0];
-    const base = { jobId: job.id, opsPlanId: plan?.id ?? null, title: job.title, vendorName, startAt: job.startAt, dueAt, icName: ic?.name ?? null, version: mine.length };
+    const base = { jobId: job.id, jobNumber: job.number, opsPlanId: plan?.id ?? null, title: job.title, vendorName, startAt: job.startAt, dueAt, icName: ic?.name ?? null, version: mine.length };
     if (plan?.status === "submitted" && latest?.decision === "pending") {
       // As eligibleReviewers: a reviewer from settings who neither submitted this version nor is the IC.
       const canReview = reviewer && latest.submittedBy !== actor.userId && ic?.userId !== actor.userId;

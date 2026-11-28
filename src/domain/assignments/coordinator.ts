@@ -12,6 +12,7 @@ import { endSurplusOffers, leaveAssignment } from "./backups";
 import { isRestricted } from "./restrictions";
 import { FULL_CHECK, buildContext, endOpenWatches, failing, insertAssignment, loadLocked, lockUser, settlePending, signedUpCount, takeOverOffered, type Assignment } from "./signup";
 import { emit } from "../notifications/notify";
+import { jobHref } from "@/domain/links";
 
 
 export type VendorRestriction = typeof vendorRestrictions.$inferSelect;
@@ -77,7 +78,7 @@ export async function assignPerson(
       mandatory: true,
       title: `You were assigned: #${job.number} ${job.title}`,
       body: `A coordinator assigned you to ${position.name}.`,
-      link: `/jobs/${job.id}`,
+      link: jobHref(job),
     });
   }
   return row;

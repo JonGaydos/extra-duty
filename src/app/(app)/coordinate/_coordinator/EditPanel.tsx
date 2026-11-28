@@ -11,6 +11,7 @@ import { applyEditAction, previewEditAction, type EditWire } from "./actions";
 import { addPosition, changePositionType } from "./detail-summary";
 import { useCoordAction } from "./status";
 import { useRowKeys } from "@/ui/use-row-keys";
+import { jobHref } from "@/domain/links";
 
 type Position = { positionTypeId: string; count: number };
 type Option = { id: string; name: string };
@@ -145,7 +146,7 @@ function PreviewRow({ r }: Readonly<{ r: WireRow }>) {
       {r.conflicts.map((c) => (
         <p key={`${c.assignmentId}-${c.check}`} className="m-0 text-sm font-medium text-danger-ink">
           Conflict for {c.name}: {c.message}{" "}
-          <a href={`/jobs/${r.jobId}?tab=manage`} target="_blank" rel="noreferrer" className="font-semibold">
+          <a href={jobHref(r, "?tab=manage")} target="_blank" rel="noreferrer" className="font-semibold">
             Open the detail in a new tab to remove them
           </a>
         </p>

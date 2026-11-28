@@ -20,6 +20,7 @@ import { turnChip } from "../../invoices/[id]/StaffInvoice";
 import { SendNowButton } from "../TodoActions";
 import { InvoicePdfLink } from "../../invoices/[id]/InvoicePdfLink";
 import { eventLabel } from "../../invoices/[id]/invoice-events";
+import { invoicePath } from "@/domain/links";
 
 export const metadata: Metadata = { title: "Payments" };
 
@@ -293,7 +294,7 @@ export default async function PaymentsPage({ searchParams }: Readonly<Props>) {
                 ))}
                 {open.timeline.length === 0 ? <li className="text-muted">Nothing yet.</li> : null}
               </ol>
-              <ButtonLink href={`/invoices/${open.id}`} className="w-fit">
+              <ButtonLink href={invoicePath(open.number)} className="w-fit">
                 Work this invoice
               </ButtonLink>
             </Card>

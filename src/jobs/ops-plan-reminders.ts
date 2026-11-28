@@ -6,6 +6,7 @@ import { coordinatorAudience } from "@/domain/notifications/audiences";
 import { emit } from "@/domain/notifications/notify";
 import { currentIcInfo, opsPlanDueAt, eligibleReviewers } from "@/domain/ops-plans/ops-plans";
 import { agencyDayKey } from "@/domain/time/agency-time";
+import { jobHrefById } from "@/domain/link-lookup";
 
 /** Elapsed time, wider than 24 h so a 25-hour DST day between daily ticks cannot skip the alert; the marker prevents repeats. */
 const DUE_SOON_MS = 26 * 3_600_000;
@@ -93,7 +94,7 @@ async function dueAlerts(tx: Tx, jobId: string, now: Date): Promise<number> {
       type: alert.type,
       title: `${alert.title}: Detail #${job.number}`,
       body: `${job.title}: the ops plan is ${alert.state}${noIc}.`,
-      link: `/jobs/${jobId}`,
+      link: await jobHrefById(tx, jobId),
     },
     now,
   );
@@ -123,7 +124,7 @@ async function reviewAlerts(tx: Tx, planId: string, now: Date): Promise<number> 
       type: "ops_plan.review_waiting",
       title: `Ops plan waiting for review: Detail #${job.number}`,
       body: `${job.title} has an ops plan that has not been reviewed.`,
-      link: `/jobs/${plan.jobId}`,
+      link: await jobHrefById(tx, plan.jobId),
     },
     now,
   );

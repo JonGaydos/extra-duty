@@ -19,6 +19,7 @@ import { PageTitle, TabLinks } from "../_personnel/TabLinks";
 import { InvoiceActions } from "./InvoiceActions";
 import { invoiceSentence } from "../_personnel/invoice-text";
 import { needsAttention } from "@/domain/billing/banner";
+import { invoicePath } from "@/domain/links";
 
 export const metadata: Metadata = { title: "Billing" };
 
@@ -72,7 +73,7 @@ function InvoiceCard({ i, now, methods, today }: Readonly<{ i: MyInvoice; now: D
         canReport={i.canReport}
         vendorSaysPaid={i.vendorPaidAt !== null}
       />
-      <Link href={`/invoices/${i.id}`} className="inline-flex min-h-11 w-fit items-center gap-1 text-sm font-semibold">
+      <Link href={invoicePath(i.number)} className="inline-flex min-h-11 w-fit items-center gap-1 text-sm font-semibold">
         Invoice and timeline
         <Icon name="chevronRight" size={16} />
       </Link>
@@ -240,7 +241,7 @@ function HistoryTab({ userId, history, invoices, now }: Readonly<{ userId: strin
       <Table
         caption="All invoices"
         columns={[
-          { header: "Invoice", render: (r) => <Link className="whitespace-nowrap" href={`/invoices/${r.invoiceId}`}>{invoices.find((i) => i.id === r.invoiceId)?.number ?? r.number}</Link> },
+          { header: "Invoice", render: (r) => <Link className="whitespace-nowrap" href={invoicePath(invoices.find((i) => i.id === r.invoiceId)?.number ?? String(r.number))}>{invoices.find((i) => i.id === r.invoiceId)?.number ?? r.number}</Link> },
           { header: "Vendor", render: (r) => r.vendorName },
           { header: "Date", render: (r) => dayLabel(r.jobStartAt) },
           { header: "Hours", render: (r) => hoursText(r.minutes), align: "end" },

@@ -17,6 +17,7 @@ import { emit } from "@/domain/notifications/notify";
 import { getSettings, type AgencySettings } from "@/domain/settings/settings";
 import { minutesBetween } from "@/domain/time/agency-time";
 import { approvedW9 } from "@/domain/w9/w9";
+import { invoiceHrefById } from "@/domain/link-lookup";
 
 export type BillInput = {
   startAt: Date;
@@ -218,7 +219,7 @@ async function deliverBill(
     type: "invoice.review_waiting",
     title: `Invoice ${formatInvoiceNumber(billed.invoiceNumberPrefix, invoice.number)} is waiting for review`,
     body: changed ? "The hours changed from the plan." : "The agency holds invoices for review before they go to the vendor.",
-    link: `/invoices/${invoice.id}`,
+    link: await invoiceHrefById(tx, invoice.id),
   });
   return invoice;
 }

@@ -22,6 +22,7 @@ import { agencyInstant } from "@/domain/time/agency-time";
 import { setEmailSender } from "@/lib/email/sender";
 import { createMemorySender } from "@/lib/email/types";
 import { byText } from "@/lib/sort";
+import { formatInvoiceNumber } from "@/domain/links";
 
 type Job = typeof jobsTable.$inferSelect;
 const GOOD_EMAIL = { provider: "smtp" as const, from: "Sheriff <no-reply@sheriff.example>", smtp: { host: "smtp.test" } };
@@ -70,7 +71,7 @@ describe("automatic alert wiring", () => {
     const backup = await put("backup");
     await put("canceled");
     await put("removed");
-    return { job, positionId, pending, signed, backup, audience: sorted([pending, signed, backup]), link: `/jobs/${job.id}` };
+    return { job, positionId, pending, signed, backup, audience: sorted([pending, signed, backup]), link: `/jobs/${job.number}` };
   }
 
   const update = (id: string, patch: Parameters<typeof updateJob>[3]) => f.run((tx) => updateJob(f.coord, tx, id, patch, "one"));
@@ -229,27 +230,27 @@ describe("automatic alert wiring", () => {
 
     test("an invoice held for review alerts coordinators and admins, not the biller", async () => {
       const { inv, person } = await bill("all");
-      expect(await got("invoice.review_waiting", `/invoices/${inv.id}`)).toEqual(await staff());
-      expect(await got("invoice.review_waiting", `/invoices/${inv.id}`)).not.toContain(person.userId);
+      expect(await got("invoice.review_waiting", `/invoices/${formatInvoiceNumber("ED-", inv.number)}`)).toEqual(await staff());
+      expect(await got("invoice.review_waiting", `/invoices/${formatInvoiceNumber("ED-", inv.number)}`)).not.toContain(person.userId);
     });
 
     test("an invoice sent without review alerts no one for review", async () => {
       const { inv } = await bill("immediate");
-      expect(await got("invoice.review_waiting", `/invoices/${inv.id}`)).toEqual([]);
+      expect(await got("invoice.review_waiting", `/invoices/${formatInvoiceNumber("ED-", inv.number)}`)).toEqual([]);
     });
 
     test("a re-billed invoice held again alerts coordinators again", async () => {
       const { inv, a, job, person } = await bill("all");
       await f.run((tx) => sendBackInvoice(f.coord, tx, inv.id, "Check the hours", AFTER));
       await get().db.transaction((tx) => billAssignment(person, tx, a.id, { startAt: job.startAt, endAt: job.endAt, attachW9: false }, AFTER));
-      const rows = await get().db.select().from(notifications).where(and(eq(notifications.type, "invoice.review_waiting"), eq(notifications.link, `/invoices/${inv.id}`)));
+      const rows = await get().db.select().from(notifications).where(and(eq(notifications.type, "invoice.review_waiting"), eq(notifications.link, `/invoices/${formatInvoiceNumber("ED-", inv.number)}`)));
       expect(rows).toHaveLength((await staff()).length * 2);
     });
 
     test("editing an invoice alerts the person who billed it, and nobody else", async () => {
       const { inv, job, person } = await bill("all");
       await f.run((tx) => editInvoice(f.coord, tx, inv.id, { rateCents: 8000, reason: "Rate corrected" }));
-      expect(await got("invoice.edited", `/jobs/${job.id}`)).toEqual([person.userId]);
+      expect(await got("invoice.edited", `/jobs/${job.number}`)).toEqual([person.userId]);
     });
   });
 });

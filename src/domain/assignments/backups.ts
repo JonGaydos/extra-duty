@@ -30,6 +30,7 @@ import {
   type PositionInfo,
   type SpotOffer,
 } from "./signup";
+import { jobHref } from "@/domain/links";
 
 const HOUR_MS = 3_600_000;
 const MINUTE_MS = 60_000;
@@ -77,7 +78,7 @@ async function jobOfPosition(tx: Tx, positionId: string): Promise<Job> {
 }
 
 async function alertBackups(tx: Tx, job: Job, rows: Assignment[], type: NotificationType, body: string): Promise<void> {
-  await emit(tx, { recipients: rows.map((b) => b.userId), type, title: `Spot available: #${job.number} ${job.title}`, body, link: `/jobs/${job.id}` });
+  await emit(tx, { recipients: rows.map((b) => b.userId), type, title: `Spot available: #${job.number} ${job.title}`, body, link: jobHref(job) });
 }
 
 /**
@@ -109,7 +110,7 @@ async function alertWatchersOpened(tx: Tx, job: Job, position: PositionInfo, now
       type: "job.watch_opened",
       title: `A spot opened: #${job.number} ${job.title}`,
       body: `A spot is open for ${position.name}. First come, first served.`,
-      link: `/jobs/${job.id}`,
+      link: jobHref(job),
     });
     alerted++;
   }
@@ -175,7 +176,7 @@ export async function endSurplusOffers(tx: Tx, job: Job, position: PositionInfo,
       type: "spot.offer_ended",
       title: `Spot no longer available: #${job.number} ${job.title}`,
       body,
-      link: `/jobs/${job.id}`,
+      link: jobHref(job),
     });
   }
 }
@@ -295,7 +296,7 @@ export async function leaveAssignment(actor: Actor, tx: Tx, assignmentId: string
   if (offered.length === 0) await afterLeave(tx, before, o.now);
   if (before.status === "backup") await renumberBackups(tx, before.jobPositionId);
   if (o.notifyBody) {
-    await emit(tx, { recipients: [before.userId], type: "assignment.removed", mandatory: true, title: o.notifyTitle ?? "You were removed from a detail", body: o.notifyBody, link: `/jobs/${job.id}` });
+    await emit(tx, { recipients: [before.userId], type: "assignment.removed", mandatory: true, title: o.notifyTitle ?? "You were removed from a detail", body: o.notifyBody, link: jobHref(job) });
   }
   return after;
 }

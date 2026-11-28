@@ -7,6 +7,8 @@ import { assertCan } from "@/domain/auth/policy";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/domain/errors";
 import { coordinatorAudience } from "@/domain/notifications/audiences";
 import { emit } from "@/domain/notifications/notify";
+import { jobHref } from "@/domain/links";
+import { jobHrefById } from "@/domain/link-lookup";
 
 export type DeputyNote = typeof deputyNotes.$inferSelect;
 export const DEPUTY_NOTE_MAX = 2000;
@@ -72,7 +74,7 @@ export async function submitDeputyNote(
       type: "deputyNote.submitted",
       title: `Deputy note to review: Detail #${job.number}`,
       body: `${author?.name ?? "A deputy"} submitted a note from ${job.title}.`,
-      link: `/jobs/${job.id}`,
+      link: jobHref(job),
     },
     now,
   );
@@ -119,7 +121,7 @@ export async function reviewDeputyNote(
       type: approve ? "deputyNote.approved" : "deputyNote.denied",
       title: approve ? "Your note was approved" : "Your note was not approved",
       body: approve ? "Your deputy note will show on future details." : `Your deputy note was not approved.${reason}`,
-      link: `/jobs/${note.submittedFromJobId}`,
+      link: await jobHrefById(tx, note.submittedFromJobId),
     },
     now,
   );

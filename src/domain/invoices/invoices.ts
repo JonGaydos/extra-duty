@@ -23,9 +23,9 @@ export type CreateInvoiceInput = {
 };
 
 /** The display number: prefix plus the sequence value zero-padded to six digits. */
-export function formatInvoiceNumber(prefix: string, n: number): string {
-  return `${prefix}${String(n).padStart(6, "0")}`;
-}
+import { formatInvoiceNumber } from "../links";
+
+export { formatInvoiceNumber };
 
 /**
  * Creates the invoice row. `number` comes from the table's Postgres sequence,

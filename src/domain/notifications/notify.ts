@@ -12,6 +12,8 @@ import type { PlaceholderValues } from "../email-messages/placeholders";
 import { renderMessage, type RenderedMessage } from "../email-messages/render";
 import { loadMessage, type StoredMessage } from "../email-messages/store";
 import { appLink } from "@/lib/app-link";
+import { parseDetailNumber } from "../jobs/detail-name";
+import { parseInvoiceRef } from "../links";
 import { DEFAULT_CHANNELS, type NotificationEvent } from "./types";
 
 /** A queued notification delivery (email or push). The content is encrypted at rest, like queued email. */
@@ -124,10 +126,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The details an alert is about: `jobIds`, else the detail or invoice its link names. */
 async function aboutJobIds(tx: Tx, event: NotificationEvent): Promise<string[]> {
   if (event.jobIds?.length) return event.jobIds;
-  const [, kind, id] = /^\/(jobs|invoices)\/([^/?#]+)/.exec(event.link) ?? [];
-  if (!id || !UUID.test(id)) return [];
-  if (kind === "jobs") return [id];
-  const rows = await tx.select({ jobId: assignments.jobId }).from(invoices).innerJoin(assignments, eq(assignments.id, invoices.assignmentId)).where(eq(invoices.id, id));
+  const [, kind, ref] = /^\/(jobs|invoices)\/([^/?#]+)/.exec(event.link) ?? [];
+  if (!ref) return [];
+  if (kind === "jobs") {
+    if (UUID.test(ref)) return [ref];
+    const n = parseDetailNumber(ref);
+    return n === null ? [] : (await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.number, n))).map((r) => r.id);
+  }
+  const uuid = UUID.test(ref);
+  const n = uuid ? null : parseInvoiceRef(ref);
+  if (!uuid && n === null) return [];
+  const which = uuid ? eq(invoices.id, ref) : eq(invoices.number, n!);
+  const rows = await tx.select({ jobId: assignments.jobId }).from(invoices).innerJoin(assignments, eq(assignments.id, invoices.assignmentId)).where(which);
   return rows.map((r) => r.jobId);
 }
 

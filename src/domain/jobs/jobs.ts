@@ -23,6 +23,8 @@ import { LATE_CANCEL_VOID_ACTION } from "../assignments/history";
 import { cleanReminderHours, cleanReminderNote } from "./reminder-choices";
 import { applySafety, loadSafety, type JobSafetyView, type SafetyInput } from "./safety";
 import { conflictsAt, overrideReason, ScheduleConflictError, type ConflictOverride, type ScheduleConflict } from "./schedule-conflicts";
+import { jobHref } from "@/domain/links";
+import { jobHrefById } from "@/domain/link-lookup";
 
 export type Job = typeof jobs.$inferSelect;
 type JobPosition = typeof jobPositions.$inferSelect;
@@ -546,7 +548,7 @@ async function alertChange(tx: Tx, before: Job, after: Job, details: string[], c
     collect({ jobId: before.id, number: after.number, title: after.title, startAt: after.startAt, details, audience: await jobAudience(tx, after) });
     return;
   }
-  await emit(tx, { recipients: await jobAudience(tx, after), type: "job.changed", title: `Detail changed: #${after.number} ${after.title}`, body: details.join(" "), link: `/jobs/${before.id}` });
+  await emit(tx, { recipients: await jobAudience(tx, after), type: "job.changed", title: `Detail changed: #${after.number} ${after.title}`, body: details.join(" "), link: jobHref(before) });
 }
 
 /** Saves the safety change; when it changed anything, audits it (if people signed up) and alerts the people on the job. */
@@ -561,7 +563,7 @@ async function applySafetyEdit(actor: Actor, tx: Tx, before: Job, after: Job, sa
       type: "job.safety_changed",
       title: `Officer safety information changed: #${after.number} ${after.title}`,
       body: "Review the officer safety notes and addresses before the detail.",
-      link: `/jobs/${before.id}`,
+      link: jobHref(before),
     });
   }
 }
@@ -709,7 +711,7 @@ export async function cancelJobUnchecked(actor: Actor, tx: Tx, id: string, reaso
   // Sequential: writes and alerts in this transaction.
   for (const a of pending) {
     await recordAudit(tx, { actor, action: "assignment.short_declined", entityType: "assignment", entityId: a.id, before: { ...a, status: "pending_short" }, after: a, reason: "Detail canceled" });
-    await emit(tx, { recipients: [a.userId], type: "signup.short_declined", title: `Shorter shift declined: #${after.number} ${after.title}`, body: "Detail canceled", link: `/jobs/${id}` });
+    await emit(tx, { recipients: [a.userId], type: "signup.short_declined", title: `Shorter shift declined: #${after.number} ${after.title}`, body: "Detail canceled", link: await jobHrefById(tx, id) });
   }
   const lateRows = late
     ? await tx
@@ -738,17 +740,17 @@ export async function cancelJobUnchecked(actor: Actor, tx: Tx, id: string, reaso
     await recordAudit(tx, { actor, action: "assignment.job_canceled", entityType: "assignment", entityId: a.id, before: { ...a, status: a.backupPosition === null ? "signed_up" : "backup" }, after: a, reason: why });
   }
   const paid = new Set(lateRows.map((a) => a.userId));
-  await emit(tx, { recipients: audience.filter((u) => !paid.has(u)), type: "job.canceled", title: `Detail canceled: #${after.number} ${after.title}`, body: why, link: `/jobs/${id}` });
+  await emit(tx, { recipients: audience.filter((u) => !paid.has(u)), type: "job.canceled", title: `Detail canceled: #${after.number} ${after.title}`, body: why, link: await jobHrefById(tx, id) });
   await emit(tx, {
     recipients: [...paid],
     type: "job.canceled",
     title: `Detail canceled: #${after.number} ${after.title}`,
     body: `${why}. This is a late cancellation: you are paid for it. Bill it from your unbilled details after its scheduled end.`,
-    link: `/jobs/${id}`,
+    link: await jobHrefById(tx, id),
   });
   // Staff canceling tell the vendor's logins; a vendor canceling its own detail already knows. No reason is given.
   if (actor.role === "coordinator" || actor.role === "admin" || managesJob(actor, after)) {
-    await emit(tx, { recipients: await vendorAudience(tx, after.vendorId), type: "job.canceled", title: "Detail canceled", body: `Detail #${after.number} on ${dayText(after.startAt)} was canceled.`, link: `/jobs/${id}` });
+    await emit(tx, { recipients: await vendorAudience(tx, after.vendorId), type: "job.canceled", title: "Detail canceled", body: `Detail #${after.number} on ${dayText(after.startAt)} was canceled.`, link: await jobHrefById(tx, id) });
   }
   return after;
 }
@@ -867,8 +869,8 @@ export async function reactivateJob(actor: Actor, tx: Tx, jobId: string, reason:
 
   const on = `Detail #${after.number} on ${dayText(after.startAt)}`;
   const people = await peopleAtCancel(tx, jobId, cancel?.at ?? null);
-  await emit(tx, { recipients: people.map((p) => p.userId), type: "job.reactivated", title: `Detail back on: #${after.number} ${after.title}`, body: `${on} is back on. Sign up again if you still want it.`, link: `/jobs/${jobId}` });
-  await emit(tx, { recipients: await vendorAudience(tx, after.vendorId), type: "job.reactivated", title: `Detail reactivated: #${after.number} ${after.title}`, body: `${on} has been reactivated.`, link: `/jobs/${jobId}` });
+  await emit(tx, { recipients: people.map((p) => p.userId), type: "job.reactivated", title: `Detail back on: #${after.number} ${after.title}`, body: `${on} is back on. Sign up again if you still want it.`, link: await jobHrefById(tx, jobId) });
+  await emit(tx, { recipients: await vendorAudience(tx, after.vendorId), type: "job.reactivated", title: `Detail reactivated: #${after.number} ${after.title}`, body: `${on} has been reactivated.`, link: await jobHrefById(tx, jobId) });
   return after;
 }
 

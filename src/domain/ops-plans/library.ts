@@ -15,6 +15,7 @@ const PRIOR_PLAN_SIMILARITY = 0.6;
 export type OpsPlanSummary = {
   opsPlanId: string;
   jobId: string;
+  jobNumber: number;
   jobTitle: string;
   startAt: Date;
   year: number;
@@ -34,6 +35,7 @@ const escapeLike = (s: string) => `%${s.replace(/[\\%_]/g, "\\$&")}%`;
 const summaryColumns = {
   opsPlanId: opsPlans.id,
   jobId: jobs.id,
+  jobNumber: jobs.number,
   jobTitle: jobs.title,
   startAt: jobs.startAt,
   year: opsPlans.year,

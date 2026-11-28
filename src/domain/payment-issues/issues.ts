@@ -21,6 +21,7 @@ import { queueEmail } from "@/jobs/boss";
 import { buildEmail } from "../email-messages/store";
 import type { OutgoingEmail } from "@/lib/email/types";
 import { formatMoney } from "@/lib/pdf/invoice-pdf";
+import { invoiceHrefById } from "@/domain/link-lookup";
 
 export type PaymentIssue = typeof paymentIssues.$inferSelect;
 export type IssueOutcome = "paid" | "resolved" | "written_off";
@@ -101,7 +102,7 @@ export async function reportNonPayment(actor: Actor, tx: Tx, invoiceId: string, 
       type: "payment_issue.opened",
       title: "Non-payment reported",
       body: `${payee?.name ?? "A deputy"} reports not being paid on invoice ${formatInvoiceNumber(s.invoiceNumberPrefix, inv.number)}.${noteSuffix(text)}`,
-      link: `/invoices/${invoiceId}`,
+      link: await invoiceHrefById(tx, invoiceId),
     },
     now,
   );
@@ -224,7 +225,7 @@ export async function setIssueWaitingOn(
 
   const s = await getSettings(tx);
   const number = formatInvoiceNumber(s.invoiceNumberPrefix, inv.number);
-  const link = `/invoices/${inv.id}`;
+  const link = await invoiceHrefById(tx, inv.id);
   if (party === "vendor") {
     await vendorEmail(tx, inv, "payment_issue.waiting_on", text);
   } else {

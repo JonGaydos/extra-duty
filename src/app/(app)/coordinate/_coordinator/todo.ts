@@ -1,8 +1,9 @@
 import type { CoordinatorTodo } from "@/domain/coordinator/views";
 import { dollars } from "@/ui/components/PayLabel";
+import { invoicePath, jobHref } from "@/domain/links";
 
 /** A detail's staff controls: the Manage tab of the shared detail page. */
-export const manageHref = (job: string | number, hash = "") => `/jobs/${job}?tab=manage${hash}`;
+export const manageHref = (number: number, hash = "") => jobHref({ number }, `?tab=manage${hash}`);
 
 /** Every item waiting on a coordinator; an open access review counts as one. */
 export function todoCount(t: CoordinatorTodo): number {
@@ -51,13 +52,13 @@ export function firstTodoItems(t: CoordinatorTodo, limit = 3): TodoItem[] {
     ...t.notes.map((n) => ({ key: `note-${n.id}`, text: `Deputy note to review: ${n.vendorName}, by ${n.authorName}`, href: TODO })),
     ...t.flagRequests.map((f) => ({ key: `flag-${f.id}`, text: `Flag request: ${f.userName}, ${f.qualificationName}`, href: TODO })),
     ...t.missingContract.map((m) => ({ key: `mc-${m.jobId}`, text: `Missing a contract: #${m.number} ${m.title}, ${m.vendorName}`, href: manageHref(m.number) })),
-    ...t.invoices.map((i) => ({ key: `inv-${i.id}`, text: `Invoice to review: ${i.payeeName}, ${i.vendorName}, ${dollars(i.totalCents)}`, href: `/invoices/${i.id}` })),
+    ...t.invoices.map((i) => ({ key: `inv-${i.id}`, text: `Invoice to review: ${i.payeeName}, ${i.vendorName}, ${dollars(i.totalCents)}`, href: invoicePath(i.formattedNumber) })),
     ...t.sendInvoices.map((b) => ({ key: `send-${b.vendorId}`, text: `Invoices to send: ${b.vendorName}`, href: `/coordinate/send-invoices#vendor-${b.vendorId}` })),
-    ...t.issues.map((i) => ({ key: `iss-${i.issueId}`, text: `Payment issue: ${i.vendorName}, for ${i.payeeName}`, href: `/invoices/${i.invoiceId}` })),
-    ...t.opsOverdue.map((o) => ({ key: `opso-${o.jobId}`, text: `Ops plan overdue: ${o.title}`, href: manageHref(o.jobId, "#ops-plan") })),
-    ...t.opsWaiting.map((o) => ({ key: `opsw-${o.jobId}`, text: `Ops plan waiting for review: ${o.title}`, href: manageHref(o.jobId, "#ops-plan") })),
+    ...t.issues.map((i) => ({ key: `iss-${i.issueId}`, text: `Payment issue: ${i.vendorName}, for ${i.payeeName}`, href: invoicePath(i.number) })),
+    ...t.opsOverdue.map((o) => ({ key: `opso-${o.jobId}`, text: `Ops plan overdue: ${o.title}`, href: manageHref(o.jobNumber, "#ops-plan") })),
+    ...t.opsWaiting.map((o) => ({ key: `opsw-${o.jobId}`, text: `Ops plan waiting for review: ${o.title}`, href: manageHref(o.jobNumber, "#ops-plan") })),
     ...t.unfilled.map((u) => ({ key: `unf-${u.jobId}`, text: `Unfilled, starting soon: #${u.number} ${u.title}, ${u.vendorName}`, href: manageHref(u.number) })),
-    ...t.ratesOutOfRange.map((r) => ({ key: `rate-${r.jobId}`, text: `Rate outside the agency range: ${r.vendorName}, ${r.title}`, href: manageHref(r.jobId) })),
+    ...t.ratesOutOfRange.map((r) => ({ key: `rate-${r.jobId}`, text: `Rate outside the agency range: ${r.vendorName}, ${r.title}`, href: manageHref(r.number) })),
     ...t.w9Reviews.map((w) => ({ key: `w9-${w.w9Id}`, text: `W-9 to review: ${w.name}`, href: `/admin/users/${w.userId}#w9` })),
     ...t.departed.map((d) => ({ key: `dep-${d.assignmentId}`, text: `Left the agency, not billed: ${d.name}`, href: `/admin/users/${d.userId}` })),
     ...t.overdueAcks.map((m) => ({ key: `ack-${m.messageId}`, text: `Message not acknowledged: ${m.subject}, ${m.acknowledged} of ${m.total}`, href: `/messages/${m.messageId}#acknowledgements` })),
