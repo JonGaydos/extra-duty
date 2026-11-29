@@ -114,16 +114,17 @@ describe("a vendor manager's scope (owner decision 2026-11-27)", () => {
     await f.run((tx) => updateSettings(f.coord, tx, { rateMinCents: null, rateMaxCents: null }));
   });
 
-  test("assigns and removes people with the coordinators' conflict and override rules, only on managed vendors", async () => {
+  test("assigns and removes people with the coordinators' conflict rules, never past them, only on managed vendors", async () => {
     const { job, positionId } = await f.mkJob({ count: 2 });
     const a = await f.run((tx) => assignPerson(sergeant, tx, positionId, deputy.userId, { notify: true }));
     expect(await audited("assignment.assign", a.id)).toEqual([{ actor: sergeant.userId }]);
-    // An overlapping detail needs an override reason, as for a coordinator.
+    // An overlapping detail is refused, and only a coordinator or admin may override it (owner decision 2026-11-29).
     const { positionId: overlap } = await f.mkJob({ count: 1 });
     const [o] = await get().db.select({ jobId: jobPositions.jobId }).from(jobPositions).where(eq(jobPositions.id, overlap));
     await get().db.update(jobs).set({ startAt: job.startAt, endAt: job.endAt }).where(eq(jobs.id, o.jobId));
     await expect(f.run((tx) => assignPerson(sergeant, tx, overlap, deputy.userId, { notify: false }))).rejects.toBeInstanceOf(RuleViolation);
-    const forced = await f.run((tx) => assignPerson(sergeant, tx, overlap, deputy.userId, { notify: false, overrideReason: "Same site, back to back" }));
+    await expect(f.run((tx) => assignPerson(sergeant, tx, overlap, deputy.userId, { notify: false, overrideReason: "Same site, back to back" }))).rejects.toBeInstanceOf(RuleViolation);
+    const forced = await f.run((tx) => assignPerson(f.coord, tx, overlap, deputy.userId, { notify: false, overrideReason: "Same site, back to back" }));
     expect(forced.overrideReason).toBe("Same site, back to back");
     await f.run((tx) => removePerson(sergeant, tx, a.id, "Needed at the school"));
     expect(await audited("assignment.remove", a.id)).toEqual([{ actor: sergeant.userId }]);
