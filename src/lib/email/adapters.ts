@@ -1,5 +1,6 @@
 import { SendEmailCommand, SESv2Client } from "@aws-sdk/client-sesv2";
 import { createTransport } from "nodemailer";
+import type SMTPTransport from "nodemailer/lib/smtp-transport";
 import type { EmailSender, OutgoingEmail } from "./types";
 
 /** Anything with Nodemailer's sendMail, so tests can pass a jsonTransport or a failing stub. */
@@ -33,15 +34,26 @@ function mailOptions(from: string, msg: OutgoingEmail): Record<string, unknown> 
   };
 }
 
+/** This machine: a local relay or test server may offer no TLS, and the mail never crosses a network. */
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+/**
+ * Nodemailer's options for the server. Without TLS from the start, the connection must upgrade to TLS (STARTTLS)
+ * before the password or any mail is sent, so a server or network that skips it is refused instead of read in the
+ * clear. Only a server on this machine may go without.
+ */
+export function smtpTransportOptions(cfg: SmtpConfig): SMTPTransport.Options {
+  return {
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.secure,
+    requireTLS: !cfg.secure && !LOCAL_HOSTS.has(cfg.host.trim().toLowerCase()),
+    auth: cfg.user ? { user: cfg.user, pass: cfg.password } : undefined,
+  };
+}
+
 export function smtpSender(from: string, cfg: SmtpConfig, transport?: MailTransport): EmailSender {
-  const t: MailTransport =
-    transport ??
-    createTransport({
-      host: cfg.host,
-      port: cfg.port,
-      secure: cfg.secure,
-      auth: cfg.user ? { user: cfg.user, pass: cfg.password } : undefined,
-    });
+  const t: MailTransport = transport ?? createTransport(smtpTransportOptions(cfg));
   return {
     async send(msg) {
       await t.sendMail(mailOptions(from, msg));

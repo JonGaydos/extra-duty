@@ -1,6 +1,6 @@
 import { createTransport } from "nodemailer";
 import { describe, expect, test, vi } from "vitest";
-import { mailgunSender, parseAddress, postmarkSender, sendgridSender, sesSender, smtpSender, type FetchLike } from "@/lib/email/adapters";
+import { mailgunSender, parseAddress, postmarkSender, sendgridSender, sesSender, smtpSender, smtpTransportOptions, type FetchLike } from "@/lib/email/adapters";
 import { emailConfigProblem, REPLY_TO_PROBLEM, senderFromSettings, settingsProblemMessage } from "@/lib/email/provider";
 import type { OutgoingEmail } from "@/lib/email/types";
 import { encryptSecret } from "@/lib/crypto/secrets";
@@ -46,6 +46,14 @@ describe("email adapters", () => {
     expect(json.html).toBe("<p>html body</p>");
     expect(json.attachments.map((a: { filename: string }) => a.filename)).toEqual(["ED-000123.pdf", "W-9 Pat Doe.pdf"]);
     expect(Buffer.from(json.attachments[1].content, "base64").equals(W9)).toBe(true);
+  });
+
+  test("smtp without TLS from the start must upgrade to TLS, except to a server on this machine", () => {
+    const cfg = { host: "mail.example.test", port: 587, secure: false, user: "u", password: "p" };
+    expect(smtpTransportOptions(cfg)).toMatchObject({ host: "mail.example.test", port: 587, secure: false, requireTLS: true, auth: { user: "u", pass: "p" } });
+    expect(smtpTransportOptions({ ...cfg, port: 465, secure: true }).requireTLS).toBe(false);
+    for (const host of ["127.0.0.1", "localhost", "LocalHost", "::1"]) expect(smtpTransportOptions({ ...cfg, host }).requireTLS, host).toBe(false);
+    for (const host of ["127.0.0.1.example.test", "10.0.0.5", "localhost.example.test"]) expect(smtpTransportOptions({ ...cfg, host }).requireTLS, host).toBe(true);
   });
 
   test("postmark posts JSON with the server token", async () => {

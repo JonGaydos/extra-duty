@@ -341,6 +341,11 @@ function storedEmail(patchEmail: NonNullable<SettingsPatch["email"]>): Record<st
   return email;
 }
 
+/** Whether a save moves mail to another SMTP server (host names compare without case or spaces). */
+export function smtpHostChanged(before: string, after: string): boolean {
+  return before.trim().toLowerCase() !== after.trim().toLowerCase();
+}
+
 /** The map provider patch as stored: a new Google key encrypted, an empty one cleared, an absent one kept. */
 function storedMapProvider(patch: NonNullable<SettingsPatch["mapProvider"]>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -366,6 +371,9 @@ export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): 
   if (patch.mapProvider) toMerge.mapProvider = storedMapProvider(patch.mapProvider);
 
   const merged = deepMerge(before as unknown as Record<string, unknown>, toMerge);
+  // The saved password belongs to the server it was entered for: a new host never receives it unless it is typed again.
+  const mergedSmtp = (merged.email as AgencySettings["email"]).smtp;
+  if (smtpHostChanged(before.email.smtp.host, mergedSmtp.host) && patch.email?.smtp?.password === undefined) mergedSmtp.passwordEnc = "";
   if (merged.signupWarningText !== before.signupWarningText) {
     merged.signupWarningVersion = before.signupWarningVersion + 1;
   } else {
