@@ -15,6 +15,12 @@ import { fileURLToPath } from "node:url";
 
 export const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 export const DIST_DIR = ".next-e2e";
+
+/**
+ * Next's own CLI script, run with this Node. node_modules/.bin/next is a shell launcher that Windows cannot spawn
+ * directly, so the browser tests never started on Windows; this works the same on Linux and Windows.
+ */
+export const NEXT_CLI = join(ROOT, "node_modules/next/dist/bin/next");
 const INPUTS = ["src", "public", "next.config.mjs", "package-lock.json", "tsconfig.json", "postcss.config.mjs", ".env", ".env.local", ".env.production", ".env.production.local"];
 
 /** Every file under `path` (relative to the root), sorted, so the key does not depend on directory order. */
@@ -57,8 +63,7 @@ export function ensureBuild(env: NodeJS.ProcessEnv, log: number | "inherit"): bo
   const key = sourceKey(env);
   if (process.env.E2E_REUSE_BUILD === "1" && built && readFileSync(stamp, "utf8") === key) return true;
   rmSync(stamp, { force: true });
-  const nextBin = join(ROOT, "node_modules/.bin/next");
-  const build = spawnSync(nextBin, ["build"], { cwd: ROOT, stdio: ["ignore", log, log], env: { ...env, NEXT_DIST_DIR: DIST_DIR } });
+  const build = spawnSync(process.execPath, [NEXT_CLI, "build"], { cwd: ROOT, stdio: ["ignore", log, log], env: { ...env, NEXT_DIST_DIR: DIST_DIR } });
   if (build.status !== 0) return false;
   writeFileSync(stamp, key);
   return true;

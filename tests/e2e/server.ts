@@ -21,7 +21,7 @@ import { seedAdmin } from "./admin-fixtures";
 import { seedVendor } from "./vendor-fixtures";
 import { startFakeNominatim } from "./fake-nominatim";
 import { seedApprovedW9 } from "./w9-seed";
-import { DIST_DIR, ROOT, ensureBuild } from "./build-cache";
+import { DIST_DIR, NEXT_CLI, ROOT, ensureBuild } from "./build-cache";
 import { startSpecDb } from "./template-db";
 
 // E2E_DEMO=staging runs the site as staging on the demo agency (for scripts/capture-screenshots.ts): the live
@@ -84,14 +84,16 @@ const nominatim = await startFakeNominatim(E2E.nominatimPort);
 const env = { ...process.env, ...E2E.appEnv, ...(stagingDemo ? { APP_ENV: "staging", STORAGE_LOCAL_DIR: stagingStorage } : {}), DATABASE_URL: tdb.url, NEXT_DIST_DIR: DIST_DIR, NOMINATIM_URL: `http://127.0.0.1:${E2E.nominatimPort}/search`, GOOGLE_MAPS_JS_URL: `http://127.0.0.1:${E2E.nominatimPort}/maps/api/js`, GOOGLE_GEOCODE_URL: `http://127.0.0.1:${E2E.nominatimPort}/maps/api/geocode/json` };
 // E2E_REUSE_BUILD=1 reuses the e2e build while the source it was built from is unchanged; otherwise this builds.
 // The Next binary is found by an absolute path from the repository root.
-const nextBin = join(ROOT, "node_modules/.bin/next");
-if (!ensureBuild(env, log)) {
+// E2E_NEXT_DEV=1 runs the development server instead of a production build, for React's full error messages
+// (hydration mismatches report only a code in production). Slower; for investigating, not for test runs.
+const dev = process.env.E2E_NEXT_DEV === "1";
+if (!dev && !ensureBuild(env, log)) {
   nominatim.close();
   await tdb.stop();
   console.error(`next build failed; see ${E2E.serverLog}`);
   process.exit(1);
 }
-const next = spawn(nextBin, ["start", "--port", String(E2E.port)], { stdio: ["ignore", log, log], env });
+const next = spawn(process.execPath, [NEXT_CLI, dev ? "dev" : "start", "--port", String(E2E.port)], { stdio: ["ignore", log, log], env: dev ? { ...env, NEXT_DIST_DIR: ".next-e2e-dev" } : env });
 
 let stopping = false;
 async function stop(code: number): Promise<void> {
