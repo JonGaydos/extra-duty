@@ -17,7 +17,7 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 
 /** How many filters are on, for the phone's Filters button. */
 function activeFilters(q: AuditQuery): number {
-  return [q.doneBy, q.about, q.groups?.length, q.detail, q.vendorId, q.invoice, q.preset, q.text, q.system === false, q.order === "oldest", q.entityType].filter(Boolean).length;
+  return [q.doneBy, q.about, q.groups?.length, q.detail, q.vendorId, q.invoice, q.preset, q.text, q.system === false, q.ownRecord, q.order === "oldest", q.entityType].filter(Boolean).length;
 }
 
 const asRecord = (p: URLSearchParams) => {

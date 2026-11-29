@@ -68,6 +68,7 @@ export function parseAuditQuery(sp: Record<string, unknown>): AuditQuery {
   const text = str(sp.q).slice(0, 200);
   if (text) q.text = text;
   if (str(sp.system) === "0") q.system = false;
+  if (str(sp.own) === "1") q.ownRecord = true;
   if (str(sp.order) === "oldest") q.order = "oldest";
   const type = str(sp.type);
   if (type) q.entityType = type.slice(0, 64);
@@ -91,6 +92,7 @@ export function auditQueryParams(q: AuditQuery): URLSearchParams {
     ["to", custom && q.to],
     ["q", q.text],
     ["system", q.system === false && "0"],
+    ["own", q.ownRecord === true && "1"],
     ["order", q.order === "oldest" && "oldest"],
     ["type", q.entityType],
     ["id", q.entityId],
@@ -213,6 +215,7 @@ export async function auditWhere(tx: Tx, q: AuditQuery, now: Date): Promise<SQL 
   if (range.to) conds.push(lte(auditLog.at, range.to));
   if (q.text) conds.push(await textCond(tx, q.text));
   if (q.system === false) conds.push(isNotNull(auditLog.actorUserId));
+  if (q.ownRecord) conds.push(sql`${json(auditLog.after, "ownRecord")} = 'true'`);
   if (q.entityType) conds.push(eq(auditLog.entityType, q.entityType));
   if (q.entityId) conds.push(eq(auditLog.entityId, q.entityId));
   return conds.length ? and(...conds) : undefined;
@@ -364,6 +367,9 @@ async function lookups(tx: Tx, rows: AuditRow[]): Promise<Lookups> {
   };
 }
 
+/** Staff acting on their own invoice, W-9, billing lock or suspension (see ownRecord in audit.ts). */
+const isOwnRecord = (after: unknown) => !!after && typeof after === "object" && (after as Record<string, unknown>).ownRecord === true;
+
 const withId = (label: string, id: string | null) => (id ? `${label} ${id}` : label);
 
 /** Who or what an entry is about, in words. */
@@ -426,7 +432,7 @@ export async function describeAudit(tx: Tx, rows: AuditRow[]): Promise<AuditEntr
       actorRole: roleLabel(actor?.role ?? null),
       system: r.actorUserId === null,
       action: r.action,
-      label: auditLabel(r.action),
+      label: isOwnRecord(r.after) ? `${auditLabel(r.action)}, on their own record` : auditLabel(r.action),
       group,
       groupLabel: AUDIT_GROUPS.find((g) => g.key === group)?.label ?? "Other",
       entityType: r.entityType,

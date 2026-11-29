@@ -209,6 +209,8 @@ export type AuditQuery = {
   text?: string;
   /** Include actions the system took (no person). Default on. */
   system?: boolean;
+  /** Only entries where staff acted on their own record (owner decision 2026-11-29). */
+  ownRecord?: boolean;
   order?: "newest" | "oldest";
   /** A record's own history (the entity links in the log). */
   entityType?: string;

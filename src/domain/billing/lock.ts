@@ -3,7 +3,7 @@ import type { Tx } from "@/db/client";
 import { assignments, billingLockOverrides, invoices, jobs, paymentIssues, users } from "@/db/schema";
 import type { BillingLockReader } from "@/domain/assignments/signup";
 import type { Actor } from "@/domain/actor";
-import { recordAudit } from "@/domain/audit/audit";
+import { ownRecord, recordAudit } from "@/domain/audit/audit";
 import { assertCan } from "@/domain/auth/policy";
 import { NotFoundError, ValidationError } from "@/domain/errors";
 import { emit } from "@/domain/notifications/notify";
@@ -258,7 +258,7 @@ export async function overrideBillingLock(
     .insert(billingLockOverrides)
     .values({ userId, reason, until: input.until, createdBy: actor.userId, createdAt: now })
     .returning();
-  await recordAudit(tx, { actor, action: "billing.lock_override", entityType: "billing_lock_override", entityId: row.id, before: null, after: row, reason });
+  await recordAudit(tx, { actor, action: "billing.lock_override", entityType: "billing_lock_override", entityId: row.id, before: null, after: { ...row, ...ownRecord(actor, userId) }, reason });
   await emit(tx, {
     recipients: [userId],
     type: "billing.lock_overridden",

@@ -3,7 +3,7 @@ import type { Tx } from "@/db/client";
 import { assignments, invoiceEvents, invoices, jobs, users, vendors } from "@/db/schema";
 import { emit } from "@/domain/notifications/notify";
 import type { Actor } from "@/domain/actor";
-import { recordAudit } from "@/domain/audit/audit";
+import { ownRecord, recordAudit } from "@/domain/audit/audit";
 import { assertCan } from "@/domain/auth/policy";
 import { applyResponsibility, closeUnsentIfPaid, vendorEvent } from "@/domain/billing/payments";
 import { billableMinutes, invoiceTotal, lateCancelMinutes, resolveMinimum } from "@/domain/billing/rules";
@@ -149,7 +149,7 @@ export async function approveInvoice(actor: Actor, tx: Tx, id: string, now: Date
     entityType: "invoice",
     entityId: id,
     before: snapshot(original),
-    after: { ...snapshot(after), send },
+    after: { ...snapshot(after), send, ...ownRecord(actor, inv.payeeUserId) },
   });
   return after;
 }
@@ -287,7 +287,7 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
     entityType: "invoice",
     entityId: id,
     before: { ...snapshot(inv), startAt: a.actualStartAt, endAt: a.actualEndAt },
-    after: { ...snapshot(updated), startAt, endAt },
+    after: { ...snapshot(updated), startAt, endAt, ...ownRecord(actor, inv.payeeUserId) },
     reason,
   });
   await tx.insert(invoiceEvents).values({ invoiceId: id, actorUserId: actor.userId, event: "edited", note: reason });
@@ -342,7 +342,7 @@ export async function sendBackInvoice(actor: Actor, tx: Tx, id: string, comment?
     entityType: "invoice",
     entityId: id,
     before: { ...snapshot(inv), assignmentStatus: a.status, startAt: a.actualStartAt, endAt: a.actualEndAt, billedAt: a.billedAt },
-    after: { ...snapshot(updated), assignmentStatus: restored },
+    after: { ...snapshot(updated), assignmentStatus: restored, ...ownRecord(actor, inv.payeeUserId) },
     reason: note ?? undefined,
   });
   const { invoiceNumberPrefix } = await getSettings(tx);
