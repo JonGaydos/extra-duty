@@ -10,6 +10,7 @@ import { emit } from "../notifications/notify";
 import { getSettings } from "../settings/settings";
 import { confidentialVisible, maySeeJobId } from "../jobs/confidential";
 import { ackColumns, type AckOptions } from "./acknowledgements";
+import { containsPattern } from "@/lib/like";
 
 export type Audience =
   | { kind: "all" }
@@ -287,7 +288,7 @@ export async function listInbox(actor: Actor, tx: Tx, filter: { text?: string; u
   if (filter.unreadOnly) conds.push(isNull(messageRecipients.readAt));
   const text = filter.text?.trim().slice(0, 200);
   if (text) {
-    const like = `%${text.replace(/[\\%_]/g, String.raw`\$&`)}%`;
+    const like = containsPattern(text);
     conds.push(or(ilike(messages.subject, like), ilike(messages.body, like))!);
   }
   const rows = await tx

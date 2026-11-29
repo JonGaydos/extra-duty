@@ -25,6 +25,7 @@ import { applySafety, loadSafety, type JobSafetyView, type SafetyInput } from ".
 import { conflictsAt, overrideReason, ScheduleConflictError, type ConflictOverride, type ScheduleConflict } from "./schedule-conflicts";
 import { jobHref } from "@/domain/links";
 import { jobHrefById } from "@/domain/link-lookup";
+import { containsPattern } from "@/lib/like";
 
 export type Job = typeof jobs.$inferSelect;
 type JobPosition = typeof jobPositions.$inferSelect;
@@ -1066,7 +1067,7 @@ function assertCanList(actor: Actor): void {
 
 /** A search on the title, description, vendor, location, or the job number ("1234" or "#1234"). */
 function textMatch(q: string): SQL | undefined {
-  const like = `%${q.replace(/[\\%_]/g, String.raw`\$&`)}%`;
+  const like = containsPattern(q);
   const number = /^#?(\d{1,9})$/.exec(q);
   return or(
     ilike(jobs.title, like),
