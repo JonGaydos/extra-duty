@@ -79,6 +79,29 @@ describe("notification core", () => {
     await drain();
     expect(push.sendNotification).toHaveBeenCalledTimes(1);
     expect(push.sendNotification.mock.calls[0][0].endpoint).toBe(`https://push.example.test/${a.row.id}`);
+    // Each send gives up after a timeout instead of waiting on a slow push service.
+    expect(push.sendNotification.mock.calls[0][2]).toEqual({ timeout: 10_000 });
+  });
+
+  test("a push subscription must name a known push service, and a person keeps at most ten", async () => {
+    const { db } = get();
+    const a = await person();
+    const keys = { p256dh: "k", auth: "a" };
+    const subscribe = (endpoint: string) => db.transaction((tx) => subscribePush(a.actor, tx, { endpoint, keys }));
+    for (const bad of ["https://push.example.test/x", "https://127.0.0.1/x", "https://10.20.30.40/x", "https://[::1]/x"]) {
+      await expect(subscribe(bad)).rejects.toBeInstanceOf(ValidationError);
+    }
+    const mine = () => db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, a.row.id));
+    expect(await mine()).toHaveLength(0);
+    for (let i = 0; i < 11; i++) {
+      await subscribe(`https://fcm.googleapis.com/fcm/send/device-${i}`);
+      // A distinct last-used time per device, oldest first.
+      await db.update(pushSubscriptions).set({ updatedAt: new Date(Date.UTC(2020, 0, 1, 0, i)) }).where(eq(pushSubscriptions.endpoint, `https://fcm.googleapis.com/fcm/send/device-${i}`));
+    }
+    const left = (await mine()).map((s) => s.endpoint);
+    expect(left).toHaveLength(10);
+    expect(left).not.toContain("https://fcm.googleapis.com/fcm/send/device-0");
+    expect(left).toContain("https://fcm.googleapis.com/fcm/send/device-10");
   });
 
   const retryNow = () => get().db.execute(sql`update pgboss.job set start_after = now() where name = ${NOTIFY_PUSH_QUEUE} and state = 'retry'`);
@@ -256,8 +279,8 @@ describe("notification core", () => {
     await expect(db.transaction((tx) => setQuietHours(a.actor, tx, { start: "25:00", end: "06:00" }))).rejects.toBeInstanceOf(ValidationError);
     await expect(db.transaction((tx) => setQuietHours(a.actor, tx, { start: "07:00", end: "07:00" }))).rejects.toBeInstanceOf(ValidationError);
 
-    await db.transaction((tx) => subscribePush(a.actor, tx, { endpoint: "https://push.example.test/own", keys: { p256dh: "k", auth: "a" } }));
-    expect((await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.endpoint, "https://push.example.test/own")))[0].userId).toBe(a.row.id);
+    await db.transaction((tx) => subscribePush(a.actor, tx, { endpoint: "https://fcm.googleapis.com/fcm/send/own", keys: { p256dh: "k", auth: "a" } }));
+    expect((await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.endpoint, "https://fcm.googleapis.com/fcm/send/own")))[0].userId).toBe(a.row.id);
     await expect(db.transaction((tx) => subscribePush(a.actor, tx, { endpoint: "http://insecure", keys: { p256dh: "k", auth: "a" } }))).rejects.toBeInstanceOf(ValidationError);
 
     await run(ev([a.row.id, b.row.id]));
