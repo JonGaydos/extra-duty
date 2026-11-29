@@ -51,6 +51,8 @@ export const agencySettingsSchema = z.object({
   rateMaxCents: int.min(1).nullable(),
   invoiceReviewMode: z.enum(["immediate", "changed_hours_only", "all"]),
   invoiceNumberPrefix: z.string().max(20),
+  /** Prefixes used before the current one, newest first, so invoice addresses made with them still open. Kept by saves. */
+  earlierInvoicePrefixes: z.array(z.string().max(20)),
   /** When approved invoices go to vendors: at once, or batched per vendor on a schedule (vendors may override). */
   invoiceSendSchedule: z.enum(["immediate", "weekly", "every_2_weeks", "monthly"]),
   invoiceSendDayOfWeek: int.min(0).max(6),
@@ -145,6 +147,8 @@ export type AgencySettings = z.infer<typeof agencySettingsSchema>;
 type SettingKey = keyof AgencySettings;
 
 /** Keys only admins may change. Every other key is open to coordinators and admins. */
+const MAX_EARLIER_PREFIXES = 20;
+
 const ADMIN_SETTING_KEYS = ["email", "security", "mapProvider"] as const satisfies readonly SettingKey[];
 
 type DeepPartial<T> = T extends readonly unknown[] ? T : T extends object ? { [K in keyof T]?: DeepPartial<T[K]> } : T;
@@ -348,6 +352,10 @@ export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): 
   } else {
     merged.signupWarningVersion = before.signupWarningVersion;
   }
+  merged.earlierInvoicePrefixes =
+    merged.invoiceNumberPrefix === before.invoiceNumberPrefix
+      ? before.earlierInvoicePrefixes
+      : [before.invoiceNumberPrefix, ...before.earlierInvoicePrefixes].filter((p, i, all) => p !== merged.invoiceNumberPrefix && all.indexOf(p) === i).slice(0, MAX_EARLIER_PREFIXES);
 
   const parsed = agencySettingsSchema.safeParse(merged);
   if (!parsed.success) {

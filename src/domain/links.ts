@@ -20,13 +20,19 @@ export const invoicePath = (numberText: string, rest = "") => `/invoices/${encod
 
 /**
  * The number in an invoice address: "ED-000004", "ED000004" or "4". With the agency's `prefix`, an address made
- * with it reads back exactly, whatever the prefix ("2026-", "#", or "INV2", where INV2000004 is invoice 4). Other
- * prefixes are read in the general form (letters and digits, starting with a letter, and an optional "-"), so an
- * address keeps working after the prefix changes. Null for anything else, a UUID included.
+ * with it reads back exactly, whatever the prefix ("2026-", "#", or "INV2", where INV2000004 is invoice 4). An
+ * address made with one of the `earlier` prefixes (newest first) reads back exactly too, so it keeps naming the same
+ * invoice after the prefix changes. Anything else is read in the general form (letters and digits, starting with a
+ * letter, and an optional "-"). Null for anything else, a UUID included.
  */
-export function parseInvoiceRef(ref: string, prefix = ""): number | null {
+export function parseInvoiceRef(ref: string, prefix = "", earlier: readonly string[] = []): number | null {
   const text = decodeURIComponent(ref).trim();
   if (prefix && text.startsWith(prefix) && /^\d{1,9}$/.test(text.slice(prefix.length))) return Number(text.slice(prefix.length));
+  for (const p of earlier) {
+    const rest = text.slice(p.length);
+    // Only an address this prefix could have made: the number written out exactly as formatInvoiceNumber does.
+    if (p && text.startsWith(p) && /^\d{1,9}$/.test(rest) && formatInvoiceNumber(p, Number(rest)) === text) return Number(rest);
+  }
   const digits = /\d{1,9}$/.exec(text);
   if (!digits) return null;
   const before = text.slice(0, digits.index);

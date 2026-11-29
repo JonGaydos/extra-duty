@@ -109,7 +109,8 @@ export default async function InvoicePage({ params }: Readonly<Props>) {
     redirect(path);
   }
   const id = await withTx(async (tx) => {
-    const n = parseInvoiceRef(ref, (await getSettings(tx)).invoiceNumberPrefix);
+    const { invoiceNumberPrefix, earlierInvoicePrefixes } = await getSettings(tx);
+    const n = parseInvoiceRef(ref, invoiceNumberPrefix, earlierInvoicePrefixes);
     return n === null ? null : invoiceIdByNumber(tx, n);
   });
   if (!id) notFound();

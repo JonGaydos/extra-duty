@@ -141,7 +141,8 @@ async function aboutJobIds(tx: Tx, event: NotificationEvent): Promise<string[]> 
     return n === null ? [] : (await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.number, n))).map((r) => r.id);
   }
   const uuid = UUID.test(ref);
-  const n = uuid ? null : parseInvoiceRef(ref, (await getSettings(tx)).invoiceNumberPrefix);
+  const s = uuid ? null : await getSettings(tx);
+  const n = s ? parseInvoiceRef(ref, s.invoiceNumberPrefix, s.earlierInvoicePrefixes) : null;
   if (!uuid && n === null) return [];
   const which = uuid ? eq(invoices.id, ref) : eq(invoices.number, n!);
   const rows = await tx.select({ jobId: assignments.jobId }).from(invoices).innerJoin(assignments, eq(assignments.id, invoices.assignmentId)).where(which);

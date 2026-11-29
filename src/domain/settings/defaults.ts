@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS: AgencySettings = {
   rateMaxCents: null,
   invoiceReviewMode: "changed_hours_only",
   invoiceNumberPrefix: "ED-",
+  earlierInvoicePrefixes: [],
   invoiceSendSchedule: "immediate",
   invoiceSendDayOfWeek: 5,
   invoiceSendStartDate: "2026-01-02",
