@@ -20,6 +20,7 @@ import { manageHref, todoCount, todoLine } from "./_coordinator/todo";
 import { uploadedBy } from "../_shared/w9";
 import { CountSection, Row, Rows } from "./_coordinator/ui";
 import { ApproveAddress, ApproveInvoiceButton, FlagDecision, LiftLock, LockedCancel, NoteReview } from "./TodoActions";
+import type { OpenAddressReview } from "@/domain/addresses/review";
 import { invoicePath } from "@/domain/links";
 
 export const metadata: Metadata = { title: "To-do" };
@@ -35,6 +36,34 @@ function greeting(now: Date): string {
 const missingW9Text = (missing: Array<{ name: string }>) => (missing.length ? ` No W-9 that can go: ${missing.map((m) => m.name).join(", ")}.` : "");
 
 /** Rows past the first few fold into a disclosure, so a long list does not push the rest of the to-do down. */
+
+/** "Addresses to review": a deputy's or vendor's address kept as entered. Approve keeps it; Correct opens where it is kept. */
+function AddressReviews({ items }: Readonly<{ items: OpenAddressReview[] }>) {
+  if (!items.length) return null;
+  return (
+    <CountSection title="Addresses to review" count={items.length} id="addresses">
+      <Capped
+        items={items}
+        render={(r) => (
+          <Row
+            key={r.id}
+            title={r.name}
+            meta={`${r.address}. Kept as entered by ${r.submittedByName}, ${dateTime(r.since)}. Approve it, or correct it where it is kept.`}
+            actions={
+              <div className="flex flex-wrap gap-2">
+                <ApproveAddress reviewId={r.id} who={r.name} />
+                <ButtonLink href={r.href} size="sm" variant="secondary" aria-label={`Correct address, ${r.name}`}>
+                  Correct
+                </ButtonLink>
+              </div>
+            }
+          />
+        )}
+      />
+    </CountSection>
+  );
+}
+
 function Capped<T>({ items, render }: Readonly<{ items: T[]; render: (item: T) => React.ReactNode }>) {
   const rest = items.slice(LIST_LIMIT);
   return (
@@ -290,28 +319,7 @@ export default async function TodoPage() {
         </CountSection>
       ) : null}
 
-      {t.addressReviews.length ? (
-        <CountSection title="Addresses to review" count={t.addressReviews.length} id="addresses">
-          <Capped
-            items={t.addressReviews}
-            render={(r) => (
-              <Row
-                key={r.id}
-                title={r.name}
-                meta={`${r.address}. Kept as entered by ${r.submittedByName}, ${dateTime(r.since)}. Approve it, or correct it where it is kept.`}
-                actions={
-                  <div className="flex flex-wrap gap-2">
-                    <ApproveAddress reviewId={r.id} who={r.name} />
-                    <ButtonLink href={r.href} size="sm" variant="secondary" aria-label={`Correct address, ${r.name}`}>
-                      Correct
-                    </ButtonLink>
-                  </div>
-                }
-              />
-            )}
-          />
-        </CountSection>
-      ) : null}
+      <AddressReviews items={t.addressReviews} />
 
       {t.missingContract.length ? (
         <CountSection title="Details missing a contract" count={t.missingContract.length}>
