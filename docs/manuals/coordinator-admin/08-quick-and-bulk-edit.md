@@ -11,7 +11,7 @@
 
    ![The edit form](../images/coordinator-admin/08-quick-and-bulk-edit-3-desktop.webp)
 
-On a series, **Apply to** chooses this detail or this and the later ones. A series edit keeps each detail's own date, and changed times apply on each detail's own date. Once a detail has started, its date and times stay as they are.
+On a series, **Apply to** chooses this detail or this and the later ones. A series edit keeps each detail's own date, and this detail's start and end times apply to every later detail, on its own date, even when you did not change them in this save. Once a detail has started, its date and times stay as they are.
 
 ## Many details at once
 

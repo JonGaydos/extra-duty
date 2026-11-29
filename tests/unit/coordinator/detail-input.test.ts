@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { overrideSpanOn, spanOn } from "@/app/(app)/coordinate/_coordinator/detail-input";
+import { overrideSpanOn, seriesEditTimes, spanOn } from "@/app/(app)/coordinate/_coordinator/detail-input";
 
 const iso = (d: Date) => d.toISOString();
 
@@ -29,5 +29,16 @@ describe("overrideSpanOn (bulk dates preview)", () => {
 
   test("otherwise matches spanOn", () => {
     expect(overrideSpanOn("2026-12-03", "22:00", "06:00")).toEqual(spanOn("2026-12-03", "22:00", "06:00"));
+  });
+});
+
+describe("seriesEditTimes (owner decision 2026-11-29)", () => {
+  const d = { startTime: "10:00", endTime: "14:00" };
+  test("a series edit always sets this detail's start and end, even when neither changed in this save", () => {
+    expect(seriesEditTimes("series", false, d)).toEqual({ startTime: "10:00", endTime: "14:00" });
+  });
+  test("one detail, or a detail that has started, sets no series times", () => {
+    expect(seriesEditTimes("one", false, d)).toBeUndefined();
+    expect(seriesEditTimes("series", true, d)).toBeUndefined();
   });
 });

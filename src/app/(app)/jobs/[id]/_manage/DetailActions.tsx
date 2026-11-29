@@ -31,7 +31,7 @@ import {
 } from "../../../coordinate/_coordinator/actions";
 import { DatesStep } from "../../../coordinate/_coordinator/DatesStep";
 import { SafetyAddressFields, safetyRows, safetyWire, type SafetyAddressWire } from "../../../coordinate/_coordinator/DetailFields";
-import type { DetailWire } from "../../../coordinate/_coordinator/detail-input";
+import { seriesEditTimes, type DetailWire } from "../../../coordinate/_coordinator/detail-input";
 import { RateRangeNotice, typedCents } from "../../../coordinate/_coordinator/RateRangeNotice";
 import { useCoordAction } from "../../../coordinate/_coordinator/status";
 import { ReminderFields } from "../../../coordinate/_coordinator/ReminderFields";
@@ -136,7 +136,7 @@ export function ChangeDecision({ requestId, jobId }: Readonly<{ requestId: strin
 /**
  * The detail's one edit form (owner request 2026-11-28), full width above the detail: every field in place, in the
  * style of the former quick edit, saved together. Edit detail opens it; Save changes closes it. On a series, Apply
- * to chooses this detail or this and the later ones: a series edit keeps each detail's date, and changed times apply
+ * to chooses this detail or this and the later ones: a series edit keeps each detail's date, and this detail's start and end times apply
  * on each detail's own date. A detail that has started keeps its date and times.
  */
 export function EditDetail({ jobId, initial, date, options, seriesLater, started, approved = false }: Readonly<{ jobId: string; initial: DetailWire; date: string; options: DetailFormOptions; seriesLater: number; started: boolean; approved?: boolean }>) {
@@ -153,13 +153,6 @@ export function EditDetail({ jobId, initial, date, options, seriesLater, started
     if (clearsConflicts(k)) guard.touch();
   };
   const locations = options.locations.filter((l) => l.vendorId === d.vendorId);
-  // Only the clock times that changed: a series edit sets each on every later detail, so an unchanged end time
-  // must not overwrite a later detail's own end.
-  const changedTimes = {
-    ...(d.startTime === initial.startTime ? {} : { startTime: d.startTime }),
-    ...(d.endTime === initial.endTime ? {} : { endTime: d.endTime }),
-  };
-  const timesChanged = Object.keys(changedTimes).length > 0;
   const changed = JSON.stringify(d) !== JSON.stringify(initial) || day !== date;
   const close = () => {
     setOpen(false);
@@ -187,7 +180,7 @@ export function EditDetail({ jobId, initial, date, options, seriesLater, started
         onSubmit={(e) => {
           e.preventDefault();
           guard.submitted();
-          const times = scope === "series" && timesChanged && !started ? changedTimes : undefined;
+          const times = seriesEditTimes(scope, started, d);
           run(() => editDetailAction({ jobId, detail: d, date: day, scope, ...(times ? { times } : {}), ...(guard.override ? { conflictOverride: guard.override } : {}) }), () => {
             guard.reset();
             setOpen(false);
@@ -210,7 +203,7 @@ export function EditDetail({ jobId, initial, date, options, seriesLater, started
               }} className={check} />
               This and later details in the series ({seriesLater})
             </label>
-            {scope === "series" ? <p className="m-0 text-xs text-muted">Each detail keeps its own date. Changed times apply on each detail&apos;s own date.</p> : null}
+            {scope === "series" ? <p className="m-0 text-xs text-muted">Each detail keeps its own date. This detail&apos;s start and end times apply on each detail&apos;s own date.</p> : null}
           </fieldset>
         ) : null}
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
