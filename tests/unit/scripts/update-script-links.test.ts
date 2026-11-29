@@ -131,6 +131,17 @@ describe("scripts/update.sh with links", () => {
     expect(readFileSync(join(install, "storage-link/live/w9.bin"), "utf8")).toBe("kept\n");
   });
 
+  test("a .. step through an app folder keeps the folder but still updates what is in it", () => {
+    makeInstall();
+    put(install, { "files/w9.bin": "kept\n" });
+    // Written by hand: path.join would remove the "..".
+    setFilesMount(`${install}/src/../files`);
+    const r = run(["--yes", "--source", makeTarball({ "src/a.ts": "new\n" })]);
+    expect(r.code, r.out).toBe(0);
+    expect(readFileSync(join(install, "src/a.ts"), "utf8")).toBe("new\n");
+    expect(readFileSync(join(install, "files/w9.bin"), "utf8")).toBe("kept\n");
+  });
+
   test("replaces a link the release points elsewhere, even when both targets hold the same bytes", () => {
     makeInstall();
     put(install, { "assets/old.css": "same\n" });

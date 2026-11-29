@@ -34,8 +34,9 @@ looks_like_app() {
 
 # Every link inside the install on the way to a path (relative to it), as the kernel meets them when it resolves the
 # path one part at a time: storage-link in storage-link/live, links reached through a link (storage-link ->
-# mount-alias -> store), and the links and folders a ".." step passes back through. They stay, so the files mount
-# still reaches its folder after the update. The walked part never holds a link, so ".." on it is the real parent.
+# mount-alias -> store), the links a ".." step passes back through, and (marked "=") the folders it leaves. They
+# stay, so the files mount still reaches its folder after the update. The walked part never holds a link, so ".." on
+# it is the real parent.
 links_on_path() {
   local dir=$1 rest=$2 walked="" part here link hops=0
   while [[ -n "$rest" ]]; do
@@ -44,9 +45,10 @@ links_on_path() {
     case "$part" in
       "" | .) continue ;;
       ..)
-        # Above the install is not the install's to keep. The folder a ".." leaves must stay for the path to resolve.
+        # Above the install is not the install's to keep. The folder a ".." leaves must stay for the path to resolve,
+        # but only the folder itself (marked "="): the release still updates what is in it.
         [[ -n "$walked" ]] || return 0
-        echo "$walked"
+        echo "=$walked"
         if [[ "$walked" == */* ]]; then walked=${walked%/*}; else walked=""; fi
         continue
         ;;
@@ -109,8 +111,10 @@ files_path_inside() {
   return 0
 }
 
-# Whether a path (relative to the install) belongs to the install, not to the release.
+# Whether a path (relative to the install) belongs to the install, not to the release. KEEP_DIRS are kept with all
+# they hold; KEEP_EXACT only as themselves (a folder the files path passes through, whose contents the release updates).
 KEEP_DIRS=()
+KEEP_EXACT=()
 is_kept() {
   local p=$1 d
   case "$p" in
@@ -121,6 +125,9 @@ is_kept() {
   esac
   for d in "${KEEP_DIRS[@]}"; do
     [[ "$p" == "$d" || "$p" == "$d"/* ]] && return 0
+  done
+  for d in "${KEEP_EXACT[@]}"; do
+    [[ "$p" == "$d" ]] && return 0
   done
   return 1
 }
@@ -219,7 +226,11 @@ main() {
   local inside kept
   inside=$(files_path_inside "$dir") || die "could not read the files folder with docker compose config (check .env and docker-compose.yml); nothing was changed"
   while IFS= read -r kept; do
-    if [[ -n "$kept" ]]; then KEEP_DIRS+=("$kept"); fi
+    case "$kept" in
+      "") ;;
+      =*) KEEP_EXACT+=("${kept#=}") ;;
+      *) KEEP_DIRS+=("$kept") ;;
+    esac
   done <<< "$inside"
 
   local tmp
