@@ -34,8 +34,9 @@ beforeEach(() => {
       'case "$2" in',
       // The lane is the parent of `timeout`, which is this stand-in's parent. The stand-in keeps running until the
       // lane's INT reaches it. A background job starts with INT ignored, which bash cannot undo, so the wait is a Node
-      // process that handles INT itself, as Playwright does.
-      `  *stopped*) kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d " ")"; exec node -e 'process.on("SIGINT", () => process.exit(130)); setTimeout(() => {}, 30000)' ;;`,
+      // process that handles INT itself, as Playwright does. Node stops the lane only once its handler is in place:
+      // stopped earlier, the lane's INT came before the handler, was lost, and the test waited out the 30 s timer.
+      `  *stopped*) lane="$(ps -o ppid= -p "$PPID" | tr -d " ")"; exec node -e 'process.on("SIGINT", () => process.exit(130)); process.kill(Number(process.argv[1]), "SIGTERM"); setTimeout(() => {}, 30000)' "$lane" ;;`,
       '  *) echo "  1 passed (1s)" ;;',
       "esac",
       "",
@@ -65,5 +66,5 @@ describe("scripts/e2e-all.sh", () => {
     const r = run(["tests/e2e/a.spec.ts", "tests/e2e/stopped.spec.ts"]);
     expect(r.code, r.out).not.toBe(0);
     expect(r.out).toContain("tests/e2e/stopped.spec.ts");
-  }, 60_000);
+  }, 15_000);
 });
