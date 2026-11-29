@@ -61,7 +61,7 @@ jobs:
           set -euo pipefail
           if [ -z "$PRIVACY_TERMS" ]; then echo "::error::The PRIVACY_TERMS secret is not set."; exit 1; fi
           pattern=$(printf '%s\n' "$PRIVACY_TERMS" | tr -d '\r' | grep -v '^[[:space:]]*$' | paste -sd'|')
-          keys='sk_(live|test)_[A-Za-z0-9]{10,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|github_pat_|BEGIN [A-Z ]*PRIVATE KEY|AIza[0-9A-Za-z_-]{30,}'
+          keys='sk_(live|test)_[A-Za-z0-9]{10,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|github''_pat_|BEGIN [A-Z ]*PRIVATE KEY|AIza[0-9A-Za-z_-]{30,}'
           # The public GitHub identity is allowed.
           strip='s/[0-9]*\+?JonGaydos@users\.noreply\.github\.com//g; s/JonGaydos//g'
           if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then BASE_SHA=$(git rev-list --max-parents=0 HEAD | tail -n 1); fi
