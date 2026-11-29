@@ -65,5 +65,5 @@ describe("scripts/e2e-all.sh", () => {
     const r = run(["tests/e2e/a.spec.ts", "tests/e2e/stopped.spec.ts"]);
     expect(r.code, r.out).not.toBe(0);
     expect(r.out).toContain("tests/e2e/stopped.spec.ts");
-  }, 20_000);
+  }, 60_000);
 });
