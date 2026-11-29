@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -140,6 +140,18 @@ describe("scripts/update.sh with links", () => {
     expect(r.code, r.out).toBe(0);
     expect(readFileSync(join(install, "src/a.ts"), "utf8")).toBe("new\n");
     expect(readFileSync(join(install, "files/w9.bin"), "utf8")).toBe("kept\n");
+  });
+
+  test("refuses a release that turns a folder holding the empty files folder into a file", () => {
+    makeInstall();
+    mkdirSync(join(install, "a/b"), { recursive: true });
+    mkdirSync(join(install, "a/files"));
+    setFilesMount(`${install}/a/b/../files`);
+    const r = run(["--yes", "--source", makeTarball({ a: "now a file\n" })]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("Nothing was changed");
+    expect(statSync(join(install, "a/files")).isDirectory()).toBe(true);
+    expect(statSync(join(install, "a/b")).isDirectory()).toBe(true);
   });
 
   test("replaces a link the release points elsewhere, even when both targets hold the same bytes", () => {

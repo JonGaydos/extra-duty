@@ -262,7 +262,7 @@ main() {
     [[ -L "$RELEASE/$p" || (-e "$RELEASE/$p" && ! -d "$RELEASE/$p") ]] || removed+=("$p")
   done < <(list_files "$dir")
   # A file or folder the release replaces with the other kind must not hold or be a kept file.
-  local a f
+  local a f d
   for p in "${added[@]}" "${changed[@]}"; do
     a=$(dirname "$p")
     while [[ "$a" != "." ]]; do
@@ -275,6 +275,12 @@ main() {
       while IFS= read -r f; do
         is_kept "$p/$f" && die "the release has a file $p where the install has a folder holding $p/$f, which is kept; move it, then run the update again. Nothing was changed"
       done < <(list_files "$dir/$p")
+      # A kept folder under it (the files folder, or one its path passes through) counts even when it is empty.
+      for d in "${KEEP_DIRS[@]}" "${KEEP_EXACT[@]}"; do
+        if [[ "$d" == "$p" || "$d" == "$p"/* ]]; then
+          die "the release has a file $p where the install keeps the folder $d; move it, then run the update again. Nothing was changed"
+        fi
+      done
     fi
   done
 
