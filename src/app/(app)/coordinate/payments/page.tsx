@@ -54,7 +54,7 @@ function shownUnsent(unsent: UnsentRow[], f: PaymentFilters): UnsentRow[] {
 
 /** Queued for the vendor's scheduled send: the same rule as approved, not sent. */
 function shownScheduled(rows: ScheduledRow[], f: PaymentFilters): ScheduledRow[] {
-  return rows.filter((r) => matchesQueuedRow({ ...quiet, vendorId: r.vendorId, payeeUserId: r.payeeUserId, issuedAt: r.readyAt, totalCents: r.totalCents, sent: false }, f));
+  return rows.filter((r) => matchesQueuedRow({ ...quiet, vendorId: r.vendorId, payeeUserId: r.payeeUserId, issuedAt: r.createdAt, totalCents: r.totalCents, sent: false }, f));
 }
 
 function shownNotConfirmed(rows: VendorNotConfirmedRow[], f: PaymentFilters): VendorNotConfirmedRow[] {

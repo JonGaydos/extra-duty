@@ -21,6 +21,7 @@ import { StaffInvoice } from "./StaffInvoice";
 import { PAYEE_INVOICE_EVENT, eventLabel } from "./invoice-events";
 import { invoiceHrefById, invoiceIdByNumber } from "@/domain/link-lookup";
 import { parseInvoiceRef } from "@/domain/links";
+import { getSettings } from "@/domain/settings/settings";
 
 export const metadata: Metadata = { title: "Invoice" };
 
@@ -107,8 +108,10 @@ export default async function InvoicePage({ params }: Readonly<Props>) {
     if (!path) notFound();
     redirect(path);
   }
-  const n = parseInvoiceRef(ref);
-  const id = n === null ? null : await withTx((tx) => invoiceIdByNumber(tx, n));
+  const id = await withTx(async (tx) => {
+    const n = parseInvoiceRef(ref, (await getSettings(tx)).invoiceNumberPrefix);
+    return n === null ? null : invoiceIdByNumber(tx, n);
+  });
   if (!id) notFound();
   const now = new Date();
   const staff = actor.role === "coordinator" || actor.role === "admin";

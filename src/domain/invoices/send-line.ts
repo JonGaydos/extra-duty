@@ -27,6 +27,11 @@ const REVIEW_REASON: Record<AgencySettings["invoiceReviewMode"], string> = {
 
 const day = (at: Date) => sendDayLabel(agencyDayKey(at));
 
+/** A queued invoice's batch: still ahead, or due since its day passed unsent. */
+function waitingLine(q: { schedule: Exclude<SendSchedule, "immediate">; day: string }, ofAgency: string, now: Date): string {
+  return q.day < agencyDayKey(now) ? `Due to go with ${sendName(q.schedule)}, since ${sendDayLabel(q.day)}${ofAgency}` : `Waiting for ${sendName(q.schedule)} on ${sendDayLabel(q.day)}${ofAgency}`;
+}
+
 /**
  * One plain line, for staff only, on how and when this invoice goes or went to the vendor, from the review setting,
  * the vendor's schedule (or the agency's), the vendor's email setting and the invoice's state.
@@ -34,7 +39,7 @@ const day = (at: Date) => sendDayLabel(agencyDayKey(at));
 export function sendLine(inv: SendLineInvoice, s: Settings, now: Date): string {
   const schedule = effectiveSchedule(inv.vendorSchedule, s);
   const ofAgency = inv.vendorSchedule ? "" : " (agency default)";
-  const queued = queuedSendOf(inv, inv.vendorSchedule, s, now);
+  const queued = queuedSendOf(inv, inv.vendorSchedule, s);
   switch (inv.status) {
     case "pending_review":
       return `Waiting for review${REVIEW_REASON[s.invoiceReviewMode]}`;
@@ -45,7 +50,7 @@ export function sendLine(inv: SendLineInvoice, s: Settings, now: Date): string {
       return `Approved, not sent: send it from here when ready${noEmail}`;
     }
     case "ready_to_send":
-      return queued ? `Waiting for ${sendName(queued.schedule)} on ${sendDayLabel(queued.day)}${ofAgency}` : "Waiting to send";
+      return queued ? waitingLine(queued, ofAgency, now) : "Waiting to send";
     default:
       break;
   }

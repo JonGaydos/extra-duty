@@ -49,7 +49,7 @@ export function MapProviderForm({ initial, browserKeySet, serverKeySet }: Readon
             <Input type="password" value={v.browserKey} onChange={(e) => setV({ ...v, browserKey: e.target.value })} autoComplete="off" spellCheck={false} />
           </FormField>
           <div className="flex flex-col gap-1">
-            <FormField label="Server key" hint={keyHint(serverKeySet, "The server key", "Optional. For the Geocoding API, restricted to this server's IP address. Without it, address checks use the browser key.")}>
+            <FormField label="Server key" hint={keyHint(serverKeySet, "The server key", "For the Geocoding API, restricted to this server's IP address. Google address checks need it: Google refuses a browser key restricted to this site's address for them, and checks then use OpenStreetMap.")}>
               <Input type="password" value={v.serverKey} onChange={(e) => setV({ ...v, serverKey: e.target.value })} autoComplete="off" spellCheck={false} disabled={v.clearServerKey} />
             </FormField>
             {serverKeySet ? <Check label="Remove the saved server key" checked={v.clearServerKey} onChange={(clearServerKey) => setV({ ...v, clearServerKey, serverKey: "" })} /> : null}

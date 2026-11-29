@@ -138,15 +138,18 @@ async function googleLookup(address: string, key: string, signal: AbortSignal): 
   return match ? { status: "match", match } : { status: "none" };
 }
 
-/** A Google lookup with the person's allowance, the cache and a time limit; a refused key falls back to OpenStreetMap. */
-async function lookupGoogle(address: string, cacheKey: string, apiKey: string, user: string | undefined): Promise<Lookup> {
+/**
+ * A Google lookup with the person's allowance, the cache and a time limit; a refused key falls back to OpenStreetMap
+ * within what is left of the same 7 seconds (from `started`).
+ */
+async function lookupGoogle(address: string, cacheKey: string, apiKey: string, user: string | undefined, started: number): Promise<Lookup> {
   if (user !== undefined && !takeUserLookup(user)) return { status: "unavailable" };
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), GEOCODE_TIMEOUT_MS);
   try {
     const r = await googleLookup(address.trim(), apiKey, abort.signal);
     // The person's allowance was already taken for this lookup.
-    if (r === "denied") return await lookupAddress(address);
+    if (r === "denied") return await lookupAddress(address, { started });
     if (r.status !== "unavailable") remember(`google:${cacheKey}`, r);
     return r;
   } catch {
@@ -167,14 +170,15 @@ async function lookupGoogle(address: string, cacheKey: string, apiKey: string, u
  * same per-person allowance, cache and time limit, and a key Google refuses falls back to OpenStreetMap for that
  * lookup (googleKeyProblem then says why, for staff). Nothing about the person goes to either service.
  */
-export async function lookupAddress(address: string, opts: { user?: string; provider?: GeocodeProvider } = {}): Promise<Lookup> {
-  const started = Date.now();
+export async function lookupAddress(address: string, opts: { user?: string; provider?: GeocodeProvider; started?: number } = {}): Promise<Lookup> {
+  // `started`: when a fallback continues a lookup that began earlier, its deadline is still the first one's.
+  const started = opts.started ?? Date.now();
   const google = opts.provider?.kind === "google" ? opts.provider : null;
   const key = address.trim().replace(/\s+/g, " ").toLowerCase();
   if (!key) return { status: "none" };
   const hit = cached(google ? `google:${key}` : key);
   if (hit) return hit;
-  if (google) return lookupGoogle(address, key, google.key, opts.user);
+  if (google) return lookupGoogle(address, key, google.key, opts.user, started);
   if (waiting >= GEOCODE_MAX_WAITING || turnWait() > MAX_TURN_WAIT_MS) return { status: "unavailable" };
   if (opts.user !== undefined && !takeUserLookup(opts.user)) return { status: "unavailable" };
   await takeTurn();

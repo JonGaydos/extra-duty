@@ -19,13 +19,16 @@ export const invoiceHref = (invoice: { number: number }, prefix: string, rest = 
 export const invoicePath = (numberText: string, rest = "") => `/invoices/${encodeURIComponent(numberText)}${rest}`;
 
 /**
- * The number in an invoice address: "ED-000004", "ED000004" or "4" (any prefix, so an address keeps working after
- * the prefix changes). Null for anything else, a UUID included.
+ * The number in an invoice address: "ED-000004", "ED000004" or "4". With the agency's `prefix`, an address made
+ * with it reads back exactly, whatever the prefix ("2026-", "#", or "INV2", where INV2000004 is invoice 4). Other
+ * prefixes are read in the general form (letters and digits, starting with a letter, and an optional "-"), so an
+ * address keeps working after the prefix changes. Null for anything else, a UUID included.
  */
-export function parseInvoiceRef(ref: string): number | null {
+export function parseInvoiceRef(ref: string, prefix = ""): number | null {
   const text = decodeURIComponent(ref).trim();
+  if (prefix && text.startsWith(prefix) && /^\d{1,9}$/.test(text.slice(prefix.length))) return Number(text.slice(prefix.length));
   const digits = /\d{1,9}$/.exec(text);
   if (!digits) return null;
-  const prefix = text.slice(0, digits.index);
-  return prefix === "" || /^[A-Za-z][A-Za-z0-9]{0,15}-?$/.test(prefix) ? Number(digits[0]) : null;
+  const before = text.slice(0, digits.index);
+  return before === "" || /^[A-Za-z][A-Za-z0-9]{0,15}-?$/.test(before) ? Number(digits[0]) : null;
 }

@@ -95,7 +95,7 @@ export async function emit(tx: Tx, event: NotificationEvent, now: Date = new Dat
     if (facts === undefined) facts = secret ? null : await alertFacts(tx, event.link);
     // A built-in message that needs facts the link does not give falls back to the alert's own words.
     const needsFacts = !secret && !message.custom && (MESSAGES[messageKey].facts ?? "none") !== "none";
-    const values = { ...(facts ?? {}), ...emailValues(event, p, settings.agency.name, secret) };
+    const values = { ...facts, ...emailValues(event, p, settings.agency.name, secret) };
     return needsFacts && !facts ? renderMessage({ ...message, subject: "{{alert.title}}", body: ALERT_FALLBACK_BODY }, values) : renderMessage(message, values);
   };
   const queue = async (name: string, p: { id: string }, opts: { startAfter?: Date } = {}, email: Pick<NotifyJobContent, "rendered"> = {}) => {
@@ -141,7 +141,7 @@ async function aboutJobIds(tx: Tx, event: NotificationEvent): Promise<string[]> 
     return n === null ? [] : (await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.number, n))).map((r) => r.id);
   }
   const uuid = UUID.test(ref);
-  const n = uuid ? null : parseInvoiceRef(ref);
+  const n = uuid ? null : parseInvoiceRef(ref, (await getSettings(tx)).invoiceNumberPrefix);
   if (!uuid && n === null) return [];
   const which = uuid ? eq(invoices.id, ref) : eq(invoices.number, n!);
   const rows = await tx.select({ jobId: assignments.jobId }).from(invoices).innerJoin(assignments, eq(assignments.id, invoices.assignmentId)).where(which);

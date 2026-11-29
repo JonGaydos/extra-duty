@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { googleKeyProblem, lookupAddress, resetGeocoder, type GeocodeProvider } from "@/domain/vendors/geocode";
+import { GEOCODE_ANSWER_WITHIN_MS, googleKeyProblem, lookupAddress, resetGeocoder, type GeocodeProvider } from "@/domain/vendors/geocode";
 
 /**
  * The Google Geocoding adapter against mocked answers: never a real call. The key is made up and built at runtime.
@@ -81,6 +81,25 @@ describe("Google geocoding", () => {
     expect(await lookupAddress("Flaky Ave", { provider: GOOGLE })).toEqual({ status: "unavailable" });
     expect((await lookupAddress("Flaky Ave", { provider: GOOGLE })).status).toBe("match");
     expect(googleKeyProblem()).toBeNull();
+  });
+
+  test("a key refused late leaves OpenStreetMap only the time left, so the lookup still answers within 7 seconds", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const t0 = Date.now();
+      fetchMock.mockImplementation((url: string, init: RequestInit) => {
+        // Google refuses after 4 seconds; OpenStreetMap never answers, so only a deadline ends it.
+        if (url.startsWith("http://google.test")) return new Promise((r) => setTimeout(() => r(answer({ status: "REQUEST_DENIED" })), 4000));
+        return new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(new Error("aborted"))));
+      });
+      let at = 0;
+      const done = lookupAddress("Deadline Way", { provider: GOOGLE }).then((r) => ((at = Date.now() - t0), r));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await done).toEqual({ status: "unavailable" });
+      expect(at).toBeLessThanOrEqual(GEOCODE_ANSWER_WITHIN_MS);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("an answer with a bad point is no match", async () => {

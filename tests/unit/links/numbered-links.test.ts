@@ -42,4 +42,15 @@ describe("numbered links (owner request 2026-11-28)", () => {
     expect(parseInvoiceRef("01a22321-0000-4000-8000-000000000000")).toBeNull();
     expect(parseInvoiceRef("../etc")).toBeNull();
   });
+
+  test("every prefix the settings accept reads back to the invoice it names, with the agency's prefix", () => {
+    // A prefix ending in a digit: INV2 and invoice 4 make INV2000004, which is not invoice 2000004.
+    expect(parseInvoiceRef(decodeURIComponent(invoiceHref({ number: 4 }, "INV2").slice("/invoices/".length)), "INV2")).toBe(4);
+    for (const prefix of ["2026-", "#", "ED-", "", "A b/", "INV-2026-"]) {
+      const ref = invoiceHref({ number: 4 }, prefix).slice("/invoices/".length);
+      expect(parseInvoiceRef(ref, prefix), prefix).toBe(4);
+    }
+    // An address made under an earlier prefix still opens.
+    expect(parseInvoiceRef("ED-000004", "INV2")).toBe(4);
+  });
 });

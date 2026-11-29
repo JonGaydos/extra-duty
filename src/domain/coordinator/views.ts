@@ -422,9 +422,11 @@ export type ScheduledRow = {
   totalCents: Cents;
   /** When it was approved and queued. */
   readyAt: Date;
-  /** The vendor's next send day for it (agency date key). */
+  /** When the invoice was made: the invoice date the filters use. */
+  createdAt: Date;
+  /** The vendor's batch day for it (agency date key), the same day the to-do uses; past when it is due. */
   sendDay: string;
-  /** "Sends Fri, Dec 4" */
+  /** "Sends Fri, Dec 4", or "Due to send since Fri, Nov 27" once that day has passed unsent. */
   sendsText: string;
 };
 
@@ -443,7 +445,7 @@ async function queuedRows(tx: Tx, s: AgencySettingsLike, now: Date): Promise<Sch
   for (const r of rows) {
     const readyAt = r.inv.readyAt ?? r.inv.updatedAt;
     // A vendor moved to "right away" since: it goes with the next run, today.
-    const sendDay = queuedSendOf({ ...r.inv, readyAt }, r.vendorSchedule, s, now)?.day ?? agencyDayKey(now);
+    const sendDay = queuedSendOf({ ...r.inv, readyAt }, r.vendorSchedule, s)?.day ?? agencyDayKey(now);
     out.push({
       id: r.inv.id,
       number: formatInvoiceNumber(s.invoiceNumberPrefix, r.inv.number),
@@ -454,8 +456,9 @@ async function queuedRows(tx: Tx, s: AgencySettingsLike, now: Date): Promise<Sch
       jobTitle: r.jobTitle,
       totalCents: r.inv.totalCents,
       readyAt,
+      createdAt: r.inv.createdAt,
       sendDay,
-      sendsText: `Sends ${sendDayLabel(sendDay)}`,
+      sendsText: sendDay < agencyDayKey(now) ? `Due to send since ${sendDayLabel(sendDay)}` : `Sends ${sendDayLabel(sendDay)}`,
     });
   }
   return out.sort((a, b) => a.sendDay.localeCompare(b.sendDay) || a.number.localeCompare(b.number));

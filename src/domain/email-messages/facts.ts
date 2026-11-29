@@ -85,6 +85,6 @@ export async function alertFacts(tx: Tx, link: string): Promise<PlaceholderValue
     return j ? detailFacts(tx, j.id) : null;
   }
   if (UUID.test(ref)) return invoiceFacts(tx, { id: ref });
-  const n = parseInvoiceRef(ref);
+  const n = parseInvoiceRef(ref, (await getSettings(tx)).invoiceNumberPrefix);
   return n === null ? null : invoiceFacts(tx, { number: n });
 }

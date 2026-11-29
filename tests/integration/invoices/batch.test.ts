@@ -11,7 +11,7 @@ import { makeUser } from "../users/helpers";
 import { assignments, auditLog, invoiceBatches, invoiceEvents, invoices, jobs, notifications, paymentMethods, users, vendors } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { billAssignment } from "@/domain/billing/bill";
-import { coordinatorTodo, staffInvoice } from "@/domain/coordinator/views";
+import { coordinatorTodo, scheduledInvoices, staffInvoice } from "@/domain/coordinator/views";
 import { ForbiddenError, RuleViolation, ValidationError } from "@/domain/errors";
 import { invoiceBatchesDueTick, listInvoiceBatches, sendInvoiceBatch, setWaitForAllDeputies, waitingText } from "@/domain/invoices/batch";
 import { approveInvoice, editInvoice, sendBackInvoice } from "@/domain/invoices/review";
@@ -653,6 +653,22 @@ describe("batched invoice sending", () => {
     const saturday = agencyInstant(2036, 1, 5, 9, 0);
     const [mine] = await db.transaction((tx) => myInvoices(p, tx, saturday, inv.id));
     expect(mine.queuedSend).toBe("Scheduled to send Fri, Jan 11, with the weekly send.");
+  });
+
+  test("once the send day has passed unsent, Payments and the to-do show the same send day, due now", async () => {
+    const { db } = get();
+    const p = await person("Di Overdue");
+    const d = await detail([p]);
+    const inv = await bill(p, d.rows[0].id, d.job);
+    const monday = agencyInstant(2036, 1, 7, 9, 0);
+    const todo = await db.transaction((tx) => coordinatorTodo(fx.coord, tx, monday));
+    const batch = todo.sendInvoices.find((b) => b.invoices.some((i) => i.id === inv.id))!;
+    expect(batch.due).toBe(true);
+    const row = (await db.transaction((tx) => scheduledInvoices(fx.coord, tx, monday))).find((r) => r.id === inv.id)!;
+    expect(row.sendDay).toBe(batch.sendDay);
+    expect(row.sendsText).toBe("Due to send since Fri, Jan 4");
+    // Payments filters a queued invoice by the day it was made, not the day it was approved.
+    expect(row.createdAt).toEqual((await db.select().from(invoices).where(eq(invoices.id, inv.id)))[0].createdAt);
   });
 
   test("personnel cannot list or send batches", async () => {
