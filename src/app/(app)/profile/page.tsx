@@ -72,6 +72,7 @@ function FourWeeks({
           {monthDay(weeksFrom)} to {monthDay(new Date(weeksFrom.getTime() + 27 * DAY_MS))}
         </span>
       </div>
+      {/* eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a chart drawn with elements: one named image for screen readers, and no <img> can hold it */}
       <div
         role="img"
         aria-label={`Four week preview: ${days.filter((d) => dutyDays.has(d.key)).length} days on duty${leaveText}`}

@@ -8,6 +8,9 @@ import { GEOCODE_ANSWER_WITHIN_MS, lookupAddress, resetGeocoder, type GeocodePro
 const GOOGLE: GeocodeProvider = { kind: "google", key: ["test", "key", String(Date.now())].join("-") };
 const answer = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
+/** The address a fetch was called with. */
+const hrefOf = (url: string | URL | Request) => (url instanceof Request ? url.url : String(url));
+
 describe("the OpenStreetMap fallback after a refused key", () => {
   beforeEach(() => {
     // The real one-a-second spacing.
@@ -47,7 +50,7 @@ describe("the OpenStreetMap fallback after a refused key", () => {
 
   test("a fallback whose wait fits the time left still gets its turn", async () => {
     vi.mocked(fetch).mockImplementation((url: string | URL | Request) =>
-      Promise.resolve(String(url).startsWith("http://google.test") ? answer({ status: "REQUEST_DENIED" }) : answer([{ lat: "30.4", lon: "-86.2", display_name: "1 Main St, Town, Florida, United States", address: { state: "Florida" } }])),
+      Promise.resolve(hrefOf(url).startsWith("http://google.test") ? answer({ status: "REQUEST_DENIED" }) : answer([{ lat: "30.4", lon: "-86.2", display_name: "1 Main St, Town, Florida, United States", address: { state: "Florida" } }])),
     );
     const r = lookupAddress("Quick Way", { provider: GOOGLE });
     await vi.advanceTimersByTimeAsync(2000);

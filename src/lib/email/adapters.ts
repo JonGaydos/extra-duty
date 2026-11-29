@@ -139,6 +139,7 @@ export function sesSender(from: string, credentials: string, region: string, cli
       region,
       credentials: { accessKeyId: credentials.slice(0, sep), secretAccessKey: credentials.slice(sep + 1) },
     });
+  // eslint-disable-next-line sonarjs/no-clear-text-protocols -- the SES transport sends through the AWS API over HTTPS, not SMTP
   const transport = createTransport({ SES: { sesClient: sesClient as never, SendEmailCommand } });
   return {
     async send(msg) {

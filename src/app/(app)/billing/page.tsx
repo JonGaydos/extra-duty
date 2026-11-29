@@ -96,6 +96,7 @@ function MonthChart({ byMonth, now }: Readonly<{ byMonth: Array<{ month: string;
   const highest = top.cents ? `, highest ${dollars(top.cents)} in ${top.label} ${top.year}` : ", nothing billed yet";
   return (
     <figure className="m-0 flex flex-col gap-2">
+      {/* eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a chart drawn with elements: one named image for screen readers, and no <img> can hold it */}
       <div
         role="img"
         aria-label={`Billed by month for the last 12 months${highest}`}

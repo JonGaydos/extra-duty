@@ -5,7 +5,7 @@ import type { DetailWire } from "@/app/(app)/coordinate/_coordinator/detail-inpu
  * The detail editor's save never carries Confidential: it has its own control, and set here it would apply after
  * the save's content alert went out. The action runs with a stand-in session and a stand-in updateJob.
  */
-const updateJob = vi.fn(async () => [{ id: "job-1" }]);
+const updateJob = vi.fn(() => Promise.resolve([{ id: "job-1" }]));
 vi.mock("@/app/(app)/_personnel/result", () => ({
   act: (fn: (actor: unknown, tx: unknown) => Promise<unknown>) => fn({ userId: "coord-1", role: "coordinator" }, {}),
   actOutsideTx: vi.fn(),

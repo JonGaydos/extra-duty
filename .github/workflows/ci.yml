@@ -1,7 +1,7 @@
 name: CI
 
-# Every pull request and every push to main: type check, lint, unit and integration tests, and the privacy scan
-# (SonarCloud analyzes the pull request on its own). Every night: every browser spec and flow on main, with an issue
+# Every pull request and every push to main: type check, lint (with the SonarCloud rules), unit and integration tests,
+# and the privacy scan (SonarCloud also analyzes the pull request on its own). Every night: every browser spec and flow on main, with an issue
 # opened (or commented on) when they fail and closed when they pass again. On demand (Actions, CI, Run workflow):
 # browser tests (every spec, or the spec files given), or the manual screenshots and PDFs, returned as a download.
 on:
@@ -51,6 +51,7 @@ jobs:
       - run: npm rebuild embedded-postgres @embedded-postgres/linux-x64
       - run: npx tsc --noEmit
       - run: npm run lint
+      - run: npm run lint:sonar
       - run: npm run test:unit
       - run: npm run test:integration
 

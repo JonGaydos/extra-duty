@@ -217,6 +217,7 @@ export default async function HomePage() {
                   {dollars(goal.goalCents)}
                 </span>
               </div>
+              {/* eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a chart drawn with elements: one named image for screen readers, and no <img> can hold it */}
               <div
                 role="img"
                 aria-label={`${dollars(goal.earnedCents)} earned and ${dollars(goal.signedUpCents)} signed up of a ${dollars(goal.goalCents)} goal`}
