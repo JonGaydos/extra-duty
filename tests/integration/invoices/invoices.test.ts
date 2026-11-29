@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { setupFixture } from "../assignments/helpers";
-import { assignments, auditLog, invoices, paymentMethods, users } from "@/db/schema";
+import { assignments, auditLog, invoices, jobs, paymentMethods, users, vendorLocations } from "@/db/schema";
 import { buildInvoicePdfData, createInvoice, formatInvoiceNumber } from "@/domain/invoices/invoices";
 import { updateSettings } from "@/domain/settings/settings";
 import { renderInvoicePdf } from "@/lib/pdf/invoice-pdf";
@@ -116,6 +116,18 @@ describe("invoices", () => {
     await db.update(invoices).set({ vendorPaidAt: at, vendorPaidMethodId: m.id, vendorPaidReference: "CHK-1" }).where(eq(invoices.id, inv.id));
     const d = await db.transaction((tx) => buildInvoicePdfData(tx, inv.id, storage));
     expect(d.paid).toEqual({ method: "Check", reference: "CHK-1", paidAt: at });
+  });
+
+  test("a confidential detail reads as Confidential detail with no location, except to staff", async () => {
+    const { db } = get();
+    const { a, job } = await mkAssignment();
+    const [loc] = await db.insert(vendorLocations).values({ vendorId: job.vendorId, name: "Grand Hotel", address: "5 Main St" }).returning();
+    await db.update(jobs).set({ confidential: true, locationId: loc.id }).where(eq(jobs.id, job.id));
+    const inv = await db.transaction((tx) => createInvoice(tx, { assignmentId: a.id, minutes: 240, rateCents: 7000, status: "sent" }));
+    const shared = await db.transaction((tx) => buildInvoicePdfData(tx, inv.id, storage));
+    expect(shared.job).toMatchObject({ title: "Confidential detail", location: "" });
+    const staff = await db.transaction((tx) => buildInvoicePdfData(tx, inv.id, storage, { staff: true }));
+    expect(staff.job).toMatchObject({ title: "Stadium security", location: "Grand Hotel, 5 Main St" });
   });
 
   test("a logo file that is not a PNG or JPEG is ignored and the invoice still renders", async () => {
