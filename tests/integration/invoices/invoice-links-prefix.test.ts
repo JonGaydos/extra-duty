@@ -7,7 +7,7 @@ import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { setupFixture } from "../assignments/helpers";
 import { makeUser } from "../users/helpers";
-import { assignments, users } from "@/db/schema";
+import { assignments, users, vendors } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { billAssignment } from "@/domain/billing/bill";
 import { alertFacts } from "@/domain/email-messages/facts";
@@ -34,6 +34,16 @@ describe("invoice links after a prefix change", () => {
     process.env.STORAGE_LOCAL_DIR = await mkdtemp(join(tmpdir(), "extra-duty-prefix-"));
     fx = await setupFixture(db, "pfx");
     admin = (await makeUser(db, "admin", "pfx-admin@example.test")).actor;
+    await db.update(vendors).set({ billingEmails: ["ap@vendor.example"] }).where(eq(vendors.id, fx.vendorId));
+    // Billing queues the invoice for a weekly send, so nothing is emailed here.
+    await db.transaction((tx) =>
+      updateSettings(admin, tx, {
+        email: { provider: "smtp", from: "Sheriff <no-reply@sheriff.example>", smtp: { host: "smtp.test" } },
+        billingReplyToEmail: "billing@sheriff.example",
+        invoiceReviewMode: "immediate",
+        invoiceSendSchedule: "weekly",
+      }),
+    );
   });
 
   const setPrefix = (invoiceNumberPrefix: string) => get().db.transaction((tx) => updateSettings(admin, tx, { invoiceNumberPrefix }));
