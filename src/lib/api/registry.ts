@@ -341,7 +341,7 @@ export const routes = define({
   "POST /invoices/{id}/edit": {
     tag: "Billing",
     summary: "Edit an invoice under review",
-    body: z.object({ startAt: text.optional(), endAt: text.optional(), rateCents: z.number().optional(), minimumBillableMinutes: z.number().optional(), reason: text.optional() }),
+    body: z.object({ startAt: text.optional(), endAt: text.optional(), rateCents: z.number().optional(), minimumBillableMinutes: z.number().optional(), reason: text.optional(), rateOverrideReason: text.optional() }),
     response: record("The invoice."),
   },
   "POST /invoices/{id}/send-back": { tag: "Billing", summary: "Send an invoice back to the deputy", body: z.object({ comment: text.optional() }).loose().optional(), response: record("The invoice.") },

@@ -459,7 +459,7 @@ export async function sendBackInvoiceAction(input: { invoiceId: string; comment:
 }
 
 /** Start and end are agency date and time ("YYYY-MM-DDTHH:mm"); rate in dollars; minimum in hours. Blank leaves a field as it is. */
-export async function editInvoiceAction(input: { invoiceId: string; start: string; end: string; rate: string; minimumHours: string; reason: string }): Promise<ActionResult> {
+export async function editInvoiceAction(input: { invoiceId: string; start: string; end: string; rate: string; minimumHours: string; reason: string; rateOverrideReason?: string }): Promise<ActionResult> {
   return act(async (actor, tx) => {
     const when = (v: string, label: string) => {
       if (!v) return undefined;
@@ -475,6 +475,7 @@ export async function editInvoiceAction(input: { invoiceId: string; start: strin
       rateCents: rate ?? undefined,
       minimumBillableMinutes: hours ? Math.round(Number(hours) * 60) : undefined,
       reason: input.reason,
+      rateOverrideReason: input.rateOverrideReason,
     });
     return { ok: true, message: "Invoice corrected." };
   });

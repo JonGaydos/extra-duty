@@ -133,6 +133,29 @@ describe("invoice review", () => {
     expect(audit.reason).toBe("Ran long");
   });
 
+  test("an edited rate stays inside the agency range unless a reason is given for it, as a detail's rate", async () => {
+    const { db } = get();
+    const { inv } = await held();
+    await db.transaction((tx) => updateSettings(admin, tx, { rateMinCents: 100, rateMaxCents: 9000 }));
+    try {
+      const edit = (rateCents: number, rateOverrideReason?: string) =>
+        db.transaction((tx) => editInvoice(fx.coord, tx, inv.id, { rateCents, reason: "Rate fix", rateOverrideReason }));
+      await expect(edit(9500)).rejects.toThrow(new ValidationError("Rate must be between $1 and $90 an hour. Give a reason to use a rate outside the range on this invoice."));
+      await expect(edit(9500, "   ")).rejects.toThrow(ValidationError);
+      expect((await row(inv.id)).rateCents).toBe(inv.rateCents);
+      const out = await edit(9500, "Holiday rate agreed with the vendor");
+      expect(out.rateCents).toBe(9500);
+      const [audit] = await audits(inv.id, "invoice.edit");
+      expect((audit.after as Record<string, unknown>).rateOverrideReason).toBe("Holiday rate agreed with the vendor");
+      // Inside the range, no reason is needed and none is recorded.
+      await edit(8000);
+      const inside = (await audits(inv.id, "invoice.edit")).find((x) => (x.after as Record<string, unknown>).rateCents === 8000);
+      expect((inside?.after as Record<string, unknown>).rateOverrideReason).toBeUndefined();
+    } finally {
+      await db.transaction((tx) => updateSettings(admin, tx, { rateMinCents: null, rateMaxCents: null }));
+    }
+  });
+
   test("a rate-only edit keeps the billed minutes even after the agency minimum changed", async () => {
     const { inv } = await held();
     expect(inv.minutes).toBe(360);

@@ -1,6 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { assignments, invoiceEvents, invoices, jobs, users, vendors } from "@/db/schema";
+import { assignments, invoiceEvents, invoices, jobPositions, jobs, users, vendors } from "@/db/schema";
 import { emit } from "@/domain/notifications/notify";
 import type { Actor } from "@/domain/actor";
 import { ownRecord, recordAudit } from "@/domain/audit/audit";
@@ -12,7 +12,8 @@ import { isBatched, queueForBatch, queuePaidSend } from "@/domain/invoices/batch
 import { queueInvoiceEmail, queueInvoiceResend } from "@/domain/invoices/email";
 import { normalizeEmail } from "@/domain/auth/sign-in-policy";
 import { formatInvoiceNumber, type Invoice } from "@/domain/invoices/invoices";
-import { getSettings } from "@/domain/settings/settings";
+import { outsideRange, rateRangeMessage } from "@/domain/jobs/rate";
+import { getSettings, type AgencySettings } from "@/domain/settings/settings";
 import { minutesBetween } from "@/domain/time/agency-time";
 import { approvedW9 } from "@/domain/w9/w9";
 import type { Cents, Minutes } from "@/domain/types";
@@ -26,6 +27,8 @@ export type EditInvoiceInput = {
   /** Applies to this invoice only; wins over the job, vendor and agency minimums. */
   minimumBillableMinutes?: Minutes;
   reason: string;
+  /** A reason for a new rate outside the agency rate range, for this invoice only (as a detail's rate override). */
+  rateOverrideReason?: string | null;
 };
 
 export type ReviewRow = {
@@ -215,6 +218,21 @@ function assertEditable(inv: Invoice, input: EditInvoiceInput): void {
   if (!isWholeNonNegative(input.minimumBillableMinutes)) throw new ValidationError("Minimum must be a non-negative integer number of minutes.");
 }
 
+const MAX_OVERRIDE_REASON = 500;
+
+/**
+ * The reason to record when a changed rate is outside the agency range, or null when it is inside. As with a detail's
+ * rate, the range applies to the base rate (the invoice rate less the position's differential), and out of range is
+ * refused unless a reason is given for it. Only coordinators and admins edit invoices.
+ */
+function rateOverride(baseRate: Cents, settings: AgencySettings, reason: string | null | undefined): string | null {
+  if (!outsideRange(baseRate, settings)) return null;
+  const why = typeof reason === "string" ? reason.trim() : "";
+  if (!why) throw new ValidationError(`${rateRangeMessage(settings)}. Give a reason to use a rate outside the range on this invoice.`);
+  if (why.length > MAX_OVERRIDE_REASON) throw new ValidationError(`Keep the reason to ${MAX_OVERRIDE_REASON} characters.`);
+  return why;
+}
+
 /**
  * Corrects a pending or sent invoice and recomputes it. A pending invoice stays pending (approve it
  * separately). A sent invoice gets the next revision and is emailed again as Revised.
@@ -228,9 +246,10 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
   const lateCancel = inv.kind === "late_cancel";
 
   const [row] = await tx
-    .select({ a: assignments, job: jobs, vendor: vendors })
+    .select({ a: assignments, job: jobs, vendor: vendors, differential: jobPositions.rateDifferentialCents })
     .from(assignments)
     .innerJoin(jobs, eq(jobs.id, assignments.jobId))
+    .innerJoin(jobPositions, eq(jobPositions.id, assignments.jobPositionId))
     .innerJoin(vendors, eq(vendors.id, jobs.vendorId))
     .where(eq(assignments.id, inv.assignmentId))
     .for("update", { of: assignments });
@@ -263,6 +282,7 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
   const rateCents = input.rateCents ?? inv.rateCents;
   const resend = inv.status === "sent";
   if (rateCents === inv.rateCents && !minimumChanged && !timesChanged) throw new ValidationError("Nothing changed");
+  const rateOverrideReason = rateCents === inv.rateCents ? null : rateOverride(rateCents - row.differential, settings, input.rateOverrideReason);
 
   const [updated] = await tx
     .update(invoices)
@@ -287,7 +307,7 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
     entityType: "invoice",
     entityId: id,
     before: { ...snapshot(inv), startAt: a.actualStartAt, endAt: a.actualEndAt },
-    after: { ...snapshot(updated), startAt, endAt, ...ownRecord(actor, inv.payeeUserId) },
+    after: { ...snapshot(updated), startAt, endAt, ...(rateOverrideReason ? { rateOverrideReason } : {}), ...ownRecord(actor, inv.payeeUserId) },
     reason,
   });
   await tx.insert(invoiceEvents).values({ invoiceId: id, actorUserId: actor.userId, event: "edited", note: reason });
