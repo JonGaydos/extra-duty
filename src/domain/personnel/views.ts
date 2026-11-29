@@ -33,7 +33,7 @@ import type { AssignmentStatus } from "../eligibility/eligibility";
 import { canceledWithJob, departureRemovals, suspensionRemovals, type DetailEvent } from "../assignments/history";
 import { openOffersOf } from "../assignments/giveaway";
 import { ForbiddenError, NotFoundError } from "../errors";
-import { maySeeJobId } from "../jobs/confidential";
+import { maySeeDetail } from "../jobs/visibility";
 import { formatInvoiceNumber } from "../invoices/invoices";
 import { JOBS_PAGE_SIZE, listJobs, type Job, type JobFilter } from "../jobs/jobs";
 import { scheduledPayCents } from "../planning/recommend";
@@ -410,7 +410,7 @@ export type RosterRow = { assignmentId: string; name: string; position: string; 
 export async function jobRoster(actor: Actor, tx: Tx, jobId: string): Promise<RosterRow[]> {
   if (actor.role === "vendor") throw new ForbiddenError();
   assertCan(actor, "job.read");
-  if (!(await maySeeJobId(tx, actor, jobId))) throw new NotFoundError("Job not found.");
+  if (!(await maySeeDetail(tx, actor, jobId))) throw new NotFoundError("Job not found.");
   const rows = await tx
     .select({ a: assignments, name: users.name, position: positionTypes.name, jobStart: jobs.startAt, jobEnd: jobs.endAt })
     .from(assignments)
@@ -488,7 +488,7 @@ const YOUR_ASSIGNMENT_ACTIONS: Record<string, string> = {
 export async function jobActivity(actor: Actor, tx: Tx, jobId: string, limit = 30): Promise<ActivityRow[]> {
   if (actor.role === "vendor") throw new ForbiddenError();
   assertCan(actor, "job.read");
-  if (!(await maySeeJobId(tx, actor, jobId))) throw new NotFoundError("Job not found.");
+  if (!(await maySeeDetail(tx, actor, jobId))) throw new NotFoundError("Job not found.");
   const mine = tx.select({ id: assignments.id }).from(assignments).where(eq(assignments.jobId, jobId));
   const rows = await tx
     .select({ id: auditLog.id, at: auditLog.at, action: auditLog.action, entityType: auditLog.entityType, entityId: auditLog.entityId, actorName: users.name, actorId: auditLog.actorUserId, reason: auditLog.reason })

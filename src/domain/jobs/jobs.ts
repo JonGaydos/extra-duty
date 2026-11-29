@@ -8,6 +8,7 @@ import { emit } from "../notifications/notify";
 import { assertCan, managesJob } from "../auth/policy";
 import { assertMaySeeJob, auditConfidential, CONFIDENTIAL_FIELDS, confidentialReason, confidentialVisible, isAssigned, recordConfidentialView, setConfidential } from "./confidential";
 import { jobVendorId, rowVendorId } from "../auth/scope";
+import { hiddenByRestriction } from "../assignments/restrictions";
 import { NotFoundError, RuleViolation, ValidationError } from "../errors";
 import { cleanChangedContactName, cleanContactName } from "../contact-name";
 import { cleanChangedPhone, cleanPhone } from "../phone";
@@ -970,6 +971,8 @@ export async function getJob(actor: Actor, tx: Tx, id: string): Promise<JobDetai
   if (actor.role === "vendor" && actor.vendorId !== job.vendorId) throw new NotFoundError("Job not found.");
   // Personnel never see a vendor request before it is approved, or one that was declined, unless they manage the vendor.
   if (actor.role === "personnel" && HIDDEN_FROM_PERSONNEL.includes(job.state) && !managesJob(actor, job)) throw new NotFoundError("Job not found.");
+  // A restricted vendor's detail is hidden from the deputy fully, unless they are on it (owner decision 2026-11-29).
+  if (await hiddenByRestriction(tx, actor, job)) throw new NotFoundError("Job not found.");
   await assertMaySeeJob(tx, actor, job);
   assertCan(actor, "job.read", { vendorId: job.vendorId });
   const positions = await tx.select().from(jobPositions).where(eq(jobPositions.jobId, id)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
