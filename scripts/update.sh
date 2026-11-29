@@ -32,6 +32,30 @@ looks_like_app() {
   [[ -f "$dir/docker-compose.yml" && -f "$dir/Dockerfile" && -f "$dir/package.json" ]] && grep -q '"name": *"extra-duty"' "$dir/package.json"
 }
 
+# Every link inside the install on the way to a path (relative to it), as resolving it meets them: storage-link in
+# storage-link/live, and links reached through a link (storage-link -> mount-alias -> store). They stay, so the files
+# mount still reaches its folder after the update.
+links_on_path() {
+  local dir=$1 path=$2 hops walked remainder part link next
+  for ((hops = 0; hops < 40; hops++)); do
+    walked="" remainder=$path next=""
+    while [[ -n "$remainder" ]]; do
+      part=${remainder%%/*}
+      if [[ "$remainder" == */* ]]; then remainder=${remainder#*/}; else remainder=""; fi
+      walked=${walked:+$walked/}$part
+      if [[ -L "$dir/$walked" ]]; then
+        echo "$walked"
+        link=$(readlink -- "$dir/$walked")
+        [[ "$link" == /* ]] || link="$dir/$(dirname -- "$walked")/$link"
+        next=$(realpath -ms -- "$link${remainder:+/$remainder}")
+        break
+      fi
+    done
+    [[ "$next" == "$dir"/* ]] || return 0
+    path=${next#"$dir"/}
+  done
+}
+
 # The host folder Compose mounts for the files (FILES_PATH), relative to the install, when it is inside it; else
 # nothing. Compose itself reads .env, so spacing, quotes and ${...} values count as Compose counts them. Fails when
 # Compose cannot read the settings.
@@ -49,18 +73,11 @@ files_path_inside() {
   named=$(realpath -ms -- "$source")
   physical=$(realpath -m -- "$source")
   real_dir=$(realpath -m -- "$dir")
-  local rest part=""
   case "$named" in
     "$dir") die "FILES_PATH is the install folder itself; give the files a folder of their own" ;;
     "$dir"/*)
-      rest=${named#"$dir"/}
-      echo "$rest"
-      # A link on the way to the folder (storage-link in storage-link/live) stays too, so the mount still reaches it.
-      while [[ "$rest" == */* ]]; do
-        part=${part:+$part/}${rest%%/*}
-        rest=${rest#*/}
-        if [[ -L "$dir/$part" ]]; then echo "$part"; fi
-      done
+      echo "${named#"$dir"/}"
+      links_on_path "$dir" "${named#"$dir"/}"
       ;;
     *) ;;
   esac

@@ -103,6 +103,20 @@ describe("scripts/update.sh with links", () => {
     expect(readFileSync(join(install, "storage-link/live/w9.bin"), "utf8")).toBe("kept\n");
   });
 
+  test("keeps every link in a chain on the way to the files folder", () => {
+    makeInstall();
+    put(install, { "store/live/w9.bin": "kept\n" });
+    symlinkSync("store", join(install, "mount-alias"));
+    symlinkSync("mount-alias", join(install, "storage-link"));
+    setFilesMount(join(install, "storage-link/live"));
+    const r = run(["--yes", "--source", makeTarball({})]);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).not.toContain("mount-alias");
+    expect(readlinkSync(join(install, "storage-link"))).toBe("mount-alias");
+    expect(readlinkSync(join(install, "mount-alias"))).toBe("store");
+    expect(readFileSync(join(install, "storage-link/live/w9.bin"), "utf8")).toBe("kept\n");
+  });
+
   test("replaces a link the release points elsewhere, even when both targets hold the same bytes", () => {
     makeInstall();
     put(install, { "assets/old.css": "same\n" });

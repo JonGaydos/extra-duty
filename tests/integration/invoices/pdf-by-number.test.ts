@@ -69,9 +69,16 @@ describe("invoice PDF by number", () => {
     }
   });
 
-  test("another deputy gets not found for its number, the same as for a number nobody has", async () => {
-    expect((await pdf(other, formatInvoiceNumber("ED-", inv.number))).status).toBe(404);
-    expect((await pdf(other, "ED-999999")).status).toBe(404);
+  test("another deputy gets not found for its number, the same answer as for a number nobody has", async () => {
+    const theirs = await pdf(other, formatInvoiceNumber("ED-", inv.number));
+    const nobody = await pdf(other, "ED-999999");
+    expect(theirs.status).toBe(404);
+    expect(nobody.status).toBe(404);
+    expect(await theirs.json()).toEqual(await nobody.json());
     expect((await pdf(payee, "ED-999999")).status).toBe(404);
+  });
+
+  test("a broken percent escape is not found", async () => {
+    expect((await pdf(payee, "%")).status).toBe(404);
   });
 });

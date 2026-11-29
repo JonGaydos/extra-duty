@@ -14,7 +14,8 @@ import { attachment } from "../../../files";
 export const GET = apiHandler(routes["GET /invoices/{id}/pdf"], async ({ actor, params, run }) => {
   const data = await run(async (tx) => {
     const id = await invoiceIdByRef(tx, params.id);
-    if (!id) throw new NotFoundError("Invoice not found.");
+    // The same answer as for an invoice the caller may not see, so numbers cannot be probed.
+    if (!id) throw new NotFoundError();
     // The timeline read applies the invoice's access rule; it throws for anyone else.
     await invoiceTimeline(actor, tx, id);
     return buildInvoicePdfData(tx, id);

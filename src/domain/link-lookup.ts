@@ -25,7 +25,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function invoiceIdByRef(tx: Tx, ref: string): Promise<string | null> {
   if (UUID.test(ref)) return ref;
   const { invoiceNumberPrefix, earlierInvoicePrefixes } = await getSettings(tx);
-  const n = parseInvoiceRef(ref, invoiceNumberPrefix, earlierInvoicePrefixes);
+  let n: number | null;
+  try {
+    n = parseInvoiceRef(ref, invoiceNumberPrefix, earlierInvoicePrefixes);
+  } catch (e) {
+    // A broken percent escape ("%") names no invoice.
+    if (e instanceof URIError) return null;
+    throw e;
+  }
   return n === null ? null : invoiceIdByNumber(tx, n);
 }
 
