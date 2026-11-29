@@ -10,7 +10,20 @@ describe("invoice addresses made under an earlier prefix", () => {
     expect(parseInvoiceRef(refOf(1234567, "INV2"), "ED-", ["INV2"])).toBe(1234567);
   });
 
-  test("any earlier prefix the settings accept reads back, newest first", () => {
+  test("overlapping earlier prefixes read back to the invoice the longer one made", () => {
+    // INV2 came first, then INV, then ED-: settings keep ["INV", "INV2"].
+    expect(parseInvoiceRef(refOf(4, "INV2"), "ED-", ["INV", "INV2"])).toBe(4);
+    expect(parseInvoiceRef(refOf(4, "INV"), "ED-", ["INV", "INV2"])).toBe(4);
+  });
+
+  test("a current address keeps its invoice when an earlier prefix could also have made it", () => {
+    // The prefix went from "1" to "": /invoices/1000004 is invoice 1000004 now, not invoice 4.
+    expect(parseInvoiceRef(refOf(1000004, ""), "", ["1"])).toBe(1000004);
+    expect(parseInvoiceRef(refOf(4, ""), "", ["1"])).toBe(4);
+    expect(parseInvoiceRef(refOf(1000004, "ED-"), "ED-", ["ED-1"])).toBe(1000004);
+  });
+
+  test("any earlier prefix the settings accept reads back", () => {
     for (const prefix of ["2026-", "#", "A b/", "INV-2026-", "INV2"]) expect(parseInvoiceRef(refOf(4, prefix), "ED-", ["X1", prefix]), prefix).toBe(4);
   });
 

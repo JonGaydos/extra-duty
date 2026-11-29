@@ -21,18 +21,23 @@ export const invoicePath = (numberText: string, rest = "") => `/invoices/${encod
 /**
  * The number in an invoice address: "ED-000004", "ED000004" or "4". With the agency's `prefix`, an address made
  * with it reads back exactly, whatever the prefix ("2026-", "#", or "INV2", where INV2000004 is invoice 4). An
- * address made with one of the `earlier` prefixes (newest first) reads back exactly too, so it keeps naming the same
- * invoice after the prefix changes. Anything else is read in the general form (letters and digits, starting with a
+ * address made with one of the `earlier` prefixes reads back exactly too, so it keeps naming the same invoice after
+ * the prefix changes. The current prefix always comes first, an empty one included, so an address that is current
+ * never names another invoice. Anything else is read in the general form (letters and digits, starting with a
  * letter, and an optional "-"). Null for anything else, a UUID included.
  */
 export function parseInvoiceRef(ref: string, prefix = "", earlier: readonly string[] = []): number | null {
   const text = decodeURIComponent(ref).trim();
-  if (prefix && text.startsWith(prefix) && /^\d{1,9}$/.test(text.slice(prefix.length))) return Number(text.slice(prefix.length));
-  for (const p of earlier) {
+  if (text.startsWith(prefix) && /^\d{1,9}$/.test(text.slice(prefix.length))) return Number(text.slice(prefix.length));
+  // Only an address an earlier prefix could have made: the number written out exactly as formatInvoiceNumber does.
+  // Overlapping prefixes (INV and INV2) can both fit INV2000004; the longest wins, as the shorter one reads it as a
+  // number of seven digits or more.
+  const made = earlier.filter((p) => {
     const rest = text.slice(p.length);
-    // Only an address this prefix could have made: the number written out exactly as formatInvoiceNumber does.
-    if (p && text.startsWith(p) && /^\d{1,9}$/.test(rest) && formatInvoiceNumber(p, Number(rest)) === text) return Number(rest);
-  }
+    return p && text.startsWith(p) && /^\d{1,9}$/.test(rest) && formatInvoiceNumber(p, Number(rest)) === text;
+  });
+  const longest = made.reduce<string | null>((a, p) => (a === null || p.length > a.length ? p : a), null);
+  if (longest !== null) return Number(text.slice(longest.length));
   const digits = /\d{1,9}$/.exec(text);
   if (!digits) return null;
   const before = text.slice(0, digits.index);
