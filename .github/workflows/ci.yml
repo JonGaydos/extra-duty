@@ -9,8 +9,8 @@ on:
   push:
     branches: [main]
   schedule:
-    # 08:00 UTC, early morning in the agency's time zone.
-    - cron: "0 8 * * *"
+    # 08:17 UTC, early morning in the agency's time zone. Off the hour: GitHub delays or drops scheduled runs at the start of each hour.
+    - cron: "17 8 * * *"
   workflow_dispatch:
     inputs:
       task:
