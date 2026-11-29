@@ -23,9 +23,11 @@ Open one of your vendors' details and choose **Manage this detail**. There you c
 
 - Edit it with **Edit detail**, above the detail: every field is in that one form.
 - **Hold**, **Release** or **Release now**.
-- **Assign someone** or **Remove** a person. When the placement breaks a rule, such as an overlap or an hour cap, you see the rules and can assign anyway with a reason, as a coordinator does.
+- **Assign someone** or **Remove** a person. You can assign only people who pass every rule, yourself included. When the placement breaks a rule, such as an overlap or an hour cap, you see the rules; only a coordinator or admin can assign anyway with a reason.
 - See the sign-up history, approve or decline the vendor's requests and changes, attach a contract, and copy or repeat the detail.
 - **Cancel detail** or **Reactivate**, with a reason.
+
+A confidential detail of your vendor is not yours to manage: you cannot edit, reactivate, attach a contract to or copy from one, and an edit to this and later details of a series that holds one is refused, so edit the other details one at a time.
 
 ![Managing a detail](../images/deputy/24-managing-vendors-2-desktop.webp)
 
