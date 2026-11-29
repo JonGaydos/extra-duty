@@ -196,29 +196,32 @@ export function BillForm(p: Readonly<Props>) {
         <MailingAddressNotice p={p} />
       </Card>
 
-      <Card>
-        <label className="flex min-h-11 items-center justify-between gap-3">
-          <span className="font-semibold">Paid at the detail</span>
-          <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="size-4.5 accent-accent" />
-        </label>
-        {paid ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label="Method">
-              <Select value={methodId} onChange={(e) => setMethodId(e.target.value)}>
-                {p.methods.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-            <FormField label="Check or reference number" hint="Optional">
-              <Input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} />
-            </FormField>
-            <p className="m-0 text-sm text-muted sm:col-span-2">The vendor gets the invoice marked Paid as a receipt and confirms it on their side.</p>
-          </div>
-        ) : null}
-      </Card>
+      {/* Only the person paid can say they were paid at the detail; staff billing for them cannot. */}
+      {p.onBehalf ? null : (
+        <Card>
+          <label className="flex min-h-11 items-center justify-between gap-3">
+            <span className="font-semibold">Paid at the detail</span>
+            <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="size-4.5 accent-accent" />
+          </label>
+          {paid ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FormField label="Method">
+                <Select value={methodId} onChange={(e) => setMethodId(e.target.value)}>
+                  {p.methods.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField label="Check or reference number" hint="Optional">
+                <Input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} />
+              </FormField>
+              <p className="m-0 text-sm text-muted sm:col-span-2">The vendor gets the invoice marked Paid as a receipt and confirms it on their side.</p>
+            </div>
+          ) : null}
+        </Card>
+      )}
 
       <ActionStatus result={result} />
       <Button type="submit" size="lg" full busy={busy} disabled={!valid}>

@@ -12,7 +12,7 @@ After a detail ends, you bill the vendor from Signal 90. If you bill the schedul
 
 3. If you worked different hours, change **Start** or **End**, and pick a **Reason**: **Started late**, **Ended early** or **Vendor asked me to stay**. Changed hours go to a coordinator for review, so the button reads **Submit for review** instead of **Send invoice**.
 4. Under **Invoice**, tick **Attach my W-9** to send your W-9 with it. The card shows where the invoice goes and that questions go to the extra duty office.
-5. If the vendor paid you at the detail, tick **Paid at the detail** and enter the **Method** and any **Check or reference number**. The vendor gets the invoice marked Paid as a receipt.
+5. If the vendor paid you at the detail, tick **Paid at the detail** and enter the **Method** and any **Check or reference number**. The vendor gets the invoice marked Paid as a receipt. Only you can record this; a coordinator who bills for you cannot.
 
    ![The rest of the bill form](../images/deputy/14-billing-a-detail-3-phone.webp)
 

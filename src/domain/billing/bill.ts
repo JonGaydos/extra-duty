@@ -254,6 +254,10 @@ export async function billAssignment(
   // The position's rate: the detail's base rate plus the differential snapshotted on the position.
   const rateCents = positionRateCents(job.rateCents, { rateDifferentialCents: row.differential });
   assertCan(actor, "invoice.billOwn", { ownerUserId: a.userId });
+  // Paid on the spot closes the invoice as paid, so only the person paid can say so; staff billing for them cannot.
+  if (input.paidOnSpot && actor.userId !== a.userId) {
+    throw violation("paid_on_spot_payee", "Only the person who worked the detail can say they were paid on the spot. They can mark it paid once it is billed.");
+  }
 
   assertBillableStatus(a);
   const lateCancel = a.status === "late_canceled";
