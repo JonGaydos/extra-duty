@@ -198,15 +198,22 @@ export async function keepAccessReviewItems(actor: Actor, tx: Tx, itemIds: unkno
   const chosen = [...plan.keep, ...plan.excluded.filter((e) => include.includes(e.itemId))];
   const bulkId = uuidv7();
   let kept = 0;
+  let excluded = plan.excluded.filter((e) => !include.includes(e.itemId)).length;
   // Sequential: each decision is written, and the review completed after the last, in this transaction. An item
-  // another reviewer decided since the plan is left as they decided it.
+  // another reviewer decided since the plan is left as they decided it. Eligibility is checked again under the
+  // item and account locks, so an account promoted or otherwise changed since the plan is kept only if included.
   for (const c of chosen) {
     const [current] = await tx.select({ decision: accessReviewItems.decision }).from(accessReviewItems).where(eq(accessReviewItems.id, c.itemId)).for("update");
     if (!current || current.decision) continue;
+    const [account] = await tx.select({ role: users.role, lastSignInAt: users.lastSignInAt }).from(users).where(eq(users.id, c.userId)).for("update");
+    if (!account || (keepExclusion(actor, account, now) && !include.includes(c.itemId))) {
+      excluded += 1;
+      continue;
+    }
     await decideAccessReviewItem(actor, tx, c.itemId, { decision: "keep" }, now, { bulkId });
     kept += 1;
   }
-  return { bulkId, kept, excluded: plan.excluded.filter((e) => !include.includes(e.itemId)).length };
+  return { bulkId, kept, excluded };
 }
 
 export type ReviewChangeInput = { role?: StaffRole; rankId?: string | null; addFlagIds?: string[]; removeFlagIds?: string[]; reason: string; note?: string };
@@ -219,10 +226,11 @@ export type ReviewChangeInput = { role?: StaffRole; rankId?: string | null; addF
  */
 export async function changeThroughReview(actor: Actor, tx: Tx, itemId: string, input: ReviewChangeInput, now: Date = new Date()): Promise<Item> {
   assertCan(actor, "user.manage");
-  const [item] = await tx.select().from(accessReviewItems).where(eq(accessReviewItems.id, itemId));
+  // The item, then the account: the order every review decision locks them in.
+  const [item] = await tx.select().from(accessReviewItems).where(eq(accessReviewItems.id, itemId)).for("update");
   if (!item) throw new NotFoundError("Review item not found.");
   if (item.decision) throw new ValidationError("This item has already been decided.");
-  // Locked first, so the before snapshot cannot change under a concurrent edit until this commits.
+  // Locked before the snapshot, so it cannot change under a concurrent edit until this commits.
   await tx.select({ id: users.id }).from(users).where(eq(users.id, item.userId)).for("update");
   const before = await accessSnapshot(tx, item.userId);
   if (before.role === "vendor") throw new ValidationError("Vendor logins have no role, rank or flags to change here.");

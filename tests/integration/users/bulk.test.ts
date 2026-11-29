@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
 import { useEmailQueue } from "../../setup/email-queue";
+import { waitForLockWaits } from "../../setup/lock-wait";
 import { useTestDb } from "../../setup/test-db";
 import { makeUser } from "./helpers";
 import { auditLog, invites, qualifications, ranks, sessions, userQualifications, users, verifications, w9RequestPeople, w9Requests, w9s } from "@/db/schema";
@@ -233,17 +234,12 @@ describe("Users list statuses, bulk changes and staff account actions", () => {
     const { db } = get();
     const target = (await makeUser(db, "personnel", "race-reset@example.test")).row.id;
     let reset: Promise<void> | undefined;
-    let settled = false;
     await db.transaction(async (tx) => {
       await tx.update(users).set({ active: false }).where(eq(users.id, target));
       reset = db.transaction((t2) => sendStaffPasswordReset(admin, t2, target));
-      reset.then(
-        () => (settled = true),
-        () => (settled = true),
-      );
-      await new Promise((r) => setTimeout(r, 500));
-      // The reset must not have read the row before this deactivation commits.
-      expect(settled).toBe(false);
+      reset.catch(() => {});
+      // Commit only once the reset is waiting on the person's row: it has not read it before this deactivation.
+      await waitForLockWaits(db);
     });
     await expect(reset!).rejects.toThrow("This account is turned off");
     const tokens = await db.select().from(verifications).where(eq(verifications.value, target));

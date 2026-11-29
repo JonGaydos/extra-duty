@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { waitForLockWaits } from "../../setup/lock-wait";
 import { useTestDb } from "../../setup/test-db";
 import { makeUser } from "./helpers";
 import { accessReviewItems } from "@/db/schema";
@@ -30,9 +31,9 @@ describe("access review: concurrent decisions and note-only changes", () => {
     let keep: Promise<{ kept: number; excluded: number }> | undefined;
     await db.transaction(async (tx) => {
       await decideAccessReviewItem(admin, tx, x, { decision: "change", note: "Needs a new rank" });
-      // The Keep plans while this decision is not yet committed, then reaches the item after it is.
+      // The Keep plans while this decision is not yet committed, then waits on the item's lock until it is.
       keep = db.transaction((t2) => keepAccessReviewItems(admin, t2, [x, y]));
-      await new Promise((r) => setTimeout(r, 500));
+      await waitForLockWaits(db);
     });
     const r = await keep!;
     expect(r).toMatchObject({ kept: 1, excluded: 0 });
@@ -44,6 +45,12 @@ describe("access review: concurrent decisions and note-only changes", () => {
   test("a note-only change counts as Needs change, not as Changed", async () => {
     const { db } = get();
     const z = items.get(id.z)!;
+    // Run alone (-t), the test above has not decided x and y; decide them as it does.
+    const undecided = await db.select({ id: accessReviewItems.id }).from(accessReviewItems).where(and(inArray(accessReviewItems.id, [items.get(id.x)!, items.get(id.y)!]), isNull(accessReviewItems.decision)));
+    for (const { id: itemId } of undecided) {
+      const input = itemId === items.get(id.x) ? { decision: "change" as const, note: "Needs a new rank" } : { decision: "keep" as const };
+      await db.transaction((tx) => decideAccessReviewItem(admin, tx, itemId, input));
+    }
     await db.transaction((tx) => decideAccessReviewItem(admin, tx, z, { decision: "change", note: "Ask the vendor to fix the login" }));
     const [{ reviewId }] = await db.select().from(accessReviewItems).where(eq(accessReviewItems.id, z));
     const report = await db.transaction((tx) => accessReviewReport(admin, tx, reviewId));
