@@ -32,9 +32,10 @@ beforeEach(() => {
     [
       "#!/bin/bash",
       'case "$2" in',
-      // The lane is the parent of `timeout`, which is this stand-in's parent. The stand-in stays running, off the
-      // test's output pipes so the run's end does not wait for it.
-      '  *stopped*) kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d " ")"; exec sleep 30 >/dev/null 2>&1 ;;',
+      // The lane is the parent of `timeout`, which is this stand-in's parent. The stand-in keeps running until the
+      // lane's INT reaches it. A background job starts with INT ignored, which bash cannot undo, so the wait is a Node
+      // process that handles INT itself, as Playwright does.
+      `  *stopped*) kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d " ")"; exec node -e 'process.on("SIGINT", () => process.exit(130)); setTimeout(() => {}, 30000)' ;;`,
       '  *) echo "  1 passed (1s)" ;;',
       "esac",
       "",
