@@ -82,8 +82,13 @@ jobs:
           added_lines() {
             awk '/^diff --/ { h = 0; next } /^@@+ / { match($0, /^@+/); n = RLENGTH - 1; h = 1; next } h && index(substr($0, 1, n), "+") { print substr($0, n + 1) }'
           }
-          # Each commit's own additions, and the net change against the base, which also holds what a merge restores.
-          added=$({ git log -p -U0 --cc --format= "$base..HEAD"; git diff -U0 "$base" HEAD; } | added_lines)
+          # Each commit's own additions, each merge against its first parent (what the merge brought in, even when a
+          # later commit removes it again), and the net change against the base.
+          added=$({
+            git log -p -U0 --cc --format= "$base..HEAD"
+            git log -p -U0 -m --first-parent --merges --format= "$base..HEAD"
+            git diff -U0 "$base" HEAD
+          } | added_lines)
           messages=$(git log --format='%an %ae%n%B' "$base..HEAD")
           # Lines of $1 that match the extended pattern $2, ignoring case, after the allowed identity is removed.
           count() { printf '%s\n' "$1" | sed -E "$strip" | grep -c -i -E "$2" || true; }
