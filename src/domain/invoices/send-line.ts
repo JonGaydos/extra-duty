@@ -37,9 +37,18 @@ function waitingLine(q: { schedule: Exclude<SendSchedule, "immediate">; day: str
  * the vendor's schedule (or the agency's), the vendor's email setting and the invoice's state.
  */
 export function sendLine(inv: SendLineInvoice, s: Settings, now: Date): string {
-  const schedule = effectiveSchedule(inv.vendorSchedule, s);
   const ofAgency = inv.vendorSchedule ? "" : " (agency default)";
   const queued = queuedSendOf(inv, inv.vendorSchedule, s);
+  const before = beforeSendLine(inv, s, queued, ofAgency, now);
+  if (before !== null) return before;
+  if (queued) return paidQueuedLine(queued, ofAgency, now);
+  return afterSendLine(inv, effectiveSchedule(inv.vendorSchedule, s));
+}
+
+type Queued = ReturnType<typeof queuedSendOf>;
+
+/** In review, sent back, approved or waiting to send; null once the invoice is past those. */
+function beforeSendLine(inv: SendLineInvoice, s: Settings, queued: Queued, ofAgency: string, now: Date): string | null {
   switch (inv.status) {
     case "pending_review":
       return `Waiting for review${REVIEW_REASON[s.invoiceReviewMode]}`;
@@ -52,12 +61,18 @@ export function sendLine(inv: SendLineInvoice, s: Settings, now: Date): string {
     case "ready_to_send":
       return queued ? waitingLine(queued, ofAgency, now) : "Waiting to send";
     default:
-      break;
+      return null;
   }
-  if (queued) {
-    const send = sendName(queued.schedule);
-    return queued.day < agencyDayKey(now) ? `Paid; due to go marked Paid with ${send}, since ${sendDayLabel(queued.day)}${ofAgency}` : `Paid; goes marked Paid with ${send} on ${sendDayLabel(queued.day)}${ofAgency}`;
-  }
+}
+
+/** A paid invoice still queued to go marked Paid with its batch. */
+function paidQueuedLine(queued: NonNullable<Queued>, ofAgency: string, now: Date): string {
+  const send = sendName(queued.schedule);
+  return queued.day < agencyDayKey(now) ? `Paid; due to go marked Paid with ${send}, since ${sendDayLabel(queued.day)}${ofAgency}` : `Paid; goes marked Paid with ${send} on ${sendDayLabel(queued.day)}${ofAgency}`;
+}
+
+/** Sent, or closed without being sent. */
+function afterSendLine(inv: SendLineInvoice, schedule: SendSchedule): string {
   if (!inv.sentAt) return inv.status === "written_off" ? "Written off without being sent to the vendor" : "Closed as paid without being sent to the vendor";
   if (inv.batched && schedule !== "immediate") return `Sent with ${sendName(schedule)} on ${day(inv.sentAt)}`;
   if (inv.batched) return `Sent in a batch on ${day(inv.sentAt)}`;
