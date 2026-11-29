@@ -52,7 +52,6 @@ const SQUARE: Record<Kind, string> = {
 export function StaffingGrid({ positions, legend = true }: Readonly<{ positions: StaffingPosition[]; legend?: boolean }>) {
   return (
     <div className="flex flex-col gap-3">
-      {/* eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- a chart drawn with elements: one named image for screen readers, and no <img> can hold it */}
       <div role="img" aria-label={staffingSummary(positions)} className="flex flex-col gap-2">
         {keyedByContent(positions, (p) => p.id ?? p.name).map(({ key: rowKey, item: p }) => {
           const c = counts(p);
