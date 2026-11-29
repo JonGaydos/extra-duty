@@ -37,7 +37,8 @@ export type EligibilityContext = {
     requiredQualificationNames: string[];
     free: number;
   };
-  person: { active: boolean; suspendedUntil: Date | null; rankId: string; qualificationIds: string[] };
+  /** A suspension has a reason; `suspendedUntil` null with a reason means until lifted. */
+  person: { active: boolean; suspendedUntil: Date | null; suspensionReason: string | null; rankId: string; qualificationIds: string[] };
   personAssignments: Array<{ jobId: string; jobNumber: number; startAt: Date; endAt: Date; status: AssignmentStatus }>;
   billingLock: { locked: boolean; unbilledCount: number; unacknowledgedCount: number };
   /** The W-9 sign-up lock: no approved W-9, or a requested renewal past due. */
@@ -81,6 +82,12 @@ function billingMessage(unbilled: number, unack: number): string {
   return `${[bill, confirm].filter(Boolean).join(" and ")} to sign up again`;
 }
 
+function suspensionMessage(person: EligibilityContext["person"], now: Date): string | null {
+  if (person.suspensionReason === null) return null;
+  if (person.suspendedUntil === null) return "Suspended until lifted";
+  return person.suspendedUntil.getTime() > now.getTime() ? `Suspended until ${formatDate(person.suspendedUntil)}` : null;
+}
+
 function stateMessage(released: boolean, started: boolean, confidential: boolean): string | null {
   if (confidential && !started) return ASSIGNMENT_ONLY;
   if (!released) return "Not open for sign-up";
@@ -115,12 +122,7 @@ export function evaluateSignup(ctx: EligibilityContext): EligibilityResult {
   const missing = position.requiredQualificationIds.findIndex((id) => !person.qualificationIds.includes(id));
   add("qualification", missing === -1 ? null : `Requires the ${position.requiredQualificationNames[missing]} flag`);
   add("active", person.active ? null : "Your account is inactive. Contact a coordinator.");
-  add(
-    "suspended",
-    person.suspendedUntil && person.suspendedUntil.getTime() > now.getTime()
-      ? `Suspended until ${formatDate(person.suspendedUntil)}`
-      : null,
-  );
+  add("suspended", suspensionMessage(person, now));
   add(
     "billing_lock",
     billingLock.locked ? billingMessage(billingLock.unbilledCount, billingLock.unacknowledgedCount) : null,
