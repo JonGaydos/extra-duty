@@ -327,16 +327,23 @@ describe("invoice review", () => {
     expect(all).toHaveLength(1);
   });
 
-  test("sending back a sent invoice then re-billing increments the revision", async () => {
+  test("sending back a sent invoice then re-billing increments the revision and always goes to review", async () => {
     const { inv, a, job, person } = await held({ mode: "immediate" });
+    expect(inv.status).toBe("sent");
     await get().db.transaction((tx) => sendBackInvoice(fx.coord, tx, inv.id));
     const r = await get().db.transaction((tx) =>
       billAssignment(person, tx, a.id, { startAt: job.startAt, endAt: job.endAt, attachW9: false }, AFTER),
     );
     expect(r.invoice.number).toBe(inv.number);
-    expect(r.invoice.status).toBe("sent");
+    expect(r.delivery).toBe("held_for_review");
+    expect(r.invoice.status).toBe("pending_review");
     expect(r.invoice.revision).toBe(1);
-    expect(r.invoice.emailStatus).toBe("queued");
+    expect(r.invoice.emailStatus).toBe("not_queued");
+    const events = await get().db.select().from(invoiceEvents).where(eq(invoiceEvents.invoiceId, inv.id));
+    expect(events.find((e) => e.event === "review_required")?.note).toBe("Billed again after it was sent back.");
+    const out = await get().db.transaction((tx) => approveInvoice(fx.coord, tx, inv.id, AFTER));
+    expect(out.status).toBe("sent");
+    expect(out.emailStatus).toBe("queued");
   });
 
   test("only pending or sent invoices can be sent back", async () => {
@@ -379,7 +386,7 @@ describe("invoice review", () => {
 
     const staff = await tx((t) => invoiceTimeline(fx.coord, t, inv.id));
     expect(staff.map((e) => e.event).sort(byText)).toEqual(
-      ["edited", "edited", "rebilled", "returned", "revised", "sent", "sent", "vendor_paid", "deputy_paid"].concat(new Array(7).fill("responsibility")).sort(byText),
+      ["edited", "edited", "rebilled", "review_required", "returned", "revised", "sent", "sent", "vendor_paid", "deputy_paid"].concat(new Array(7).fill("responsibility")).sort(byText),
     );
     expect(staff.find((e) => e.event === "returned")?.note).toBe(NOTES[1]);
     expect(staff.find((e) => e.event === "returned")?.vendorVisible).toBe(false);

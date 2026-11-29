@@ -20,8 +20,8 @@ After a detail ends, you bill the vendor from Signal 90. If you bill the schedul
    - **Vendor's turn**: it went to the vendor by email.
    - **Queued to send**: your agency sends this vendor's invoices weekly or monthly, so it goes with the next batch. Under **Waiting** it reads, for example, "Scheduled to send Fri, Dec 4, with the weekly send."
    - **Approved, not sent**: this vendor does not get invoices by email, so it was approved but not sent. If the vendor pays you anyway, mark it received to close it.
-   - **In review**: a coordinator checks it first, then approves it or sends it back to you. A sent-back invoice shows **Returned**; bill it again from **To bill**.
+   - **In review**: a coordinator checks it first, then approves it or sends it back to you. A sent-back invoice shows **Returned**; bill it again from **To bill**. A re-bill always goes to a coordinator for review.
 
    ![Billing, Waiting](../images/deputy/14-billing-a-detail-4-phone.webp)
 
-> Nothing can be billed before the detail's scheduled end time.
+> Nothing can be billed before the detail's scheduled end time, and the end time you bill cannot be later than now. Times well past the schedule, or times that overlap another detail you billed, go to a coordinator for review.

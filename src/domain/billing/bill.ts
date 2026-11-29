@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, ne } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { assignments, invoiceEvents, invoices, jobPositions, jobs, paymentMethods, users, vendors } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
@@ -74,6 +74,7 @@ async function billedTimes(tx: Tx, job: Job, input: BillInput, lateCancel: boole
   // A plain > is false for an invalid date too, so a bad time is refused as well.
   const endsAfterStart = endAt.getTime() > startAt.getTime();
   if (!endsAfterStart) throw new ValidationError("End must be after start");
+  if (endAt.getTime() > now.getTime()) throw new ValidationError("The end time cannot be in the future.");
   return { startAt, endAt };
 }
 
@@ -98,7 +99,49 @@ function billedMinutes(job: Job, vendor: Vendor, settings: AgencySettings, lateC
     : billableMinutes(minutesBetween(times.startAt, times.endAt), rules);
 }
 
-async function billRoute(tx: Tx, settings: AgencySettings, vendor: Vendor, changed: boolean): Promise<BillRoute> {
+/**
+ * Why this bill goes to review whatever the review mode: a re-bill after a send back, worked times more than the
+ * agency's allowance past the scheduled (or flexible) times, or times that overlap another detail the person billed as
+ * worked. Empty when none applies. A late cancellation bills the job's own times, so only the re-bill applies to it.
+ */
+async function forcedReviewReasons(
+  tx: Tx,
+  bill: { a: Assignment; job: Job; lateCancel: boolean; startAt: Date; endAt: Date },
+  settings: AgencySettings,
+): Promise<string[]> {
+  const { a, job, startAt, endAt } = bill;
+  const reasons: string[] = [];
+  const [returned] = await tx.select({ id: invoices.id }).from(invoices).where(and(eq(invoices.assignmentId, a.id), eq(invoices.status, "returned")));
+  if (returned) reasons.push("Billed again after it was sent back.");
+  if (bill.lateCancel) return reasons;
+  const allowance = settings.billedHoursAllowanceMinutes * 60_000;
+  const earliest = (job.flexEarliestStartAt ?? job.startAt).getTime() - allowance;
+  const latest = (job.flexLatestEndAt ?? job.endAt).getTime() + allowance;
+  if (startAt.getTime() < earliest || endAt.getTime() > latest) {
+    reasons.push(`The billed times run more than ${settings.billedHoursAllowanceMinutes} minutes past the scheduled times.`);
+  }
+  const overlaps = await tx
+    .select({ number: jobs.number })
+    .from(assignments)
+    .innerJoin(jobs, eq(jobs.id, assignments.jobId))
+    .innerJoin(invoices, eq(invoices.assignmentId, assignments.id))
+    .where(
+      and(
+        eq(assignments.userId, a.userId),
+        ne(assignments.id, a.id),
+        inArray(assignments.status, ["billed", "paid"]),
+        eq(invoices.kind, "detail"),
+        lt(assignments.actualStartAt, endAt),
+        gt(assignments.actualEndAt, startAt),
+      ),
+    )
+    .orderBy(jobs.number);
+  if (overlaps.length) reasons.push(`The billed times overlap ${overlaps.map((o) => `detail #${o.number}`).join(", ")}, also billed by this person.`);
+  return reasons;
+}
+
+async function billRoute(tx: Tx, settings: AgencySettings, vendor: Vendor, changed: boolean, forceReview: boolean): Promise<BillRoute> {
+  if (forceReview) return { send: false, batched: false, unsent: false };
   const decision = reviewDecision(settings.invoiceReviewMode, changed);
   // A vendor set to not get approved invoices by email: an invoice that needs no review is approved, not sent.
   const unsent = decision === "send" && !vendor.emailApprovedInvoices;
@@ -179,14 +222,19 @@ const amountText = (cents: number) => `$${(cents / 100).toLocaleString("en-US", 
 
 const reread = async (tx: Tx, id: string): Promise<Invoice> => (await tx.select().from(invoices).where(eq(invoices.id, id)))[0];
 
+function reviewBody(reasons: string[], changed: boolean): string {
+  if (reasons.length) return reasons.join(" ");
+  return changed ? "The hours changed from the plan." : "The agency holds invoices for review before they go to the vendor.";
+}
+
 /** After billing: sends, queues, approves or holds the invoice for review, and returns it as it now stands. */
 async function deliverBill(
   actor: Actor,
   tx: Tx,
-  billed: { invoice: Invoice; prior: Invoice | undefined; route: BillRoute; paidOnSpot: boolean; changed: boolean; invoiceNumberPrefix: string },
+  billed: { invoice: Invoice; prior: Invoice | undefined; route: BillRoute; paidOnSpot: boolean; changed: boolean; reviewReasons: string[]; invoiceNumberPrefix: string },
   now: Date,
 ): Promise<Invoice> {
-  const { invoice, prior, route, paidOnSpot: spot, changed } = billed;
+  const { invoice, prior, route, paidOnSpot: spot, changed, reviewReasons } = billed;
   if (route.send) {
     await tx.insert(invoiceEvents).values({
       invoiceId: invoice.id,
@@ -217,12 +265,16 @@ async function deliverBill(
     await closeUnsentIfPaid(tx, invoice.id, now, actor, "Paid on the spot and approved without sending");
     return reread(tx, invoice.id);
   }
+  // A bill held whatever the review mode says why, on the invoice's timeline (staff and the payee) and in the alert.
+  if (reviewReasons.length) {
+    await tx.insert(invoiceEvents).values({ invoiceId: invoice.id, actorUserId: actor.userId, event: "review_required", note: reviewReasons.join(" "), vendorVisible: false, at: now });
+  }
   await emit(tx, {
     recipients: await coordinatorAudience(tx),
     type: "invoice.review_waiting",
     // "Invoice ED-000004 from Carmen Caldwell, $480.00": who billed and how much, for push and the inbox.
     title: `Invoice ${formatInvoiceNumber(billed.invoiceNumberPrefix, invoice.number)} from ${await payeeName(tx, invoice.payeeUserId)}, ${amountText(invoice.totalCents)}`,
-    body: changed ? "The hours changed from the plan." : "The agency holds invoices for review before they go to the vendor.",
+    body: reviewBody(reviewReasons, changed),
     link: await invoiceHrefById(tx, invoice.id),
   });
   return invoice;
@@ -272,7 +324,8 @@ export async function billAssignment(
 
   const settings = await getSettings(tx);
   const minutes = billedMinutes(job, vendor, settings, lateCancel, { startAt, endAt });
-  const route = await billRoute(tx, settings, vendor, changed);
+  const reviewReasons = await forcedReviewReasons(tx, { a, job, lateCancel, startAt, endAt }, settings);
+  const route = await billRoute(tx, settings, vendor, changed, reviewReasons.length > 0);
   const { status, delivery } = billOutcome(route.send, route.batched, route.unsent);
   const fields = billFields(input, lateCancel, route.send, now);
   const saved = await saveBilledInvoice(actor, tx, assignmentId, { fields, minutes, rateCents, status });
@@ -300,7 +353,7 @@ export async function billAssignment(
   const final = await deliverBill(
     actor,
     tx,
-    { invoice, prior, route, paidOnSpot: Boolean(input.paidOnSpot), changed, invoiceNumberPrefix: settings.invoiceNumberPrefix },
+    { invoice, prior, route, paidOnSpot: Boolean(input.paidOnSpot), changed, reviewReasons, invoiceNumberPrefix: settings.invoiceNumberPrefix },
     now,
   );
   return { invoice: final, delivery };

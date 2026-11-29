@@ -50,6 +50,11 @@ export const agencySettingsSchema = z.object({
   rateMinCents: int.min(1).nullable(),
   rateMaxCents: int.min(1).nullable(),
   invoiceReviewMode: z.enum(["immediate", "changed_hours_only", "all"]),
+  /**
+   * Minutes a bill may start before or end after the scheduled (or flexible) times. Past it, or when the bill overlaps
+   * another detail the person billed, the invoice goes to review whatever the review mode (owner decision 2026-11-29).
+   */
+  billedHoursAllowanceMinutes: int.min(0).max(24 * 60),
   invoiceNumberPrefix: z.string().max(20),
   /** Prefixes used before the current one, newest first, so invoice addresses made with them still open. Kept by saves. */
   earlierInvoicePrefixes: z.array(z.string().max(20)),

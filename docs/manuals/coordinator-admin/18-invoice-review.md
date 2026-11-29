@@ -1,6 +1,6 @@
 # Reviewing invoices
 
-Which invoices come to a coordinator depends on the **Invoice review** setting (see [Settings](25-settings.md)). By default only invoices whose hours the deputy changed wait for review; an invoice billed at the scheduled hours goes to the vendor without one. Nothing in review reaches the vendor until it is approved and sent.
+Which invoices come to a coordinator depends on the **Invoice review** setting (see [Settings](25-settings.md)). By default only invoices whose hours the deputy changed wait for review; an invoice billed at the scheduled hours goes to the vendor without one. A re-bill after a send back, times far past the schedule, or times that overlap another billed detail always wait for review; the invoice's timeline says why under **Held for review**. Nothing in review reaches the vendor until it is approved and sent.
 
 1. On **To-do**, **Invoices to review** lists them. You can act from the row.
 

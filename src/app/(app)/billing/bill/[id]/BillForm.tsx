@@ -33,6 +33,10 @@ type Props = {
   lateCancelMinutes: number;
   /** Set when staff bill for someone else (someone who left the agency): where to go back to afterwards. */
   onBehalf?: { backHref: string; backLabel: string };
+  /** A re-bill after a send back: it always goes to review. */
+  rebill: boolean;
+  /** The scheduled (or flexible) times and the agency allowance past them; beyond it the bill goes to review. */
+  allowed: { start: string; end: string; minutes: number };
 };
 
 /** Parses "YYYY-MM-DDTHH:mm" as a plain wall clock (both sides use the same zone, so only the difference matters). */
@@ -115,6 +119,13 @@ function MailingAddressNotice({ p }: Readonly<{ p: Readonly<Props> }>) {
   );
 }
 
+/** Why the bill is held for review, in words. */
+function holdText(o: { rebill: boolean; pastAllowance: boolean; changed: boolean; minutes: number }): string {
+  if (o.rebill) return "A bill sent back to you goes to a coordinator for review before the invoice is sent.";
+  if (o.pastAllowance) return `Times more than ${o.minutes} minutes past the schedule go to a coordinator for review before the invoice is sent.`;
+  return o.changed ? "Changed hours go to a coordinator for review before the invoice is sent." : "A coordinator reviews every invoice before it is sent.";
+}
+
 /**
  * Hours worked, the invoice preview and how the vendor paid at the detail. Changed hours need a reason and go to
  * a coordinator first when the agency reviews changed hours; the button says which will happen.
@@ -136,7 +147,9 @@ export function BillForm(p: Readonly<Props>) {
   const valid = Number.isFinite(worked) && worked > 0;
   const billed = billedMinutes(p, worked, valid);
   const total = valid ? invoiceTotal(billed, p.rateCents) : 0;
-  const hold = reviewDecision(p.reviewMode, changed) === "hold";
+  const slack = p.allowed.minutes * 60_000;
+  const pastAllowance = !p.lateCancel && valid && (wall(start) < wall(p.allowed.start) - slack || wall(end) > wall(p.allowed.end) + slack);
+  const hold = p.rebill || pastAllowance || reviewDecision(p.reviewMode, changed) === "hold";
 
   if (done) {
     return (
@@ -177,7 +190,7 @@ export function BillForm(p: Readonly<Props>) {
         )}
         {changed ? <ChangeReason reason={reason} setReason={setReason} /> : null}
         <BillPreview p={p} worked={worked} billed={billed} valid={valid} total={total} />
-        {hold ? <p className="m-0 text-sm text-muted">{changed ? "Changed hours go to a coordinator for review before the invoice is sent." : "A coordinator reviews every invoice before it is sent."}</p> : null}
+        {hold ? <p className="m-0 text-sm text-muted">{holdText({ rebill: p.rebill, pastAllowance, changed, minutes: p.allowed.minutes })}</p> : null}
       </Card>
 
       <Card>
