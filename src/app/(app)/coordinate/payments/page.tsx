@@ -140,7 +140,43 @@ export default async function PaymentsPage({ searchParams }: Readonly<Props>) {
       </div>
       <div className="grid gap-4.5 md:grid-cols-[272px_minmax(0,1fr)] md:items-start">
         <PaymentsFilters filters={filters} vendors={vendorOptions} deputies={deputyOptions} active={activePaymentFilters(filters)} />
-        <div className="grid gap-4.5 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
+        {/* The open invoice sits above the lists, which keep the full width: beside the filters there is no room for
+            a side panel too without the tables scrolling sideways (at 1280 px and wider the page is 1240 px). */}
+        <div className="flex min-w-0 flex-col gap-4.5">
+          {open ? (
+            <Card aria-labelledby="open-invoice">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Chip tone={turnChip(open.status, open.party, open.overdue, open.paidText).tone}>{turnChip(open.status, open.party, open.overdue, open.paidText).text}</Chip>
+              </div>
+              <h2 id="open-invoice" className="m-0 text-title font-semibold md:text-base">
+                {open.number}
+              </h2>
+              <p className="m-0 text-sm">
+                {open.payeeName} for {open.vendorName}, {open.jobTitle}, {dollars(open.totalCents)}.{open.vendorOnHold ? " Vendor on payment hold." : ""}
+              </p>
+              <CardTitle as="h3">Timeline</CardTitle>
+              <ol className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
+                {[...open.timeline].reverse().map((e) => (
+                  <li key={e.id} className="grid grid-cols-[4.5rem_1fr] gap-2">
+                    <span className="font-semibold" data-numeric>
+                      {dateLabel(e.at).replace(/, \d{4}$/, "")}
+                      <span className="block text-xs font-normal text-muted">{clock(e.at)}</span>
+                    </span>
+                    <span>
+                      {e.actorName ? `${e.actorName}: ` : ""}
+                      {eventLabel(e.event)}
+                      {e.event === "issue_waiting_on" && e.party ? ` the ${e.party}` : ""}
+                      {e.note ? `. ${e.note}` : ""}
+                    </span>
+                  </li>
+                ))}
+                {open.timeline.length === 0 ? <li className="text-muted">Nothing yet.</li> : null}
+              </ol>
+              <ButtonLink href={invoicePath(open.number)} className="w-fit">
+                Work this invoice
+              </ButtonLink>
+            </Card>
+          ) : null}
           <div className="flex min-w-0 flex-col gap-4.5">
             <p className="m-0 text-sm text-muted" data-numeric>
               {plural(rows.length + unsentShown.length + scheduledShown.length, "unpaid invoice")}
@@ -265,40 +301,6 @@ export default async function PaymentsPage({ searchParams }: Readonly<Props>) {
               />
             ) : null}
           </div>
-          {open ? (
-            <Card className="xl:sticky xl:top-6" aria-labelledby="open-invoice">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Chip tone={turnChip(open.status, open.party, open.overdue, open.paidText).tone}>{turnChip(open.status, open.party, open.overdue, open.paidText).text}</Chip>
-              </div>
-              <h2 id="open-invoice" className="m-0 text-title font-semibold md:text-base">
-                {open.number}
-              </h2>
-              <p className="m-0 text-sm">
-                {open.payeeName} for {open.vendorName}, {open.jobTitle}, {dollars(open.totalCents)}.{open.vendorOnHold ? " Vendor on payment hold." : ""}
-              </p>
-              <CardTitle as="h3">Timeline</CardTitle>
-              <ol className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
-                {[...open.timeline].reverse().map((e) => (
-                  <li key={e.id} className="grid grid-cols-[4.5rem_1fr] gap-2">
-                    <span className="font-semibold" data-numeric>
-                      {dateLabel(e.at).replace(/, \d{4}$/, "")}
-                      <span className="block text-xs font-normal text-muted">{clock(e.at)}</span>
-                    </span>
-                    <span>
-                      {e.actorName ? `${e.actorName}: ` : ""}
-                      {eventLabel(e.event)}
-                      {e.event === "issue_waiting_on" && e.party ? ` the ${e.party}` : ""}
-                      {e.note ? `. ${e.note}` : ""}
-                    </span>
-                  </li>
-                ))}
-                {open.timeline.length === 0 ? <li className="text-muted">Nothing yet.</li> : null}
-              </ol>
-              <ButtonLink href={invoicePath(open.number)} className="w-fit">
-                Work this invoice
-              </ButtonLink>
-            </Card>
-          ) : null}
         </div>
       </div>
     </div>

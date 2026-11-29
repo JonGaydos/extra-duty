@@ -50,3 +50,35 @@ test("a queued invoice shows on Payments, its filter and To-do, and on the deput
     await expect(ahead.or(due).first()).toBeVisible();
   });
 });
+
+test("Payments fits at 1280 and 1440 px with an invoice open: no table scrolls sideways or cuts off a column", async ({ agency, session, clock }) => {
+  const title = `Fit lot ${agency.tag}`;
+  const job = await agency.detail({ title, startAt: agencyAt(1, 7) });
+  await agency.signUp(job, agency.deputy);
+  await clock.advanceTo(job.id, "end", 60);
+  const drew = await session(agency.deputy, { viewport: PHONE });
+  await drew.goto("/billing");
+  await drew.getByRole("article", { name: `${agency.vendor.name}, ${title}` }).getByRole("link", { name: "Review and send invoice" }).click();
+  await drew.getByRole("button", { name: "Send invoice" }).click();
+  await expect(drew.getByRole("status").first()).toBeVisible();
+
+  const coordinator = await session(agency.coordinator, { viewport: DESKTOP });
+  for (const width of [1280, 1440]) {
+    await coordinator.setViewportSize({ width, height: 900 });
+    await coordinator.goto("/coordinate/payments");
+    const tables = coordinator.getByRole("main").getByRole("table");
+    await expect(tables.first()).toBeVisible();
+    await tables.first().getByRole("link").first().click();
+    await expect(coordinator.getByRole("heading", { name: "Timeline" })).toBeVisible();
+    const overflow = await coordinator.evaluate(() =>
+      [...document.querySelectorAll("main table")].map((t) => {
+        const box = t.parentElement!;
+        return { table: t.querySelector("caption")?.textContent ?? "", extra: box.scrollWidth - box.clientWidth };
+      }),
+    );
+    expect(overflow.length, `${width}px`).toBeGreaterThan(0);
+    expect(overflow.filter((o) => o.extra > 1), `${width}px`).toEqual([]);
+    const page = await coordinator.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(page, `${width}px`).toBeLessThanOrEqual(0);
+  }
+});

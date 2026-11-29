@@ -15,7 +15,7 @@ Every unpaid invoice is someone's turn: the vendor's, the deputy's or a coordina
 
    ![Payments](../images/coordinator-admin/20-payment-responsibility-and-issues-1-desktop.webp)
 
-3. Choose an invoice number to open its timeline and actions.
+3. Choose an invoice number to open its timeline and actions, shown above the lists.
 
    ![An invoice opened on Payments](../images/coordinator-admin/20-payment-responsibility-and-issues-2-desktop.webp)
 
