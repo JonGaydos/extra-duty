@@ -82,11 +82,12 @@ jobs:
           added_lines() {
             awk '/^diff --/ { h = 0; next } /^@@+ / { match($0, /^@+/); n = RLENGTH - 1; h = 1; next } h && index(substr($0, 1, n), "+") { print substr($0, n + 1) }'
           }
-          # Each commit's own additions, each merge against its first parent (what the merge brought in, even when a
-          # later commit removes it again), and the net change against the base.
+          # Each commit's own additions, every merge the branch brings (side-branch merges included) against its first
+          # parent (what the merge brought in, even when a later commit removes it again), and the net change against
+          # the base.
           added=$({
             git log -p -U0 --cc --format= "$base..HEAD"
-            git log -p -U0 -m --first-parent --merges --format= "$base..HEAD"
+            git rev-list --merges "$base..HEAD" | while IFS= read -r merge; do git diff -U0 "$merge^1" "$merge"; done
             git diff -U0 "$base" HEAD
           } | added_lines)
           messages=$(git log --format='%an %ae%n%B' "$base..HEAD")
