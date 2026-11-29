@@ -3,38 +3,27 @@
 import { useSyncExternalStore } from "react";
 import type { Cents } from "@/domain/types";
 import { dollars } from "./PayLabel";
-import { DEFAULT_TAX_RATE, TAX_RATES, TAX_RATE_KEY, parseTaxRate, taxEstimateCents } from "./tax-estimate";
+import { DEFAULT_TAX_RATE, TAX_RATES, parseTaxRate, rateStore, taxEstimateCents } from "./tax-estimate";
 
 const CHANGED = "ed-tax-rate-change";
-/** The rate picked on this page when the browser keeps no storage (private window, blocked site data). */
-let unsaved: number | null = null;
-
-function readRate(): number {
-  try {
-    const stored = localStorage.getItem(TAX_RATE_KEY);
-    if (stored !== null) return parseTaxRate(stored);
-  } catch {
-    // Storage blocked: the rate lasts only while the page is open.
-  }
-  return unsaved ?? DEFAULT_TAX_RATE;
-}
+const store = rateStore(() => localStorage);
+const readRate = () => store.read();
 
 function writeRate(rate: number): void {
-  unsaved = rate;
-  try {
-    localStorage.setItem(TAX_RATE_KEY, String(rate));
-  } catch {
-    // Storage blocked: kept in `unsaved` for this page only.
-  }
+  store.write(rate);
   globalThis.dispatchEvent(new Event(CHANGED));
 }
 
 function subscribe(changed: () => void): () => void {
   // Another tab's change arrives as a storage event; this page's own as CHANGED.
-  globalThis.addEventListener("storage", changed);
+  const fromOtherTab = () => {
+    store.storedElsewhere();
+    changed();
+  };
+  globalThis.addEventListener("storage", fromOtherTab);
   globalThis.addEventListener(CHANGED, changed);
   return () => {
-    globalThis.removeEventListener("storage", changed);
+    globalThis.removeEventListener("storage", fromOtherTab);
     globalThis.removeEventListener(CHANGED, changed);
   };
 }

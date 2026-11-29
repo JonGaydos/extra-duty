@@ -110,11 +110,18 @@ export function editBlockReason(job: Pick<Job, "state" | "startAt">, now: Date):
   return null;
 }
 
+/** True when the edit's clock times move this detail; a series edit sends this detail's times even when they match. */
+function timesChange(job: Pick<Job, "startAt" | "endAt">, patch: EditPatch): boolean {
+  if (!patch.startTime && !patch.endTime) return false;
+  const next = clockTimes(job, patch.startTime, patch.endTime);
+  return next.startAt.getTime() !== job.startAt.getTime() || next.endAt.getTime() !== job.endAt.getTime();
+}
+
 /** Why this detail cannot take the edit before any change is tried, or null. */
 async function blocked(tx: Tx, job: Job, patch: EditPatch, now: Date): Promise<string | null> {
   const reason = editBlockReason(job, now);
   if (reason) return reason;
-  if ((patch.rateCents !== undefined || patch.startTime || patch.endTime) && (await isJobLocked(tx, job.id))) return "Locked: the vendor is on payment hold.";
+  if ((patch.rateCents !== undefined || timesChange(job, patch)) && (await isJobLocked(tx, job.id))) return "Locked: the vendor is on payment hold.";
   return null;
 }
 

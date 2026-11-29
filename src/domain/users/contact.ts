@@ -38,7 +38,13 @@ export async function getOwnContact(actor: Actor, tx: Tx): Promise<OwnContact> {
  */
 export async function updateOwnContact(actor: Actor, tx: Tx, input: { phone: string | null; mailingAddress: string | null; mailingCheck?: "verified" | "kept" }): Promise<OwnContact> {
   assertCan(actor, "profile.updateOwn", { ownerUserId: actor.userId });
-  const before = await getOwnContact(actor, tx);
+  // Read under a row lock: two quick saves each see the other's address as before, so the review follows what is stored.
+  const [before] = await tx
+    .select({ name: users.name, email: users.email, phone: users.phone, mailingAddress: users.mailingAddress })
+    .from(users)
+    .where(eq(users.id, actor.userId))
+    .for("update");
+  if (!before) throw new NotFoundError("User not found.");
   const phone = cleanChangedPhone(input.phone, before.phone);
   const mailingAddress = cleanMailingAddress(input.mailingAddress);
   await tx.update(users).set({ phone, mailingAddress, updatedAt: new Date() }).where(eq(users.id, actor.userId));

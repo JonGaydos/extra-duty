@@ -14,7 +14,13 @@ type State = { status: "loading" } | { status: "ready"; pages: number } | { stat
  * service worker keeps a copy; each fetch is one audited view on the server. The pages scroll inside a labeled,
  * focusable region. On failure it says so and points to `fallback` (such as the download link).
  */
-export function PdfViewer({ src, title, fallback, className = "h-[70vh] min-h-96" }: Readonly<{ src: string; title: string; fallback?: React.ReactNode; className?: string }>) {
+export function PdfViewer({
+  src,
+  title,
+  fallback,
+  className = "h-[70vh] min-h-96",
+  docName = "the W-9",
+}: Readonly<{ src: string; title: string; fallback?: React.ReactNode; className?: string; /** What the PDF is, in the loading and failure lines ("the W-9", "the invoice"). */ docName?: string }>) {
   const box = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<State>({ status: "loading" });
 
@@ -80,11 +86,11 @@ export function PdfViewer({ src, title, fallback, className = "h-[70vh] min-h-96
         className={`overflow-auto rounded-md border border-line bg-sunken p-2 ${state.status === "failed" ? "hidden" : ""} ${className}`}
       >
         <div ref={box} className="flex flex-col items-center gap-2" />
-        {state.status === "loading" ? <p className="m-0 p-4 text-center text-sm text-muted">Opening the W-9.</p> : null}
+        {state.status === "loading" ? <p className="m-0 p-4 text-center text-sm text-muted">Opening {docName}.</p> : null}
       </section>
       {state.status === "failed" ? (
         <Notice tone="danger">
-          The W-9 could not be shown here. {fallback}
+          {docName.charAt(0).toUpperCase() + docName.slice(1)} could not be shown here. {fallback}
         </Notice>
       ) : null}
       {state.status === "ready" ? (

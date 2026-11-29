@@ -84,12 +84,16 @@ async function decide(actor: Actor, tx: Tx, review: Review, outcome: "approved" 
   await emit(tx, { type: "address.corrected", recipients: await vendorAudience(tx, loc.vendorId), title: `Address corrected: ${loc.name}`, body, link: "/vendor/locations" }, now);
 }
 
-/** A coordinator keeps the address as it was saved. */
-export async function approveAddressReview(actor: Actor, tx: Tx, reviewId: string, now: Date = new Date()): Promise<void> {
+/**
+ * A coordinator keeps the address as it was saved. `shownAddress` is the address the coordinator saw: a save since
+ * then changed what would be approved, so the approval is refused until they look again.
+ */
+export async function approveAddressReview(actor: Actor, tx: Tx, reviewId: string, shownAddress: string, now: Date = new Date()): Promise<void> {
   assertCan(actor, "address.review");
   const [review] = await tx.select().from(addressReviews).where(eq(addressReviews.id, reviewId)).for("update");
   if (!review) throw new NotFoundError("Address review not found.");
   if (review.decidedAt) throw new ValidationError("This address was already reviewed.");
+  if (review.address !== shownAddress) throw new ValidationError("This address changed since the page loaded. Reload To-do and review it again.");
   await decide(actor, tx, review, "approved", review.address, now);
 }
 

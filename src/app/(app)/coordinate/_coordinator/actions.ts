@@ -361,9 +361,9 @@ export async function retireNoteAction(noteId: string): Promise<ActionResult> {
 }
 
 /** Keeps an address a deputy or vendor kept as entered, as it was saved. */
-export async function approveAddressAction(reviewId: string): Promise<ActionResult> {
+export async function approveAddressAction(reviewId: string, shownAddress: string): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    await approveAddressReview(actor, tx, reviewId);
+    await approveAddressReview(actor, tx, reviewId, shownAddress);
     return { ok: true, message: "Address approved." };
   });
 }

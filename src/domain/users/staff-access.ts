@@ -78,7 +78,8 @@ export async function signOutEverywhere(actor: Actor, tx: Tx, userId: string, no
 
 /** Staff change a person's mailing address, with the same check as the person's own Profile. Blank clears. */
 export async function updateMailingAddressFor(actor: Actor, tx: Tx, userId: string, address: string | null): Promise<void> {
-  const u = await staffTarget(actor, tx, userId);
+  // Locked, so a save racing this one reads this address as its before (and the review follows the stored address).
+  const u = await staffTarget(actor, tx, userId, true);
   const mailingAddress = cleanMailingAddress(address);
   if (mailingAddress === u.mailingAddress) return;
   await tx.update(users).set({ mailingAddress, updatedAt: new Date() }).where(eq(users.id, userId));

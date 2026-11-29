@@ -18,3 +18,37 @@ export function parseTaxRate(stored: string | null): number {
   const n = Number(stored);
   return (TAX_RATES as readonly number[]).includes(n) ? n : DEFAULT_TAX_RATE;
 }
+
+export type RateStorage = Pick<Storage, "getItem" | "setItem">;
+
+/**
+ * The rate kept in the browser. A rate the browser would not store (private window, blocked site data, full
+ * storage) is kept in memory and wins over whatever storage still holds, until another tab stores a rate.
+ */
+export function rateStore(storage: () => RateStorage) {
+  let unsaved: number | null = null;
+  return {
+    read(): number {
+      if (unsaved !== null) return unsaved;
+      try {
+        const stored = storage().getItem(TAX_RATE_KEY);
+        if (stored !== null) return parseTaxRate(stored);
+      } catch {
+        // Storage blocked: the default until a rate is picked.
+      }
+      return DEFAULT_TAX_RATE;
+    },
+    write(rate: number): void {
+      try {
+        storage().setItem(TAX_RATE_KEY, String(rate));
+        unsaved = null;
+      } catch {
+        unsaved = rate;
+      }
+    },
+    /** Another tab stored a rate: the stored rate counts again. */
+    storedElsewhere(): void {
+      unsaved = null;
+    },
+  };
+}

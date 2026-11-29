@@ -59,14 +59,25 @@ describe("address review", () => {
     const me = await fx.person();
     await run((tx) => updateOwnContact(me, tx, { phone: null, mailingAddress: "5 Approve Ln", mailingCheck: "kept" }));
     const [review] = (await open()).filter((r) => r.href === `/admin/users/${me.userId}`);
-    await expect(run((tx) => approveAddressReview(me, tx, review.id))).rejects.toBeInstanceOf(ForbiddenError);
-    await run((tx) => approveAddressReview(fx.coord, tx, review.id));
+    await expect(run((tx) => approveAddressReview(me, tx, review.id, review.address))).rejects.toBeInstanceOf(ForbiddenError);
+    await run((tx) => approveAddressReview(fx.coord, tx, review.id, review.address));
     const [row] = await get().db.select().from(addressReviews).where(eq(addressReviews.id, review.id));
     expect(row.outcome).toBe("approved");
     expect(row.decidedBy).toBe(fx.coord.userId);
     expect(await audits(me.userId)).toContain("user.address_approve");
     expect(await alerts(me.userId)).toHaveLength(0);
-    await expect(run((tx) => approveAddressReview(fx.coord, tx, review.id))).rejects.toBeInstanceOf(ValidationError);
+    await expect(run((tx) => approveAddressReview(fx.coord, tx, review.id, review.address))).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  test("an approval of an address that changed since the coordinator saw it is refused, and nothing is decided", async () => {
+    const me = await fx.person();
+    await run((tx) => updateOwnContact(me, tx, { phone: null, mailingAddress: "8 First Try Ave", mailingCheck: "kept" }));
+    const [shown] = (await open()).filter((r) => r.href === `/admin/users/${me.userId}`);
+    await run((tx) => updateOwnContact(me, tx, { phone: null, mailingAddress: "8 Second Try Ave", mailingCheck: "kept" }));
+    await expect(run((tx) => approveAddressReview(fx.coord, tx, shown.id, shown.address))).rejects.toThrow(/changed since the page loaded/);
+    const [row] = await get().db.select().from(addressReviews).where(eq(addressReviews.id, shown.id));
+    expect(row.decidedAt).toBeNull();
+    expect(row.address).toBe("8 Second Try Ave");
   });
 
   test("a coordinator correcting the address on the person's page closes it as corrected and alerts the deputy", async () => {

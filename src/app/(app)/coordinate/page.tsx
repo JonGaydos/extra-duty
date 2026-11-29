@@ -51,7 +51,7 @@ function AddressReviews({ items }: Readonly<{ items: OpenAddressReview[] }>) {
             meta={`${r.address}. Kept as entered by ${r.submittedByName}, ${dateTime(r.since)}. Approve it, or correct it where it is kept.`}
             actions={
               <div className="flex flex-wrap gap-2">
-                <ApproveAddress reviewId={r.id} who={r.name} />
+                <ApproveAddress reviewId={r.id} address={r.address} who={r.name} />
                 <ButtonLink href={r.href} size="sm" variant="secondary" aria-label={`Correct address, ${r.name}`}>
                   Correct
                 </ButtonLink>

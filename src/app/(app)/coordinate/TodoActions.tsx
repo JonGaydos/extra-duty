@@ -198,10 +198,10 @@ export function LiftLock({ userId, name }: Readonly<{ userId: string; name: stri
 }
 
 /** "Addresses to review": keep the address as saved. Correct opens where it is kept, where saving it closes the review. */
-export function ApproveAddress({ reviewId, who }: Readonly<{ reviewId: string; who: string }>) {
+export function ApproveAddress({ reviewId, address, who }: Readonly<{ reviewId: string; address: string; who: string }>) {
   const { run, busy } = useCoordAction();
   return (
-    <Button size="sm" busy={busy} onClick={() => run(() => approveAddressAction(reviewId))} aria-label={`Approve address, ${who}`}>
+    <Button size="sm" busy={busy} onClick={() => run(() => approveAddressAction(reviewId, address))} aria-label={`Approve address, ${who}`}>
       Approve
     </Button>
   );

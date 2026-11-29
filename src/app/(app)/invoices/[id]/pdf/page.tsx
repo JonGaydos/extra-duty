@@ -56,7 +56,7 @@ export default async function InvoicePdfPage({ params }: Readonly<Props>) {
             Download PDF
           </a>
         </div>
-        <PdfViewer src={invoicePdfPath(number)} title={`Invoice ${number}`} fallback={<>Use Download PDF instead.</>} className="h-[78vh] min-h-96" />
+        <PdfViewer src={invoicePdfPath(number)} title={`Invoice ${number}`} fallback={<>Use Download PDF instead.</>} className="h-[78vh] min-h-96" docName="the invoice" />
       </Card>
     </div>
   );
