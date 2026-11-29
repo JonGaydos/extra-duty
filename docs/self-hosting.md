@@ -185,13 +185,20 @@ and break the build. Then it runs `docker compose up -d --build`.
 - Otherwise, give it the release tarball, as an address or a downloaded file:
   `scripts/update.sh --source https://<address of the release tarball>`. It downloads over HTTPS only and refuses an
   `http://` address.
+- Each release publishes its tarball, `signal-90-<version>.tar.gz`, with its SHA-256 checksum beside it,
+  `signal-90-<version>.tar.gz.sha256` (on the repository's Releases page). Before unpacking, the updater checks the
+  tarball against that checksum: for an address it downloads `<address>.sha256`, and for a downloaded file it reads
+  the `.sha256` file in the same folder. When the checksum is missing or does not match, it stops with "Nothing was
+  changed". `--no-checksum` skips the check; use it only for a source that publishes no checksum (such as a code
+  host's automatic source archive), and only from an address you trust.
 - It lists every file it would add (`+`), change (`~`) and remove (`-`), then asks before changing anything.
   `--dry-run` lists and stops; `--yes` skips the question (for a script).
 - It never touches these: `.env`, `app.env`, `docker-compose.override.yml`, the `files` folder (and the
   `FILES_PATH` folder when it is inside the install, as `docker compose config` reports it; it stops if Compose
   cannot read the settings), `backups`, `backup.sh`, `var`, `.git` and any file ending in
   `.local`. Put any other file of your own outside the install folder, or it is removed.
-- It refuses to run in a folder that does not look like an install, or with a download that is not a release.
+- It refuses to run in a folder that does not look like an install, with a download that is not a release, or with
+  a tarball that does not match its checksum.
 - It never touches Docker volumes and never runs `docker compose down`, so the database and the files stay.
 
 Do not unpack a release tarball over the folder with `tar`: that keeps files the new release removed.

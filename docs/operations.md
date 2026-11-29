@@ -236,5 +236,10 @@ With Docker Compose, `scripts/update.sh` does steps 3 and 4 on one machine: it m
 release (removing files the release no longer has, keeping the settings files, the files folder and backups) and
 runs `docker compose up -d --build`. See self-hosting.md, section 6.
 
+Each version tag (`v1.2.0`) runs `.github/workflows/release.yml`, which builds the release tarball from the tagged
+commit and attaches it to the GitHub release with its SHA-256 checksum: `signal-90-<tag>.tar.gz` and
+`signal-90-<tag>.tar.gz.sha256`. `scripts/update.sh --source` checks a tarball against the `.sha256` beside it
+before unpacking and refuses a missing or wrong checksum; `--no-checksum` is only for a source that publishes none.
+
 Rolling back to an older image is safe only when the new version added no migrations; otherwise restore the backup
 taken in step 2.
