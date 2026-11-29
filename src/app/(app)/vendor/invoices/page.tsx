@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { withTx } from "@/ui/shell/request";
+import { invoicePdfPath } from "@/domain/links";
 import { activePaymentMethods } from "@/domain/personnel/views";
 import { agencyDayKey } from "@/domain/time/agency-time";
 import { vendorInvoices, type VendorInvoiceRow } from "@/domain/vendor-portal/views";
@@ -79,7 +80,7 @@ function InvoiceCard({ i, methods, today }: Readonly<{ i: VendorInvoiceRow; meth
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-x-4 border-t border-divider pt-1">
-        <a href={`/api/v1/invoices/${i.id}/pdf`} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold">
+        <a href={invoicePdfPath(i.number)} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold">
           Download PDF<span className="sr-only">, invoice {i.number}</span>
           <Icon name="download" size={16} />
         </a>

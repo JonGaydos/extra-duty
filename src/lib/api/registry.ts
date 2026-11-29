@@ -34,6 +34,8 @@ export type RouteDef = {
   hideForbidden?: true;
   /** `{id}` may also be a detail number (`9`), which the route resolves itself. */
   detailNumber?: true;
+  /** `{id}` may also be an invoice number (`ED-000004`), which the route resolves itself. */
+  invoiceNumber?: true;
 };
 
 type Spec = Omit<RouteDef, "method" | "path">;
@@ -343,7 +345,7 @@ export const routes = define({
     response: record("The invoice."),
   },
   "POST /invoices/{id}/send-back": { tag: "Billing", summary: "Send an invoice back to the deputy", body: z.object({ comment: text.optional() }).loose().optional(), response: record("The invoice.") },
-  "GET /invoices/{id}/pdf": { tag: "Billing", summary: "An invoice PDF", hideForbidden: true, response: file("application/pdf", "The invoice.") },
+  "GET /invoices/{id}/pdf": { tag: "Billing", summary: "An invoice PDF", description: "`{id}` is the invoice's id or its number (ED-000004).", invoiceNumber: true, hideForbidden: true, response: file("application/pdf", "The invoice.") },
 
   // Calendar and planning
   "GET /calendar.ics": { tag: "Planning", summary: "A personal calendar feed", description: "The token in the link is the only credential.", public: true, query: z.object({ token: text.optional() }).loose(), response: file("text/calendar", "The feed.") },

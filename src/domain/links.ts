@@ -21,6 +21,9 @@ export const invoiceHref = (invoice: { number: number }, prefix: string, rest = 
 /** /invoices/ED-000004 from a number already written out. */
 export const invoicePath = (numberText: string, rest = "") => `/invoices/${encodeURIComponent(numberText)}${rest}`;
 
+/** The invoice's PDF by its number already written out: /api/v1/invoices/ED-000004/pdf. */
+export const invoicePdfPath = (numberText: string) => `/api/v1/invoices/${encodeURIComponent(numberText)}/pdf`;
+
 /**
  * The number in an invoice address: "ED-000004", "ED000004" or "4". With the agency's `prefix`, an address made
  * with it reads back exactly, whatever the prefix ("2026-", "#", or "INV2", where INV2000004 is invoice 4). An
