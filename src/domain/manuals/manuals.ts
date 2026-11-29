@@ -72,10 +72,10 @@ export async function loadChapters(id: ManualId, root: string = manualsRoot()): 
 }
 
 /** An image of a manual the role may read, or null (unknown, not allowed, or not a plain image name). */
-export async function readManualImage(role: Role, manual: string, name: string, root: string = manualsRoot()): Promise<Buffer | null> {
-  if (!canReadManual(role, manual) || !safeImageName(name)) return null;
+export function readManualImage(role: Role, manual: string, name: string, root: string = manualsRoot()): Promise<Buffer | null> {
+  if (!canReadManual(role, manual) || !safeImageName(name)) return Promise.resolve(null);
   const path = join(root, "images", manual, name);
-  return existsSync(path) ? readFile(path) : null;
+  return existsSync(path) ? readFile(path) : Promise.resolve(null);
 }
 
 /**

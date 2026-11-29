@@ -53,7 +53,8 @@ async function assertRankExists(tx: Tx, rankId: string | null | undefined): Prom
 
 export async function listUsers(actor: Actor, tx: Tx): Promise<User[]> {
   assertCan(actor, "user.manage");
-  return tx.select().from(users).orderBy(asc(users.name));
+  const rows = await tx.select().from(users).orderBy(asc(users.name));
+  return rows;
 }
 
 /** Creates the account and emails an invite. Optional qualifications are granted by the creator. */

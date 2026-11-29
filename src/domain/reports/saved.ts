@@ -83,11 +83,12 @@ export async function saveReport(actor: Actor, tx: Tx, name: string, rawSpec: Re
 /** Built-ins plus the caller's own reports. */
 export async function listSavedReports(actor: Actor, tx: Tx): Promise<SavedReport[]> {
   assertCan(actor, "report.run");
-  return tx
+  const rows = await tx
     .select()
     .from(savedReports)
     .where(and(isNull(savedReports.deletedAt), or(eq(savedReports.builtIn, true), eq(savedReports.ownerUserId, actor.userId))))
     .orderBy(desc(savedReports.builtIn), asc(savedReports.name), asc(savedReports.id));
+  return rows;
 }
 
 /** Soft delete of the caller's own report. Built-ins cannot be deleted. */

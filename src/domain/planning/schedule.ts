@@ -401,7 +401,8 @@ export async function removeScheduleException(actor: Actor, tx: Tx, id: string):
 
 export async function listScheduleExceptions(actor: Actor, tx: Tx, userId: string): Promise<Array<typeof scheduleExceptions.$inferSelect>> {
   assertOwn(actor, userId);
-  return tx.select().from(scheduleExceptions).where(eq(scheduleExceptions.userId, userId)).orderBy(asc(scheduleExceptions.date), asc(scheduleExceptions.id));
+  const rows = await tx.select().from(scheduleExceptions).where(eq(scheduleExceptions.userId, userId)).orderBy(asc(scheduleExceptions.date), asc(scheduleExceptions.id));
+  return rows;
 }
 
 async function loadScheduleRows(tx: Tx, userId: string) {

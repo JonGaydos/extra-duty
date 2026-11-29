@@ -316,7 +316,7 @@ const fromStored = (p: StoredPatch): Partial<JobInput> => ({
   ...(p.positions ? { positions: p.positions } : {}),
 });
 
-async function currentPositions(tx: Tx, jobId: string) {
+function currentPositions(tx: Tx, jobId: string) {
   return tx.select().from(jobPositions).where(eq(jobPositions.jobId, jobId)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
 }
 

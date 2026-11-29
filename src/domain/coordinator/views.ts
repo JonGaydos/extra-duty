@@ -115,9 +115,9 @@ export type ScheduledSend = { day: string; count: number; text: string };
 export type RateRow = { jobId: string; number: number; title: string; vendorName: string; startAt: Date; rateCents: Cents };
 
 /** Upcoming details outside the agency rate range, without an approved override, soonest first. */
-export async function ratesOutsideRange(tx: Tx, settings: Pick<AgencySettingsLike, "rateMinCents" | "rateMaxCents">, now: Date): Promise<RateRow[]> {
+export function ratesOutsideRange(tx: Tx, settings: Pick<AgencySettingsLike, "rateMinCents" | "rateMaxCents">, now: Date): Promise<RateRow[]> {
   const { rateMinCents: min, rateMaxCents: max } = settings;
-  if (min === null && max === null) return [];
+  if (min === null && max === null) return Promise.resolve([]);
   const outside = or(min !== null ? sql`${jobs.rateCents} < ${min}` : undefined, max !== null ? sql`${jobs.rateCents} > ${max}` : undefined);
   return tx
     .select({ jobId: jobs.id, number: jobs.number, title: jobs.title, vendorName: vendors.name, startAt: jobs.startAt, rateCents: jobs.rateCents })
@@ -998,11 +998,12 @@ export async function vendorRecord(actor: Actor, tx: Tx, vendorId: string, now: 
 /** Active personnel, coordinators and admins by name: for pickers (assign, restrict, earnings lookup). Vendor managers get it to assign. */
 export async function staffDirectory(actor: Actor, tx: Tx): Promise<Array<{ id: string; name: string; role: string }>> {
   if (!isVendorManager(actor)) assertCan(actor, "user.manage");
-  return tx
+  const rows = await tx
     .select({ id: users.id, name: users.name, role: users.role })
     .from(users)
     .where(and(eq(users.active, true), ne(users.role, "vendor")))
     .orderBy(asc(users.name));
+  return rows;
 }
 
 export type DetailFormOptions = {

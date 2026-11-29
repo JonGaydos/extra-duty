@@ -811,7 +811,7 @@ async function peopleAtCancel(tx: Tx, jobId: string, since: Date | null): Promis
   return rows;
 }
 
-async function unbilledLateCancels(tx: Tx, jobId: string): Promise<ReactivationPreview["unbilled"]> {
+function unbilledLateCancels(tx: Tx, jobId: string): Promise<ReactivationPreview["unbilled"]> {
   return tx
     .select({ assignmentId: assignments.id, userId: assignments.userId, name: users.name })
     .from(assignments)

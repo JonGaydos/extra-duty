@@ -91,11 +91,12 @@ export async function searchLibrary(actor: Actor, tx: Tx, filter: LibraryFilter,
     conds.push(or(ilike(jobs.title, like), ilike(opsPlans.eventName, like), ilike(opsPlans.location, like), ilike(vendors.name, like))!);
   }
   const offset = (page - 1) * LIBRARY_PAGE_SIZE;
-  return query
+  const rows = await query
     .where(and(...conds))
     .orderBy(desc(jobs.startAt), asc(opsPlans.id))
     .limit(LIBRARY_PAGE_SIZE)
     .offset(offset);
+  return rows;
 }
 
 /**

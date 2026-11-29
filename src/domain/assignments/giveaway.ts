@@ -124,7 +124,7 @@ export async function assignReplacement(
 export type OfferedNotTaken = { assignmentId: string; jobId: string; number: number; title: string; startAt: Date; name: string; offeredAt: Date };
 
 /** Open offers on details that have not started, with who and where, soonest first. `before` limits by start. */
-async function openOffersAhead(tx: Tx, now: Date, before?: Date) {
+function openOffersAhead(tx: Tx, now: Date, before?: Date) {
   return tx
     .select({ g: spotGiveaways, a: assignments, job: jobs, name: users.name })
     .from(spotGiveaways)

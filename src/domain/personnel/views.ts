@@ -688,18 +688,19 @@ export async function myInvoices(actor: Actor, tx: Tx, now: Date = new Date(), o
 }
 
 /** Payment methods to choose from when recording a payment. */
-export async function activePaymentMethods(tx: Tx): Promise<Array<{ id: string; name: string }>> {
+export function activePaymentMethods(tx: Tx): Promise<Array<{ id: string; name: string }>> {
   return tx.select({ id: paymentMethods.id, name: paymentMethods.name }).from(paymentMethods).where(eq(paymentMethods.active, true)).orderBy(asc(paymentMethods.sortOrder), asc(paymentMethods.name));
 }
 
 /** Active people who can be messaged (never vendors), by name, with their rank. */
 export async function messageDirectory(actor: Actor, tx: Tx): Promise<Array<{ id: string; name: string; rankId: string | null }>> {
   assertCan(actor, "message.send");
-  return tx
+  const rows = await tx
     .select({ id: users.id, name: users.name, rankId: users.rankId })
     .from(users)
     .where(and(eq(users.active, true), inArray(users.role, ["personnel", "coordinator", "admin"])))
     .orderBy(asc(users.name));
+  return rows;
 }
 
 export type AlertSettings = {

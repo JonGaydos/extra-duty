@@ -48,10 +48,11 @@ export async function unhideVendor(actor: Actor, tx: Tx, vendorId: string): Prom
 
 export async function listHiddenVendors(actor: Actor, tx: Tx, userId: string): Promise<Array<{ vendorId: string; name: string }>> {
   assertOwn(actor, userId);
-  return tx
+  const rows = await tx
     .select({ vendorId: hiddenVendors.vendorId, name: vendors.name })
     .from(hiddenVendors)
     .innerJoin(vendors, eq(vendors.id, hiddenVendors.vendorId))
     .where(eq(hiddenVendors.userId, userId))
     .orderBy(asc(vendors.name), asc(vendors.id));
+  return rows;
 }

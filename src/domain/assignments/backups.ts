@@ -41,7 +41,7 @@ function openForSignup(job: Job, now: Date): boolean {
   return (job.state === "scheduled" || job.state === "active") && job.startAt.getTime() > now.getTime();
 }
 
-async function backupsOf(tx: Tx, positionId: string): Promise<Assignment[]> {
+function backupsOf(tx: Tx, positionId: string): Promise<Assignment[]> {
   return tx
     .select()
     .from(assignments)
@@ -150,7 +150,7 @@ export async function expireOffer(tx: Tx, offer: SpotOffer, status: "expired" | 
   await recordAudit(tx, { actor: "system", action: `spot_offer.${status}`, entityType: "spot_offer", entityId: offer.id, before: offer, after });
 }
 
-async function openOffers(tx: Tx, positionId: string): Promise<SpotOffer[]> {
+function openOffers(tx: Tx, positionId: string): Promise<SpotOffer[]> {
   return tx
     .select()
     .from(spotOffers)

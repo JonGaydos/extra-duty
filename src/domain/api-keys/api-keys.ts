@@ -84,11 +84,12 @@ export async function listApiKeys(actor: Actor, tx: Tx): Promise<ApiKeyView[]> {
  */
 export async function activeApiKeysOf(actor: Actor, tx: Tx, userId: string, now = new Date()): Promise<Array<{ id: string; name: string; prefix: string }>> {
   assertCan(actor, "apiKey.manage");
-  return tx
+  const rows = await tx
     .select({ id: apiKeys.id, name: apiKeys.name, prefix: apiKeys.prefix })
     .from(apiKeys)
     .where(and(eq(apiKeys.createdBy, userId), isNull(apiKeys.revokedAt), or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, now))))
     .orderBy(asc(apiKeys.createdAt), asc(apiKeys.id));
+  return rows;
 }
 
 // One window per key in this process: at most API_KEY_RATE_PER_MINUTE requests in any 60 seconds.

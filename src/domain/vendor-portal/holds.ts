@@ -52,7 +52,7 @@ export async function lockedDetailsForTodo(tx: Tx, now: Date): Promise<{ started
 }
 
 /** Open jobs of a vendor starting after `startAfter` and ending after `endAfter`: the ones a hold locks or unlocks. */
-export async function currentJobsOf(tx: Tx, vendorId: string, startAfter: Date, endAfter: Date): Promise<Job[]> {
+export function currentJobsOf(tx: Tx, vendorId: string, startAfter: Date, endAfter: Date): Promise<Job[]> {
   return tx
     .select()
     .from(jobs)

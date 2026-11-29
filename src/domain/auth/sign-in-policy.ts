@@ -39,7 +39,7 @@ export function normalizeEmail(value: unknown): string | null {
  * attempts in the window, and says when the oldest of them leaves the window. A per-key advisory lock serializes
  * concurrent callers, so parallel requests cannot all pass.
  */
-export async function takeAttempt(db: Db, kind: ThrottleKind, key: string, now = new Date()): Promise<ThrottleResult> {
+export function takeAttempt(db: Db, kind: ThrottleKind, key: string, now = new Date()): Promise<ThrottleResult> {
   const cutoff = new Date(now.getTime() - THROTTLE_WINDOW_MS);
   return db.transaction(async (tx) => {
     const lockKey = `${kind}:${key}`;
@@ -87,7 +87,7 @@ async function passwordSetAt(tx: Tx, userId: string): Promise<Date | null> {
  * code). Deactivated accounts are refused. An account inactive past
  * `inactivityLockDays` is locked here (audited as system) and refused.
  */
-export async function checkSessionAllowed(db: Db, userId: string, now = new Date()): Promise<SessionBlock | null> {
+export function checkSessionAllowed(db: Db, userId: string, now = new Date()): Promise<SessionBlock | null> {
   return db.transaction(async (tx) => {
     const [u] = await tx.select().from(users).where(eq(users.id, userId));
     if (!u?.active) return "ACCOUNT_DISABLED";

@@ -191,7 +191,7 @@ export async function w9History(actor: Actor, tx: Tx, userId: string): Promise<W
 export type PendingW9 = { w9Id: string; userId: string; name: string; uploadedAt: Date; uploadedByName: string | null };
 
 /** Latest uploads waiting for review, oldest first: the To-do's "W-9 to review". */
-export async function pendingW9Reviews(tx: Tx): Promise<PendingW9[]> {
+export function pendingW9Reviews(tx: Tx): Promise<PendingW9[]> {
   const uploader = sql<string | null>`(select name from users u where u.id = ${w9s.uploadedBy})`;
   return tx
     .select({ w9Id: w9s.id, userId: w9s.userId, name: users.name, uploadedAt: w9s.uploadedAt, uploadedByName: uploader })

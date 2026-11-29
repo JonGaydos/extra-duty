@@ -191,14 +191,19 @@ export type VendorFilter = { active?: boolean; typeId?: string };
 export async function listVendors(actor: Actor, tx: Tx, filter: VendorFilter = {}): Promise<Vendor[]> {
   if (actor.role === "vendor") {
     if (!actor.vendorId) return [];
-    return tx.select().from(vendors).where(eq(vendors.id, actor.vendorId));
+    const own = await tx.select().from(vendors).where(eq(vendors.id, actor.vendorId));
+    return own;
   }
-  if (isVendorManager(actor)) return tx.select().from(vendors).where(inArray(vendors.id, [...(actor.managedVendorIds ?? [])])).orderBy(asc(vendors.name));
+  if (isVendorManager(actor)) {
+    const managed = await tx.select().from(vendors).where(inArray(vendors.id, [...(actor.managedVendorIds ?? [])])).orderBy(asc(vendors.name));
+    return managed;
+  }
   assertCan(actor, "vendor.read");
   const conds = [];
   if (filter.active !== undefined) conds.push(eq(vendors.active, filter.active));
   if (filter.typeId) conds.push(eq(vendors.typeId, filter.typeId));
-  return tx.select().from(vendors).where(and(...conds)).orderBy(asc(vendors.name));
+  const all = await tx.select().from(vendors).where(and(...conds)).orderBy(asc(vendors.name));
+  return all;
 }
 
 // Payment hold

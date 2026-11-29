@@ -267,9 +267,10 @@ export async function accessReviewOverview(actor: Actor, tx: Tx): Promise<Access
 /** Active staff who may review ops plans (coordinators, admins and personnel). */
 export async function reviewerOptions(actor: Actor, tx: Tx): Promise<Array<{ id: string; name: string; role: Role }>> {
   assertCan(actor, "settings.read");
-  return tx
+  const rows = await tx
     .select({ id: users.id, name: users.name, role: users.role })
     .from(users)
     .where(and(eq(users.active, true), ne(users.role, "vendor")))
     .orderBy(asc(users.name));
+  return rows;
 }

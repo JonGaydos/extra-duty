@@ -208,6 +208,6 @@ function InvoiceDocument({ d }: Readonly<{ d: InvoicePdfData }>) {
 }
 
 /** Server only. Uses the built-in Helvetica, so it makes no network requests. */
-export async function renderInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
+export function renderInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
   return renderToBuffer(<InvoiceDocument d={data} />);
 }
