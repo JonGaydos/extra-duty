@@ -2,12 +2,14 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
-import { assignments, auditLog, spotOffers, notifications, seasons, vendorRestrictions } from "@/db/schema";
+import { assignments, auditLog, jobs, spotOffers, notifications, seasons, vendorRestrictions } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { assignPerson, liftVendorRestriction, markNoShow, restrictFromVendor } from "@/domain/assignments/coordinator";
 import { offerSpot } from "@/domain/assignments/giveaway";
 import { joinBackup, signUp } from "@/domain/assignments/signup";
 import { ForbiddenError, RuleViolation } from "@/domain/errors";
+import { loadActiveActor } from "@/domain/auth/sign-in-policy";
+import { setManagedVendors } from "@/domain/vendors/managers";
 import { makeUser } from "../users/helpers";
 import { HOUR, setupFixture } from "./helpers";
 
@@ -71,6 +73,33 @@ describe("coordinator assignment actions", () => {
     const extra = await f.person();
     expect(await checks(assign(positionId, extra.userId, { notify: false }))).toEqual(["state"]);
     expect((await assign(positionId, extra.userId, { overrideReason: "Extra body needed", notify: false })).status).toBe("signed_up");
+  });
+
+  test("only coordinators and admins override: a vendor manager assigns only people who pass every rule (owner decision 2026-11-29)", async () => {
+    const plain = await f.person();
+    await f.run((tx) => setManagedVendors(f.coord, tx, plain.userId, [f.vendorId]));
+    const manager = (await f.run((tx) => loadActiveActor(tx, plain.userId)))!;
+    const refused = async (p: Promise<unknown>) => {
+      const e = await p.then(() => null, (err: unknown) => err);
+      expect(e).toBeInstanceOf(RuleViolation);
+      expect((e as RuleViolation).message).toBe("Only a coordinator or admin can assign someone past these rules.");
+    };
+    // Someone who fails a rule (rank), with or without a reason.
+    const { positionId } = await f.mkJob();
+    const posse = await f.person("Posse");
+    await refused(assign(positionId, posse.userId, { notify: false, overrideReason: "Needed" }, manager));
+    await refused(assign(positionId, posse.userId, { notify: false }, manager));
+    // Themselves, past an overlap with their own detail.
+    const mine = await f.mkJob({ hours: [8, 12] });
+    await f.run((tx) => signUp(manager, tx, mine.positionId, { ...warn, now: new Date(mine.job.startAt.getTime() - 72 * HOUR) }));
+    const same = await f.mkJob({ hours: [9, 11] });
+    await get().db.update(jobs).set({ startAt: mine.job.startAt, endAt: mine.job.endAt }).where(eq(jobs.id, same.job.id));
+    await refused(assign(same.positionId, manager.userId, { notify: false, overrideReason: "Short staffed" }, manager));
+    expect(await get().db.select().from(assignments).where(eq(assignments.jobPositionId, same.positionId))).toEqual([]);
+    // Someone who passes every rule, and staff overriding.
+    const ok = await f.person();
+    expect((await assign(positionId, ok.userId, { notify: false }, manager)).overrideReason).toBeNull();
+    expect((await assign(same.positionId, manager.userId, { notify: false, overrideReason: "Short staffed" })).overrideReason).toBe("Short staffed");
   });
 
   test("personnel and vendors cannot assign, no-show or restrict", async () => {

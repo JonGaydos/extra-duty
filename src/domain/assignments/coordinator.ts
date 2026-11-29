@@ -18,8 +18,13 @@ import { jobHref } from "@/domain/links";
 export type VendorRestriction = typeof vendorRestrictions.$inferSelect;
 
 const RESTRICTED_ABSOLUTE = "Restricted people cannot be assigned, even with an override.";
+const STAFF_OVERRIDE = "Only a coordinator or admin can assign someone past these rules.";
 
-/** Puts a person in a position. Failing checks need `overrideReason`; a vendor restriction cannot be overridden. */
+/**
+ * Puts a person in a position. Failing checks need `overrideReason`; a vendor restriction cannot be overridden. Only
+ * coordinators and admins override: a vendor manager assigns only people who pass every rule, themselves included
+ * (owner decision 2026-11-29).
+ */
 export async function assignPerson(
   actor: Actor,
   tx: Tx,
@@ -46,6 +51,7 @@ export async function assignPerson(
     throw new RuleViolation(problems, RESTRICTED_ABSOLUTE);
   }
   if (problems.some((c) => c.check === "already_on_job")) throw new RuleViolation(problems);
+  if (problems.length > 0 && actor.role !== "coordinator" && actor.role !== "admin") throw new RuleViolation(problems, STAFF_OVERRIDE);
   if (problems.length > 0 && !override) throw new RuleViolation(problems);
 
   const row = await insertAssignment(tx, {
