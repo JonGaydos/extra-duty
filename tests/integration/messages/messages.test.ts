@@ -88,6 +88,20 @@ describe("message center", () => {
     await expect(send(deputy, [{ kind: "users", userIds: [live.userId] }])).resolves.toBeDefined();
   });
 
+  test("every rank at once follows the rule for all: refused to a deputy when it is off, in one audience or several", async () => {
+    const deputy = await person();
+    await person("Posse");
+    const held = (await get().db.selectDistinct({ id: users.rankId }).from(users).where(eq(users.active, true))).map((r) => r.id).filter((id): id is string => id !== null);
+    await run((tx) => updateSettings(f.coord, tx, { personnelCanMessageAll: false }));
+    await expect(send(deputy, [{ kind: "rank", rankIds: held }])).rejects.toThrow("Messaging all users is turned off.");
+    await expect(send(deputy, held.map((id) => ({ kind: "rank" as const, rankIds: [id] })))).rejects.toBeInstanceOf(ForbiddenError);
+    // One rank is fine, and staff may reach every rank.
+    await expect(send(deputy, [{ kind: "rank", rankIds: [f.rank["Posse"]] }])).resolves.toBeDefined();
+    await expect(send(f.coord, [{ kind: "rank", rankIds: held }])).resolves.toBeDefined();
+    await run((tx) => updateSettings(f.coord, tx, { personnelCanMessageAll: true }));
+    await expect(send(deputy, [{ kind: "rank", rankIds: held }])).resolves.toBeDefined();
+  });
+
   test("email follows the recipient's choice for non-coordinator senders and is mandatory for coordinators", async () => {
     const deputy = await person();
     const on = await person();
