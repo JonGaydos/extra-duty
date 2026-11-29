@@ -4,5 +4,5 @@
 
    ![The Contracts page](../images/vendor/08-downloading-contracts-and-invoices-1-phone.webp)
 
-2. To download an invoice, open **Invoices** and choose **Download PDF** on that invoice.
+2. To see an invoice, open **Invoices** and choose **View PDF** on that invoice; it opens in the page. Choose **Download PDF** to save a copy.
 3. A contract attached to a single detail shows on that detail under **Contract**.

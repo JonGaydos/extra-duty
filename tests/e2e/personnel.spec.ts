@@ -277,12 +277,18 @@ test("vendors are sent to their own pages and coordinators get the staff invoice
   await page.goto(`/invoices/${await invoiceId(FIXTURE.invoicedJob)}`);
   await expect(page.getByRole("link", { name: "Back to payments" })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("Sam Whitley");
+  // View PDF draws the invoice in the page, with its download beside it.
+  await page.getByRole("link", { name: /^View PDF/ }).click();
+  await expect(page).toHaveURL(/\/invoices\/[^/]+\/pdf$/);
+  await expect(page.getByRole("link", { name: "Download PDF" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("img").first()).toBeVisible();
 });
 
 test("a deputy cannot open another deputy's invoice, bill or invoice PDF", async ({ page, context }) => {
   await signInAs(context, "capped");
   const inv = await invoiceId(FIXTURE.invoicedJob);
   expect((await page.goto(`/invoices/${inv}`))?.status()).toBe(404);
+  expect((await page.goto(`/invoices/${inv}/pdf`))?.status()).toBe(404);
   const pdf = await page.request.get(`/api/v1/invoices/${inv}/pdf`);
   expect(pdf.status()).toBe(404);
   expect(pdf.headers()["content-disposition"]).toBeUndefined();
