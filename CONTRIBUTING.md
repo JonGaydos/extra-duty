@@ -25,8 +25,10 @@ tests for every change in behavior. The integration suite runs its files one aft
 run it in parts by folder, for example `npx vitest run --project integration tests/integration/users`.
 
 Every pull request also runs the type check, the linter and the unit and integration tests on Linux in GitHub Actions (`.github/workflows/ci.yml`), with a privacy scan of
-the new lines and commit messages. Browser tests run there on demand: Actions, CI, Run workflow, with the spec files
-to run (empty runs them all).
+the new lines and commit messages. Every browser spec and flow runs there each night on main; a failure opens (or
+comments on) an issue labeled nightly, and the next passing night closes it. On demand (Actions, CI, Run workflow):
+browser-tests runs the spec files given (empty runs them all), and manuals retakes the manual screenshots (the
+chapters given, or all) and rebuilds the PDFs, both returned as a download.
 
 ### End-to-end tests
 
