@@ -109,6 +109,7 @@ describe("giving a spot away keeps the deputy responsible until someone takes it
     expect(upNext).toHaveLength(0);
     const audit = await get().db.select().from(auditLog).where(and(eq(auditLog.entityId, s.mine.id), eq(auditLog.action, "assignment.taken_over")));
     expect(audit).toHaveLength(1);
+    expect(audit[0].actorUserId).toBe(jordan.userId);
   });
 
   test("the vendor is not told names when vendors do not see who is assigned", async () => {
@@ -206,8 +207,10 @@ describe("giving a spot away keeps the deputy responsible until someone takes it
       expect.stringContaining(": Court date"),
       "Taken over by Jordan Example",
     ]);
-    const actions = (await get().db.select().from(auditLog).where(eq(auditLog.entityId, s.mine.id))).map((a) => a.action);
-    expect(actions).toEqual(expect.arrayContaining(["assignment.offer", "assignment.offer_cancel", "assignment.taken_over"]));
+    const entries = await get().db.select().from(auditLog).where(eq(auditLog.entityId, s.mine.id));
+    expect(entries.map((a) => a.action)).toEqual(expect.arrayContaining(["assignment.offer", "assignment.offer_cancel", "assignment.taken_over"]));
+    // The take-over names the coordinator who assigned the replacement, not the system.
+    expect(entries.find((a) => a.action === "assignment.taken_over")?.actorUserId).toBe(f.coord.userId);
   });
 
   test("an offered spot nobody took is on To-do inside the late window, and the deputy is reminded once", async () => {
