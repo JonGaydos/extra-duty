@@ -92,7 +92,12 @@ files_path_inside() {
     "$dir") die "FILES_PATH is the install folder itself; give the files a folder of their own" ;;
     "$dir"/*)
       echo "${named#"$dir"/}"
-      links_on_path "$dir" "${named#"$dir"/}"
+      # The path as written, when it is under the install: a ".." in it may pass back through a link.
+      if [[ "$source" == "$dir"/* ]]; then
+        links_on_path "$dir" "${source#"$dir"/}"
+      else
+        links_on_path "$dir" "${named#"$dir"/}"
+      fi
       ;;
     *) ;;
   esac
