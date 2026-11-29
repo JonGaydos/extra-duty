@@ -28,7 +28,7 @@ import { recomputeReleaseDates } from "@/domain/release/release";
 import { copyJob } from "@/domain/jobs/copy";
 import { NOTIFY_EMAIL_QUEUE, NOTIFY_PUSH_QUEUE } from "@/jobs/boss";
 import { GET as listRoute } from "@/app/api/v1/jobs/route";
-import { GET as getRoute } from "@/app/api/v1/jobs/[id]/route";
+import { GET as getRoute, PATCH as patchRoute } from "@/app/api/v1/jobs/[id]/route";
 
 const NOW = new Date("2035-01-15T12:00:00Z");
 const RANGE = { from: new Date("2035-01-01T00:00:00Z"), to: new Date("2035-12-31T00:00:00Z") };
@@ -210,6 +210,24 @@ describe("confidential details (owner decision 2026-11-27)", () => {
     for (const s of await queued(assigned.userId)) expect(`${s.title} ${s.body}`).not.toMatch(/Governor|Motorcade|route|conf Vendor/);
     expect(await queued(manager.userId)).toEqual([]);
     expect(await queued(vendor.userId)).toEqual([]);
+  });
+
+  test("an API edit that turns it confidential and changes the time alerts with the confidential wording only", async () => {
+    const { db } = get();
+    const open = await f.run((tx) => createJob(f.coord, tx, input({ title: "Senator stopover", description: "Airport to the hall" })));
+    const [{ id: spot }] = await db.select({ id: jobPositions.id }).from(jobPositions).where(eq(jobPositions.jobId, open.id));
+    const onIt = await f.person();
+    await f.run((tx) => assignPerson(f.coord, tx, spot, onIt.userId, { notify: false, now: NOW, overrideReason: "Assigned before release" }));
+    await db.execute(sql`delete from pgboss.job where name in (${NOTIFY_EMAIL_QUEUE}, ${NOTIFY_PUSH_QUEUE})`);
+
+    const headers = { ...bearer(await sessionToken(db, admin.userId)), "content-type": "application/json" };
+    const body = JSON.stringify({ confidential: true, confidentialReason: "Late VIP add", startAt: agencyInstant(2035, 7, 4, 8, 0).toISOString() });
+    const res = await call(patchRoute, `/api/v1/jobs/${open.id}`, { method: "PATCH", headers, body, params: { id: open.id } });
+    expect(res.status).toBe(200);
+
+    const sent = await queued(onIt.userId);
+    expect(sent.length).toBeGreaterThan(0);
+    for (const s of sent) expect(`${s.title} ${s.body}`).not.toMatch(/Senator|Airport|conf Vendor|#\d/);
   });
 
   test("the personal calendar feed shows Confidential detail with the times only", async () => {
