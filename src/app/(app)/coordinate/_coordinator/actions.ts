@@ -114,10 +114,13 @@ export async function updateDetailAction(input: { jobId: string; detail: DetailW
     const patch: Partial<JobInput> = { ...full };
     const fingerprint = input.conflictOverride?.fingerprints[input.jobId];
     if (input.conflictOverride?.reason.trim() && fingerprint) patch.conflictOverride = { reason: input.conflictOverride.reason, fingerprint };
-    // The editor never moves a job to another vendor, and officer safety and the ops plan due date have their own paths.
+    // The editor never moves a job to another vendor, and officer safety, the ops plan due date and Confidential
+    // have their own paths (Confidential set here would apply after this save's content alert went out).
     delete patch.vendorId;
     delete patch.safety;
     delete patch.opsPlanDueAt;
+    delete patch.confidential;
+    delete patch.confidentialReason;
     if (input.detail.newContact) {
       const c = await addVendorContactForJob(actor, tx, input.jobId, input.detail.newContact);
       Object.assign(patch, { contactName: c.name, contactPhone: c.phone });
