@@ -19,7 +19,7 @@ import { coordinatorActor } from "./_coordinator/session";
 import { manageHref, todoCount, todoLine } from "./_coordinator/todo";
 import { uploadedBy } from "../_shared/w9";
 import { CountSection, Row, Rows } from "./_coordinator/ui";
-import { ApproveInvoiceButton, FlagDecision, LiftLock, LockedCancel, NoteReview } from "./TodoActions";
+import { ApproveAddress, ApproveInvoiceButton, FlagDecision, LiftLock, LockedCancel, NoteReview } from "./TodoActions";
 import { invoicePath } from "@/domain/links";
 
 export const metadata: Metadata = { title: "To-do" };
@@ -283,6 +283,29 @@ export default async function TodoPage() {
                   <ButtonLink href={`/admin/users/${w.userId}#w9`} size="sm" variant="secondary" aria-label={`Review W-9, ${w.name}`}>
                     Review
                   </ButtonLink>
+                }
+              />
+            )}
+          />
+        </CountSection>
+      ) : null}
+
+      {t.addressReviews.length ? (
+        <CountSection title="Addresses to review" count={t.addressReviews.length} id="addresses">
+          <Capped
+            items={t.addressReviews}
+            render={(r) => (
+              <Row
+                key={r.id}
+                title={r.name}
+                meta={`${r.address}. Kept as entered by ${r.submittedByName}, ${dateTime(r.since)}. Approve it, or correct it where it is kept.`}
+                actions={
+                  <div className="flex flex-wrap gap-2">
+                    <ApproveAddress reviewId={r.id} who={r.name} />
+                    <ButtonLink href={r.href} size="sm" variant="secondary" aria-label={`Correct address, ${r.name}`}>
+                      Correct
+                    </ButtonLink>
+                  </div>
                 }
               />
             )}

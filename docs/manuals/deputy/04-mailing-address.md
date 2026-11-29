@@ -4,8 +4,8 @@ Your mailing address prints on your invoices, so vendors can mail you a check.
 
 1. Open **Profile** and find the **Contact** card.
 2. Check **Phone**. It must be 10 digits, shown as 850-555-0101.
-3. Type your **Mailing address** as it should appear on an envelope.
-4. Choose **Save contact details**.
+3. Type your **Mailing address** as it should appear on an envelope, then move to the next field. The address is checked on the map. If it shows **Did you mean**, choose **Use suggested** or **Keep as entered**; the form does not save until you choose one.
+4. Choose **Save contact details**. An address kept as entered, or one the map could not find, is saved and a coordinator checks it. If they correct it, you get an **Address corrected** alert.
 
    ![The Contact card on Profile](../images/deputy/04-mailing-address-1-phone.webp)
 

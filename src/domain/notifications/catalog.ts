@@ -190,6 +190,7 @@ export const CATALOG: Record<CatalogKey, CatalogEntry> = {
     inAppOnly: "Suspensions are a personnel matter, so this is never emailed or pushed.",
   },
   "w9.approved": { category: "Account", label: "W-9 approved", description: "Staff approve the W-9 the person or staff uploaded.", groups: P, note: "Never sent to vendors." },
+  "address.corrected": { category: "Account", label: "Address corrected", description: "A coordinator corrects a mailing address or vendor location address that was kept as entered.", groups: ["vendor", "personnel"] },
   "w9.rejected": { category: "Account", label: "W-9 not approved", description: "Staff reject a W-9, with the reason and a link to upload a new one.", groups: P, note: "Never sent to vendors." },
   "w9.renewal_requested": { category: "Account", label: "New W-9 requested", description: "Staff ask the person for a new W-9 by a due date.", groups: P, note: "Never sent to vendors." },
   "w9.renewal_reminder": { category: "Account", label: "New W-9 due soon", description: "A requested W-9 is still missing a week before, and the day before, the due date.", groups: P, note: "Never sent to vendors." },

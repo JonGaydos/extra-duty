@@ -3,6 +3,7 @@ import type { Tx } from "@/db/client";
 import { users } from "@/db/schema";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
+import { afterAddressSave } from "../addresses/review";
 import { assertCan } from "../auth/policy";
 import { NotFoundError, ValidationError } from "../errors";
 import { cleanChangedPhone } from "../phone";
@@ -31,8 +32,11 @@ export async function getOwnContact(actor: Actor, tx: Tx): Promise<OwnContact> {
   return row;
 }
 
-/** Updates the person's own phone and mailing address (the address prints on their invoices). Blank clears. */
-export async function updateOwnContact(actor: Actor, tx: Tx, input: { phone: string | null; mailingAddress: string | null }): Promise<OwnContact> {
+/**
+ * Updates the person's own phone and mailing address (the address prints on their invoices). Blank clears.
+ * `mailingCheck` is how the address field checked it: a deputy's address kept as entered goes to coordinator review.
+ */
+export async function updateOwnContact(actor: Actor, tx: Tx, input: { phone: string | null; mailingAddress: string | null; mailingCheck?: "verified" | "kept" }): Promise<OwnContact> {
   assertCan(actor, "profile.updateOwn", { ownerUserId: actor.userId });
   const before = await getOwnContact(actor, tx);
   const phone = cleanChangedPhone(input.phone, before.phone);
@@ -47,5 +51,6 @@ export async function updateOwnContact(actor: Actor, tx: Tx, input: { phone: str
     before: { phone: before.phone, mailingAddress: before.mailingAddress },
     after: { phone, mailingAddress },
   });
+  await afterAddressSave(actor, tx, { kind: "mailing", userId: actor.userId }, { before: before.mailingAddress, after: mailingAddress, verified: input.mailingCheck === "verified" });
   return after;
 }

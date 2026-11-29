@@ -35,3 +35,19 @@ export function pinWire(v: AddressValue): PinWire {
   if (v.state === "unverified" && !v.unavailable) return null;
   return undefined;
 }
+
+/**
+ * Why a form holding this address cannot save yet, or "" when it can (owner decision 2026-11-29): a "Did you mean"
+ * waits for Use suggested or Keep as entered. A save while the lookup still runs goes ahead; the server checks it.
+ */
+export function addressSaveBlock(v: Pick<AddressValue, "state">): string {
+  return v.state === "suggest" ? "Choose Use suggested or Keep as entered before saving." : "";
+}
+
+/**
+ * How a saved address was checked, for the server's review rule: verified when the map match reads the same (or the
+ * suggestion was used), kept as typed otherwise (Keep as entered, no match, or a lookup that did not answer).
+ */
+export function addressCheck(v: Pick<AddressValue, "state">): "verified" | "kept" {
+  return v.state === "verified" ? "verified" : "kept";
+}

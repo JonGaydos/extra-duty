@@ -110,6 +110,7 @@ export const ALERT_DEFAULTS: Partial<Record<NotificationType, AlertDefault>> = {
   "message.received": plain("{{alert.title}}", "You have a new message in Signal 90.", S("Message from Pat Coordinator: Parking changes", "The north lot is closed this weekend.")),
   "message.ack_reminder": plain("Please acknowledge: {{alert.title}}", "A message still needs your acknowledgement.", S("Important message from Pat Coordinator: New radio policy", "Read it and choose I have read and understand.")),
   "w9.approved": plain("Your W-9 was approved", "Your W-9 was approved. You can sign up for details.", S("W-9 approved", "Signed Jan 15, 2026.")),
+  "address.corrected": plain("Your address was corrected", "A coordinator corrected an address you saved.", S("Mailing address corrected", "A coordinator corrected your mailing address to: 133 Sheriff Drive, Santa Rosa Beach, FL 32459")),
   "w9.rejected": plain("Your W-9 was not approved", "Your W-9 was not approved. Upload a new one from Profile.", S("W-9 not approved", "Reason: line 2 is missing.")),
   "w9.renewal_requested": plain("A new W-9 is due", "The agency asks for a new W-9. Upload it from Profile by the due date.", S("New W-9 due Jan 31", "Note: new IRS revision.")),
   "w9.renewal_reminder": plain("Reminder: your new W-9 is due soon", "Your new W-9 is due soon. Upload it from Profile.", S("New W-9 due Jan 31", "Due in 7 days.")),

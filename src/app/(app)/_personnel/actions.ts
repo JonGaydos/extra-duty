@@ -153,7 +153,7 @@ export async function reportNonPaymentAction(input: { invoiceId: string; note: s
   });
 }
 
-export async function saveContactAction(input: { phone: string; mailingAddress: string }): Promise<ActionResult> {
+export async function saveContactAction(input: { phone: string; mailingAddress: string; mailingCheck?: "verified" | "kept" }): Promise<ActionResult> {
   return act(async (actor, tx) => {
     await updateOwnContact(actor, tx, input);
     return { ok: true, message: "Contact details saved." };

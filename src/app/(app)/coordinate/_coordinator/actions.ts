@@ -1,6 +1,7 @@
 "use server";
 
 import { assignPerson, liftVendorRestriction, markNoShow, removePerson, restrictFromVendor } from "@/domain/assignments/coordinator";
+import { approveAddressReview } from "@/domain/addresses/review";
 import { assignReplacement, cancelOffer } from "@/domain/assignments/giveaway";
 import { overrideBillingLock } from "@/domain/billing/lock";
 import { coordinatorCloseInvoice } from "@/domain/billing/payments";
@@ -356,6 +357,14 @@ export async function retireNoteAction(noteId: string): Promise<ActionResult> {
   return act(async (actor, tx) => {
     await retireDeputyNote(actor, tx, noteId);
     return { ok: true, message: "Note retired. Deputies no longer see it." };
+  });
+}
+
+/** Keeps an address a deputy or vendor kept as entered, as it was saved. */
+export async function approveAddressAction(reviewId: string): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await approveAddressReview(actor, tx, reviewId);
+    return { ok: true, message: "Address approved." };
   });
 }
 

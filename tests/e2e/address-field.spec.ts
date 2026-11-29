@@ -176,3 +176,29 @@ test("an embedded map zooms with Ctrl + wheel, and with a plain wheel only after
   await expect.poll(zoom).toBeLessThan(settled);
   await expectNoSeriousA11yIssues(page);
 });
+
+test("a Did you mean must be answered before saving; kept as entered, it waits on To-do until a coordinator approves it", async ({ page, context }) => {
+  await signInAs(context, "vendor");
+  await page.setViewportSize(DESKTOP);
+  await newLocation(page, "Pine Harbor annex", "12615 US-1 Pine Harbor");
+  await expect(page.getByText(`Did you mean ${PINE_HARBOR}`)).toBeVisible();
+  // Saving now is refused at the field: nothing is stored.
+  await page.getByRole("button", { name: "Add location" }).click();
+  expect(await page.getByLabel("Address", { exact: true }).evaluate((el: HTMLInputElement) => el.validationMessage)).toBe("Choose Use suggested or Keep as entered before saving.");
+  expect(await location("Pine Harbor annex")).toBeUndefined();
+  await page.getByRole("button", { name: "Keep as entered" }).click();
+  await page.getByRole("button", { name: "Add location" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Location added." })).toBeVisible();
+  expect((await location("Pine Harbor annex")).address).toBe("12615 US-1 Pine Harbor");
+
+  await context.clearCookies();
+  await signInAs(context, "coordinator");
+  await page.goto("/coordinate");
+  const section = page.getByRole("region", { name: /^Addresses to review/ });
+  const row = section.getByRole("listitem").filter({ hasText: "Pine Harbor annex" });
+  await expect(row).toContainText("12615 US-1 Pine Harbor");
+  await row.getByRole("button", { name: /^Approve address/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Address approved." })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("region", { name: /^Addresses to review/ }).getByText("Pine Harbor annex")).toHaveCount(0);
+});

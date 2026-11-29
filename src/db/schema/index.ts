@@ -15,3 +15,4 @@ export * from "./audit";
 export * from "./reports";
 export * from "./planning";
 export * from "./training";
+export * from "./address-reviews";

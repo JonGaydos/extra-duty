@@ -26,7 +26,7 @@ export function Select({ className, ...rest }: Readonly<SelectHTMLAttributes<HTM
   return <select className={withClass(`${CONTROL} h-11 rounded-sm px-3 text-body`, className)} {...rest} />;
 }
 
-export function TextArea({ className, ...rest }: Readonly<TextareaHTMLAttributes<HTMLTextAreaElement>>) {
+export function TextArea({ className, ...rest }: Readonly<TextareaHTMLAttributes<HTMLTextAreaElement> & { ref?: Ref<HTMLTextAreaElement> }>) {
   return <textarea className={withClass(`${CONTROL} min-h-21 resize-y rounded-sm px-3 py-2.5 text-body`, className)} {...rest} />;
 }
 

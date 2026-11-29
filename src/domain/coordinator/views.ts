@@ -46,6 +46,7 @@ import { opsPlanDueAt } from "../ops-plans/ops-plans";
 import { scheduledPayCents } from "../planning/recommend";
 import { getSettings, type AgencySettings as AgencySettingsLike } from "../settings/settings";
 import { attachableW9, currentYearNotice, pendingW9Reviews, type PendingW9 } from "../w9/w9";
+import { openAddressReviews, type OpenAddressReview } from "../addresses/review";
 import { findOpenReview } from "../users/access-review";
 import { lockedDetailsForTodo } from "../vendor-portal/holds";
 import { releaseAt } from "../release/release";
@@ -99,6 +100,8 @@ export type CoordinatorTodo = {
   departed: Array<DepartureUnbilled & { name: string }>;
   /** Latest W-9s waiting for staff review. */
   w9Reviews: PendingW9[];
+  /** Addresses a deputy or vendor kept as entered, waiting for staff review. */
+  addressReviews: OpenAddressReview[];
   /** Spots offered to others that nobody has taken inside the late cancellation window. */
   offeredNotTaken: OfferedNotTaken[];
   /** Messages past their acknowledgement due date that some recipients have not acknowledged. */
@@ -395,6 +398,7 @@ export async function coordinatorTodo(actor: Actor, tx: Tx, now: Date = new Date
     sendInvoices: await dueInvoiceBatches(tx, settings, now),
     departed: isStaff(actor) ? await departedUnbilled(tx, now) : [],
     w9Reviews: await pendingW9Reviews(tx),
+    addressReviews: isStaff(actor) ? await openAddressReviews(actor, tx) : [],
     offeredNotTaken: await offeredNotTaken(tx, now),
     overdueAcks: await overdueAcknowledgements(tx, now),
     scheduledSends: isStaff(actor) ? scheduledSendsFrom(await queuedRows(tx, settings, now), now) : [],
