@@ -2,6 +2,8 @@
 language: en-US
 reviews:
   profile: chill
+  # Request changes while review comments are open and approve once they are resolved.
+  request_changes_workflow: true
   path_filters:
     # Generated or binary files: manual screenshots and PDFs, the lockfile and migration snapshots.
     - "!docs/manuals/**/*.png"

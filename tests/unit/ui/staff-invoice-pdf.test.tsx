@@ -50,7 +50,7 @@ describe("staff invoice PDF and resend", () => {
   for (const [status, sentAt] of [["pending_review", null], ["approved_unsent", null], ["sent", at], ["paid", at], ["written_off", null]] as const) {
     test(`Download PDF is offered when the invoice is ${status}`, () => {
       const html = renderToStaticMarkup(<StaffInvoice inv={{ ...base, status, sentAt } as never} issue={null} />);
-      expect(html).toContain('href="/api/v1/invoices/inv-1/pdf"');
+      expect(html).toContain('href="/api/v1/invoices/ED-000001/pdf"');
       expect(html).toContain("Download PDF");
       // Resend is offered only once it has been sent.
       expect(html.includes(">Resend invoice<")).toBe(sentAt !== null);
@@ -58,8 +58,8 @@ describe("staff invoice PDF and resend", () => {
   }
 
   test("the compact list link names its invoice for screen readers", () => {
-    const html = renderToStaticMarkup(<InvoicePdfLink id="x" number="ED-000009" compact />);
-    expect(html).toContain('href="/api/v1/invoices/x/pdf"');
+    const html = renderToStaticMarkup(<InvoicePdfLink number="ED-000009" compact />);
+    expect(html).toContain('href="/api/v1/invoices/ED-000009/pdf"');
     expect(html).toContain(" for invoice ED-000009");
   });
 });

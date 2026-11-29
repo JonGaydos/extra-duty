@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { vendorJobHref } from "@/domain/links";
 import { VENDOR_STATUS_LABEL, type VendorDetailRow, type VendorDetailStatus } from "@/domain/vendor-portal/views";
 import { Card } from "@/ui/components/Card";
 import { Chip, type ChipTone } from "@/ui/components/Chip";
@@ -34,7 +35,7 @@ export function DetailRows({ rows }: Readonly<{ rows: VendorDetailRow[] }>) {
           return (
             <li key={d.id}>
               <Link
-                href={`/vendor/details/${d.id}`}
+                href={vendorJobHref(d)}
                 data-card-link
                 className="group flex flex-col gap-1.5 px-4 py-3.25 text-ink no-underline first:rounded-t-xl last:rounded-b-xl hover:bg-subtle hover:text-ink md:flex-row md:items-center md:justify-between md:gap-4 md:first:rounded-t-2xl md:last:rounded-b-2xl"
               >

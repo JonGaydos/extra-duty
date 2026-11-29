@@ -229,7 +229,7 @@ export default async function PaymentsPage({ searchParams }: Readonly<Props>) {
                         </span>
                       ),
                     },
-                    { header: "PDF", render: (r) => <InvoicePdfLink id={r.invoiceId} number={r.number} compact /> },
+                    { header: "PDF", render: (r) => <InvoicePdfLink number={r.number} compact /> },
                   ]}
                 />
               );
@@ -252,7 +252,7 @@ export default async function PaymentsPage({ searchParams }: Readonly<Props>) {
                   { header: "Vendor", render: (r) => r.vendorName },
                   { header: "Amount", render: (r) => dollars(r.totalCents), align: "end" },
                   { header: "Send day", render: (r) => <span className="whitespace-nowrap">{r.sendsText}</span> },
-                  { header: "PDF", render: (r) => <InvoicePdfLink id={r.id} number={r.number} compact /> },
+                  { header: "PDF", render: (r) => <InvoicePdfLink number={r.number} compact /> },
                 ]}
               />
             ) : null}
@@ -274,7 +274,7 @@ export default async function PaymentsPage({ searchParams }: Readonly<Props>) {
                   { header: "Vendor", render: (r) => r.vendorName },
                   { header: "Amount", render: (r) => dollars(r.totalCents), align: "end" },
                   { header: "Deputy paid", render: (r) => (r.deputyPaid ? "Yes" : "No") },
-                  { header: "PDF", render: (r) => <InvoicePdfLink id={r.id} number={r.number} compact /> },
+                  { header: "PDF", render: (r) => <InvoicePdfLink number={r.number} compact /> },
                   { header: "Action", render: (r) => <SendNowButton invoiceId={r.id} number={r.number} /> },
                 ]}
               />

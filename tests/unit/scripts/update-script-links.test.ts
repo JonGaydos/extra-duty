@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -89,6 +89,89 @@ describe("scripts/update.sh with links", () => {
     expect(r.out).not.toContain("store/");
     expect(readFileSync(join(install, "store/live/w9.bin"), "utf8")).toBe("kept\n");
     expect(readlinkSync(join(install, "storage-link"))).toBe("store");
+  });
+
+  test("keeps a link on the way to the files folder, so the mount still reaches the files", () => {
+    makeInstall();
+    put(install, { "store/live/w9.bin": "kept\n" });
+    symlinkSync("store", join(install, "storage-link"));
+    setFilesMount(join(install, "storage-link/live"));
+    const r = run(["--yes", "--source", makeTarball({})]);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).not.toContain("storage-link");
+    expect(readlinkSync(join(install, "storage-link"))).toBe("store");
+    expect(readFileSync(join(install, "storage-link/live/w9.bin"), "utf8")).toBe("kept\n");
+  });
+
+  test("keeps every link in a chain on the way to the files folder", () => {
+    makeInstall();
+    put(install, { "store/live/w9.bin": "kept\n" });
+    symlinkSync("store", join(install, "mount-alias"));
+    symlinkSync("mount-alias", join(install, "storage-link"));
+    setFilesMount(join(install, "storage-link/live"));
+    const r = run(["--yes", "--source", makeTarball({})]);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).not.toContain("mount-alias");
+    expect(readlinkSync(join(install, "storage-link"))).toBe("mount-alias");
+    expect(readlinkSync(join(install, "mount-alias"))).toBe("store");
+    expect(readFileSync(join(install, "storage-link/live/w9.bin"), "utf8")).toBe("kept\n");
+  });
+
+  test("keeps a link that a .. step in another link's target passes back through", () => {
+    makeInstall();
+    // storage-link -> alias/../store, and alias -> nested/deep, so storage-link/live is nested/store/live.
+    put(install, { "nested/store/live/w9.bin": "kept\n", "nested/deep/.keep": "" });
+    symlinkSync("nested/deep", join(install, "alias"));
+    symlinkSync("alias/../store", join(install, "storage-link"));
+    setFilesMount(join(install, "storage-link/live"));
+    const r = run(["--yes", "--source", makeTarball({})]);
+    expect(r.code, r.out).toBe(0);
+    expect(readlinkSync(join(install, "alias"))).toBe("nested/deep");
+    expect(readlinkSync(join(install, "storage-link"))).toBe("alias/../store");
+    expect(readFileSync(join(install, "storage-link/live/w9.bin"), "utf8")).toBe("kept\n");
+  });
+
+  test("a .. step through an app folder keeps the folder but still updates what is in it", () => {
+    makeInstall();
+    put(install, { "files/w9.bin": "kept\n" });
+    // Written by hand: path.join would remove the "..".
+    setFilesMount(`${install}/src/../files`);
+    const r = run(["--yes", "--source", makeTarball({ "src/a.ts": "new\n" })]);
+    expect(r.code, r.out).toBe(0);
+    expect(readFileSync(join(install, "src/a.ts"), "utf8")).toBe("new\n");
+    expect(readFileSync(join(install, "files/w9.bin"), "utf8")).toBe("kept\n");
+  });
+
+  test("refuses a release that turns a folder holding the empty files folder into a file", () => {
+    makeInstall();
+    mkdirSync(join(install, "a/b"), { recursive: true });
+    mkdirSync(join(install, "a/files"));
+    setFilesMount(`${install}/a/b/../files`);
+    const r = run(["--yes", "--source", makeTarball({ a: "now a file\n" })]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("Nothing was changed");
+    expect(statSync(join(install, "a/files")).isDirectory()).toBe(true);
+    expect(statSync(join(install, "a/b")).isDirectory()).toBe(true);
+  });
+
+  test("a folder named with a leading = is kept with all it holds, like any other files folder", () => {
+    makeInstall();
+    put(install, { "=uploads/w9.bin": "kept\n" });
+    setFilesMount(join(install, "=uploads"));
+    const r = run(["--yes", "--source", makeTarball({ "=uploads/w9.bin": "release\n" })]);
+    expect(r.code, r.out).toBe(0);
+    expect(readFileSync(join(install, "=uploads/w9.bin"), "utf8")).toBe("kept\n");
+  });
+
+  test("refuses a release file in place of a folder the files path passes through", () => {
+    makeInstall();
+    mkdirSync(join(install, "a/b"), { recursive: true });
+    put(install, { "a/files/w9.bin": "kept\n" });
+    setFilesMount(`${install}/a/b/../files`);
+    const r = run(["--yes", "--source", makeTarball({ "a/b": "now a file\n" })]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("Nothing was changed");
+    expect(statSync(join(install, "a/b")).isDirectory()).toBe(true);
   });
 
   test("replaces a link the release points elsewhere, even when both targets hold the same bytes", () => {

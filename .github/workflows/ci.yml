@@ -1,0 +1,134 @@
+name: CI
+
+# Every pull request and every push to main: type check, lint, unit and integration tests, and the privacy scan
+# (SonarCloud analyzes the pull request on its own). Browser tests run on demand (Actions, CI, Run workflow): every
+# spec, or the spec files given.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      specs:
+        description: "Spec files to run, separated by spaces (empty runs every spec and flow)"
+        required: false
+        default: ""
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm rebuild embedded-postgres @embedded-postgres/linux-x64
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm run test:unit
+      - run: npm run test:integration
+
+  privacy:
+    name: Privacy scan
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      # The terms live in the PRIVACY_TERMS secret, one per line, never in the repo. A pull request from a fork gets
+      # no secrets, so it is checked for key patterns only. Each commit's own additions and every commit message are
+      # scanned, so a term added and removed again is still caught. Matches are counted, never printed, because the
+      # log is public.
+      - name: Scan new lines and commit messages
+        env:
+          PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
+          FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          keys='sk_(live|test)_[A-Za-z0-9]{10,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|github''_pat_[A-Za-z0-9_]{20,}|BEGIN [A-Z ]*PRIVATE KEY|AIza[0-9A-Za-z_-]{30,}'
+          # The public GitHub identity is allowed.
+          strip='s/[0-9]*\+?JonGaydos@users\.noreply\.github\.com//g; s/JonGaydos//g'
+          if [ -n "$PRIVACY_TERMS" ]; then
+            terms=$(printf '%s\n' "$PRIVACY_TERMS" | tr -d '\r' | grep -v '^[[:space:]]*$' | paste -sd'|')
+          elif [ "$FROM_FORK" = "true" ]; then
+            echo "::notice::A pull request from a fork gets no secrets, so only key patterns are checked."
+            terms=""
+          else
+            echo "::error::The PRIVACY_TERMS secret is not set."
+            exit 1
+          fi
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            BASE_SHA=$(git rev-list --max-parents=0 HEAD | tail -n 1)
+          fi
+          base=$(git merge-base "$BASE_SHA" HEAD)
+          # The added lines of a patch, without its headers: inside each hunk, a line with a "+" in the hunk's prefix
+          # columns (one per parent, so a merge's combined diff counts too).
+          added_lines() {
+            awk '/^diff --/ { h = 0; next } /^@@+ / { match($0, /^@+/); n = RLENGTH - 1; h = 1; next } h && index(substr($0, 1, n), "+") { print substr($0, n + 1) }'
+          }
+          # Each commit's own additions, every merge the branch brings (side-branch merges included) against its first
+          # parent (what the merge brought in, even when a later commit removes it again), and the net change against
+          # the base.
+          added=$({
+            git log -p -U0 --cc --format= "$base..HEAD"
+            git rev-list --merges "$base..HEAD" | while IFS= read -r merge; do git diff -U0 "$merge^1" "$merge"; done
+            git diff -U0 "$base" HEAD
+          } | added_lines)
+          messages=$(git log --format='%an %ae%n%B' "$base..HEAD")
+          # Lines of $1 that match the extended pattern $2, ignoring case, after the allowed identity is removed.
+          count() { printf '%s\n' "$1" | sed -E "$strip" | grep -c -i -E "$2" || true; }
+          term_lines=0
+          term_messages=$(count "$messages" "co-authored-by")
+          if [ -n "$terms" ]; then
+            term_lines=$(count "$added" "$terms")
+            term_messages=$(count "$messages" "$terms|co-authored-by")
+          fi
+          key_lines=$(printf '%s\n' "$added" | grep -c -E "$keys" || true)
+          key_messages=$(printf '%s\n' "$messages" | grep -c -E "$keys" || true)
+          if [ "$term_lines$term_messages$key_lines$key_messages" != "0000" ]; then
+            echo "::error::Private terms or key patterns found: $term_lines added lines and $term_messages commit message lines with a term, $key_lines added lines and $key_messages commit message lines with a key pattern. Run the scan locally to see them."
+            exit 1
+          fi
+          echo "No private terms or key patterns in $(git rev-list --count "$base..HEAD") commits."
+
+  e2e:
+    name: Browser tests
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm rebuild embedded-postgres @embedded-postgres/linux-x64
+      - run: npx playwright install --with-deps chromium
+      - name: Run the specs
+        env:
+          SPECS: ${{ inputs.specs }}
+        # SPECS is split into file names on purpose.
+        run: scripts/e2e-all.sh $SPECS
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: .local-preview/e2e-all
+          retention-days: 7

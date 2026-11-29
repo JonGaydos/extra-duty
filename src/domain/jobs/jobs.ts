@@ -619,11 +619,12 @@ async function updateOne(actor: Actor, tx: Tx, before: Job, patch: Partial<JobIn
 
   if (Object.keys(set).length || positionsChanged) await auditJobUpdate(actor, tx, before, after, positionsChanged ? positionsBefore : null);
   await auditRate(actor, tx, before, after, rateChanged, Boolean(hasSignups));
-  await alertChange(tx, before, after, changeDetails(before, after, rateChanged, positionsChanged, Boolean(collect) || Boolean(o.alertContent)), collect);
-  if (patch.safety) await applySafetyEdit(actor, tx, before, after, patch.safety, Boolean(hasSignups));
+  // Confidential applies before the alerts, so an alert about this save already carries the confidential wording.
   if (scope === "one" && patch.confidential !== undefined && patch.confidential !== after.confidential) {
     after = await setConfidential(actor, tx, before.id, patch.confidential, patch.confidentialReason ?? "");
   }
+  await alertChange(tx, before, after, changeDetails(before, after, rateChanged, positionsChanged, Boolean(collect) || Boolean(o.alertContent)), collect);
+  if (patch.safety) await applySafetyEdit(actor, tx, before, after, patch.safety, Boolean(hasSignups));
   return after;
 }
 

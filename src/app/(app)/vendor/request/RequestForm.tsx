@@ -9,6 +9,7 @@ import { Disclosure } from "@/ui/components/Disclosure";
 import { AddressField, addressValue, pinWire } from "@/ui/components/AddressField";
 import { FormField, Input, Select, TextArea } from "@/ui/components/FormField";
 import { Icon } from "@/ui/icons";
+import { vendorJobHref } from "@/domain/links";
 import type { ActionResult } from "../../_personnel/result";
 import { ActionStatus, useAction } from "../../_personnel/use-action";
 import { DatesStep } from "../../coordinate/_coordinator/DatesStep";
@@ -30,7 +31,7 @@ async function sendRequest(wire: VendorRequestWire, file: File | null): Promise<
   if (file) body.set("contractFile", file);
   const res = await fetch("/api/v1/vendor-requests", { method: "POST", body });
   const json = await res.json().catch(() => null);
-  if (res.ok) return { ok: true, value: json?.data?.id, message: "Request sent." };
+  if (res.ok) return { ok: true, value: json?.data?.number === undefined ? undefined : String(json.data.number), message: "Request sent." };
   return { ok: false, error: json?.error?.message ?? "The request did not go through. Check your connection and try again." };
 }
 
@@ -128,7 +129,7 @@ export function RequestForm({
     run(
       () => sendRequest(wire, filesOpen ? contractFile : null),
       (r) => {
-        if (r.value) router.push(`/vendor/details/${r.value}`);
+        if (r.value) router.push(vendorJobHref({ number: Number(r.value) }));
       },
       false,
     );

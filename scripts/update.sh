@@ -32,9 +32,51 @@ looks_like_app() {
   [[ -f "$dir/docker-compose.yml" && -f "$dir/Dockerfile" && -f "$dir/package.json" ]] && grep -q '"name": *"extra-duty"' "$dir/package.json"
 }
 
+# Every link inside the install on the way to a path (relative to it), as the kernel meets them when it resolves the
+# path one part at a time: storage-link in storage-link/live, links reached through a link (storage-link ->
+# mount-alias -> store), the links a ".." step passes back through, and (as "exact") the folders it leaves. They
+# stay, so the files mount still reaches its folder after the update. The walked part never holds a link, so ".." on
+# it is the real parent.
+links_on_path() {
+  local dir=$1 rest=$2 walked="" part here link hops=0
+  while [[ -n "$rest" ]]; do
+    part=${rest%%/*}
+    if [[ "$rest" == */* ]]; then rest=${rest#*/}; else rest=""; fi
+    case "$part" in
+      "" | .) continue ;;
+      ..)
+        # Above the install is not the install's to keep. The folder a ".." leaves must stay for the path to resolve,
+        # but only the folder itself (an "exact" record): the release still updates what is in it.
+        [[ -n "$walked" ]] || return 0
+        echo "exact $walked"
+        if [[ "$walked" == */* ]]; then walked=${walked%/*}; else walked=""; fi
+        continue
+        ;;
+      *) ;;
+    esac
+    here=${walked:+$walked/}$part
+    if [[ ! -L "$dir/$here" ]]; then
+      walked=$here
+      continue
+    fi
+    hops=$((hops + 1))
+    if ((hops > 40)); then return 0; fi
+    echo "tree $here"
+    link=$(readlink -- "$dir/$here")
+    if [[ "$link" == /* ]]; then
+      [[ "$link" == "$dir" || "$link" == "$dir"/* ]] || return 0
+      walked=""
+      link=${link#"$dir"}
+      link=${link#/}
+    fi
+    rest=$link${rest:+/$rest}
+  done
+}
+
 # The host folder Compose mounts for the files (FILES_PATH), relative to the install, when it is inside it; else
-# nothing. Compose itself reads .env, so spacing, quotes and ${...} values count as Compose counts them. Fails when
-# Compose cannot read the settings.
+# nothing. One record per line: "tree <path>" (kept with all it holds) or "exact <path>" (kept as itself). Compose
+# itself reads .env, so spacing, quotes and ${...} values count as Compose counts them. Fails when Compose cannot
+# read the settings.
 files_path_inside() {
   local dir=$1 config kind source
   config=$(cd "$dir" && docker compose config 2>/dev/null) || return 1
@@ -51,19 +93,29 @@ files_path_inside() {
   real_dir=$(realpath -m -- "$dir")
   case "$named" in
     "$dir") die "FILES_PATH is the install folder itself; give the files a folder of their own" ;;
-    "$dir"/*) echo "${named#"$dir"/}" ;;
+    "$dir"/*)
+      echo "tree ${named#"$dir"/}"
+      # The path as written, when it is under the install: a ".." in it may pass back through a link.
+      if [[ "$source" == "$dir"/* ]]; then
+        links_on_path "$dir" "${source#"$dir"/}"
+      else
+        links_on_path "$dir" "${named#"$dir"/}"
+      fi
+      ;;
     *) ;;
   esac
   case "$physical" in
     "$real_dir") die "FILES_PATH is the install folder itself; give the files a folder of their own" ;;
-    "$real_dir"/*) [[ "${physical#"$real_dir"/}" == "${named#"$dir"/}" ]] || echo "${physical#"$real_dir"/}" ;;
+    "$real_dir"/*) [[ "${physical#"$real_dir"/}" == "${named#"$dir"/}" ]] || echo "tree ${physical#"$real_dir"/}" ;;
     *) ;;
   esac
   return 0
 }
 
-# Whether a path (relative to the install) belongs to the install, not to the release.
+# Whether a path (relative to the install) belongs to the install, not to the release. KEEP_DIRS are kept with all
+# they hold; KEEP_EXACT only as themselves (a folder the files path passes through, whose contents the release updates).
 KEEP_DIRS=()
+KEEP_EXACT=()
 is_kept() {
   local p=$1 d
   case "$p" in
@@ -74,6 +126,9 @@ is_kept() {
   esac
   for d in "${KEEP_DIRS[@]}"; do
     [[ "$p" == "$d" || "$p" == "$d"/* ]] && return 0
+  done
+  for d in "${KEEP_EXACT[@]}"; do
+    [[ "$p" == "$d" ]] && return 0
   done
   return 1
 }
@@ -172,7 +227,12 @@ main() {
   local inside kept
   inside=$(files_path_inside "$dir") || die "could not read the files folder with docker compose config (check .env and docker-compose.yml); nothing was changed"
   while IFS= read -r kept; do
-    if [[ -n "$kept" ]]; then KEEP_DIRS+=("$kept"); fi
+    # Each record is its kind, a space, then the whole path, so any folder name reads back as itself.
+    case "$kept" in
+      "tree "?*) KEEP_DIRS+=("${kept#tree }") ;;
+      "exact "?*) KEEP_EXACT+=("${kept#exact }") ;;
+      *) ;;
+    esac
   done <<< "$inside"
 
   local tmp
@@ -185,7 +245,14 @@ main() {
 
   local -a added=() changed=() removed=()
   local p
+  local e
   while IFS= read -r p; do
+    # A folder the files path passes through stays as itself, so the release cannot put a file in its place.
+    for e in "${KEEP_EXACT[@]}"; do
+      if [[ "$p" == "$e" && -d "$dir/$e" && ! -L "$dir/$e" ]]; then
+        die "the release has a file $p where the install keeps the folder $e for its files path; move it, then run the update again. Nothing was changed"
+      fi
+    done
     is_kept "$p" && continue
     if [[ ! -e "$dir/$p" && ! -L "$dir/$p" ]]; then
       added+=("$p")
@@ -204,7 +271,7 @@ main() {
     [[ -L "$RELEASE/$p" || (-e "$RELEASE/$p" && ! -d "$RELEASE/$p") ]] || removed+=("$p")
   done < <(list_files "$dir")
   # A file or folder the release replaces with the other kind must not hold or be a kept file.
-  local a f
+  local a f d
   for p in "${added[@]}" "${changed[@]}"; do
     a=$(dirname "$p")
     while [[ "$a" != "." ]]; do
@@ -217,6 +284,12 @@ main() {
       while IFS= read -r f; do
         is_kept "$p/$f" && die "the release has a file $p where the install has a folder holding $p/$f, which is kept; move it, then run the update again. Nothing was changed"
       done < <(list_files "$dir/$p")
+      # A kept folder under it (the files folder, or one its path passes through) counts even when it is empty.
+      for d in "${KEEP_DIRS[@]}" "${KEEP_EXACT[@]}"; do
+        if [[ "$d" == "$p" || "$d" == "$p"/* ]]; then
+          die "the release has a file $p where the install keeps the folder $d; move it, then run the update again. Nothing was changed"
+        fi
+      done
     fi
   done
 

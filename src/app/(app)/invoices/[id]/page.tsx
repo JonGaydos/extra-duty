@@ -20,7 +20,7 @@ import { invoiceSentence } from "../../_personnel/invoice-text";
 import { StaffInvoice } from "./StaffInvoice";
 import { PAYEE_INVOICE_EVENT, eventLabel } from "./invoice-events";
 import { invoiceHrefById, invoiceIdByNumber } from "@/domain/link-lookup";
-import { parseInvoiceRef } from "@/domain/links";
+import { invoicePdfPath, parseInvoiceRef } from "@/domain/links";
 import { getSettings } from "@/domain/settings/settings";
 
 export const metadata: Metadata = { title: "Invoice" };
@@ -181,7 +181,7 @@ export default async function InvoicePage({ params }: Readonly<Props>) {
           canReport={inv.canReport}
           vendorSaysPaid={inv.vendorPaidAt !== null}
         />
-        <a href={`/api/v1/invoices/${inv.id}/pdf`} className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-semibold" download>
+        <a href={invoicePdfPath(inv.number)} className="inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-semibold" download>
           <Icon name="download" size={16} />
           Download PDF
         </a>

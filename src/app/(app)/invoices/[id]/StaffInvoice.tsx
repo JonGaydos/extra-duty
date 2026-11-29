@@ -177,7 +177,7 @@ export function StaffInvoice({ inv, issue, payeeActions }: Readonly<{ inv: Invoi
           {inv.vendorOnHold ? (
             <ActionLink href={`/coordinate/vendors/${inv.vendorId}#hold`}>Resolve the vendor hold on the vendor record</ActionLink>
           ) : null}
-          <InvoicePdfLink id={inv.id} number={inv.number} />
+          <InvoicePdfLink number={inv.number} />
         </Card>
         {issue?.notes.length ? (
           <Card>

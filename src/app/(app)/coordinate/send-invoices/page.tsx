@@ -73,7 +73,7 @@ function BatchCard({ b }: Readonly<{ b: VendorBatch }>) {
               <span className="font-semibold sm:text-right" data-numeric>
                 {dollars(i.totalCents)}
               </span>
-              <InvoicePdfLink id={i.id} number={i.number} compact />
+              <InvoicePdfLink number={i.number} compact />
             </span>
           </li>
         ))}
