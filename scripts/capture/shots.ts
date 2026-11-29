@@ -260,6 +260,7 @@ deputy("17-reporting-non-payment", 1, B, async (page) => {
 
 deputy("19-earnings-and-tax-summary", 1, B, visit("/billing/earnings"));
 deputy("19-earnings-and-tax-summary", 2, B, visit("/billing/earnings"), { target: card("Tax summary") });
+deputy("19-earnings-and-tax-summary", 3, B, visit("/billing/earnings"), { target: card("Estimated federal tax") });
 
 deputy(
   "20-ops-plans",

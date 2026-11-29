@@ -4,6 +4,7 @@ import { Chip } from "@/ui/components/Chip";
 import { MapsLink } from "@/ui/components/MapsLink";
 import { SiteContact } from "@/ui/components/ContactList";
 import { PayLabel, dollars } from "@/ui/components/PayLabel";
+import { TaxEstimateLine } from "@/ui/components/TaxEstimate";
 import { StaffingGrid } from "@/ui/components/StaffingGrid";
 import { Icon } from "@/ui/icons";
 import { keyedByContent } from "@/lib/list-keys";
@@ -64,6 +65,7 @@ export function FactsCard({ d, staff, showWatch }: Readonly<{ d: JobPageData; st
           <dd className="m-0 flex flex-col">
             <PayLabel variant="plain" totalCents={card.totalCents} rateCents={card.rateCents} upTo={{ totalCents: card.maxTotalCents, rateCents: card.maxRateCents }} />
             <span className="text-sm text-muted">For {hoursText(card.minutes)} as scheduled</span>
+            {card.mine ? <TaxEstimateLine payCents={card.totalCents} /> : null}
             <PositionRates card={card} />
           </dd>
         </div>

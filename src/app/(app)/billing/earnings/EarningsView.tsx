@@ -7,6 +7,7 @@ import { Notice } from "@/ui/components/Notice";
 import { dollars } from "@/ui/components/PayLabel";
 import { StatTile } from "@/ui/components/StatTile";
 import { Table } from "@/ui/components/Table";
+import { TaxRateSlider } from "@/ui/components/TaxEstimate";
 import { Icon } from "@/ui/icons";
 import { dateLabel, hoursText, plural } from "../../_personnel/format";
 import type { Actor } from "@/domain/actor";
@@ -15,6 +16,7 @@ import { TaxYearPicker } from "./TaxYearPicker";
 /**
  * One person's earnings: this month, this year, outstanding, year by year, and a tax summary per year with PDF and
  * CSV downloads. The person's own page and the coordinators' deputy lookup share it; the services decide access.
+ * The person's own page adds the estimated federal tax for the year shown, at the rate kept in their browser.
  */
 export async function EarningsView({ actor, userId, asked, path, back }: Readonly<{ actor: Actor; userId: string; asked: number; path: string; back: React.ReactNode }>) {
   const now = new Date();
@@ -105,6 +107,13 @@ export async function EarningsView({ actor, userId, asked, path, back }: Readonl
           </div>
         </Card>
       </div>
+
+      {self ? (
+        <Card>
+          <CardTitle>Estimated federal tax</CardTitle>
+          <TaxRateSlider earnedCents={tax.totalPaidCents + tax.unpaidBilledCents} year={data.year} />
+        </Card>
+      ) : null}
     </div>
   );
 }
