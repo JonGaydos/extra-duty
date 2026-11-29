@@ -49,9 +49,19 @@ files_path_inside() {
   named=$(realpath -ms -- "$source")
   physical=$(realpath -m -- "$source")
   real_dir=$(realpath -m -- "$dir")
+  local rest part=""
   case "$named" in
     "$dir") die "FILES_PATH is the install folder itself; give the files a folder of their own" ;;
-    "$dir"/*) echo "${named#"$dir"/}" ;;
+    "$dir"/*)
+      rest=${named#"$dir"/}
+      echo "$rest"
+      # A link on the way to the folder (storage-link in storage-link/live) stays too, so the mount still reaches it.
+      while [[ "$rest" == */* ]]; do
+        part=${part:+$part/}${rest%%/*}
+        rest=${rest#*/}
+        if [[ -L "$dir/$part" ]]; then echo "$part"; fi
+      done
+      ;;
     *) ;;
   esac
   case "$physical" in
