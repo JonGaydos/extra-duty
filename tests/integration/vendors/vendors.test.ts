@@ -149,6 +149,9 @@ describe("vendors", () => {
     const { db } = get();
     const mine = await db.transaction((tx) => listVendors(vendorUserA, tx, {}));
     expect(mine.map((v) => v.id)).toEqual([vendorA]);
+    // The agency's own fields stay with staff.
+    for (const key of ["notes", "paymentHoldReason", "minimumBillableMinutes", "invoiceSendSchedule", "emailApprovedInvoices", "requiresCurrentYearW9"]) expect(mine[0]).not.toHaveProperty(key);
+    expect(mine[0]).toMatchObject({ id: vendorA, paymentHold: false });
     expect((await db.transaction((tx) => listVendors(coordinator, tx, {}))).length).toBeGreaterThan(2);
     await expect(db.transaction((tx) => listVendors(personnel, tx, {}))).rejects.toBeInstanceOf(ForbiddenError);
   });

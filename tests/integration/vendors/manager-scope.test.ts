@@ -209,7 +209,9 @@ describe("a vendor manager's scope (owner decision 2026-11-27)", () => {
     expect(options.vendors.map((v) => v.id)).toEqual([f.vendorId]);
     expect(options.locations.every((l) => l.vendorId === f.vendorId)).toBe(true);
     expect(options.contacts.every((c) => c.vendorId === f.vendorId)).toBe(true);
-    expect((await f.run((tx) => listVendors(sergeant, tx))).map((v) => v.id)).toEqual([f.vendorId]);
+    const listed = await f.run((tx) => listVendors(sergeant, tx));
+    expect(listed.map((v) => v.id)).toEqual([f.vendorId]);
+    for (const key of ["notes", "paymentHoldReason", "minimumBillableMinutes"]) expect(listed[0]).not.toHaveProperty(key);
     await expect(f.run((tx) => detailFormOptions(deputy, tx, NOW))).rejects.toBeInstanceOf(ForbiddenError);
   });
 
