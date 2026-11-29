@@ -50,11 +50,11 @@ export async function release(): Promise<void> {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  release().then(
-    () => process.exit(0),
-    (err) => {
-      console.error("release failed:", err);
-      process.exit(1);
-    },
-  );
+  try {
+    await release();
+  } catch (err) {
+    console.error("release failed:", err);
+    process.exit(1);
+  }
+  process.exit(0);
 }

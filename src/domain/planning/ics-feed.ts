@@ -60,7 +60,7 @@ export async function revokeCalendarToken(actor: Actor, tx: Tx, now: Date = new 
 
 /** RFC 5545 text escaping. */
 function esc(v: string): string {
-  return v.replaceAll("\\", "\\\\").replaceAll(";", "\\;").replaceAll(",", "\\,").replace(/\r?\n/g, "\\n");
+  return v.replaceAll("\\", String.raw`\\`).replaceAll(";", String.raw`\;`).replaceAll(",", String.raw`\,`).replace(/\r?\n/g, String.raw`\n`);
 }
 
 /** Folds a content line at 75 octets. */

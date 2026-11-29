@@ -126,11 +126,11 @@ type ToBill = Awaited<ReturnType<typeof toBill>>;
 type History = Awaited<ReturnType<typeof billingHistory>>;
 type Methods = Array<{ id: string; name: string }>;
 
-const TABS: readonly Tab[] = ["bill", "waiting", "paid", "history"];
+const TABS: ReadonlySet<Tab> = new Set<Tab>(["bill", "waiting", "paid", "history"]);
 
 /** The asked tab, or To bill when there is something to bill (or bill later), else Waiting. */
 function pickTab(asked: Tab | undefined, hasToBill: boolean): Tab {
-  if (asked && TABS.includes(asked)) return asked;
+  if (asked && TABS.has(asked)) return asked;
   return hasToBill ? "bill" : "waiting";
 }
 

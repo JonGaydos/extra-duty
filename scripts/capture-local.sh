@@ -36,7 +36,10 @@ done
 
 export CAPTURE_BASE_URL="$url"
 # The database and signing secret are the e2e server's own, read from tests/e2e/env.ts so they are kept in one place.
-e2e_value() { "$tsx" -e "import { E2E } from './tests/e2e/env.ts'; process.stdout.write($1);"; }
+e2e_value() {
+  local expr=$1
+  "$tsx" -e "import { E2E } from './tests/e2e/env.ts'; process.stdout.write(${expr});"
+}
 CAPTURE_DATABASE_URL="$(e2e_value E2E.databaseURL)"
 BETTER_AUTH_SECRET="$(e2e_value E2E.appEnv.BETTER_AUTH_SECRET)"
 export CAPTURE_DATABASE_URL BETTER_AUTH_SECRET

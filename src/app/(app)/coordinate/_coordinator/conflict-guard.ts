@@ -20,7 +20,7 @@ export type ConflictOverrideWire = { reason: string; fingerprints: Record<string
 export function conflictGuard(s: { result: ActionResult | null; dirty: boolean; confirmed: boolean; reason: string }): { conflicts: string[]; override: ConflictOverrideWire | null } {
   const shown = !s.dirty && s.result && !s.result.ok ? s.result : null;
   const conflicts = shown ? (shown.checks ?? []).filter((c) => CONFLICT_CHECKS.has(c.check)).map((c) => c.message) : [];
-  const override = conflicts.length && s.confirmed && s.reason.trim() ? { reason: s.reason, fingerprints: { ...(shown!.fields ?? {}) } } : null;
+  const override = conflicts.length && s.confirmed && s.reason.trim() ? { reason: s.reason, fingerprints: { ...shown!.fields } } : null;
   return { conflicts, override };
 }
 

@@ -218,7 +218,7 @@ export async function createJobInSeries(actor: Actor, tx: Tx, input: JobInput, s
   if (!title) throw new ValidationError("A title is required.");
   const settings = await getSettings(tx);
   const vendor = await assertRefs(tx, input.vendorId, input.locationId, input.typeId);
-  assertTimes(input.startAt, input.endAt, input.flex ? input.flex : null);
+  assertTimes(input.startAt, input.endAt, input.flex ?? null);
   const rate = resolveRate(input.rateCents, vendor.defaultRateCents, settings.agencyDefaultRateCents);
   assertRate(rate);
   // Only a single detail made by a coordinator or admin may carry an override; a series, copy or vendor request never does.
@@ -1066,7 +1066,7 @@ function assertCanList(actor: Actor): void {
 
 /** A search on the title, description, vendor, location, or the job number ("1234" or "#1234"). */
 function textMatch(q: string): SQL | undefined {
-  const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+  const like = `%${q.replace(/[\\%_]/g, String.raw`\$&`)}%`;
   const number = /^#?(\d{1,9})$/.exec(q);
   return or(
     ilike(jobs.title, like),

@@ -32,7 +32,7 @@ export type BulkResult = { bulkId: string; summary: string; changed: Array<BulkP
 /** The most people one bulk action takes. */
 export const BULK_MAX = 500;
 const MAX_REASON = 500;
-const STAFF_ROLES: readonly StaffRole[] = ["personnel", "coordinator", "admin"];
+const STAFF_ROLES: ReadonlySet<StaffRole> = new Set<StaffRole>(["personnel", "coordinator", "admin"]);
 const ROLE_WORD: Record<string, string> = { personnel: "Personnel", coordinator: "Coordinator", admin: "Admin", vendor: "Vendor" };
 
 /** What the action needs to know once, for every person. */
@@ -55,7 +55,7 @@ async function checkAction(tx: Tx, a: BulkUserAction): Promise<Ctx> {
       return { rankName: a.rankId ? ranksById.get(a.rankId)! : null, ranks: ranksById };
     case "role":
       requireReason(a.reason);
-      if (!STAFF_ROLES.includes(a.role)) throw new ValidationError("Choose a role.");
+      if (!STAFF_ROLES.has(a.role)) throw new ValidationError("Choose a role.");
       return { ranks: ranksById };
     case "password_reset":
     case "resend_invite":

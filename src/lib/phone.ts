@@ -3,7 +3,7 @@
 /** Every digit typed, without a leading US country code when there are eleven ("+1 555 555 5555"). */
 export function phoneDigits(raw: string | null | undefined): string {
   const d = (raw ?? "").replace(/\D/g, "");
-  return d.length === 11 && d[0] === "1" ? d.slice(1) : d;
+  return d.length === 11 && d.startsWith("1") ? d.slice(1) : d;
 }
 
 /** Up to ten digits with dashes after the third and sixth, as far as they go: "555", "555-5", "555-555-5555". */
@@ -41,7 +41,7 @@ export function formatPhoneInput(prev: string, next: string, cursor: number): { 
   }
   let all = raw.replace(/\D/g, "");
   let n = raw.slice(0, cur).replace(/\D/g, "").length;
-  if (all.length === 11 && all[0] === "1") {
+  if (all.length === 11 && all.startsWith("1")) {
     all = all.slice(1);
     n = Math.max(0, n - 1);
   }

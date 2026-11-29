@@ -105,7 +105,7 @@ function FourWeeks({
           <span className="size-3 rounded-xs border-2 border-dashed border-warning-strong" /> Day off
         </span>
       </p>
-      {exceptions.filter((e) => e.date >= today).length > 0 ? (
+      {exceptions.some((e) => e.date >= today) ? (
         <ul className="m-0 flex list-none flex-col divide-y divide-divider p-0">
           {exceptions
             .filter((e) => e.date >= today)

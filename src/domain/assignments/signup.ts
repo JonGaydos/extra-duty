@@ -173,8 +173,8 @@ export async function takeOverOffered(
   const g = giveawayId ? open.find((x) => x.id === giveawayId) : open[0];
   if (!g || (!giveawayId && held.length <= position.count)) return false;
   const [giver] = await tx.select().from(assignments).where(eq(assignments.id, g.assignmentId));
-  const names = new Map(
-    (await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, [giver.userId, taker.userId]))).map((u) => [u.id, u.name]),
+  const names = new Map<string, string>(
+    (await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, [giver.userId, taker.userId]))).map((u): [string, string] => [u.id, u.name]),
   );
   const takerName = names.get(taker.userId) ?? "Another deputy";
   const giverName = names.get(giver.userId) ?? "the deputy";

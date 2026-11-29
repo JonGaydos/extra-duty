@@ -30,7 +30,7 @@ export type OpsPlanSummary = {
 
 export type LibraryFilter = { text?: string; vendorId?: string; year?: number; location?: string };
 
-const escapeLike = (s: string) => `%${s.replace(/[\\%_]/g, "\\$&")}%`;
+const escapeLike = (s: string) => `%${s.replace(/[\\%_]/g, String.raw`\$&`)}%`;
 
 const summaryColumns = {
   opsPlanId: opsPlans.id,

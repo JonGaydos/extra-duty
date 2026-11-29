@@ -205,7 +205,7 @@ export function guardGoogleWheel(map: GMap, el: HTMLElement, onBlockedWheel: () 
 
 /** Keeps the map's zoom level on its element (`data-zoom`) and its type (`data-map-type`), for tests and styles. */
 export function markGoogle(map: GMap, el: HTMLElement): void {
-  const set = () => el.setAttribute("data-zoom", String(map.getZoom() ?? ""));
+  const set = () => (el.dataset.zoom = String(map.getZoom() ?? ""));
   map.addListener("zoom_changed", set);
   set();
 }

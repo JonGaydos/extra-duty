@@ -20,7 +20,10 @@ chmod 700 "$P"
 
 pg_running() { "$PG_BIN/pg_ctl" status -D "$PG_DATA" >/dev/null 2>&1; }
 # Installed tools only: a missing one stops with a hint instead of being downloaded.
-need() { [[ -x "$ROOT/node_modules/.bin/$1" ]] || { echo "$1 is not installed; run npm install first." >&2; exit 1; }; }
+need() {
+  local tool=$1
+  [[ -x "$ROOT/node_modules/.bin/$tool" ]] || { echo "$tool is not installed; run npm install first." >&2; exit 1; }
+}
 app_running() { [[ -f "$APP_PID" ]] && kill -0 "$(cat "$APP_PID")" 2>/dev/null; }
 
 make_env() {

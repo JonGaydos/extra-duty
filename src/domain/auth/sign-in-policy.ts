@@ -31,7 +31,7 @@ export const SESSION_BLOCK_MESSAGES: Record<SessionBlock, string> = {
 export function normalizeEmail(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const email = value.trim().toLowerCase();
-  return email ? email : null;
+  return email || null;
 }
 
 /**
@@ -122,7 +122,7 @@ export async function loadActiveActor(tx: Tx, userId: string): Promise<Actor | n
     .select({ id: users.id, role: users.role, rankId: users.rankId, active: users.active, lockedAt: users.lockedAt })
     .from(users)
     .where(eq(users.id, userId));
-  if (!u || !u.active || u.lockedAt) return null;
+  if (!u?.active || u.lockedAt) return null;
   let vendorId: string | null = null;
   if (u.role === "vendor") {
     const [vu] = await tx

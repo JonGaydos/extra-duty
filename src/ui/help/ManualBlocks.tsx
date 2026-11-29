@@ -75,7 +75,7 @@ function Shot({ alt, src, ctx }: Readonly<{ alt: string; src: string; ctx: Ctx }
   const size = ctx.sizes[key];
   const twin = desktopVariant(key);
   const twinSize = twin ? ctx.sizes[twin] : undefined;
-  const phone = /-phone\.webp$/.test(key);
+  const phone = key.endsWith("-phone.webp");
   const frame = "block h-auto rounded-md border border-line bg-surface";
   const img = (
     // eslint-disable-next-line @next/next/no-img-element -- served by our own route with a role check, sized from the manifest

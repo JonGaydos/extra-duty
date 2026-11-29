@@ -134,11 +134,11 @@ function commonMatches(r: PaymentFilterRow, f: PaymentFilters): boolean {
 }
 
 /** Statuses that bring in a list of their own instead of narrowing the board. */
-const OWN_LISTS: readonly PaymentStatusFilter[] = ["scheduled", "not_confirmed"];
+const OWN_LISTS: ReadonlySet<PaymentStatusFilter> = new Set<PaymentStatusFilter>(["scheduled", "not_confirmed"]);
 
 /** An unpaid invoice on the board (someone's turn). */
 export function matchesBoardRow(r: PaymentFilterRow, f: PaymentFilters): boolean {
-  const board = f.statuses.filter((s) => !OWN_LISTS.includes(s));
+  const board = f.statuses.filter((s) => !OWN_LISTS.has(s));
   // Only lists of their own chosen (Scheduled to send, Vendor not confirmed): those lists alone.
   if (f.statuses.length && !board.length) return false;
   if (board.length && !board.some((s) => statusMatches(r, s))) return false;

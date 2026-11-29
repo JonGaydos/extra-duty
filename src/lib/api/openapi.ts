@@ -80,7 +80,7 @@ export function openApiDocument(): Json {
   const paths: Record<string, Json> = {};
   for (const def of allRoutes()) {
     const p = `/api/v1${def.path}`;
-    paths[p] = { ...(paths[p] ?? {}), [def.method.toLowerCase()]: operation(def) };
+    paths[p] = { ...paths[p], [def.method.toLowerCase()]: operation(def) };
   }
   return {
     openapi: "3.1.0",

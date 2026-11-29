@@ -177,7 +177,7 @@ function instant(t: IcsTime, tzid: string | null): Date {
   if (t.isDate) return agencyInstant(t.year, t.month, t.day, 0, 0);
   if (t.zone === ICAL.Timezone.localTimezone) {
     const zone = ianaZone(tzid);
-    if (zone) return new Date(new TZDate(t.year, t.month - 1, t.day, t.hour, t.minute, t.second, 0, zone).getTime());
+    if (zone) return new Date(new TZDate(t.year, t.month - 1, t.day, t.hour, t.minute, t.second, 0, zone));
     return agencyInstant(t.year, t.month, t.day, t.hour, t.minute);
   }
   return t.toJSDate();

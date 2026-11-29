@@ -44,7 +44,7 @@ export function resolveFilters(p: Params, prefs: FilterPrefs, view: { personal: 
   const explicit = one(p.f) === "1" || KEYS.some((k) => p[k] !== undefined && one(p[k]) !== "");
   let f: DetailFilters;
   if (explicit) f = filtersFromParams(p);
-  else f = { ...(prefs.remember && prefs.filters ? prefs.filters : { ...NO_FILTERS, mine: prefs.mine }), ...(prefs.personal ?? {}) };
+  else f = { ...(prefs.remember && prefs.filters ? prefs.filters : { ...NO_FILTERS, mine: prefs.mine }), ...prefs.personal };
   return view.personal ? f : sharedOnly(f);
 }
 

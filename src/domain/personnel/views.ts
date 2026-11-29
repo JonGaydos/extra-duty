@@ -97,7 +97,7 @@ export type JobCard = {
   seriesId: string | null;
 };
 
-const LIVE: AssignmentStatus[] = ["pending_short", "signed_up", "backup", "billed", "paid", "late_canceled", "no_show"];
+const LIVE: ReadonlySet<AssignmentStatus> = new Set<AssignmentStatus>(["pending_short", "signed_up", "backup", "billed", "paid", "late_canceled", "no_show"]);
 
 function released(job: Pick<Job, "state" | "held" | "releaseAt">, now: Date): boolean {
   return isReleased(job, now);
@@ -168,7 +168,7 @@ export async function loadJobCards(actor: Actor, tx: Tx, rows: Job[], now: Date 
         };
       });
     const openSpots = positions.reduce((n, p) => n + Math.max(0, p.count - p.filled), 0);
-    const mineRow = people.find((a) => a.jobId === job.id && a.userId === actor.userId && LIVE.includes(a.status));
+    const mineRow = people.find((a) => a.jobId === job.id && a.userId === actor.userId && LIVE.has(a.status));
     const isReleased = released(job, now);
     const availability = cardAvailability(job, now, isReleased, openSpots);
     const span = { startAt: job.startAt, endAt: job.endAt };

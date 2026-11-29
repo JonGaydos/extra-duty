@@ -44,11 +44,11 @@ export type VendorInput = {
   requiresCurrentYearW9?: boolean;
 };
 
-const SCHEDULES: readonly SendSchedule[] = ["immediate", "weekly", "every_2_weeks", "monthly"];
+const SCHEDULES: ReadonlySet<SendSchedule> = new Set<SendSchedule>(["immediate", "weekly", "every_2_weeks", "monthly"]);
 
 function cleanText(v: string | null | undefined): string | null {
   const t = v?.trim();
-  return t ? t : null;
+  return t || null;
 }
 
 function cleanEmails(list: string[]): string[] {
@@ -132,7 +132,7 @@ function requiredName(raw: string): string {
 /** Adds the invoice send schedule and the approved-invoice email choice to the patch, when given and valid. */
 function setInvoiceOptions(patch: Partial<typeof vendors.$inferInsert>, input: Partial<VendorInput>): void {
   if (input.invoiceSendSchedule !== undefined) {
-    if (input.invoiceSendSchedule !== null && !SCHEDULES.includes(input.invoiceSendSchedule)) throw new ValidationError("Choose when invoices are sent.");
+    if (input.invoiceSendSchedule !== null && !SCHEDULES.has(input.invoiceSendSchedule)) throw new ValidationError("Choose when invoices are sent.");
     patch.invoiceSendSchedule = input.invoiceSendSchedule;
   }
   if (input.emailApprovedInvoices !== undefined) {

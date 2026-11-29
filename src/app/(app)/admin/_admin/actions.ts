@@ -59,7 +59,7 @@ import { saveGroup } from "./settings-save";
 /** Server actions for the Management screens: each checks the person, calls one service and reports back. */
 
 const blank = (v: string | undefined) => (v ?? "").trim() || null;
-const STAFF_ROLES: readonly Role[] = ["admin", "coordinator", "personnel"];
+const STAFF_ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "coordinator", "personnel"]);
 
 // Users
 
@@ -67,7 +67,7 @@ export type UserFields = { name: string; email: string; phone: string; role: Rol
 
 export async function inviteUserAction(input: UserFields & { qualificationIds: string[] }): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    if (!STAFF_ROLES.includes(input.role)) throw new ValidationError("Choose a role.");
+    if (!STAFF_ROLES.has(input.role)) throw new ValidationError("Choose a role.");
     const u = await createUser(actor, tx, {
       name: input.name,
       email: input.email,
@@ -83,7 +83,7 @@ export async function inviteUserAction(input: UserFields & { qualificationIds: s
 
 export async function updateUserAction(input: Omit<UserFields, "email"> & { id: string }): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    if (!STAFF_ROLES.includes(input.role)) throw new ValidationError("Choose a role.");
+    if (!STAFF_ROLES.has(input.role)) throw new ValidationError("Choose a role.");
     await updateUser(actor, tx, input.id, { name: input.name, phone: blank(input.phone), role: input.role, rankId: blank(input.rankId), badgeNumber: blank(input.badgeNumber) });
     return { ok: true, message: "Account saved." };
   });
@@ -316,12 +316,12 @@ export async function deleteSeasonAction(id: string): Promise<ActionResult> {
 
 // Settings
 
-const MANAGEMENT_GROUPS: readonly string[] = [...PAGE_GROUPS, "agency", "access-review"];
+const MANAGEMENT_GROUPS: ReadonlySet<string> = new Set<string>([...PAGE_GROUPS, "agency", "access-review"]);
 
 export async function saveSettingsAction(slug: string, values: GroupValues): Promise<ActionResult> {
   return act(async (actor, tx) => {
     assertCan(actor, "settings.update.rules");
-    if (!MANAGEMENT_GROUPS.includes(slug)) throw new ValidationError("Unknown settings group.");
+    if (!MANAGEMENT_GROUPS.has(slug)) throw new ValidationError("Unknown settings group.");
     return saveGroup(actor, tx, GROUPS[slug as keyof typeof GROUPS], values);
   });
 }

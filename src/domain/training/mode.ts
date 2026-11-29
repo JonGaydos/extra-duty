@@ -10,7 +10,7 @@ import { ValidationError } from "@/domain/errors";
 export { type DataMode } from "@/db/client";
 
 export type PracticeRole = "deputy" | "coordinator" | "admin" | "vendor";
-const PRACTICE_ROLES: readonly PracticeRole[] = ["deputy", "coordinator", "admin", "vendor"];
+const PRACTICE_ROLES: ReadonlySet<PracticeRole> = new Set<PracticeRole>(["deputy", "coordinator", "admin", "vendor"]);
 export const PRACTICE_ROLE_LABELS: Record<PracticeRole, string> = { deputy: "Deputy", coordinator: "Coordinator", admin: "Admin", vendor: "Vendor" };
 
 /** The demo account each practice role signs in as, in the training database (created by the demo seed). */
@@ -69,7 +69,7 @@ export async function switchMode(user: Actor, tx: Tx, sessionId: string, mode: D
   let role: PracticeRole | null = null;
   if (mode === "training") {
     if (!trainingConfigured()) throw new ValidationError("Training mode is not set up on this site.");
-    if (!practiceRole || !PRACTICE_ROLES.includes(practiceRole)) throw new ValidationError("Choose a role to practice as.");
+    if (!practiceRole || !PRACTICE_ROLES.has(practiceRole)) throw new ValidationError("Choose a role to practice as.");
     const demo = await runnerFor("training")((ttx) => practiceActor(ttx, practiceRole));
     if (!demo) throw new ValidationError("The training data is not loaded yet. Try again after the nightly reset, or ask an admin.");
     role = practiceRole;

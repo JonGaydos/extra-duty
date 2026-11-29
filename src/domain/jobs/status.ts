@@ -38,7 +38,7 @@ const WORKED = new Set<StatusAssignment["status"]>(["signed_up", "billed", "paid
 function billingStatus(staff: StatusAssignment[], invoices: StatusInvoice[]): JobDisplayStatus {
   const byAssignment = new Map(invoices.map((i) => [i.assignmentId, i.status]));
   const statuses = staff.map((a) => byAssignment.get(a.id));
-  if (statuses.some((s) => s === undefined)) return "ready_to_bill";
+  if (statuses.includes(undefined)) return "ready_to_bill";
   return statuses.every((s) => s === "paid" || s === "written_off") ? "closed" : "billed";
 }
 

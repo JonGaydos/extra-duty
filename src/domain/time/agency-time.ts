@@ -39,7 +39,7 @@ export function agencyInstant(
   minute: number,
 ): Date {
   const z = new TZDate(year, month - 1, day, hour, minute, 0, 0, AGENCY_TZ);
-  return new Date(z.getTime());
+  return new Date(z);
 }
 
 /** Whole minutes from start to end (elapsed time, so DST changes count). */

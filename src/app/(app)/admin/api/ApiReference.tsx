@@ -21,7 +21,7 @@ function typeOf(s: Schema | undefined): string {
   if (!s) return "any";
   if (s.enum) return s.enum.map(String).join(" or ");
   if (s.anyOf) return [...new Set(s.anyOf.map(typeOf).filter((t) => t !== "null"))].join(" or ") || "any";
-  const t = Array.isArray(s.type) ? s.type.filter((x) => x !== "null")[0] : s.type;
+  const t = Array.isArray(s.type) ? s.type.find((x) => x !== "null") : s.type;
   if (s.format === "binary") return "file";
   switch (t) {
     case "string":

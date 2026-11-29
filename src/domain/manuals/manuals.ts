@@ -89,7 +89,7 @@ export function helpImageUrl(src: string): string | null {
 
 /** The desktop shot that may stand beside a phone shot ("x-1-phone.webp" and "x-1-desktop.webp"). */
 export function desktopVariant(src: string): string | null {
-  return /-phone\.webp$/.test(src) ? src.replace(/-phone\.webp$/, "-desktop.webp") : null;
+  return src.endsWith("-phone.webp") ? `${src.slice(0, -"-phone.webp".length)}-desktop.webp` : null;
 }
 
 export type ShotRecord = { file: string; source: "staging" | "training"; role: string; path: string; size: "phone" | "desktop"; width: number; height: number };

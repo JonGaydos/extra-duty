@@ -63,7 +63,7 @@ export function quietHoursEnd(q: { enabled: boolean; startTime: string; endTime:
 /** Registers a browser push subscription for the actor. A known endpoint is moved to the actor (shared device). */
 export async function subscribePush(actor: Actor, tx: Tx, subscription: PushSubscriptionJSON, userAgent?: string): Promise<void> {
   const { endpoint, keys } = subscription;
-  if (!endpoint || !/^https:\/\//.test(endpoint)) throw new ValidationError("This push subscription is not valid.");
+  if (!endpoint || !endpoint.startsWith("https://")) throw new ValidationError("This push subscription is not valid.");
   if (!keys?.p256dh || !keys.auth) throw new ValidationError("This push subscription is not valid.");
   const [after] = await tx
     .insert(pushSubscriptions)

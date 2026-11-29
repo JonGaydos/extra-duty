@@ -191,6 +191,29 @@ function csvValue(v: unknown): string {
   return csvCell(JSON.stringify(v) ?? "");
 }
 
+/** One table's export text, page by page, read as the zip writer reaches it. */
+async function* tableChunks(tx: Tx, e: ReturnType<typeof entity>, format: "json" | "csv"): AsyncGenerator<string> {
+  const keys = Object.keys(e.columns);
+  if (format === "csv") yield keys.map((k) => e.columns[k].name).join(",") + "\r\n";
+  else yield "[";
+  let after: string | undefined;
+  let first = true;
+  // Sequential: each page starts after the last id of the one before.
+  for (;;) {
+    const rows = await page(tx, e, [], after, EXPORT_PAGE);
+    if (rows.length === 0) break;
+    const text =
+      format === "csv"
+        ? rows.map((r) => keys.map((k) => csvValue(r[k])).join(",") + "\r\n").join("")
+        : rows.map((r, i) => `${first && i === 0 ? "" : ","}\n${JSON.stringify(r)}`).join("");
+    first = false;
+    yield text;
+    after = String(rows.at(-1)!.id);
+    if (rows.length < EXPORT_PAGE) break;
+  }
+  if (format === "json") yield "\n]\n";
+}
+
 /**
  * Every exported table as text, one file at a time: `[name, chunks]`. JSON files are arrays of rows; CSV files
  * have a header of database column names. Rows are read in pages of 1,000 inside the caller's transaction.
@@ -199,29 +222,7 @@ function csvValue(v: unknown): string {
 export function* exportTables(actor: Actor, tx: Tx, format: "json" | "csv"): Generator<{ name: string; chunks: AsyncIterable<string> | Iterable<string> }> {
   assertCan(actor, "data.readAll");
   for (const name of EXPORT_TABLES) {
-    const e = entity(name);
-    async function* chunks(): AsyncGenerator<string> {
-      const keys = Object.keys(e.columns);
-      if (format === "csv") yield keys.map((k) => e.columns[k].name).join(",") + "\r\n";
-      else yield "[";
-      let after: string | undefined;
-      let first = true;
-      // Sequential: each page starts after the last id of the one before.
-      for (;;) {
-        const rows = await page(tx, e, [], after, EXPORT_PAGE);
-        if (rows.length === 0) break;
-        const text =
-          format === "csv"
-            ? rows.map((r) => keys.map((k) => csvValue(r[k])).join(",") + "\r\n").join("")
-            : rows.map((r, i) => `${first && i === 0 ? "" : ","}\n${JSON.stringify(r)}`).join("");
-        first = false;
-        yield text;
-        after = String(rows.at(-1)!.id);
-        if (rows.length < EXPORT_PAGE) break;
-      }
-      if (format === "json") yield "\n]\n";
-    }
-    yield { name: `${name}.${format}`, chunks: chunks() };
+    yield { name: `${name}.${format}`, chunks: tableChunks(tx, entity(name), format) };
   }
   yield {
     name: "files.txt",

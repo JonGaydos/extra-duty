@@ -105,7 +105,7 @@ export type CalEntry = {
 const MAX_CAL_ENTRIES = 2000;
 
 const LIVE = ["pending_short", "signed_up", "backup", "billed", "paid", "late_canceled", "no_show"] as const;
-const FILLING = ["signed_up", "pending_short", "billed", "paid", "no_show"];
+const FILLING = new Set(["signed_up", "pending_short", "billed", "paid", "no_show"]);
 
 const isStaff = (a: Actor) => a.role === "coordinator" || a.role === "admin";
 
@@ -170,7 +170,7 @@ type EntryFacts = {
 /** A spot the person could still take: as the job card counts it, a pending shorter shift does not hold a spot. */
 function openForThem(job: typeof jobs.$inferSelect, needed: number, on: Array<{ status: string }>, mine: boolean, status: CalStatus, now: Date): boolean {
   if (mine || job.startAt.getTime() <= now.getTime() || status === "not_released" || status === "canceled" || status === "requested") return false;
-  const taken = on.filter((p) => p.status !== "pending_short" && FILLING.includes(p.status)).length;
+  const taken = on.filter((p) => p.status !== "pending_short" && FILLING.has(p.status)).length;
   return needed - taken > 0;
 }
 
@@ -222,7 +222,7 @@ export async function calendarEntries(actor: Actor, tx: Tx, range: DetailRange, 
     const mine = !!own;
     const positions = posRows.filter((p) => p.jobId === job.id);
     const needed = positions.reduce((n, p) => n + p.count, 0);
-    const filled = on.filter((p) => FILLING.includes(p.status)).length;
+    const filled = on.filter((p) => FILLING.has(p.status)).length;
     const status = calStatus(job, needed, filled, now);
 
     if (!keptByFilters(f, q, job, { vendorTypeId: vendor?.typeId, vendorName: vendor?.name ?? "", locationName, on, mine, status })) continue;

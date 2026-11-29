@@ -201,8 +201,8 @@ function BulkPreview({
  */
 export function BulkEdit({ jobIds, types, defaultTypeId, onDone }: Readonly<{ jobIds: string[]; types: Option[]; defaultTypeId: string; onDone: () => void }>) {
   const [rate, setRate] = useState("");
-  const [startTime, setStart] = useState("");
-  const [endTime, setEnd] = useState("");
+  const [startTime, setStartTime] = useState("");
+  const [endTime, setEndTime] = useState("");
   const [changeDescription, setChangeDescription] = useState(false);
   const [description, setDescription] = useState("");
   const [changePositions, setChangePositions] = useState(false);
@@ -250,10 +250,10 @@ export function BulkEdit({ jobIds, types, defaultTypeId, onDone }: Readonly<{ jo
           <Input inputMode="decimal" value={rate} onChange={(e) => touch(setRate)(e.target.value)} placeholder="Keep" />
         </FormField>
         <FormField label="New start time">
-          <Input type="time" value={startTime} onChange={(e) => touch(setStart)(e.target.value)} />
+          <Input type="time" value={startTime} onChange={(e) => touch(setStartTime)(e.target.value)} />
         </FormField>
         <FormField label="New end time">
-          <Input type="time" value={endTime} onChange={(e) => touch(setEnd)(e.target.value)} />
+          <Input type="time" value={endTime} onChange={(e) => touch(setEndTime)(e.target.value)} />
         </FormField>
       </div>
       <label className="flex min-h-11 items-center gap-2">

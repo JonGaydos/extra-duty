@@ -588,8 +588,10 @@ export function buildDemoData(today: Date): DemoData {
         assign(b, 0, "canceled", undefined, { removalReason: "Detail canceled" });
         assign(b, 0, "canceled", undefined, { removalReason: "Detail canceled" });
         const canceledAt = new Date(today.getTime() - 5 * DAY);
-        d.audit.push({ action: "job.cancel", entityType: "job", entityId: b.job.id, actorUserId: coordinator2.id, at: canceledAt, reason: "Vendor asked to cancel", before: { state: "scheduled" }, after: { state: "canceled" } });
-        d.audit.push({ action: "job.reactivate", entityType: "job", entityId: b.job.id, actorUserId: coordinator.id, at: new Date(canceledAt.getTime() + DAY), reason: "Vendor confirmed the event is back on", before: { state: "canceled" }, after: { state: "scheduled" } });
+        d.audit.push(
+          { action: "job.cancel", entityType: "job", entityId: b.job.id, actorUserId: coordinator2.id, at: canceledAt, reason: "Vendor asked to cancel", before: { state: "scheduled" }, after: { state: "canceled" } },
+          { action: "job.reactivate", entityType: "job", entityId: b.job.id, actorUserId: coordinator.id, at: new Date(canceledAt.getTime() + DAY), reason: "Vendor confirmed the event is back on", before: { state: "canceled" }, after: { state: "scheduled" } },
+        );
         return b;
       }
       case "confidential": {

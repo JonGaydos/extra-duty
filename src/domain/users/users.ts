@@ -16,7 +16,7 @@ import { parseLastDay, signupsAfter, unbilledWork, unpaidInvoices, type Departur
 
 export type User = typeof users.$inferSelect;
 
-const ROLES: readonly Role[] = ["admin", "coordinator", "personnel", "vendor"];
+const ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "coordinator", "personnel", "vendor"]);
 
 export type CreateUserInput = {
   email: string;
@@ -64,7 +64,7 @@ export async function createUser(actor: Actor, tx: Tx, input: CreateUserInput): 
   if (!email) throw new ValidationError("Email is required.");
   const name = input.name.trim();
   if (!name) throw new ValidationError("Name is required.");
-  if (!ROLES.includes(input.role)) throw new ValidationError("Role is not valid.");
+  if (!ROLES.has(input.role)) throw new ValidationError("Role is not valid.");
   assertCanTouchRole(actor, input.role);
   const [dup] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
   if (dup) throw new ValidationError("An account with this email already exists.");
@@ -129,7 +129,7 @@ export async function updateUser(actor: Actor, tx: Tx, id: string, input: Update
     patch.name = name;
   }
   if (input.role !== undefined) {
-    if (!ROLES.includes(input.role)) throw new ValidationError("Role is not valid.");
+    if (!ROLES.has(input.role)) throw new ValidationError("Role is not valid.");
     assertCanTouchRole(actor, input.role);
     if (before.role === "admin" && input.role !== "admin" && before.active) await assertAnotherAdmin(tx, id);
     patch.role = input.role;

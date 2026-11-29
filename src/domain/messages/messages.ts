@@ -287,7 +287,7 @@ export async function listInbox(actor: Actor, tx: Tx, filter: { text?: string; u
   if (filter.unreadOnly) conds.push(isNull(messageRecipients.readAt));
   const text = filter.text?.trim().slice(0, 200);
   if (text) {
-    const like = `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+    const like = `%${text.replace(/[\\%_]/g, String.raw`\$&`)}%`;
     conds.push(or(ilike(messages.subject, like), ilike(messages.body, like))!);
   }
   const rows = await tx

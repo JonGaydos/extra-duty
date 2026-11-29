@@ -54,7 +54,7 @@ export async function seedBuiltInReports(tx: Tx): Promise<void> {
   // Sequential: reads and writes in this transaction.
   for (const r of BUILT_IN_REPORTS) {
     validateSavedSpec(r.spec);
-    const spec = JSON.parse(JSON.stringify(r.spec)) as Record<string, unknown>;
+    const spec = structuredClone(r.spec) as Record<string, unknown>;
     const [stored] = await tx.select().from(savedReports).where(and(eq(savedReports.builtIn, true), eq(savedReports.name, r.name)));
     if (!stored) {
       await tx.insert(savedReports).values({ name: r.name, spec, builtIn: true, ownerUserId: null }).onConflictDoNothing();
