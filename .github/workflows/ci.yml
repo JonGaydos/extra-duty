@@ -77,7 +77,7 @@ jobs:
             BASE_SHA=$(git rev-list --max-parents=0 HEAD | tail -n 1)
           fi
           base=$(git merge-base "$BASE_SHA" HEAD)
-          added=$(git log -p -U0 --format= "$base..HEAD" | grep '^+' | grep -v '^+++' || true)
+          added=$(git log -p -U0 --cc --format= "$base..HEAD" | grep '^+' | grep -v '^+++' || true)
           messages=$(git log --format='%an %ae%n%B' "$base..HEAD")
           # Lines of $1 that match the extended pattern $2, ignoring case, after the allowed identity is removed.
           count() { printf '%s\n' "$1" | sed -E "$strip" | grep -c -i -E "$2" || true; }

@@ -32,27 +32,42 @@ looks_like_app() {
   [[ -f "$dir/docker-compose.yml" && -f "$dir/Dockerfile" && -f "$dir/package.json" ]] && grep -q '"name": *"extra-duty"' "$dir/package.json"
 }
 
-# Every link inside the install on the way to a path (relative to it), as resolving it meets them: storage-link in
-# storage-link/live, and links reached through a link (storage-link -> mount-alias -> store). They stay, so the files
-# mount still reaches its folder after the update.
+# Every link inside the install on the way to a path (relative to it), as the kernel meets them when it resolves the
+# path one part at a time: storage-link in storage-link/live, links reached through a link (storage-link ->
+# mount-alias -> store), and the links and folders a ".." step passes back through. They stay, so the files mount
+# still reaches its folder after the update. The walked part never holds a link, so ".." on it is the real parent.
 links_on_path() {
-  local dir=$1 path=$2 hops walked remainder part link next
-  for ((hops = 0; hops < 40; hops++)); do
-    walked="" remainder=$path next=""
-    while [[ -n "$remainder" ]]; do
-      part=${remainder%%/*}
-      if [[ "$remainder" == */* ]]; then remainder=${remainder#*/}; else remainder=""; fi
-      walked=${walked:+$walked/}$part
-      if [[ -L "$dir/$walked" ]]; then
+  local dir=$1 rest=$2 walked="" part here link hops=0
+  while [[ -n "$rest" ]]; do
+    part=${rest%%/*}
+    if [[ "$rest" == */* ]]; then rest=${rest#*/}; else rest=""; fi
+    case "$part" in
+      "" | .) continue ;;
+      ..)
+        # Above the install is not the install's to keep. The folder a ".." leaves must stay for the path to resolve.
+        [[ -n "$walked" ]] || return 0
         echo "$walked"
-        link=$(readlink -- "$dir/$walked")
-        [[ "$link" == /* ]] || link="$dir/$(dirname -- "$walked")/$link"
-        next=$(realpath -ms -- "$link${remainder:+/$remainder}")
-        break
-      fi
-    done
-    [[ "$next" == "$dir"/* ]] || return 0
-    path=${next#"$dir"/}
+        if [[ "$walked" == */* ]]; then walked=${walked%/*}; else walked=""; fi
+        continue
+        ;;
+      *) ;;
+    esac
+    here=${walked:+$walked/}$part
+    if [[ ! -L "$dir/$here" ]]; then
+      walked=$here
+      continue
+    fi
+    hops=$((hops + 1))
+    if ((hops > 40)); then return 0; fi
+    echo "$here"
+    link=$(readlink -- "$dir/$here")
+    if [[ "$link" == /* ]]; then
+      [[ "$link" == "$dir" || "$link" == "$dir"/* ]] || return 0
+      walked=""
+      link=${link#"$dir"}
+      link=${link#/}
+    fi
+    rest=$link${rest:+/$rest}
   done
 }
 

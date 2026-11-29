@@ -117,6 +117,20 @@ describe("scripts/update.sh with links", () => {
     expect(readFileSync(join(install, "storage-link/live/w9.bin"), "utf8")).toBe("kept\n");
   });
 
+  test("keeps a link that a .. step in another link's target passes back through", () => {
+    makeInstall();
+    // storage-link -> alias/../store, and alias -> nested/deep, so storage-link/live is nested/store/live.
+    put(install, { "nested/store/live/w9.bin": "kept\n", "nested/deep/.keep": "" });
+    symlinkSync("nested/deep", join(install, "alias"));
+    symlinkSync("alias/../store", join(install, "storage-link"));
+    setFilesMount(join(install, "storage-link/live"));
+    const r = run(["--yes", "--source", makeTarball({})]);
+    expect(r.code, r.out).toBe(0);
+    expect(readlinkSync(join(install, "alias"))).toBe("nested/deep");
+    expect(readlinkSync(join(install, "storage-link"))).toBe("alias/../store");
+    expect(readFileSync(join(install, "storage-link/live/w9.bin"), "utf8")).toBe("kept\n");
+  });
+
   test("replaces a link the release points elsewhere, even when both targets hold the same bytes", () => {
     makeInstall();
     put(install, { "assets/old.css": "same\n" });
