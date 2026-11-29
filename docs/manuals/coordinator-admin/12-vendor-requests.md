@@ -9,4 +9,4 @@
 
    ![A vendor request](../images/coordinator-admin/12-vendor-requests-2-desktop.webp)
 
-A request for several dates is approved together. Vendors can change a request until you decide.
+A request for several dates shows once in the list, at its first date. Its **Vendor request** card lists every date in the request, each with its times and the vendor total when full, and the total for all the dates. Choose a date to open it. The whole request is approved or declined together. Vendors can change a request until you decide.
