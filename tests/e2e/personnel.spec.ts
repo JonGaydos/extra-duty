@@ -4,6 +4,7 @@ import { Client } from "pg";
 import { laterLocalInput } from "./clock";
 import { E2E, E2E_EXTRA_USERS } from "./env";
 import { FIXTURE, WARNING_TEXT } from "./personnel-fixtures";
+import { VENDOR } from "./vendor-fixtures";
 import { signInAs } from "./session";
 
 const PHONE = { width: 390, height: 844 };
@@ -265,8 +266,10 @@ test("vendors are sent to their own pages and coordinators get the staff invoice
   await signInAs(context, "vendor");
   await page.goto("/home");
   await expect(page).not.toHaveURL(/\/home$/);
-  await page.goto(`/jobs/${await jobId(FIXTURE.openJob)}`);
-  await expect(page).not.toHaveURL(/\/jobs\//);
+  // Another vendor's detail is not found at the same address; the vendor's own detail opens on its vendor page.
+  expect((await page.goto(`/jobs/${await jobId(FIXTURE.openJob)}`))?.status()).toBe(404);
+  await page.goto(`/jobs/${await jobId(VENDOR.filledJob)}`);
+  await expect(page).toHaveURL(/\/vendor\/details\/\d+$/);
   await page.goto(`/invoices/${await invoiceId(FIXTURE.invoicedJob)}`);
   await expect(page).toHaveURL(/\/vendor\/invoices$/);
   await context.clearCookies();

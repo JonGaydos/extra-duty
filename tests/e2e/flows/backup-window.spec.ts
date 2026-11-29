@@ -40,7 +40,7 @@ test("give away, backup window, backup takes over", async ({ agency, session, ma
 
     const since = mail.mark();
     await clock.deliver();
-    await mail.waitFor({ to: kai.email, subject: `Spot available: #${job.number} ${title}`, since });
+    await mail.waitFor({ to: kai.email, subject: `A spot on Detail #${job.number} ${title} is yours if you want it`, since });
     expect(mail.find({ to: noor.email, since })).toHaveLength(0);
 
     await second.reload();
@@ -57,7 +57,7 @@ test("give away, backup window, backup takes over", async ({ agency, session, ma
     const since = mail.mark();
     await clock.tick("backup-offer", new Date(offer.ends_at.getTime() + 60_000));
     await clock.deliver();
-    await mail.waitFor({ to: noor.email, subject: `Spot available: #${job.number} ${title}`, since });
+    await mail.waitFor({ to: noor.email, subject: `A spot on Detail #${job.number} ${title} is yours if you want it`, since });
 
     await first.reload();
     await expect(first.getByRole("button", { name: "Take the open spot" })).toHaveCount(0);
