@@ -154,6 +154,26 @@ describe("scripts/update.sh with links", () => {
     expect(statSync(join(install, "a/b")).isDirectory()).toBe(true);
   });
 
+  test("a folder named with a leading = is kept with all it holds, like any other files folder", () => {
+    makeInstall();
+    put(install, { "=uploads/w9.bin": "kept\n" });
+    setFilesMount(join(install, "=uploads"));
+    const r = run(["--yes", "--source", makeTarball({ "=uploads/w9.bin": "release\n" })]);
+    expect(r.code, r.out).toBe(0);
+    expect(readFileSync(join(install, "=uploads/w9.bin"), "utf8")).toBe("kept\n");
+  });
+
+  test("refuses a release file in place of a folder the files path passes through", () => {
+    makeInstall();
+    mkdirSync(join(install, "a/b"), { recursive: true });
+    put(install, { "a/files/w9.bin": "kept\n" });
+    setFilesMount(`${install}/a/b/../files`);
+    const r = run(["--yes", "--source", makeTarball({ "a/b": "now a file\n" })]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("Nothing was changed");
+    expect(statSync(join(install, "a/b")).isDirectory()).toBe(true);
+  });
+
   test("replaces a link the release points elsewhere, even when both targets hold the same bytes", () => {
     makeInstall();
     put(install, { "assets/old.css": "same\n" });
