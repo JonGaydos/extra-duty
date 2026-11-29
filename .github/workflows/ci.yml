@@ -90,7 +90,19 @@ jobs:
             BASE_SHA=$(git rev-list --max-parents=0 HEAD | tail -n 1)
           fi
           base=$(git merge-base "$BASE_SHA" HEAD)
-          added=$(git log -p -U0 --cc --format= "$base..HEAD" | grep '^+' | grep -v '^+++' || true)
+          # The added lines of a patch, without its headers: inside each hunk, a line with a "+" in the hunk's prefix
+          # columns (one per parent, so a merge's combined diff counts too).
+          added_lines() {
+            awk '/^diff --/ { h = 0; next } /^@@+ / { match($0, /^@+/); n = RLENGTH - 1; h = 1; next } h && index(substr($0, 1, n), "+") { print substr($0, n + 1) }'
+          }
+          # Each commit's own additions, every merge the branch brings (side-branch merges included) against its first
+          # parent (what the merge brought in, even when a later commit removes it again), and the net change against
+          # the base.
+          added=$({
+            git log -p -U0 --cc --format= "$base..HEAD"
+            git rev-list --merges "$base..HEAD" | while IFS= read -r merge; do git diff -U0 "$merge^1" "$merge"; done
+            git diff -U0 "$base" HEAD
+          } | added_lines)
           messages=$(git log --format='%an %ae%n%B' "$base..HEAD")
           # Lines of $1 that match the extended pattern $2, ignoring case, after the allowed identity is removed.
           count() { printf '%s\n' "$1" | sed -E "$strip" | grep -c -i -E "$2" || true; }
