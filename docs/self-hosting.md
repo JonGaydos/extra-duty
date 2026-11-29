@@ -142,28 +142,51 @@ replacement is recorded in the audit log and every admin is told in the app and 
 
 ## 5. Backups
 
-Back up every night and keep copies off this machine. This script makes one dated folder with the database, the
-files folder and copies of `.env` and `app.env`:
+Back up every night and keep copies off this machine. A backup has two parts, kept in different places:
+
+- **The data**: the database and the files folder, packed into one encrypted file each night.
+- **The keys**: `.env` and `app.env`. They hold `FILE_MASTER_KEY`, `SECRETS_KEY`, `BETTER_AUTH_SECRET` and the
+  VAPID keys. Never put them in the backup folder. Keep them in a password manager or a secrets store, apart from
+  the backups. Without them the W-9 files and the saved email and map passwords in a backup cannot be read, so a
+  backup is only as good as the keys kept for it. When a key changes (for example after rotating
+  `FILE_MASTER_KEY`, section 8), save the new one too, and keep the old one for the backups made before.
+
+**Once: the backup key.** The backups are encrypted with [age](https://age-encryption.org) (`sudo apt install age`).
+Make a key pair, keep the secret key with `.env` and `app.env`, and leave only the public key on the server:
+
+    sudo age-keygen -o /root/extra-duty-backup.key
+    sudo sh -c 'age-keygen -y /root/extra-duty-backup.key > /root/extra-duty-backup.pub'
+    sudo cat /root/extra-duty-backup.key        # copy all of it into the password manager, with the two files
+    sudo shred -u /root/extra-duty-backup.key
+
+The server can then encrypt backups but not read them. The secret key is needed only to restore.
+
+**Every night.** This script dumps the database and packs the files into a private temporary folder, encrypts both
+into one dated file, and removes the unencrypted copies:
 
     #!/bin/sh
     set -eu
     cd /opt/extra-duty
-    out=/var/backups/extra-duty/$(date +%Y-%m-%d)
-    mkdir -p "$out"
-    docker compose exec -T postgres pg_dump -U extra_duty_owner -d extra_duty --format=custom > "$out/extra_duty.dump"
-    docker compose run --rm --no-deps --user 0 --entrypoint tar -v "$out:/backup" migrate \
+    out=/var/backups/extra-duty
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    docker compose exec -T postgres pg_dump -U extra_duty_owner -d extra_duty --format=custom > "$work/extra_duty.dump"
+    docker compose run --rm --no-deps --user 0 --entrypoint tar -v "$work:/backup" migrate \
       -C /data -czf /backup/files.tar.gz live
-    cp .env "$out/env"
-    cp app.env "$out/app.env"
+    mkdir -p "$out"
+    tar -C "$work" -cf - extra_duty.dump files.tar.gz \
+      | age -R /root/extra-duty-backup.pub > "$out/$(date +%Y-%m-%d).tar.age"
     chmod -R go-rwx "$out"
 
 Save it as `/opt/extra-duty/backup.sh`, make it executable (`chmod 700`), and run it nightly from root's crontab
 (`sudo crontab -e`, then `30 1 * * * /opt/extra-duty/backup.sh`). Copy `/var/backups/extra-duty` to another
-machine or offsite storage, and delete old folders on a schedule your records policy allows.
+machine or offsite storage, and delete old files on a schedule your records policy allows. If you would rather use
+a passphrase than a key pair, `gpg --symmetric` works too; keep the passphrase with the keys, never with the
+backups.
 
 The `tar` line packs the live files from the files folder, whether it is the `files` volume or a `FILES_PATH`
 folder, and keeps each file's owner. With `FILES_PATH` you can instead pack that folder directly:
-`tar -czf "$out/files.tar.gz" -C <FILES_PATH> live`. Each file is written whole (beside the old one, then renamed
+`tar -czf "$work/files.tar.gz" -C <FILES_PATH> live`. Each file is written whole (beside the old one, then renamed
 over it), so a copy taken while the site runs never holds a half-written file; a W-9 uploaded during the copy is in
 the next night's backup.
 
@@ -209,25 +232,34 @@ Check `docker compose logs migrate` and the site. If you run a staging copy, upd
 
 ## 7. Restore
 
-To bring the site back from a backup folder (for example after a disk failure, on a new machine set up through step 2):
+To bring the site back from a backup (for example after a disk failure, on a new machine set up through step 2),
+you need the backup file and, from the password manager, `.env`, `app.env` and the backup's secret key.
 
-    cd /opt/extra-duty
-    cp /var/backups/extra-duty/2026-11-24/env .env          # the .env and app.env from the same night
-    cp /var/backups/extra-duty/2026-11-24/app.env app.env
-    docker compose up -d postgres
-    docker compose stop web worker
-    docker compose exec -T postgres pg_restore -U extra_duty_owner -d extra_duty --clean --if-exists --no-owner \
-      < /var/backups/extra-duty/2026-11-24/extra_duty.dump
-    docker compose run --rm --no-deps --user 0 --entrypoint tar -v /var/backups/extra-duty/2026-11-24:/backup migrate \
-      -C /data -xzf /backup/files.tar.gz
-    docker compose up -d
+1. Put `.env` and `app.env` back in `/opt/extra-duty` from the password manager (`chmod 600 .env app.env`). Their
+   `FILE_MASTER_KEY` and `SECRETS_KEY` must be the ones in use when the backup was made.
+2. Put the backup's secret key back in `/root/extra-duty-backup.key` (`chmod 600`), and keep
+   `/root/extra-duty-backup.pub` for the nightly backups.
+3. Decrypt the backup into a private temporary folder and restore from it:
 
-The `tar` line puts the live files back into the files folder with their names and owner (the app's user, 1000).
-With `FILES_PATH` you can unpack into that folder directly instead
-(`tar -xzf files.tar.gz -C <FILES_PATH>`, then `chown -R 1000:1000 <FILES_PATH>`).
+       cd /opt/extra-duty
+       restore=$(mktemp -d)
+       age -d -i /root/extra-duty-backup.key /var/backups/extra-duty/2026-11-24.tar.age | tar -C "$restore" -xf -
+       docker compose up -d postgres
+       docker compose stop web worker
+       docker compose exec -T postgres pg_restore -U extra_duty_owner -d extra_duty --clean --if-exists --no-owner \
+         < "$restore/extra_duty.dump"
+       docker compose run --rm --no-deps --user 0 --entrypoint tar -v "$restore:/backup" migrate \
+         -C /data -xzf /backup/files.tar.gz
+       docker compose up -d
+       rm -rf "$restore"
+       shred -u /root/extra-duty-backup.key
 
-Then sign in and open a W-9 to confirm the files decrypt. If they do not, `app.env` is not the one from the backup's
-date.
+The second `tar` line puts the live files back into the files folder with their names and owner (the app's user,
+1000). With `FILES_PATH` you can unpack into that folder directly instead
+(`tar -xzf "$restore/files.tar.gz" -C <FILES_PATH>`, then `chown -R 1000:1000 <FILES_PATH>`).
+
+Then sign in and open a W-9 to confirm the files decrypt. If they do not, `app.env` does not hold the keys that were
+in use when the backup was made.
 
 ## 8. Rotating the W-9 encryption key
 
@@ -243,8 +275,8 @@ order every time, and prints how many moved, how many were already on the new ke
 stops part way (power loss, a closed terminal), run it again: files already on the new key are recognized and
 skipped, and a file is never left half written. If it lists files it could not read, it ends with an error: restore
 those files from the backup and run it again. When it finishes with no errors, put the new key in `app.env` as
-`FILE_MASTER_KEY`, store it safely, and start again with `docker compose up -d`. Keep the old key with older
-backups: they still need it.
+`FILE_MASTER_KEY`, save it in the password manager, and start again with `docker compose up -d`. Keep the old key
+in the password manager too (not with the backups): older backups still need it.
 
 ## 9. A staging copy
 
