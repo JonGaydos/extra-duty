@@ -5,6 +5,8 @@
  */
 const port = Number(process.env.E2E_PORT ?? 3210);
 const dbPort = Number(process.env.E2E_DB_PORT ?? 54329);
+/** A folder of this server's own for its log and file folders (scripts/e2e-all.sh gives each lane one). */
+const laneDir = process.env.E2E_LANE_DIR;
 
 export const E2E = {
   port,
@@ -29,8 +31,12 @@ export const E2E = {
     APP_ENV: "production",
     STORAGE_DRIVER: "local",
     TRAINING_DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${dbPort}/training`,
-    TRAINING_STORAGE_LOCAL_DIR: "test-results/e2e-training-storage",
+    TRAINING_STORAGE_LOCAL_DIR: laneDir ? `${laneDir}/training-storage` : "test-results/e2e-training-storage",
   },
+  /** Where the server writes Next's output. */
+  serverLog: `${laneDir ?? "test-results"}/e2e-server.log`,
+  /** The live file folder: the lane's own, or the app's default (staging runs use test-results/e2e-storage). */
+  storageDir: laneDir ? `${laneDir}/storage` : undefined,
   screenshotDir: process.env.E2E_SCREENSHOT_DIR ?? "test-results/screenshots",
 } as const;
 

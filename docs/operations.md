@@ -119,6 +119,60 @@ when the container is recreated.
 
 The email server (SMTP or a provider) is set inside the app by an admin (Management, System, Email), not here.
 
+## Google Maps (optional)
+
+Maps and address checks use OpenStreetMap unless an admin chooses Google under Management, Map, "Map provider".
+Google's terms tie its maps and its address data together, so the two always switch together: with Google, every
+map is a Google map (Street, Satellite and Hybrid), address checks use Google Geocoding, and address fields suggest
+Google places as people type. "Open in Maps" links do not change and need no key.
+
+**Before you turn it on:**
+
+1. **Billing account.** Google Maps Platform needs a Google Cloud project with a billing account attached, even
+   within its free monthly allowance.
+2. **APIs.** In that project, enable the Maps JavaScript API, the Places API (New) and the Geocoding API.
+3. **Two keys** (APIs and services, Credentials):
+   - A **browser key** for the Maps JavaScript API and the Places API (New). Restrict it by **website** to the
+     site's address, such as `https://extraduty.example.org/*` (or `http://<server IP>:8380/*` on a LAN install).
+     The browser key reaches the browser, as Google intends; the website restriction is what stops it being used
+     elsewhere. Restrict it to those two APIs as well.
+   - A **server key** for the Geocoding API only, restricted by **IP address** to this server's public address.
+     The app uses it for address checks from the server and never sends it to the browser. Without one, address
+     checks use the browser key, which Google refuses from a server when the key is restricted by website, so add
+     the server key.
+4. **A budget cap.** In Billing, set a budget with email alerts, and under each API's Quotas set a daily request
+   limit, so a leaked key or unexpected use cannot run up a large bill. Address checks are cached for a day and
+   limited to 20 a minute per person; suggestions are asked for once the person has typed three characters and
+   paused.
+5. **Pricing changes.** Google sets and changes its prices and free allowances. Check Google's Maps Platform pricing
+   page before turning Google on, and again from time to time.
+6. **Privacy.** With Google, the addresses people type or check, the maps they open and their browser's usual
+   request details (such as the IP address) go to Google under Google's terms. The app sends no names, email
+   addresses or other personal details with them. Say so in the agency's privacy notice if it has one.
+
+Then enter the keys in the app (admins only; both are stored encrypted with `SECRETS_KEY`, shown back only as set or
+not set, and every change is in the audit log). If there is no browser key, a saved key cannot be read (for example
+after `SECRETS_KEY` changed), Google refuses the browser key, or Google cannot be reached, maps and address checks
+fall back to OpenStreetMap, and coordinators and admins see a note saying why (on the Map settings page and above
+each map). Saving an address is never affected. A refused server key shows the same note on the Map settings page.
+
+## Account states and sign-in
+
+| State | Sign in | Password reset email | Sign-in codes |
+| ----- | ------- | -------------------- | ------------- |
+| On | Yes | Yes | Yes |
+| Locked (unused past the inactivity limit, or locked by staff) | No | Yes: a reset unlocks the account | After the reset |
+| Turned off (deactivated, including by the access review) | No: "This account is deactivated." | Never | Never |
+| Suspended | Yes: a suspension stops sign-ups only | Yes | Yes |
+
+Forgot password answers a turned-off account exactly as it answers an address with no account, and sends nothing;
+the refused request is in the audit log as a system entry ("Password reset refused: account turned off").
+Turning an account off ends its sessions, calendar feeds and API keys and removes every reset link already emailed;
+a link opened later answers "This reset link is not valid or has expired", the same as an expired one. A reset link
+is also checked against the account when it is used, so a link for an account turned off any other way fails the
+same way. Invites cannot be sent to, or accepted for, a turned-off account. After an account is turned back on,
+Forgot password works again (old links, feeds and keys stay ended).
+
 ## Backups
 
 Back up three things, every night, and keep copies off the machine:
@@ -167,7 +221,8 @@ re-wraps those keys with the new master key, so the files themselves are not re-
 6. Start the web app and the worker, and open a W-9 to confirm.
 
 `SECRETS_KEY` has no rotation tool. Changing it makes the saved email password and provider key unreadable: an admin
-then enters them again (Management, System, Email).
+then enters them again (Management, System, Email). The same goes for the Google map keys (Management, Map); until
+then maps use OpenStreetMap.
 
 ## Updates
 
@@ -176,6 +231,10 @@ then enters them again (Management, System, Email).
 3. Build or pull the new image and deploy it to staging; check it.
 4. Deploy the same image to production. The release step runs once, then web and the worker start on the new
    version.
+
+With Docker Compose, `scripts/update.sh` does steps 3 and 4 on one machine: it makes the install folder match the
+release (removing files the release no longer has, keeping the settings files, the files folder and backups) and
+runs `docker compose up -d --build`. See self-hosting.md, section 6.
 
 Rolling back to an older image is safe only when the new version added no migrations; otherwise restore the backup
 taken in step 2.

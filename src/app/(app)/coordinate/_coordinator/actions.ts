@@ -114,10 +114,13 @@ export async function updateDetailAction(input: { jobId: string; detail: DetailW
     const patch: Partial<JobInput> = { ...full };
     const fingerprint = input.conflictOverride?.fingerprints[input.jobId];
     if (input.conflictOverride?.reason.trim() && fingerprint) patch.conflictOverride = { reason: input.conflictOverride.reason, fingerprint };
-    // The editor never moves a job to another vendor, and officer safety and the ops plan due date have their own paths.
+    // The editor never moves a job to another vendor, and officer safety, the ops plan due date and Confidential
+    // have their own paths (Confidential set here would apply after this save's content alert went out).
     delete patch.vendorId;
     delete patch.safety;
     delete patch.opsPlanDueAt;
+    delete patch.confidential;
+    delete patch.confidentialReason;
     if (input.detail.newContact) {
       const c = await addVendorContactForJob(actor, tx, input.jobId, input.detail.newContact);
       Object.assign(patch, { contactName: c.name, contactPhone: c.phone });
@@ -129,8 +132,45 @@ export async function updateDetailAction(input: { jobId: string; detail: DetailW
       // An approved out-of-range rate belongs to one detail; a series edit never carries it.
       delete patch.rateOverrideReason;
     }
-    const saved = await updateJob(actor, tx, input.jobId, patch, input.scope);
+    const saved = await updateJob(actor, tx, input.jobId, patch, input.scope, { alertContent: true });
     return { ok: true, message: saved.length === 1 ? "Saved." : `Saved ${saved.length} details.` };
+  });
+}
+
+/**
+ * The detail page's one edit form. This detail only: everything, date and times included (as updateDetailAction).
+ * This and later details in the series: everything but the date, and changed times apply on each detail's own date
+ * (as the former quick edit did), all in one transaction.
+ */
+export async function editDetailAction(input: {
+  jobId: string;
+  detail: DetailWire;
+  date: string;
+  scope: "one" | "series";
+  /** Only the clock times that changed; one left out stays as each detail has it. */
+  times?: { startTime?: string; endTime?: string };
+  conflictOverride?: { reason: string; fingerprints: Record<string, string> };
+}): Promise<ActionResult> {
+  if (input.scope === "one" || !(input.times?.startTime || input.times?.endTime)) return updateDetailAction(input);
+  return act(async (actor, tx) => {
+    const full = detailInput({ ...input.detail, safetyNotes: "", safetyAddresses: [] }, input.date);
+    const patch: Partial<JobInput> = { ...full };
+    delete patch.vendorId;
+    delete patch.safety;
+    delete patch.opsPlanDueAt;
+    delete patch.startAt;
+    delete patch.endAt;
+    delete patch.flex;
+    delete patch.rateOverrideReason;
+    if (input.detail.newContact) {
+      const c = await addVendorContactForJob(actor, tx, input.jobId, input.detail.newContact);
+      Object.assign(patch, { contactName: c.name, contactPhone: c.phone });
+    }
+    // Positions and description alert here; the times alert from applyEdit below, so nothing is told twice.
+    const saved = await updateJob(actor, tx, input.jobId, patch, "series", { alertContent: true });
+    const ids = await seriesIds(tx, input.jobId, "series");
+    await applyEdit(actor, tx, ids, editPatch({ ...input.times!, ...(input.conflictOverride ? { conflictOverride: input.conflictOverride } : {}) }));
+    return { ok: true, message: `Saved ${saved.length} details.` };
   });
 }
 
@@ -633,11 +673,3 @@ export async function applyEditAction(input: { jobIds: string[]; edit: EditWire 
   });
 }
 
-/** Quick edit from the detail page: this detail, or this and the later details of its series. */
-export async function quickEditAction(input: { jobId: string; scope: "one" | "series"; edit: EditWire }): Promise<ActionResult> {
-  return act(async (actor, tx) => {
-    const ids = await seriesIds(tx, input.jobId, input.scope === "series" ? "series" : "one");
-    const rows = await applyEdit(actor, tx, ids, editPatch(input.edit));
-    return { ok: true, message: rows.length === 1 ? "Saved." : `Saved on ${rows.length} details.` };
-  });
-}

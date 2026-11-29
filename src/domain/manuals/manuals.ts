@@ -72,10 +72,10 @@ export async function loadChapters(id: ManualId, root: string = manualsRoot()): 
 }
 
 /** An image of a manual the role may read, or null (unknown, not allowed, or not a plain image name). */
-export async function readManualImage(role: Role, manual: string, name: string, root: string = manualsRoot()): Promise<Buffer | null> {
-  if (!canReadManual(role, manual) || !safeImageName(name)) return null;
+export function readManualImage(role: Role, manual: string, name: string, root: string = manualsRoot()): Promise<Buffer | null> {
+  if (!canReadManual(role, manual) || !safeImageName(name)) return Promise.resolve(null);
   const path = join(root, "images", manual, name);
-  return existsSync(path) ? readFile(path) : null;
+  return existsSync(path) ? readFile(path) : Promise.resolve(null);
 }
 
 /**
@@ -89,7 +89,7 @@ export function helpImageUrl(src: string): string | null {
 
 /** The desktop shot that may stand beside a phone shot ("x-1-phone.webp" and "x-1-desktop.webp"). */
 export function desktopVariant(src: string): string | null {
-  return /-phone\.webp$/.test(src) ? src.replace(/-phone\.webp$/, "-desktop.webp") : null;
+  return src.endsWith("-phone.webp") ? `${src.slice(0, -"-phone.webp".length)}-desktop.webp` : null;
 }
 
 export type ShotRecord = { file: string; source: "staging" | "training"; role: string; path: string; size: "phone" | "desktop"; width: number; height: number };

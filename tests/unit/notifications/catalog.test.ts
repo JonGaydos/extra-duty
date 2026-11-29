@@ -24,6 +24,8 @@ const SEND_SITES: Array<{ file: string; call: string; key: CatalogKey | "notify"
   // Send me a test, on the Email messages editor: the draft, to the editor's own address.
   { file: "src/domain/email-messages/store.ts", call: "getEmailSender().send(", key: "message test" },
   { file: "src/domain/auth/invites.ts", call: "queueEmail(", key: "auth.invite" },
+  // Reset password on a person's page (staff): the standard reset email.
+  { file: "src/domain/users/staff-access.ts", call: "queueEmail(", key: "auth.password_reset" },
   { file: "src/domain/invoices/batch.ts", call: "queueInvoiceBatchJob(", key: "invoice.delivery" },
   { file: "src/domain/invoices/batch.ts", call: "getEmailSender().send(", key: "invoice.delivery" },
   { file: "src/domain/invoices/email.ts", call: "queueInvoiceJob(", key: "invoice.delivery" },

@@ -17,6 +17,7 @@ import { minutesBetween } from "@/domain/time/agency-time";
 import { approvedW9 } from "@/domain/w9/w9";
 import type { Cents, Minutes } from "@/domain/types";
 import { isEmail } from "@/lib/is-email";
+import { jobHrefById } from "@/domain/link-lookup";
 
 export type EditInvoiceInput = {
   startAt?: Date;
@@ -296,7 +297,7 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
     type: "invoice.edited",
     title: `Invoice ${formatInvoiceNumber(invoiceNumberPrefix, inv.number)} was edited`,
     body: reason,
-    link: `/jobs/${a.jobId}`,
+    link: await jobHrefById(tx, a.jobId),
   });
   if (resend) {
     await tx.insert(invoiceEvents).values({ invoiceId: id, actorUserId: actor.userId, event: "revised", vendorVisible: vendorEvent("revised") });
@@ -350,7 +351,7 @@ export async function sendBackInvoice(actor: Actor, tx: Tx, id: string, comment?
     type: "invoice.returned",
     title: `Invoice ${number} was sent back`,
     body: note ?? "A coordinator sent this invoice back. Review the hours and bill it again.",
-    link: `/jobs/${a.jobId}`,
+    link: await jobHrefById(tx, a.jobId),
   });
   return updated;
 }

@@ -72,7 +72,7 @@ describe("W-9 renewal requests", () => {
     // CSO A uploads after the request and is approved; CSO B uploads but stays pending.
     const a = await f.run((tx) => uploadW9(csoA, tx, PDF, "w9.pdf", storage));
     await dated(a.id, agencyInstant(2027, 1, 10, 9, 0));
-    await f.run((tx) => reviewW9(f.coord, tx, a.id, { decision: "approve", signedOn: "2026-11-20", formRevision: "March 2024" }));
+    await f.run((tx) => reviewW9(f.coord, tx, a.id, { decision: "approve", signedOn: "2026-11-20" }));
     const b = await f.run((tx) => uploadW9(csoB, tx, PDF, "w9.pdf", storage));
     await dated(b.id, agencyInstant(2027, 1, 12, 9, 0));
     expect(await f.run((tx) => readW9Lock(tx, csoA.userId, AFTER_DUE))).toEqual({ locked: false, message: "" });
@@ -107,7 +107,7 @@ describe("W-9 renewal requests", () => {
     const r = await f.run((tx) => createW9Request(f.coord, tx, { audience: { kind: "users", userIds: [deputy.userId, csoA.userId] }, dueOn: "2027-03-31" }, agencyInstant(2027, 3, 1, 9, 0)));
     const a = await f.run((tx) => uploadW9(csoA, tx, PDF, "w9.pdf", storage));
     await dated(a.id, agencyInstant(2027, 3, 2, 9, 0));
-    await f.run((tx) => reviewW9(f.coord, tx, a.id, { decision: "approve", signedOn: "2026-11-02", formRevision: "March 2024" }));
+    await f.run((tx) => reviewW9(f.coord, tx, a.id, { decision: "approve", signedOn: "2026-11-02" }));
     const reminders = async () =>
       (await get().db.select().from(notifications).where(and(eq(notifications.type, "w9.renewal_reminder")))).filter((n) => n.body?.includes("Mar 31, 2027")).map((n) => n.userId);
     await f.run((tx) => w9RenewalRemindersTick(tx, agencyInstant(2027, 3, 20, 8, 0)));

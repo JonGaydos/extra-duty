@@ -65,11 +65,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     if (failed) throw new Error(`${failed} file(s) could not be moved; they are listed above. Fix or restore them, then run this again.`);
   };
-  run().then(
-    () => process.exit(0),
-    (err) => {
-      console.error("rotate-file-key failed:", err instanceof Error ? err.message : err);
-      process.exit(1);
-    },
-  );
+  try {
+    await run();
+  } catch (err) {
+    console.error("rotate-file-key failed:", err instanceof Error ? err.message : err);
+    process.exit(1);
+  }
+  process.exit(0);
 }

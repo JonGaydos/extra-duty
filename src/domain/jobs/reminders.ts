@@ -10,6 +10,7 @@ import { AGENCY_TZ } from "../time/agency-time";
 import type { Cents } from "../types";
 import { positionRateCents } from "./rate";
 import { REMINDER_CHOICES } from "./reminder-choices";
+import { jobHref } from "@/domain/links";
 
 /**
  * Detail reminders (owner request 2026-11-27): the people assigned to a detail are reminded at set times before it
@@ -163,7 +164,7 @@ async function remindOne(tx: Tx, jobId: string, now: Date): Promise<number> {
   // Sequential: one alert per person (each has their own position, pay and maps link), in this transaction.
   for (const p of people) {
     const c = reminderContent(facts, p, due.send);
-    await emit(tx, { type: "job.reminder", recipients: [p.userId], title: c.title, body: c.body, link: `/jobs/${job.id}`, vars: c.vars }, now);
+    await emit(tx, { type: "job.reminder", recipients: [p.userId], title: c.title, body: c.body, link: jobHref(job), vars: c.vars }, now);
   }
   return people.length;
 }

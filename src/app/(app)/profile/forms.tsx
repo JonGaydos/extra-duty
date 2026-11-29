@@ -461,7 +461,7 @@ export function AlertPrefs({
 export function QuietHoursForm({ enabled, start, end }: Readonly<{ enabled: boolean; start: string; end: string }>) {
   const [on, setOn] = useState(enabled);
   const [s, setS] = useState(start);
-  const [e2, setE] = useState(end);
+  const [e2, setE2] = useState(end);
   const { run, busy, result } = useAction();
   return (
     <form
@@ -480,7 +480,7 @@ export function QuietHoursForm({ enabled, start, end }: Readonly<{ enabled: bool
             <Input type="time" value={s} onChange={(e) => setS(e.target.value)} required />
           </FormField>
           <FormField label="Until">
-            <Input type="time" value={e2} onChange={(e) => setE(e.target.value)} required />
+            <Input type="time" value={e2} onChange={(e) => setE2(e.target.value)} required />
           </FormField>
         </div>
       ) : null}

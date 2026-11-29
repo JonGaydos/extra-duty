@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { withTx } from "@/ui/shell/request";
-import { paymentsBoard, staffInvoice, unsentInvoices, vendorNotConfirmedInvoices, type UnsentRow, type VendorNotConfirmedRow } from "@/domain/coordinator/views";
-import { activePaymentFilters, matchesBoardRow, matchesNotConfirmedRow, parsePaymentFilters, paymentsHref, type PaymentFilters } from "@/domain/coordinator/payment-filters";
+import { paymentsBoard, scheduledCard, scheduledInvoices, staffInvoice, unsentInvoices, vendorNotConfirmedInvoices, type ScheduledRow, type UnsentRow, type VendorNotConfirmedRow } from "@/domain/coordinator/views";
+import { activePaymentFilters, matchesBoardRow, matchesNotConfirmedRow, matchesQueuedRow, parsePaymentFilters, paymentsHref, type PaymentFilters } from "@/domain/coordinator/payment-filters";
 import { NotFoundError } from "@/domain/errors";
 import type { Party } from "@/domain/billing/payments";
-import { ButtonLink } from "@/ui/components/Button";
+import { ActionLink, ButtonLink } from "@/ui/components/Button";
 import { Card, CardTitle } from "@/ui/components/Card";
 import { Chip } from "@/ui/components/Chip";
 import { EmptyState } from "@/ui/components/EmptyState";
@@ -20,6 +20,7 @@ import { turnChip } from "../../invoices/[id]/StaffInvoice";
 import { SendNowButton } from "../TodoActions";
 import { InvoicePdfLink } from "../../invoices/[id]/InvoicePdfLink";
 import { eventLabel } from "../../invoices/[id]/invoice-events";
+import { invoicePath } from "@/domain/links";
 
 export const metadata: Metadata = { title: "Payments" };
 
@@ -46,10 +47,14 @@ function options(rows: Array<{ id: string; name: string }>): Array<{ id: string;
 
 const quiet = { party: null, overdue: false, vendorReportsPaid: false, vendorOnHold: false, day: 0 };
 
-/** Approved, not sent: nobody's turn, so a status or days-waiting filter leaves the whole list out. */
+/** Approved, not sent: nobody's turn yet, so it shows with no status chosen or with Scheduled to send. */
 function shownUnsent(unsent: UnsentRow[], f: PaymentFilters): UnsentRow[] {
-  if (f.statuses.length || f.days.min !== null || f.days.max !== null) return [];
-  return unsent.filter((r) => matchesBoardRow({ ...quiet, vendorId: r.vendorId, payeeUserId: r.payeeUserId, issuedAt: r.createdAt, totalCents: r.totalCents, sent: false }, f));
+  return unsent.filter((r) => matchesQueuedRow({ ...quiet, vendorId: r.vendorId, payeeUserId: r.payeeUserId, issuedAt: r.createdAt, totalCents: r.totalCents, sent: false }, f));
+}
+
+/** Queued for the vendor's scheduled send: the same rule as approved, not sent. */
+function shownScheduled(rows: ScheduledRow[], f: PaymentFilters): ScheduledRow[] {
+  return rows.filter((r) => matchesQueuedRow({ ...quiet, vendorId: r.vendorId, payeeUserId: r.payeeUserId, issuedAt: r.createdAt, totalCents: r.totalCents, sent: false }, f));
 }
 
 function shownNotConfirmed(rows: VendorNotConfirmedRow[], f: PaymentFilters): VendorNotConfirmedRow[] {
@@ -66,9 +71,10 @@ export default async function PaymentsPage({ searchParams }: Readonly<Props>) {
   const filters = parsePaymentFilters(sp);
   const openId = typeof sp.open === "string" ? sp.open : null;
   const now = new Date();
-  const { board, open, unsent, notConfirmed } = await withTx(async (tx) => {
+  const { board, open, unsent, scheduled, notConfirmed } = await withTx(async (tx) => {
     const board = await paymentsBoard(actor, tx, now);
     const unsent = await unsentInvoices(actor, tx);
+    const scheduled = await scheduledInvoices(actor, tx, now);
     const notConfirmed = await vendorNotConfirmedInvoices(actor, tx);
     let open = null;
     if (openId) {
@@ -78,17 +84,19 @@ export default async function PaymentsPage({ searchParams }: Readonly<Props>) {
         if (!(e instanceof NotFoundError)) throw e;
       }
     }
-    return { board, open, unsent, notConfirmed };
+    return { board, open, unsent, scheduled, notConfirmed };
   });
   const rows = board.rows.filter((r) => matchesBoardRow(r, filters));
   const unsentShown = shownUnsent(unsent, filters);
+  const scheduledShown = shownScheduled(scheduled, filters);
   const notConfirmedRows = shownNotConfirmed(notConfirmed, filters);
-  const everyRow = [...board.rows, ...unsent, ...notConfirmed];
+  const queuedCard = scheduledCard(scheduled, unsent);
+  const everyRow = [...board.rows, ...unsent, ...scheduled, ...notConfirmed];
   const vendorOptions = options(everyRow.map((r) => ({ id: r.vendorId, name: r.vendorName })));
   const deputyOptions = options(everyRow.map((r) => ({ id: r.payeeUserId, name: r.payeeName })));
   // Opening an invoice keeps the filters in the address.
   const href = (o?: string | null) => paymentsHref(sp, o);
-  const nothing = rows.length === 0 && unsentShown.length === 0 && notConfirmedRows.length === 0;
+  const nothing = rows.length === 0 && unsentShown.length === 0 && scheduledShown.length === 0 && notConfirmedRows.length === 0;
 
   return (
     <div className="flex flex-col gap-4.5">
@@ -102,7 +110,7 @@ export default async function PaymentsPage({ searchParams }: Readonly<Props>) {
       >
         Payments
       </PageTitle>
-      <div className="grid gap-2.5 sm:grid-cols-3">
+      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
         {[
           ["Vendor's turn", board.totals.vendor],
           ["Deputy's turn", board.totals.deputy],
@@ -119,13 +127,59 @@ export default async function PaymentsPage({ searchParams }: Readonly<Props>) {
             </div>
           );
         })}
+        {/* Approved but not with the vendor yet: queued for a scheduled send, or approved without sending. No clock runs. */}
+        <div className="flex flex-col gap-1">
+          <StatTile label="Scheduled to send" value={dollars(queuedCard.cents)} />
+          <span className="flex flex-wrap items-center gap-x-2 px-1 text-xs text-muted" data-numeric>
+            {plural(queuedCard.count, "invoice")}
+            <ActionLink href="/coordinate/send-invoices">
+              Send invoices
+            </ActionLink>
+          </span>
+        </div>
       </div>
       <div className="grid gap-4.5 md:grid-cols-[272px_minmax(0,1fr)] md:items-start">
         <PaymentsFilters filters={filters} vendors={vendorOptions} deputies={deputyOptions} active={activePaymentFilters(filters)} />
-        <div className="grid gap-4.5 xl:grid-cols-[minmax(0,1fr)_340px] xl:items-start">
+        {/* The open invoice sits above the lists, which keep the full width: beside the filters there is no room for
+            a side panel too without the tables scrolling sideways (at 1280 px and wider the page is 1240 px). */}
+        <div className="flex min-w-0 flex-col gap-4.5">
+          {open ? (
+            <Card aria-labelledby="open-invoice">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Chip tone={turnChip(open.status, open.party, open.overdue, open.paidText).tone}>{turnChip(open.status, open.party, open.overdue, open.paidText).text}</Chip>
+              </div>
+              <h2 id="open-invoice" className="m-0 text-title font-semibold md:text-base">
+                {open.number}
+              </h2>
+              <p className="m-0 text-sm">
+                {open.payeeName} for {open.vendorName}, {open.jobTitle}, {dollars(open.totalCents)}.{open.vendorOnHold ? " Vendor on payment hold." : ""}
+              </p>
+              <CardTitle as="h3">Timeline</CardTitle>
+              <ol className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
+                {[...open.timeline].reverse().map((e) => (
+                  <li key={e.id} className="grid grid-cols-[4.5rem_1fr] gap-2">
+                    <span className="font-semibold" data-numeric>
+                      {dateLabel(e.at).replace(/, \d{4}$/, "")}
+                      <span className="block text-xs font-normal text-muted">{clock(e.at)}</span>
+                    </span>
+                    <span>
+                      {e.actorName ? `${e.actorName}: ` : ""}
+                      {eventLabel(e.event)}
+                      {e.event === "issue_waiting_on" && e.party ? ` the ${e.party}` : ""}
+                      {e.note ? `. ${e.note}` : ""}
+                    </span>
+                  </li>
+                ))}
+                {open.timeline.length === 0 ? <li className="text-muted">Nothing yet.</li> : null}
+              </ol>
+              <ButtonLink href={invoicePath(open.number)} className="w-fit">
+                Work this invoice
+              </ButtonLink>
+            </Card>
+          ) : null}
           <div className="flex min-w-0 flex-col gap-4.5">
             <p className="m-0 text-sm text-muted" data-numeric>
-              {plural(rows.length + unsentShown.length, "unpaid invoice")}
+              {plural(rows.length + unsentShown.length + scheduledShown.length, "unpaid invoice")}
               {notConfirmedRows.length ? `, ${plural(notConfirmedRows.length, "paid invoice")} the vendor has not confirmed` : ""}
             </p>
             {nothing ? (
@@ -180,6 +234,28 @@ export default async function PaymentsPage({ searchParams }: Readonly<Props>) {
                 />
               );
             })}
+            {scheduledShown.length ? (
+              <Table
+                caption={`Scheduled to send (${scheduledShown.length})`}
+                rows={scheduledShown}
+                rowKey={(r) => r.id}
+                columns={[
+                  {
+                    header: "Invoice",
+                    render: (r) => (
+                      <Link href={href(r.id)} aria-current={r.id === openId ? "true" : undefined} className="font-semibold whitespace-nowrap">
+                        {r.number}
+                      </Link>
+                    ),
+                  },
+                  { header: "Deputy", render: (r) => r.payeeName },
+                  { header: "Vendor", render: (r) => r.vendorName },
+                  { header: "Amount", render: (r) => dollars(r.totalCents), align: "end" },
+                  { header: "Send day", render: (r) => <span className="whitespace-nowrap">{r.sendsText}</span> },
+                  { header: "PDF", render: (r) => <InvoicePdfLink id={r.id} number={r.number} compact /> },
+                ]}
+              />
+            ) : null}
             {unsentShown.length ? (
               <Table
                 caption={`Approved, not sent (${unsentShown.length})`}
@@ -225,40 +301,6 @@ export default async function PaymentsPage({ searchParams }: Readonly<Props>) {
               />
             ) : null}
           </div>
-          {open ? (
-            <Card className="xl:sticky xl:top-6" aria-labelledby="open-invoice">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Chip tone={turnChip(open.status, open.party, open.overdue, open.paidText).tone}>{turnChip(open.status, open.party, open.overdue, open.paidText).text}</Chip>
-              </div>
-              <h2 id="open-invoice" className="m-0 text-title font-semibold md:text-base">
-                {open.number}
-              </h2>
-              <p className="m-0 text-sm">
-                {open.payeeName} for {open.vendorName}, {open.jobTitle}, {dollars(open.totalCents)}.{open.vendorOnHold ? " Vendor on payment hold." : ""}
-              </p>
-              <CardTitle as="h3">Timeline</CardTitle>
-              <ol className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
-                {[...open.timeline].reverse().map((e) => (
-                  <li key={e.id} className="grid grid-cols-[4.5rem_1fr] gap-2">
-                    <span className="font-semibold" data-numeric>
-                      {dateLabel(e.at).replace(/, \d{4}$/, "")}
-                      <span className="block text-xs font-normal text-muted">{clock(e.at)}</span>
-                    </span>
-                    <span>
-                      {e.actorName ? `${e.actorName}: ` : ""}
-                      {eventLabel(e.event)}
-                      {e.event === "issue_waiting_on" && e.party ? ` the ${e.party}` : ""}
-                      {e.note ? `. ${e.note}` : ""}
-                    </span>
-                  </li>
-                ))}
-                {open.timeline.length === 0 ? <li className="text-muted">Nothing yet.</li> : null}
-              </ol>
-              <ButtonLink href={`/invoices/${open.id}`} className="w-fit">
-                Work this invoice
-              </ButtonLink>
-            </Card>
-          ) : null}
         </div>
       </div>
     </div>

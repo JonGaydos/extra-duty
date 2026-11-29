@@ -14,8 +14,37 @@ import { GROUPS, PAGE_GROUPS, groupValues } from "../../_admin/settings-groups";
 import { ROLE_LABEL } from "../../_admin/labels";
 import { EmailMessages } from "../../_admin/EmailMessages";
 import { listMessages } from "@/domain/email-messages/store";
+import { resolveMapProvider } from "@/domain/settings/map-provider";
+import { googleKeyProblem } from "@/domain/vendors/geocode";
+import { Notice } from "@/ui/components/Notice";
+import { MapProviderForm } from "./MapProviderForm";
 
 type Props = { params: Promise<{ group: string }> };
+
+/**
+ * OpenStreetMap or Google (owner decision 2026-11-28). Admins choose it and enter the keys; coordinators see which is
+ * in use. Both see why Google fell back to OpenStreetMap, when it did.
+ */
+function MapProviderCard({ settings, admin }: Readonly<{ settings: Awaited<ReturnType<typeof getSettings>>; admin: boolean }>) {
+  const m = settings.mapProvider;
+  const resolved = resolveMapProvider(settings);
+  const refused = m.provider === "google" && resolved.provider === "google" ? googleKeyProblem() : null;
+  const warning = resolved.warning ?? refused?.message ?? null;
+  return (
+    <Card className="max-w-240">
+      {warning ? <Notice tone="warning">{warning}</Notice> : null}
+      {admin ? (
+        <MapProviderForm initial={m.provider} browserKeySet={!!m.browserKeyEnc} serverKeySet={!!m.serverKeyEnc} />
+      ) : (
+        <>
+          <h2 className="m-0 text-title font-semibold md:text-base">Map provider</h2>
+          <p className="m-0">{m.provider === "google" ? "Google, for maps and address checks." : "OpenStreetMap, for maps and address checks."}</p>
+          <p className="m-0 text-sm text-muted">Only admins can change the map provider and its keys.</p>
+        </>
+      )}
+    </Card>
+  );
+}
 
 const groupOf = (slug: string) => ((PAGE_GROUPS as readonly string[]).includes(slug) ? GROUPS[slug as (typeof PAGE_GROUPS)[number]] : null);
 
@@ -41,6 +70,7 @@ export default async function SettingsGroupPage({ params }: Readonly<Props>) {
         <Link href="/admin">Management</Link>
       </p>
       <PageTitle sub={group.intro}>{group.title}</PageTitle>
+      {group.slug === "map" ? <MapProviderCard settings={settings} admin={actor.role === "admin"} /> : null}
       <Card className="max-w-240">
         <SettingsForm
           slug={group.slug}

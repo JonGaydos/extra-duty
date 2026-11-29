@@ -629,9 +629,12 @@ test.describe("staff capabilities on the shared Details pages", () => {
     await tabs.getByRole("link", { name: "Manage this detail" }).click();
     await expect(page).toHaveURL(new RegExp(`/jobs/\\d+\\?tab=manage$`));
     const manage = page.getByTestId("manage-detail");
-    for (const heading of ["Quick edit", "Manage", "Officer safety", "Staffing", "Ops plan", "Attachments", "Deputy notes", "Activity", "Copy to other dates", "Repeat this detail"]) {
+    for (const heading of ["Manage", "Officer safety", "Staffing", "Ops plan", "Attachments", "Deputy notes", "Activity", "Copy to other dates", "Repeat this detail"]) {
       await expect(manage.getByRole("heading", { name: heading, exact: true }), heading).toBeVisible();
     }
+    // One edit form, full width above the detail: its button is not in the Manage card.
+    await expect(page.getByRole("button", { name: "Edit detail" })).toHaveCount(1);
+    await expect(manage.getByRole("heading", { name: "Quick edit" })).toHaveCount(0);
     // Edit, hold and release, cancel, assign, safety, contract, copy and repeat.
     for (const name of [/^Edit detail$/, /^(Hold|Release|Release now)$/, /^Cancel detail$/, /^Assign someone$/, /^(Add|Edit) officer safety$/, /^Attach contract$/, /^Make copy$/, /^Add to series$/]) {
       await expect(manage.getByRole("button", { name }).first(), String(name)).toBeVisible();

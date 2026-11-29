@@ -76,13 +76,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   const db = createDb(url);
-  setupEmail(db, process.env, { replace: process.argv.slice(2).includes("--replace") })
-    .then(
-      () => console.log("setup-email: the email server is saved. Sign in with Forgot password to set the first admin's password."),
-      (err) => {
-        console.error("setup-email failed:", err instanceof Error ? err.message : err);
-        process.exitCode = 1;
-      },
-    )
-    .finally(() => db.$client.end());
+  try {
+    await setupEmail(db, process.env, { replace: process.argv.slice(2).includes("--replace") });
+    console.log("setup-email: the email server is saved. Sign in with Forgot password to set the first admin's password.");
+  } catch (err) {
+    console.error("setup-email failed:", err instanceof Error ? err.message : err);
+    process.exitCode = 1;
+  } finally {
+    await db.$client.end();
+  }
 }

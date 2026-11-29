@@ -9,14 +9,14 @@ import type { Actor, Role } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { createInvite } from "../auth/invites";
 import { assertCan } from "../auth/policy";
-import { normalizeEmail } from "../auth/sign-in-policy";
+import { normalizeEmail, revokeResetTokens } from "../auth/sign-in-policy";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { cleanChangedPhone, cleanPhone } from "../phone";
 import { parseLastDay, signupsAfter, unbilledWork, unpaidInvoices, type DepartureChecklist, type DepartureInvoice, type DepartureSignup, type DepartureUnbilled } from "./departure";
 
 export type User = typeof users.$inferSelect;
 
-const ROLES: readonly Role[] = ["admin", "coordinator", "personnel", "vendor"];
+const ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "coordinator", "personnel", "vendor"]);
 
 export type CreateUserInput = {
   email: string;
@@ -53,7 +53,8 @@ async function assertRankExists(tx: Tx, rankId: string | null | undefined): Prom
 
 export async function listUsers(actor: Actor, tx: Tx): Promise<User[]> {
   assertCan(actor, "user.manage");
-  return tx.select().from(users).orderBy(asc(users.name));
+  const rows = await tx.select().from(users).orderBy(asc(users.name));
+  return rows;
 }
 
 /** Creates the account and emails an invite. Optional qualifications are granted by the creator. */
@@ -63,7 +64,7 @@ export async function createUser(actor: Actor, tx: Tx, input: CreateUserInput): 
   if (!email) throw new ValidationError("Email is required.");
   const name = input.name.trim();
   if (!name) throw new ValidationError("Name is required.");
-  if (!ROLES.includes(input.role)) throw new ValidationError("Role is not valid.");
+  if (!ROLES.has(input.role)) throw new ValidationError("Role is not valid.");
   assertCanTouchRole(actor, input.role);
   const [dup] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
   if (dup) throw new ValidationError("An account with this email already exists.");
@@ -111,7 +112,13 @@ export async function createUser(actor: Actor, tx: Tx, input: CreateUserInput): 
   return row;
 }
 
-export async function updateUser(actor: Actor, tx: Tx, id: string, input: UpdateUserInput): Promise<User> {
+/** The audit entry's after (with the bulk id, when there is one) and reason. */
+function auditExtras(after: User, audit: { bulkId?: string; reason?: string }): { after: unknown; reason?: string } {
+  return { after: audit.bulkId ? { ...after, bulkId: audit.bulkId } : after, ...(audit.reason ? { reason: audit.reason } : {}) };
+}
+
+/** `audit` ties the entry to a bulk change and carries its reason (rank and role changes from Users and the access review). */
+export async function updateUser(actor: Actor, tx: Tx, id: string, input: UpdateUserInput, audit: { bulkId?: string; reason?: string } = {}): Promise<User> {
   assertCan(actor, "user.manage");
   const before = await getUserOrThrow(tx, id);
   assertCanTouchRole(actor, before.role);
@@ -122,7 +129,7 @@ export async function updateUser(actor: Actor, tx: Tx, id: string, input: Update
     patch.name = name;
   }
   if (input.role !== undefined) {
-    if (!ROLES.includes(input.role)) throw new ValidationError("Role is not valid.");
+    if (!ROLES.has(input.role)) throw new ValidationError("Role is not valid.");
     assertCanTouchRole(actor, input.role);
     if (before.role === "admin" && input.role !== "admin" && before.active) await assertAnotherAdmin(tx, id);
     patch.role = input.role;
@@ -137,7 +144,7 @@ export async function updateUser(actor: Actor, tx: Tx, id: string, input: Update
   if (!Object.keys(patch).length) return before;
 
   const [after] = await tx.update(users).set(patch).where(eq(users.id, id)).returning();
-  await recordAudit(tx, { actor, action: "user.update", entityType: "user", entityId: id, before, after });
+  await recordAudit(tx, { actor, action: "user.update", entityType: "user", entityId: id, before, ...auditExtras(after, audit) });
   return after;
 }
 
@@ -182,8 +189,8 @@ export async function departureChecklist(actor: Actor, tx: Tx, id: string, lastD
  * Someone leaves the agency: the account is turned off with a reason and a last day (today or earlier). The row and
  * all history stay. Their sign-ups on details after the last day that have not started yet are removed one by one through the usual removal
  * path, so a backup is offered the spot or it reopens; nobody is told why, and the person gets no alert. Unbilled
- * work and unpaid invoices are left as they are and returned for staff to follow up. Calendar feeds, API keys and
- * sign-in sessions end and stay ended.
+ * work and unpaid invoices are left as they are and returned for staff to follow up. Calendar feeds, API keys,
+ * sign-in sessions and reset links end and stay ended.
  */
 export async function deactivateUser(actor: Actor, tx: Tx, id: string, input: DeactivateInput, now: Date = new Date()): Promise<DeactivationResult> {
   const { reason, last, before } = await checkDeparture(actor, tx, id, input, now);
@@ -201,6 +208,8 @@ export async function deactivateUser(actor: Actor, tx: Tx, id: string, input: De
   // Sequential: audit writes in this transaction.
   for (const k of keys) await recordAudit(tx, { actor, action: "api_key.revoke", entityType: "api_key", entityId: k.id, after: { name: k.name, prefix: k.prefix, revokedAt: now }, reason: "Account deactivated" });
   await tx.update(sessions).set({ expiresAt: now }).where(and(eq(sessions.userId, id), gt(sessions.expiresAt, now)));
+  // Reset links already emailed stop working.
+  await revokeResetTokens(tx, id);
 
   await lockUser(tx, id);
   const removed = await signupsAfter(tx, id, last.after, now);

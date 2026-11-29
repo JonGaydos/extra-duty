@@ -131,7 +131,7 @@ describe("ops plans", () => {
     expect(v.decision).toBe("pending");
     const plan = await planOf(m.job.id);
     expect(plan).toMatchObject({ status: "submitted", vendorId: m.job.vendorId, eventName: "Spring parade", year: 2035 });
-    const link = `/jobs/${m.job.id}`;
+    const link = `/jobs/${m.job.number}`;
     expect(await inbox(reviewer.userId, "ops_plan.submitted", link)).toHaveLength(1);
     expect(await inbox(reviewer2.userId, "ops_plan.submitted", link)).toHaveLength(1);
     expect(await inbox(ic.userId, "ops_plan.submitted", link)).toHaveLength(0);
@@ -246,11 +246,11 @@ describe("ops plans", () => {
     await expect(run((tx) => reviewOpsPlan(reviewer, tx, plan.id, { decision: "denied", comments: "  " }))).rejects.toBeInstanceOf(ValidationError);
     await run((tx) => reviewOpsPlan(reviewer, tx, plan.id, { decision: "denied", comments: "Add a medical plan." }));
     expect((await planOf(m.job.id)).status).toBe("denied");
-    expect(await inbox(ic.userId, "ops_plan.denied", `/jobs/${m.job.id}`)).toHaveLength(1);
+    expect(await inbox(ic.userId, "ops_plan.denied", `/jobs/${m.job.number}`)).toHaveLength(1);
     // a decided version cannot be decided again
     await expect(run((tx) => reviewOpsPlan(reviewer, tx, plan.id, { decision: "agreed", comments: "" }))).rejects.toBeInstanceOf(ValidationError);
     await submit(ic, m.job.id);
-    expect(await inbox(reviewer.userId, "ops_plan.resubmitted", `/jobs/${m.job.id}`)).toHaveLength(1);
+    expect(await inbox(reviewer.userId, "ops_plan.resubmitted", `/jobs/${m.job.number}`)).toHaveLength(1);
     expect((await planOf(m.job.id)).status).toBe("submitted");
     await run((tx) => reviewOpsPlan(reviewer2, tx, plan.id, { decision: "agreed", comments: "Looks good." }));
     expect((await planOf(m.job.id)).status).toBe("agreed");
@@ -259,7 +259,7 @@ describe("ops plans", () => {
     expect(versions[0]).toMatchObject({ decidedBy: reviewer.userId, comments: "Add a medical plan." });
     expect(versions[1]).toMatchObject({ decidedBy: reviewer2.userId });
     expect(versions[1].decidedAt).toBeInstanceOf(Date);
-    expect(await inbox(ic.userId, "ops_plan.agreed", `/jobs/${m.job.id}`)).toHaveLength(1);
+    expect(await inbox(ic.userId, "ops_plan.agreed", `/jobs/${m.job.number}`)).toHaveLength(1);
     expect((await get().db.select().from(auditLog).where(eq(auditLog.entityId, plan.id))).map((r) => r.action)).toContain("ops_plan.review");
   });
 
@@ -274,7 +274,7 @@ describe("ops plans", () => {
     expect((await planOf(m.job.id)).status).toBe("submitted");
     const versions = await get().db.select().from(opsPlanVersions).where(eq(opsPlanVersions.opsPlanId, plan.id));
     expect(versions).toHaveLength(2);
-    expect(await inbox(reviewer.userId, "ops_plan.resubmitted", `/jobs/${m.job.id}`)).toHaveLength(1);
+    expect(await inbox(reviewer.userId, "ops_plan.resubmitted", `/jobs/${m.job.number}`)).toHaveLength(1);
     await run((tx) => reviewOpsPlan(reviewer, tx, plan.id, { decision: "agreed", comments: "" }));
   });
 
@@ -294,7 +294,7 @@ describe("ops plans", () => {
     test("due soon and overdue go to the IC and coordinators once each", async () => {
       const m = await mkOpsJob({ startAt: START });
       const { ic } = await mkIc(m);
-      const link = `/jobs/${m.job.id}`;
+      const link = `/jobs/${m.job.number}`;
       await opsPlanRemindersTick(new Date(DUE.getTime() - 27 * HOUR));
       expect(await inbox(ic.userId, "ops_plan.due_soon", link)).toHaveLength(0);
       const soon = new Date(DUE.getTime() - 23 * HOUR);
@@ -320,10 +320,10 @@ describe("ops plans", () => {
       await opsPlanRemindersTick(new Date(DUE.getTime() - 23 * HOUR));
       await opsPlanRemindersTick(new Date(DUE.getTime() + HOUR));
       const text = async (type: string, job: typeof withIc) =>
-        (await inbox(fx.coord.userId, type, `/jobs/${job.job.id}`)).map((n) => [n.title, n.body]);
+        (await inbox(fx.coord.userId, type, `/jobs/${job.job.number}`)).map((n) => [n.title, n.body]);
       expect(await text("ops_plan.due_soon", withIc)).toEqual([[`Ops plan due soon: Detail #${withIc.job.number}`, `${withIc.job.title}: the ops plan is due soon.`]]);
       expect(await text("ops_plan.overdue", withIc)).toEqual([[`Ops plan overdue: Detail #${withIc.job.number}`, `${withIc.job.title}: the ops plan is overdue.`]]);
-      expect(await inbox(ic.userId, "ops_plan.overdue", `/jobs/${withIc.job.id}`)).toHaveLength(1);
+      expect(await inbox(ic.userId, "ops_plan.overdue", `/jobs/${withIc.job.number}`)).toHaveLength(1);
       expect(await text("ops_plan.due_soon", without)).toEqual([[`Ops plan due soon: Detail #${without.job.number}`, `${without.job.title}: the ops plan is due soon and the detail has no Incident Commander.`]]);
       expect(await text("ops_plan.overdue", without)).toEqual([[`Ops plan overdue: Detail #${without.job.number}`, `${without.job.title}: the ops plan is overdue and the detail has no Incident Commander.`]]);
     });
@@ -333,8 +333,8 @@ describe("ops plans", () => {
       const { ic } = await mkIc(m);
       await submit(ic, m.job.id);
       await opsPlanRemindersTick(new Date(DUE.getTime() + HOUR));
-      expect(await inbox(ic.userId, "ops_plan.overdue", `/jobs/${m.job.id}`)).toHaveLength(0);
-      expect(await inbox(fx.coord.userId, "ops_plan.overdue", `/jobs/${m.job.id}`)).toHaveLength(0);
+      expect(await inbox(ic.userId, "ops_plan.overdue", `/jobs/${m.job.number}`)).toHaveLength(0);
+      expect(await inbox(fx.coord.userId, "ops_plan.overdue", `/jobs/${m.job.number}`)).toHaveLength(0);
     });
 
     test("an unreviewed plan reminds reviewers once a day until reviewed, never the submitting IC", async () => {
@@ -345,7 +345,7 @@ describe("ops plans", () => {
       await setReviewers([reviewer.userId, reviewer2.userId, ic.userId]);
       try {
         await submit(ic, m.job.id);
-        const link = `/jobs/${m.job.id}`;
+        const link = `/jobs/${m.job.number}`;
         const day1 = agencyInstant(2035, 7, 1, 7, 40);
         await opsPlanRemindersTick(day1);
         await opsPlanRemindersTick(new Date(day1.getTime() + HOUR));
@@ -372,7 +372,7 @@ describe("ops plans", () => {
         await submit(ic, m.job.id);
         await get().db.update(assignments).set({ status: "canceled" }).where(eq(assignments.id, assignment.id));
         await run((tx) => nameIc(fx.coord, tx, m.job.id, newIc.userId));
-        const link = `/jobs/${m.job.id}`;
+        const link = `/jobs/${m.job.number}`;
         await opsPlanRemindersTick(agencyInstant(2035, 7, 1, 7, 40));
         expect(await inbox(reviewer.userId, "ops_plan.review_waiting", link)).toHaveLength(1);
         expect(await inbox(newIc.userId, "ops_plan.review_waiting", link)).toHaveLength(0);
@@ -392,14 +392,14 @@ describe("ops plans", () => {
       await get().db.update(jobs).set({ state: "canceled" }).where(inArray(jobs.id, [a.job.id, b.job.id]));
       await opsPlanRemindersTick(new Date(DUE.getTime() + HOUR));
       await opsPlanRemindersTick(agencyInstant(2035, 7, 1, 7, 40));
-      expect(await inbox(icA.userId, "ops_plan.overdue", `/jobs/${a.job.id}`)).toHaveLength(0);
-      expect(await inbox(reviewer.userId, "ops_plan.review_waiting", `/jobs/${b.job.id}`)).toHaveLength(0);
+      expect(await inbox(icA.userId, "ops_plan.overdue", `/jobs/${a.job.number}`)).toHaveLength(0);
+      expect(await inbox(reviewer.userId, "ops_plan.review_waiting", `/jobs/${b.job.number}`)).toHaveLength(0);
     });
 
     test("due soon is not skipped when daily ticks are 25 hours apart", async () => {
       const m = await mkOpsJob({ startAt: START });
       const { ic } = await mkIc(m);
-      const link = `/jobs/${m.job.id}`;
+      const link = `/jobs/${m.job.number}`;
       await opsPlanRemindersTick(new Date(DUE.getTime() - 27 * HOUR));
       expect(await inbox(ic.userId, "ops_plan.due_soon", link)).toHaveLength(0);
       await opsPlanRemindersTick(new Date(DUE.getTime() - 25.5 * HOUR + 0));
@@ -411,7 +411,7 @@ describe("ops plans", () => {
       const { ic } = await mkIc(m);
       await setReviewers([]);
       try {
-        const link = `/jobs/${m.job.id}`;
+        const link = `/jobs/${m.job.number}`;
         await submit(ic, m.job.id);
         expect(await inbox(fx.coord.userId, "ops_plan.no_reviewers", link)).toHaveLength(1);
         expect(await inbox(admin.userId, "ops_plan.no_reviewers", link)).toHaveLength(1);
@@ -431,7 +431,7 @@ describe("ops plans", () => {
       const { p, a } = await mkRosterIc(m.job);
       await run((tx) => nameIc(fx.coord, tx, m.job.id, p.userId));
       await get().db.update(assignments).set({ icAssignedAt: new Date(DUE.getTime() + 2 * DAY) }).where(eq(assignments.id, a.id));
-      const link = `/jobs/${m.job.id}`;
+      const link = `/jobs/${m.job.number}`;
       await opsPlanRemindersTick(new Date(DUE.getTime() + HOUR));
       expect(await inbox(p.userId, "ops_plan.overdue", link)).toHaveLength(0);
       await opsPlanRemindersTick(new Date(START.getTime() + HOUR));

@@ -45,8 +45,11 @@ export function EmailSettingsForm({ initial, secrets }: Readonly<{ initial: Omit
             ))}
           </Select>
         </FormField>
-        <FormField label="From address" hint="Such as Signal 90 <noreply@agency.gov>." error={errors.from}>
+        <FormField label="From address" hint="The address mail is sent from, such as noreply@agency.gov." error={errors.from}>
           <Input value={v.from} onChange={set("from")} maxLength={320} autoComplete="off" />
+        </FormField>
+        <FormField label="Sender name" hint="The name people see on every email. Blank uses the agency name." error={errors.fromName}>
+          <Input value={v.fromName ?? ""} onChange={set("fromName")} maxLength={100} autoComplete="off" />
         </FormField>
       </div>
       {smtp ? (

@@ -142,7 +142,7 @@ function Signature({ title }: Readonly<{ title: string }>) {
   );
 }
 
-export async function renderAuditRecordPdf(d: AuditPdfData): Promise<Buffer> {
+export function renderAuditRecordPdf(d: AuditPdfData): Promise<Buffer> {
   return renderToBuffer(
     <Document title={`Audit Record ${d.recordId}`}>
       <Page size="LETTER" style={s.page}>

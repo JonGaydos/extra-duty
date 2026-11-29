@@ -18,9 +18,9 @@ const resolveOnce = cache(async (): Promise<RequestContext | null> => getRequest
  * This request's context (null when signed out), settled once at its start: a server action's comes from
  * runInRequest, a page's from the first call in the render. A mode change during the request does not affect it.
  */
-export async function requestContext(): Promise<RequestContext | null> {
+export function requestContext(): Promise<RequestContext | null> {
   const fromAction = actionContext.getStore();
-  return fromAction !== undefined ? fromAction : resolveOnce();
+  return fromAction === undefined ? resolveOnce() : Promise.resolve(fromAction);
 }
 
 /** Runs a server action's work with its context fixed, in its mode. */

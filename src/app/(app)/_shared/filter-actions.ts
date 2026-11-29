@@ -7,12 +7,12 @@ import { filterParams, filtersFromParams } from "./detail-filters";
 import { formText } from "@/lib/form-text";
 
 /** Only these pages take the filter panel (List, Calendar and Map); anything else goes to the Calendar. */
-const PATHS = ["/calendar", "/jobs", "/map"];
+const PATHS = new Set(["/calendar", "/jobs", "/map"]);
 const KEEP = ["view", "date"];
 
 function target(form: FormData): { path: string; keep: URLSearchParams } {
   const raw = formText(form, "path");
-  const path = PATHS.includes(raw) ? raw : "/calendar";
+  const path = PATHS.has(raw) ? raw : "/calendar";
   const keep = new URLSearchParams();
   for (const k of KEEP) {
     const v = form.get(`keep_${k}`);

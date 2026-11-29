@@ -8,6 +8,7 @@ import { formatInvoiceNumber } from "../invoices/invoices";
 import { getSettings } from "../settings/settings";
 import { agencyDateOnly, agencyDayKey, agencyDateParts, agencyInstant } from "../time/agency-time";
 import { AUDIT_GROUPS, auditGroup, auditLabel, DATE_PRESETS, isAuditGroup, type AuditGroup, type AuditQuery, type DatePreset } from "./labels";
+import { containsPattern } from "@/lib/like";
 
 /**
  * The audit log's filters (owner decision 2026-11-27): who did it, who it is about, the action type in plain-word
@@ -177,7 +178,7 @@ async function actionsWhere(tx: Tx, keep: (action: string) => boolean): Promise<
 /** Text in the reason, the stored values or the plain-word summary. */
 async function textCond(tx: Tx, text: string): Promise<SQL> {
   const t = text.toLowerCase();
-  const like = `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+  const like = containsPattern(text);
   const labelled = await actionsWhere(tx, (a) => auditLabel(a).toLowerCase().includes(t));
   return or(
     ilike(auditLog.reason, like),

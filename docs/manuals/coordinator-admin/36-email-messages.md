@@ -24,4 +24,18 @@ Every email the app sends starts with a built-in message. Coordinators and admin
 - **Only listed placeholders.** A placeholder the message does not offer, or a missing brace, is refused when saving.
 - **Facts are shown as text.** A vendor name or a description can never add a link or change the layout of the email.
 
-Push and in-app alerts keep their own short, fixed wording. Most alert emails start as the alert's title and text (`{{alert.title}}` and `{{alert.body}}`); you can add words around them.
+## What each email says
+
+Each alert email has its own built-in wording, with the facts that matter for it:
+
+- **Detail emails** (a detail changed, canceled or reactivated, a spot offered, an assignment, an ops plan) name the detail by number and title, its date and times, the place and the vendor, then what happened.
+- **Invoice emails** (an invoice waiting for review, edited, sent back, reported paid, a payment issue) name the invoice number, who billed it, the vendor, the detail and its date, the hours and the amount. For example: "Invoice ED-000004 from Jordan Example is waiting for review".
+- **Other emails** (messages, W-9s, the access review) say what happened and what to do.
+
+![The invoice review message with its own facts](../images/coordinator-admin/36-email-messages-3-desktop.webp)
+
+Each message's **Insert placeholder** buttons offer only the facts that message has, and **Preview** uses a sample of that message's own kind. `{{alert.body}}` is the alert's own words, such as what changed. Links in every email open the detail or invoice by its number (/jobs/1042, /invoices/ED-000004).
+
+Messages for confidential details keep their own wording, with only the date and time. A message the agency already edited keeps its words; only messages at their default take the built-in wording.
+
+Push and in-app alerts keep their own short, fixed wording, and say the specific thing, for example "Invoice ED-000004 from Jordan Example, $420.00".

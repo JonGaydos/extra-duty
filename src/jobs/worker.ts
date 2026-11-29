@@ -34,7 +34,9 @@ async function main(): Promise<void> {
   process.once("SIGINT", shutdown);
 }
 
-main().catch((err) => {
+try {
+  await main();
+} catch (err) {
   console.error("Worker failed to start:", err);
   process.exit(1);
-});
+}

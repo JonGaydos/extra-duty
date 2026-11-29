@@ -31,9 +31,9 @@ function Choice({ name, value, checked, onChange, title, hint }: Readonly<{ name
   return (
     <label className={`flex cursor-pointer items-start gap-3 rounded-md p-3 ${checked ? "border-2 border-accent" : "border border-line"}`}>
       <input type="radio" name={name} value={value} checked={checked} onChange={onChange} className="mt-0.5 size-4.5 shrink-0 accent-accent" />
-      <span className="flex flex-col gap-0.5">
-        <span className="font-semibold">{title}</span>
-        <span className="text-sm text-muted">{hint}</span>
+      <span className="flex flex-col gap-0.5 font-semibold">
+        {title}
+        <span className="text-sm font-normal text-muted">{hint}</span>
       </span>
     </label>
   );
@@ -133,9 +133,9 @@ export function CreateKey() {
         </fieldset>
         <label className="flex cursor-pointer items-start gap-3">
           <input type="checkbox" checked={f.w9} onChange={(e) => setF({ ...f, w9: e.target.checked })} className="mt-0.5 size-4.5 shrink-0 accent-accent" />
-          <span className="flex flex-col gap-0.5">
-            <span className="font-semibold">W-9 downloads</span>
-            <span className="text-sm text-muted">Leave off unless the system must read tax forms. Every read is logged.</span>
+          <span className="flex flex-col gap-0.5 font-semibold">
+            {"W-9 downloads"}
+            <span className="text-sm font-normal text-muted">Leave off unless the system must read tax forms. Every read is logged.</span>
           </span>
         </label>
         <FormField label="Expires (optional)" hint="The key stops working at the end of this day. Leave blank for no expiry.">

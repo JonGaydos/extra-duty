@@ -7,11 +7,14 @@ import { decryptSecret, encryptSecret } from "@/lib/crypto/secrets";
 import { getSettings } from "../settings/settings";
 import { agencyChannelOn, CATALOG, groupFor, type AgencyChannels, type CatalogKey, type Channel, type RecipientGroup } from "./catalog";
 import { quietHoursEnd } from "./prefs";
-import { alertMessageKey, type MessageKey } from "../email-messages/catalog";
+import { ALERT_FALLBACK_BODY, MESSAGES, alertMessageKey, type MessageKey } from "../email-messages/catalog";
+import { alertFacts } from "../email-messages/facts";
 import type { PlaceholderValues } from "../email-messages/placeholders";
 import { renderMessage, type RenderedMessage } from "../email-messages/render";
 import { loadMessage, type StoredMessage } from "../email-messages/store";
 import { appLink } from "@/lib/app-link";
+import { parseDetailNumber } from "../jobs/detail-name";
+import { parseInvoiceRef } from "../links";
 import { DEFAULT_CHANNELS, type NotificationEvent } from "./types";
 
 /** A queued notification delivery (email or push). The content is encrypted at rest, like queued email. */
@@ -85,9 +88,15 @@ export async function emit(tx: Tx, event: NotificationEvent, now: Date = new Dat
   const said = pushWords(event, secret);
   const messageKey = emailMessageKey(event.type, secret !== null);
   let message: StoredMessage | undefined;
+  let facts: PlaceholderValues | null | undefined;
   const rendered = async (p: { name: string }) => {
     message ??= await loadMessage(tx, messageKey);
-    return renderMessage(message, emailValues(event, p, settings.agency.name, secret));
+    // The facts of the detail or invoice the alert is about; never for a confidential detail.
+    if (facts === undefined) facts = secret ? null : await alertFacts(tx, event.link);
+    // A built-in message that needs facts the link does not give falls back to the alert's own words.
+    const needsFacts = !secret && !message.custom && (MESSAGES[messageKey].facts ?? "none") !== "none";
+    const values = { ...facts, ...emailValues(event, p, settings.agency.name, secret) };
+    return needsFacts && !facts ? renderMessage({ ...message, subject: "{{alert.title}}", body: ALERT_FALLBACK_BODY }, values) : renderMessage(message, values);
   };
   const queue = async (name: string, p: { id: string }, opts: { startAfter?: Date } = {}, email: Pick<NotifyJobContent, "rendered"> = {}) => {
     const content: NotifyJobContent = { userId: p.id, notificationId: inboxId.get(p.id)!, title: said.title, body: said.body, link: event.link, ...email };
@@ -124,10 +133,19 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The details an alert is about: `jobIds`, else the detail or invoice its link names. */
 async function aboutJobIds(tx: Tx, event: NotificationEvent): Promise<string[]> {
   if (event.jobIds?.length) return event.jobIds;
-  const [, kind, id] = /^\/(jobs|invoices)\/([^/?#]+)/.exec(event.link) ?? [];
-  if (!id || !UUID.test(id)) return [];
-  if (kind === "jobs") return [id];
-  const rows = await tx.select({ jobId: assignments.jobId }).from(invoices).innerJoin(assignments, eq(assignments.id, invoices.assignmentId)).where(eq(invoices.id, id));
+  const [, kind, ref] = /^\/(jobs|invoices)\/([^/?#]+)/.exec(event.link) ?? [];
+  if (!ref) return [];
+  if (kind === "jobs") {
+    if (UUID.test(ref)) return [ref];
+    const n = parseDetailNumber(ref);
+    return n === null ? [] : (await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.number, n))).map((r) => r.id);
+  }
+  const uuid = UUID.test(ref);
+  const s = uuid ? null : await getSettings(tx);
+  const n = s ? parseInvoiceRef(ref, s.invoiceNumberPrefix, s.earlierInvoicePrefixes) : null;
+  if (!uuid && n === null) return [];
+  const which = uuid ? eq(invoices.id, ref) : eq(invoices.number, n!);
+  const rows = await tx.select({ jobId: assignments.jobId }).from(invoices).innerJoin(assignments, eq(assignments.id, invoices.assignmentId)).where(which);
   return rows.map((r) => r.jobId);
 }
 

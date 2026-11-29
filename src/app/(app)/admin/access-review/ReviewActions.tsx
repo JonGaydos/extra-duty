@@ -2,9 +2,77 @@
 
 import { useState } from "react";
 import { Button } from "@/ui/components/Button";
-import { FormField, Input } from "@/ui/components/FormField";
+import { FormField, Input, Select } from "@/ui/components/FormField";
 import { useCoordAction } from "../../coordinate/_coordinator/status";
-import { decideReviewItemAction, startReviewAction } from "../_admin/actions";
+import { decideReviewItemAction, reviewChangeAction, startReviewAction } from "../_admin/actions";
+import { CheckGroup } from "../_admin/forms";
+
+type Option = { id: string; name: string };
+type StaffRole = "personnel" | "coordinator" | "admin";
+/** What the editor starts from, for a person (not a vendor login). */
+export type EditableAccess = { role: StaffRole; rankId: string; flagIds: string[]; ranks: Option[]; flags: Option[]; canAdmin: boolean };
+
+/**
+ * Needs change for a person: change the role, rank and special flags right here, with a reason, under the same rules
+ * as the profile and bulk edit. Saving records the decision as Changed, with the before and after in the report.
+ */
+function ChangeEditor({ itemId, access, onClose }: Readonly<{ itemId: string; access: EditableAccess; onClose: () => void }>) {
+  const [role, setRole] = useState<StaffRole>(access.role);
+  const [rankId, setRankId] = useState(access.rankId);
+  const [flagIds, setFlagIds] = useState(access.flagIds);
+  const [reason, setReason] = useState("");
+  const { run, busy } = useCoordAction();
+  const flagOptions = access.flags;
+  return (
+    <form
+      className="flex w-full flex-col gap-3 rounded-md border border-line p-3 md:w-96"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() =>
+          reviewChangeAction(itemId, {
+            ...(role === access.role ? {} : { role }),
+            ...(rankId === access.rankId ? {} : { rankId: rankId || null }),
+            addFlagIds: flagIds.filter((id) => !access.flagIds.includes(id)),
+            removeFlagIds: access.flagIds.filter((id) => !flagIds.includes(id)),
+            reason,
+          }),
+        );
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FormField label="Role">
+          <Select value={role} onChange={(e) => setRole(e.target.value as StaffRole)}>
+            <option value="personnel">Personnel</option>
+            <option value="coordinator">Coordinator</option>
+            {access.canAdmin || access.role === "admin" ? <option value="admin">Admin</option> : null}
+          </Select>
+        </FormField>
+        <FormField label="Rank">
+          <Select value={rankId} onChange={(e) => setRankId(e.target.value)}>
+            <option value="">No rank</option>
+            {access.ranks.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      </div>
+      {flagOptions.length ? <CheckGroup legend="Special flags" options={flagOptions} value={flagIds} onChange={setFlagIds} /> : null}
+      <FormField label="Reason" hint="Kept in the audit log and the review report.">
+        <Input value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} />
+      </FormField>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" busy={busy}>
+          Save change
+        </Button>
+        <Button type="button" size="sm" variant="secondary" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+    </form>
+  );
+}
 
 export function StartReview() {
   const { run, busy } = useCoordAction();
@@ -19,11 +87,12 @@ export function StartReview() {
  * Keep, needs change (with a note) or turn off one account. Turning off is the same departure flow as on the
  * person's page: it asks for the last day, and the reason is "Access review".
  */
-export function DecideItem({ itemId, name, canDeactivate, today }: Readonly<{ itemId: string; name: string; canDeactivate: boolean; today: string }>) {
+export function DecideItem({ itemId, name, canDeactivate, today, access }: Readonly<{ itemId: string; name: string; canDeactivate: boolean; today: string; access?: EditableAccess }>) {
   const [mode, setMode] = useState<"idle" | "change" | "deactivate">("idle");
   const [note, setNote] = useState("");
   const [lastDay, setLastDay] = useState(today);
   const { run, busy } = useCoordAction();
+  if (mode === "change" && access) return <ChangeEditor itemId={itemId} access={access} onClose={() => setMode("idle")} />;
   if (mode === "change")
     return (
       <form

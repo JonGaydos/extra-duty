@@ -44,11 +44,12 @@ export async function listAudit(actor: Actor, tx: Tx, filter: AuditFilter, page:
   if (filter.from) conds.push(gte(auditLog.at, filter.from));
   if (filter.to) conds.push(lte(auditLog.at, filter.to));
   const p = Math.max(1, Math.floor(page));
-  return tx
+  const rows = await tx
     .select()
     .from(auditLog)
     .where(and(...conds))
     .orderBy(desc(auditLog.at), desc(auditLog.id))
     .limit(AUDIT_PAGE_SIZE)
     .offset((p - 1) * AUDIT_PAGE_SIZE);
+  return rows;
 }

@@ -12,8 +12,13 @@ import {
   SESSION_BLOCK_MESSAGES,
   checkSessionAllowed,
   clearAttempts,
+  RESET_REQUEST_LIMIT,
+  RESET_TOKEN_SECONDS,
   completePasswordReset,
+  allowResetEmail,
   applySignInCodeRule,
+  dropResetTokenOfInactive,
+  mayGetSignInCode,
   forgetAttempt,
   normalizeEmail,
   recordSignIn,
@@ -81,7 +86,7 @@ function throttleError(kind: ThrottleKind, retryAfterMs: number): APIError {
 const IP_RATE_LIMITS = {
   "/sign-in/*": { window: 60, max: 60 },
   "/two-factor/*": { window: 60, max: 120 },
-  "/request-password-reset": { window: 600, max: 20 },
+  "/request-password-reset": RESET_REQUEST_LIMIT,
 } as const;
 
 const THROTTLED_PATHS = new Set(["/sign-in/email", "/two-factor/send-otp", "/two-factor/verify-otp"]);
@@ -97,11 +102,22 @@ async function pendingTwoFactorUser(ctx: HookCtx): Promise<string | null> {
   return v && v.expiresAt > new Date() ? v.value : null;
 }
 
+/** The reset link's two steps: opening it (GET /reset-password/:token) and choosing the new password (POST /reset-password). */
+const isResetUse = (path: string | undefined) => path === "/reset-password" || path === "/reset-password/:token" || (path?.startsWith("/reset-password/") ?? false);
+
 function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthPlugin {
   return {
     id: "extra-duty-sign-in-policy",
     hooks: {
       before: [
+        {
+          // A link sent before the account was turned off answers like an expired one.
+          matcher: (ctx) => isResetUse(ctx.path),
+          handler: createAuthMiddleware(async (ctx) => {
+            // The endpoint's own order: the body's token, then the query string's; the link's path for GET.
+            await dropResetTokenOfInactive(db, ctx.body?.token || ctx.query?.token || ctx.params?.token);
+          }),
+        },
         {
           matcher: (ctx) => THROTTLED_PATHS.has(ctx.path ?? ""),
           handler: createAuthMiddleware(async (ctx) => {
@@ -210,16 +226,22 @@ export function createAuth(o: CreateAuthOptions) {
       disableSignUp: true,
       minPasswordLength: security.passwordMinLength,
       maxPasswordLength: 128,
-      resetPasswordTokenExpiresIn: 3600,
+      resetPasswordTokenExpiresIn: RESET_TOKEN_SECONDS,
       revokeSessionsOnPasswordReset: true,
       // Not awaited: a request for an address with an account must answer as fast as one without, so the
       // response time never reveals which addresses have accounts. A failed send is logged without the link.
       // better-auth expects a promise: it resolves at once, and a throw while starting the send still rejects it.
+      // An account that is turned off gets nothing (its new link is removed and the block audited), and the answer
+      // is the same as for an unknown address.
       sendResetPassword: ({ user, url }) =>
         new Promise<void>((resolve) => {
-          resetEmail(db, user.email, url).then((msg) => o.emailSender.send(msg)).catch((err: unknown) => {
-            console.error("password reset email failed:", err instanceof Error ? err.message : String(err));
-          });
+          allowResetEmail(db, user.id)
+            .then(async (allowed) => {
+              if (allowed) await o.emailSender.send(await resetEmail(db, user.email, url));
+            })
+            .catch((err: unknown) => {
+              console.error("password reset email failed:", err instanceof Error ? err.message : String(err));
+            });
           resolve();
         }),
       onPasswordReset: async ({ user }) => {
@@ -252,7 +274,9 @@ export function createAuth(o: CreateAuthOptions) {
           allowedAttempts: security.emailCodeAttempts,
           storeOTP: "hashed",
           // On staging the sender delivers it only to STAGING_EMAIL_ALLOWLIST; anything else goes to the outbox.
+          // Never to an account turned off since its sign-in began.
           sendOTP: async ({ user, otp }) => {
+            if (!(await mayGetSignInCode(db, user.id))) return;
             await o.emailSender.send(await codeEmail(db, user.email, otp, security.emailCodeMinutes));
           },
         },

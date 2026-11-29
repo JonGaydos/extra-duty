@@ -1,4 +1,10 @@
 // Plain JavaScript (not next.config.ts) so the production image needs no TypeScript to start.
+
+/**
+ * The W-9 file's own policy (it is also set by the route, src/app/api/v1/files.ts, inlinePdf): sandboxed, no scripts,
+ * nothing loaded from anywhere. A later rule here wins over the site-wide one, which would otherwise replace it.
+ */
+export const W9_FILE_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'";
 /** @type {import("next").NextConfig} */
 const nextConfig = {
   // The e2e server builds into its own folder so it never replaces a running preview's build.
@@ -33,6 +39,7 @@ const nextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         ],
       },
+      ...["/api/v1/me/w9", "/api/v1/users/:id/w9"].map((source) => ({ source, headers: [{ key: "Content-Security-Policy", value: W9_FILE_CSP }] })),
     ];
   },
 };

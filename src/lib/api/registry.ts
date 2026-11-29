@@ -71,7 +71,17 @@ const bool = z.enum(["true", "false"]).transform((v) => v === "true");
 const page = z.coerce.number().int().min(1).meta({ description: "1-based page number." });
 const text = z.string();
 const optText = z.string().nullable().optional();
+/** A W-9 file: one from the history by id, and `inline=1` to show it in the page instead of downloading it. */
+const W9_FILE_QUERY = z.object({ w9: z.string().optional(), inline: z.enum(["1"]).optional() }).loose();
 const ids = z.array(z.string());
+const bulkAction = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("flag_add"), qualificationId: text }),
+  z.object({ kind: z.literal("flag_remove"), qualificationId: text }),
+  z.object({ kind: z.literal("rank"), rankId: z.string().nullable(), reason: text }),
+  z.object({ kind: z.literal("role"), role: z.enum(["personnel", "coordinator", "admin"]), reason: text }),
+  z.object({ kind: z.literal("password_reset") }),
+  z.object({ kind: z.literal("resend_invite") }),
+]);
 
 const safety = z
   .object({
@@ -369,7 +379,15 @@ export const routes = define({
   // Profile
   "PUT /me/maps-app": { tag: "Profile", summary: "Choose the maps app", body: z.object({ app: z.enum(["google", "apple", "osm", "ask"]) }), response: z.object({ app: text }) },
   "PUT /me/theme": { tag: "Profile", summary: "Choose day or night", body: z.object({ theme: z.enum(["day", "night", "system"]) }), response: z.object({ theme: text }) },
-  "GET /me/w9": { tag: "Profile", summary: "Download your W-9", w9: true, hideForbidden: true, response: file("application/pdf", "The W-9.") },
+  "GET /me/w9": {
+    tag: "Profile",
+    summary: "Download or view your W-9",
+    description: "Your latest W-9, or one from your history by its id (`w9`). With `inline=1` it answers inline for the in-page viewer: no-store, nosniff and a sandboxing content security policy without scripts. Every read is audited. API keys need the w9 scope.",
+    w9: true,
+    hideForbidden: true,
+    query: W9_FILE_QUERY,
+    response: file("application/pdf", "The W-9."),
+  },
   "POST /me/w9": { tag: "Profile", summary: "Upload your W-9", w9: true, form: { file: "A PDF up to 20 MB." }, response: z.object({ uploadedAt: text }) },
 
   // Deputy notes
@@ -380,7 +398,11 @@ export const routes = define({
   "POST /deputy-notes/{id}/retire": { tag: "Deputy notes", summary: "Retire a note", response: record("The note.") },
 
   // Geocoding
-  "GET /geocode": { tag: "Places", summary: "Look an address up on OpenStreetMap", query: z.object({ q: z.string().optional() }).loose(), response: z.object({ status: z.enum(["match", "none", "unavailable"]), match: z.unknown() }) },
+  "GET /geocode": {
+    tag: "Places",
+    summary: "Look an address up",
+    description: "On the agency's map provider: OpenStreetMap, or Google when an admin chose it. `osm=1` asks OpenStreetMap whatever the provider (the address field sends it when its Google map fell back, so maps and lookups stay together).",
+    query: z.object({ q: z.string().optional(), osm: z.enum(["1"]).optional() }).loose(), response: z.object({ status: z.enum(["match", "none", "unavailable"]), match: z.unknown() }) },
 
   // Messages
   "GET /messages": { tag: "Messages", summary: "Inbox", query: z.object({ text: z.string().optional(), unreadOnly: bool.optional(), page: page.optional() }).loose(), response: anything("A page of the inbox.") },
@@ -472,6 +494,34 @@ export const routes = define({
     body: z.object({ name: text, phone: z.string().nullable(), role: z.enum(["admin", "coordinator", "personnel", "vendor"]), rankId: z.string().nullable(), badgeNumber: z.string().nullable(), mailingAddress: z.string().nullable() }).partial(),
     response: record("The user."),
   },
+  "POST /users/bulk/preview": {
+    tag: "Users",
+    summary: "Preview a bulk change",
+    description: "Coordinators and admins. Changes nothing: who the change applies to and what changes, and who is skipped and why.",
+    readOnly: true,
+    body: z.object({ ids, action: bulkAction }),
+    response: anything("The people to change (`apply`) and the people skipped with the reason (`skip`)."),
+  },
+  "POST /users/bulk": {
+    tag: "Users",
+    summary: "Change many users at once",
+    description:
+      "Coordinators and admins, up to 500 people. Add or remove a special flag, change the rank or role (with a reason), send a password reset email or resend the invite. Each person changes in a transaction of their own; people the change does not apply to, or a rule blocks, are skipped with the reason. Every change is audited per person under one `bulkId`. Changing to or from admin is admins only; nobody changes their own role; the last admin stays.",
+    body: z.object({ ids, action: bulkAction }),
+    response: anything("`bulkId`, the people `changed` and the people `skipped` with the reason."),
+  },
+  "POST /users/{id}/password-reset": {
+    tag: "Users",
+    summary: "Send a password reset email",
+    description: "The standard reset email. Refused for a turned-off account; admins only for an admin account; limited per account like Forgot password. Audited.",
+    response: ok,
+  },
+  "POST /users/{id}/sign-out": {
+    tag: "Users",
+    summary: "Sign someone out everywhere",
+    description: "Ends every open session of the account. Not your own. Audited.",
+    response: z.object({ sessionsEnded: z.number().int() }),
+  },
   "GET /users/{id}/deactivate/preview": {
     tag: "Users",
     summary: "Checklist before someone leaves",
@@ -508,7 +558,15 @@ export const routes = define({
     response: z.object({ vendorIds: z.array(text) }),
   },
   "DELETE /users/{id}/suspension": { tag: "Users", summary: "Lift a suspension", response: record("The user.") },
-  "GET /users/{id}/w9": { tag: "Users", summary: "Download a person's W-9", description: "The owner, coordinators and admins; every read is audited. API keys need the w9 scope.", w9: true, hideForbidden: true, response: file("application/pdf", "The W-9.") },
+  "GET /users/{id}/w9": {
+    tag: "Users",
+    summary: "Download or view a person's W-9",
+    description: "The owner, coordinators and admins. The latest W-9, or one from the person's history by its id (`w9`). With `inline=1` it answers inline for the in-page viewer: no-store, nosniff and a sandboxing content security policy without scripts. Every read and view is audited. API keys need the w9 scope.",
+    w9: true,
+    hideForbidden: true,
+    query: W9_FILE_QUERY,
+    response: file("application/pdf", "The W-9."),
+  },
   "POST /users/{id}/w9": {
     tag: "Users",
     summary: "Upload a W-9 for a person",
@@ -538,12 +596,12 @@ export const routes = define({
   "POST /users/{id}/w9/review": {
     tag: "Users",
     summary: "Approve or reject a person's W-9",
-    description: "Coordinators and admins, for the person's latest W-9 while it is pending. Approve with the signature date (YYYY-MM-DD) and the IRS form revision; reject with a reason. The person is notified; audited.",
+    description: "Coordinators and admins, for the person's latest W-9 while it is pending. Approve with the signature date (YYYY-MM-DD), which cannot be in the future; reject with a reason. The person is notified; audited.",
     body: z.discriminatedUnion("decision", [
-      z.object({ decision: z.literal("approve"), signedOn: text, formRevision: text }),
+      z.object({ decision: z.literal("approve"), signedOn: text }),
       z.object({ decision: z.literal("reject"), reason: text }),
     ]),
-    response: z.object({ id: text, status: text, signedOn: optText, formRevision: optText, rejectReason: optText }),
+    response: z.object({ id: text, status: text, signedOn: optText, rejectReason: optText }),
   },
 
   // Vendors

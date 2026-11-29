@@ -42,7 +42,7 @@ import { CATALOG, GROUP_LABEL, type RecipientGroup } from "@/domain/notification
 import { applyRankChange, deleteRank, previewRankChange, renameRank, setRankActive, type RankChange } from "@/domain/ranks/ranks";
 import { removeAgencyLogo } from "@/domain/settings/logo";
 import { agencyDateOnly } from "@/domain/time/agency-time";
-import { decideAccessReviewItem, startAccessReview, type ReviewDecision } from "@/domain/users/access-review";
+import { changeThroughReview, decideAccessReviewItem, keepAccessReviewItems, planKeepItems, startAccessReview, type ReviewChangeInput, type ReviewDecision } from "@/domain/users/access-review";
 import { liftSuspension, suspendUser } from "@/domain/users/suspension";
 import { writeOffDetail, type DepartureChecklist } from "@/domain/users/departure";
 import { createUser, deactivateUser, departureChecklist, getUserOrThrow, reactivateUser, updateUser } from "@/domain/users/users";
@@ -59,7 +59,7 @@ import { saveGroup } from "./settings-save";
 /** Server actions for the Management screens: each checks the person, calls one service and reports back. */
 
 const blank = (v: string | undefined) => (v ?? "").trim() || null;
-const STAFF_ROLES: readonly Role[] = ["admin", "coordinator", "personnel"];
+const STAFF_ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "coordinator", "personnel"]);
 
 // Users
 
@@ -67,7 +67,7 @@ export type UserFields = { name: string; email: string; phone: string; role: Rol
 
 export async function inviteUserAction(input: UserFields & { qualificationIds: string[] }): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    if (!STAFF_ROLES.includes(input.role)) throw new ValidationError("Choose a role.");
+    if (!STAFF_ROLES.has(input.role)) throw new ValidationError("Choose a role.");
     const u = await createUser(actor, tx, {
       name: input.name,
       email: input.email,
@@ -83,7 +83,7 @@ export async function inviteUserAction(input: UserFields & { qualificationIds: s
 
 export async function updateUserAction(input: Omit<UserFields, "email"> & { id: string }): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    if (!STAFF_ROLES.includes(input.role)) throw new ValidationError("Choose a role.");
+    if (!STAFF_ROLES.has(input.role)) throw new ValidationError("Choose a role.");
     await updateUser(actor, tx, input.id, { name: input.name, phone: blank(input.phone), role: input.role, rankId: blank(input.rankId), badgeNumber: blank(input.badgeNumber) });
     return { ok: true, message: "Account saved." };
   });
@@ -101,10 +101,10 @@ export async function suspendUserAction(input: { id: string; reason: string; unt
   });
 }
 
-/** Approve a pending W-9 with its signature date and form revision, or reject it with a reason. */
-export async function reviewW9Action(input: { w9Id: string; decision: "approve" | "reject"; signedOn?: string; formRevision?: string; reason?: string }): Promise<ActionResult> {
+/** Approve a pending W-9 with its signature date, or reject it with a reason. */
+export async function reviewW9Action(input: { w9Id: string; decision: "approve" | "reject"; signedOn?: string; reason?: string }): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    const review = input.decision === "approve" ? { decision: "approve" as const, signedOn: input.signedOn ?? "", formRevision: input.formRevision ?? "" } : { decision: "reject" as const, reason: input.reason ?? "" };
+    const review = input.decision === "approve" ? { decision: "approve" as const, signedOn: input.signedOn ?? "" } : { decision: "reject" as const, reason: input.reason ?? "" };
     const row = await reviewW9(actor, tx, input.w9Id, review);
     return { ok: true, message: row.status === "approved" ? "W-9 approved. They were told." : "W-9 not approved. They were told why and asked for a new one." };
   });
@@ -316,12 +316,12 @@ export async function deleteSeasonAction(id: string): Promise<ActionResult> {
 
 // Settings
 
-const MANAGEMENT_GROUPS: readonly string[] = [...PAGE_GROUPS, "agency", "access-review"];
+const MANAGEMENT_GROUPS: ReadonlySet<string> = new Set<string>([...PAGE_GROUPS, "agency", "access-review"]);
 
 export async function saveSettingsAction(slug: string, values: GroupValues): Promise<ActionResult> {
   return act(async (actor, tx) => {
     assertCan(actor, "settings.update.rules");
-    if (!MANAGEMENT_GROUPS.includes(slug)) throw new ValidationError("Unknown settings group.");
+    if (!MANAGEMENT_GROUPS.has(slug)) throw new ValidationError("Unknown settings group.");
     return saveGroup(actor, tx, GROUPS[slug as keyof typeof GROUPS], values);
   });
 }
@@ -449,6 +449,27 @@ export async function startReviewAction(): Promise<ActionResult> {
     const r = await startAccessReview(tx, new Date(), actor);
     if (!r) throw new ValidationError("A review is already open. Finish it first.");
     return { ok: true, message: "Access review started. Decide each account below." };
+  });
+}
+
+/** The Keep all (or Keep selected) confirm step, as JSON in `value`. */
+export async function planKeepAction(itemIds: string[]): Promise<ActionResult> {
+  return act(async (actor, tx) => ({ ok: true, value: JSON.stringify(await planKeepItems(actor, tx, itemIds)) }));
+}
+
+export async function keepItemsAction(itemIds: string[], include: string[]): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    const r = await keepAccessReviewItems(actor, tx, itemIds, include);
+    const left = r.excluded ? ` ${plural(r.excluded, "account was", "accounts were")} left to decide one by one.` : "";
+    return { ok: true, message: `Kept ${plural(r.kept, "account")}.${left}` };
+  });
+}
+
+/** Needs change, made in place: role, rank and flags change under the usual rules, and the item is recorded as Changed. */
+export async function reviewChangeAction(itemId: string, input: ReviewChangeInput): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await changeThroughReview(actor, tx, itemId, input);
+    return { ok: true, message: "Changed and recorded." };
   });
 }
 

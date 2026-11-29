@@ -65,6 +65,8 @@ describe("service worker", () => {
     expect(await page.text()).toContain("You are offline");
     expect(await fire("fetch", { request: { mode: "cors", url: "https://duty.example/api/v1/jobs" } })).toBeUndefined();
     expect(serviceWorkerSource()).not.toMatch(/caches\./);
+    // A W-9 opened in its own tab is a page load, but a file: it goes straight to the network, never through the worker.
+    expect(await fire("fetch", { request: { mode: "navigate", url: "https://duty.example/api/v1/users/1/w9?inline=1" } })).toBeUndefined();
     expect([...listeners.keys()].sort(byText)).toEqual(["activate", "fetch", "install", "notificationclick", "push"]);
   });
 });

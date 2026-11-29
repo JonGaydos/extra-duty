@@ -6,6 +6,7 @@ import type { Actor } from "@/domain/actor";
 import { assertCan } from "@/domain/auth/policy";
 import { ValidationError } from "@/domain/errors";
 import { agencyDateParts } from "@/domain/time/agency-time";
+import { containsPattern } from "@/lib/like";
 
 export const LIBRARY_PAGE_SIZE = 25;
 const LIBRARY_TEXT_MAX = 200;
@@ -15,6 +16,7 @@ const PRIOR_PLAN_SIMILARITY = 0.6;
 export type OpsPlanSummary = {
   opsPlanId: string;
   jobId: string;
+  jobNumber: number;
   jobTitle: string;
   startAt: Date;
   year: number;
@@ -29,11 +31,10 @@ export type OpsPlanSummary = {
 
 export type LibraryFilter = { text?: string; vendorId?: string; year?: number; location?: string };
 
-const escapeLike = (s: string) => `%${s.replace(/[\\%_]/g, "\\$&")}%`;
-
 const summaryColumns = {
   opsPlanId: opsPlans.id,
   jobId: jobs.id,
+  jobNumber: jobs.number,
   jobTitle: jobs.title,
   startAt: jobs.startAt,
   year: opsPlans.year,
@@ -83,17 +84,18 @@ export async function searchLibrary(actor: Actor, tx: Tx, filter: LibraryFilter,
   if (visible) conds.push(visible);
   if (filter.vendorId) conds.push(eq(vendors.id, filter.vendorId));
   if (filter.year !== undefined) conds.push(eq(opsPlans.year, filter.year));
-  if (location) conds.push(ilike(opsPlans.location, escapeLike(location)));
+  if (location) conds.push(ilike(opsPlans.location, containsPattern(location)));
   if (text) {
-    const like = escapeLike(text);
+    const like = containsPattern(text);
     conds.push(or(ilike(jobs.title, like), ilike(opsPlans.eventName, like), ilike(opsPlans.location, like), ilike(vendors.name, like))!);
   }
   const offset = (page - 1) * LIBRARY_PAGE_SIZE;
-  return query
+  const rows = await query
     .where(and(...conds))
     .orderBy(desc(jobs.startAt), asc(opsPlans.id))
     .limit(LIBRARY_PAGE_SIZE)
     .offset(offset);
+  return rows;
 }
 
 /**

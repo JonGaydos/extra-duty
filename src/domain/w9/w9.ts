@@ -13,9 +13,6 @@ import { getStorage, type Storage } from "@/lib/storage";
 
 export type W9Row = typeof w9s.$inferSelect;
 
-/** IRS form revisions offered at approval; any other revision can be typed. */
-export const W9_FORM_REVISIONS = ["March 2024", "October 2018"] as const;
-const MAX_REVISION = 40;
 const MAX_REASON = 500;
 
 /** The person's latest upload, whatever its review status. */
@@ -116,16 +113,14 @@ export async function uploadW9For(actor: Actor, tx: Tx, userId: string, body: Bu
   return storeW9(actor, tx, userId, body, storage);
 }
 
-export type W9Review = { decision: "approve"; signedOn: string; formRevision: string } | { decision: "reject"; reason: string };
+/** Approve with the signature date, or reject with a reason. (A form revision is no longer asked; one sent is ignored.) */
+export type W9Review = { decision: "approve"; signedOn: string } | { decision: "reject"; reason: string };
 
-function checkApproval(input: { signedOn?: unknown; formRevision?: unknown }, now: Date): { signedOn: string; formRevision: string } {
+function checkApproval(input: { signedOn?: unknown }, now: Date): { signedOn: string } {
   const signedOn = typeof input.signedOn === "string" ? input.signedOn.trim() : "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(signedOn) || Number.isNaN(Date.parse(`${signedOn}T12:00:00Z`))) throw new ValidationError("Enter the date the W-9 was signed.");
   if (signedOn > agencyDayKey(now)) throw new ValidationError("The signature date cannot be in the future.");
-  const formRevision = typeof input.formRevision === "string" ? input.formRevision.trim() : "";
-  if (!formRevision) throw new ValidationError("Enter the IRS form revision, such as March 2024.");
-  if (formRevision.length > MAX_REVISION) throw new ValidationError(`The form revision can be at most ${MAX_REVISION} characters.`);
-  return { signedOn, formRevision };
+  return { signedOn };
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -136,7 +131,7 @@ export function dayText(key: string): string {
 }
 
 /**
- * Approves a pending W-9 with its signature date and IRS form revision, or rejects it with a reason. The person is
+ * Approves a pending W-9 with its signature date, or rejects it with a reason. The person is
  * told either way (a rejection says why and links to the upload). Audited with before and after.
  */
 export async function reviewW9(actor: Actor, tx: Tx, w9Id: string, input: W9Review, now: Date = new Date()): Promise<W9Row> {
@@ -160,7 +155,7 @@ export async function reviewW9(actor: Actor, tx: Tx, w9Id: string, input: W9Revi
     .set({ ...patch, reviewedBy: actor.userId, reviewedAt: now })
     .where(eq(w9s.id, w9.id))
     .returning();
-  const snap = (r: W9Row) => ({ status: r.status, signedOn: r.signedOn, formRevision: r.formRevision, rejectReason: r.rejectReason });
+  const snap = (r: W9Row) => ({ status: r.status, signedOn: r.signedOn, rejectReason: r.rejectReason });
   await recordAudit(tx, {
     actor,
     action: row.status === "approved" ? "w9.approve" : "w9.reject",
@@ -196,7 +191,7 @@ export async function w9History(actor: Actor, tx: Tx, userId: string): Promise<W
 export type PendingW9 = { w9Id: string; userId: string; name: string; uploadedAt: Date; uploadedByName: string | null };
 
 /** Latest uploads waiting for review, oldest first: the To-do's "W-9 to review". */
-export async function pendingW9Reviews(tx: Tx): Promise<PendingW9[]> {
+export function pendingW9Reviews(tx: Tx): Promise<PendingW9[]> {
   const uploader = sql<string | null>`(select name from users u where u.id = ${w9s.uploadedBy})`;
   return tx
     .select({ w9Id: w9s.id, userId: w9s.userId, name: users.name, uploadedAt: w9s.uploadedAt, uploadedByName: uploader })
@@ -206,15 +201,19 @@ export async function pendingW9Reviews(tx: Tx): Promise<PendingW9[]> {
     .orderBy(asc(w9s.uploadedAt), asc(w9s.id));
 }
 
-/** Owner, coordinators and admins. Every read is audited; the audit row holds no file content. */
+/**
+ * Owner, coordinators and admins. The person's latest W-9, or with `w9Id` one from their history. Every read is
+ * audited, a view in the page (`inline`) the same as a download; the audit row holds no file content.
+ */
 export async function readW9(
   actor: Actor,
   tx: Tx,
   userId: string,
   storage?: Storage,
+  opts: { w9Id?: string; inline?: boolean } = {},
 ): Promise<{ filename: string; body: Buffer; uploadedAt: Date }> {
   assertCan(actor, "w9.read", { ownerUserId: userId });
-  const w9 = await currentW9(tx, userId);
+  const w9 = opts.w9Id === undefined ? await currentW9(tx, userId) : await historyW9(tx, userId, opts.w9Id);
   if (!w9) throw new NotFoundError("No W-9 on file.");
   const [row] = await tx.select().from(files).where(eq(files.id, w9.fileId));
   if (!row) throw new NotFoundError("No W-9 on file.");
@@ -224,9 +223,32 @@ export async function readW9(
     action: "w9.read",
     entityType: "w9",
     entityId: w9.id,
-    after: { userId, fileId: w9.fileId },
+    after: { userId, fileId: w9.fileId, w9Id: w9.id, ...(opts.inline ? { view: "inline" } : {}) },
   });
   return { filename: row.filename, body, uploadedAt: w9.uploadedAt };
+}
+
+/**
+ * A W-9's facts for the full-page viewer, never the file: for the owner, coordinators and admins. Null for anyone
+ * else and for no such W-9 alike, so the answer never says which.
+ */
+export async function w9ForViewer(actor: Actor, tx: Tx, w9Id: string): Promise<{ w9: W9Row; name: string } | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(w9Id)) return null;
+  const [row] = await tx.select({ w9: w9s, name: users.name }).from(w9s).innerJoin(users, eq(users.id, w9s.userId)).where(eq(w9s.id, w9Id));
+  if (!row) return null;
+  try {
+    assertCan(actor, "w9.read", { ownerUserId: row.w9.userId });
+  } catch {
+    return null;
+  }
+  return row;
+}
+
+/** One of the person's W-9s by id; null when it is not theirs (or not an id at all). */
+async function historyW9(tx: Tx, userId: string, w9Id: string): Promise<W9Row | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(w9Id)) return null;
+  const [row] = await tx.select().from(w9s).where(and(eq(w9s.id, w9Id), eq(w9s.userId, userId)));
+  return row ?? null;
 }
 
 /**

@@ -126,7 +126,7 @@ describe("payment issues", () => {
     const cur = await reload(inv.id);
     expect(cur.responsibleParty).toBe("coordinator");
     expect(cur.responsibleSince!.getTime()).toBe(at.getTime());
-    const link = `/invoices/${inv.id}`;
+    const link = `/invoices/${formatInvoiceNumber("ED-", inv.number)}`;
     expect(await inbox(coord.userId, "payment_issue.opened", link)).toHaveLength(1);
     expect(await inbox(admin.userId, "payment_issue.opened", link)).toHaveLength(1);
     expect(await inbox(person.userId, "payment_issue.opened")).toHaveLength(0);
@@ -207,7 +207,7 @@ describe("payment issues", () => {
     expect((await reload(inv.id)).responsibleParty).toBe("deputy");
     const got = await inbox(person.userId, "payment_issue.waiting_on");
     expect(got).toHaveLength(1);
-    expect(got[0].link).toBe(`/invoices/${inv.id}`);
+    expect(got[0].link).toBe(`/invoices/${formatInvoiceNumber("ED-", inv.number)}`);
     expect(got[0].body).toContain("Send us the envelope photo");
     await tx((t) => setIssueWaitingOn(admin, t, issue.id, "coordinator", undefined, SINCE));
     expect((await reload(inv.id)).responsibleParty).toBe("coordinator");
@@ -318,7 +318,7 @@ describe("payment issues", () => {
 
     test("a coordinator-owned issue untouched for 7 days alerts coordinators and admins once and shows overdue", async () => {
       const { inv } = await openIssue();
-      const link = `/invoices/${inv.id}`;
+      const link = `/invoices/${formatInvoiceNumber("ED-", inv.number)}`;
       const at = new Date(SINCE.getTime() + 7 * DAY + 1000);
       await responseDeadlinesTick(new Date(SINCE.getTime() + 6 * DAY));
       expect(await inbox(coord.userId, "payment_issue.overdue", link)).toHaveLength(0);
@@ -347,7 +347,7 @@ describe("payment issues", () => {
     test("changing responseDays.coordinator to 3 moves that deadline", async () => {
       const { inv } = await openIssue({ since: new Date("2036-05-01T15:00:00Z") });
       const since = (await reload(inv.id)).responsibleSince!;
-      const link = `/invoices/${inv.id}`;
+      const link = `/invoices/${formatInvoiceNumber("ED-", inv.number)}`;
       const now = new Date(since.getTime() + 4 * DAY);
       await responseDeadlinesTick(now);
       expect(await inbox(coord.userId, "payment_issue.overdue", link)).toHaveLength(0);

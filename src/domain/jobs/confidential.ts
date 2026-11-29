@@ -82,13 +82,14 @@ export type ConfidentialView = { id: string; name: string | null; at: Date };
 /** Who opened a confidential detail and when, newest first. Coordinators and admins. */
 export async function confidentialViews(actor: Actor, tx: Tx, jobId: string, limit = 100): Promise<ConfidentialView[]> {
   if (!seesAllConfidential(actor)) throw new ForbiddenError();
-  return tx
+  const rows = await tx
     .select({ id: auditLog.id, name: users.name, at: auditLog.at })
     .from(auditLog)
     .leftJoin(users, eq(users.id, auditLog.actorUserId))
     .where(and(eq(auditLog.action, VIEW_ACTION), eq(auditLog.entityType, "job"), eq(auditLog.entityId, jobId)))
     .orderBy(desc(auditLog.at), desc(auditLog.id))
     .limit(limit);
+  return rows;
 }
 
 /** The reason for turning Confidential on or off: required, at most 500 characters. */

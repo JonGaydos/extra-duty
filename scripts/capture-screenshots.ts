@@ -131,10 +131,10 @@ function writeManifest(access: Access, records: ShotRecord[]): void {
   writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
-main().then(
-  () => process.exit(0),
-  (err: unknown) => {
-    console.error(err instanceof Refused ? err.message : err);
-    process.exit(1);
-  },
-);
+try {
+  await main();
+} catch (err: unknown) {
+  console.error(err instanceof Refused ? err.message : err);
+  process.exit(1);
+}
+process.exit(0);

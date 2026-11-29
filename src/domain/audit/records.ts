@@ -74,7 +74,8 @@ function checkIds(ids: unknown): string[] | undefined {
 
 async function selectionWhere(tx: Tx, sel: AuditSelection, now: Date) {
   const ids = checkIds(sel.ids);
-  return ids ? inArray(auditLog.id, ids) : auditWhere(tx, sel.query, now);
+  const where = ids ? inArray(auditLog.id, ids) : await auditWhere(tx, sel.query, now);
+  return where;
 }
 
 /** How many entries the selection holds. */

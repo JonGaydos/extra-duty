@@ -8,6 +8,7 @@ import { assertCan } from "@/domain/auth/policy";
 import { ForbiddenError, NotFoundError, RuleViolation, ValidationError } from "@/domain/errors";
 import { formatInvoiceNumber, type Invoice } from "@/domain/invoices/invoices";
 import { getSettings } from "@/domain/settings/settings";
+import { jobHrefById, invoiceHrefById } from "@/domain/link-lookup";
 
 export type Party = "deputy" | "coordinator" | "vendor";
 type InvoiceEvent = typeof invoiceEvents.$inferSelect;
@@ -166,7 +167,7 @@ export async function finishIssue(
       type: "payment_issue.closed",
       title: "Payment issue closed",
       body: `Your payment issue on invoice ${formatInvoiceNumber(invoiceNumberPrefix, inv.number)} was closed as ${label.toLowerCase()}.`,
-      link: `/invoices/${inv.id}`,
+      link: await invoiceHrefById(tx, inv.id),
     },
     now,
   );
@@ -268,7 +269,7 @@ export async function vendorMarkPaid(actor: Actor, tx: Tx, invoiceId: string, in
     type: "invoice.vendor_paid",
     title: "Vendor reports paid",
     body: `The vendor reports paying invoice ${formatInvoiceNumber(invoiceNumberPrefix, inv.number)}. Confirm when the money arrives.`,
-    link: `/jobs/${a.jobId}`,
+    link: await jobHrefById(tx, a.jobId),
   });
   return updated;
 }

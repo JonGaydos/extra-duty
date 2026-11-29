@@ -44,12 +44,13 @@ export async function getCalendarFeedStatus(actor: Actor, tx: Tx, userId: string
 
 export async function listCalendarBusy(actor: Actor, tx: Tx, userId: string): Promise<Array<{ startAt: Date; endAt: Date; title: string }>> {
   assertOwn(actor, userId);
-  return tx
+  const rows = await tx
     .select({ startAt: calendarBusy.startAt, endAt: calendarBusy.endAt, title: calendarBusy.title })
     .from(calendarBusy)
     .innerJoin(calendarFeeds, eq(calendarFeeds.id, calendarBusy.feedId))
     .where(eq(calendarFeeds.userId, userId))
     .orderBy(asc(calendarBusy.startAt), asc(calendarBusy.id));
+  return rows;
 }
 
 type Fetched = { ok: true; busy: Array<{ startAt: Date; endAt: Date; title: string }> } | { ok: false; error: string };

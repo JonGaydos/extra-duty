@@ -17,9 +17,11 @@ import { geocodeAddress } from "./geocode";
 import { outsideRange, rateRangeMessage } from "../jobs/rate";
 import type { SendSchedule } from "../invoices/send-schedule";
 import { getSettings } from "../settings/settings";
+import { geocoderFor } from "../settings/map-provider";
 import { cleanChangedContactName, cleanContactName } from "../contact-name";
 import { cleanChangedPhone, cleanPhone } from "../phone";
 import { isEmail } from "@/lib/is-email";
+import { jobHref } from "@/domain/links";
 
 
 export type Vendor = typeof vendors.$inferSelect;
@@ -42,11 +44,11 @@ export type VendorInput = {
   requiresCurrentYearW9?: boolean;
 };
 
-const SCHEDULES: readonly SendSchedule[] = ["immediate", "weekly", "every_2_weeks", "monthly"];
+const SCHEDULES: ReadonlySet<SendSchedule> = new Set<SendSchedule>(["immediate", "weekly", "every_2_weeks", "monthly"]);
 
 function cleanText(v: string | null | undefined): string | null {
   const t = v?.trim();
-  return t ? t : null;
+  return t || null;
 }
 
 function cleanEmails(list: string[]): string[] {
@@ -130,7 +132,7 @@ function requiredName(raw: string): string {
 /** Adds the invoice send schedule and the approved-invoice email choice to the patch, when given and valid. */
 function setInvoiceOptions(patch: Partial<typeof vendors.$inferInsert>, input: Partial<VendorInput>): void {
   if (input.invoiceSendSchedule !== undefined) {
-    if (input.invoiceSendSchedule !== null && !SCHEDULES.includes(input.invoiceSendSchedule)) throw new ValidationError("Choose when invoices are sent.");
+    if (input.invoiceSendSchedule !== null && !SCHEDULES.has(input.invoiceSendSchedule)) throw new ValidationError("Choose when invoices are sent.");
     patch.invoiceSendSchedule = input.invoiceSendSchedule;
   }
   if (input.emailApprovedInvoices !== undefined) {
@@ -189,14 +191,19 @@ export type VendorFilter = { active?: boolean; typeId?: string };
 export async function listVendors(actor: Actor, tx: Tx, filter: VendorFilter = {}): Promise<Vendor[]> {
   if (actor.role === "vendor") {
     if (!actor.vendorId) return [];
-    return tx.select().from(vendors).where(eq(vendors.id, actor.vendorId));
+    const own = await tx.select().from(vendors).where(eq(vendors.id, actor.vendorId));
+    return own;
   }
-  if (isVendorManager(actor)) return tx.select().from(vendors).where(inArray(vendors.id, [...(actor.managedVendorIds ?? [])])).orderBy(asc(vendors.name));
+  if (isVendorManager(actor)) {
+    const managed = await tx.select().from(vendors).where(inArray(vendors.id, [...(actor.managedVendorIds ?? [])])).orderBy(asc(vendors.name));
+    return managed;
+  }
   assertCan(actor, "vendor.read");
   const conds = [];
   if (filter.active !== undefined) conds.push(eq(vendors.active, filter.active));
   if (filter.typeId) conds.push(eq(vendors.typeId, filter.typeId));
-  return tx.select().from(vendors).where(and(...conds)).orderBy(asc(vendors.name));
+  const all = await tx.select().from(vendors).where(and(...conds)).orderBy(asc(vendors.name));
+  return all;
 }
 
 // Payment hold
@@ -205,7 +212,7 @@ export async function listVendors(actor: Actor, tx: Tx, filter: VendorFilter = {
 async function alertLockChange(tx: Tx, vendor: Vendor, type: "job.locked" | "job.unlocked", title: string, body: string, startAfter: Date = new Date()): Promise<void> {
   // Sequential: alert writes in this transaction.
   for (const job of await currentJobsOf(tx, vendor.id, startAfter, new Date())) {
-    await emit(tx, { recipients: await jobAudience(tx, job), type, title: `${title}: #${job.number} ${job.title}`, body, link: `/jobs/${job.id}` });
+    await emit(tx, { recipients: await jobAudience(tx, job), type, title: `${title}: #${job.number} ${job.title}`, body, link: jobHref(job) });
   }
 }
 
@@ -279,12 +286,12 @@ export async function resolvePaymentHold(
 export type LocationInput = { name: string; address: string | null; notes?: string | null; pin?: { lat: number; lng: number; source: "auto" | "manual" } | null };
 
 /** The pin columns for an address: the field's pin when it sent one, else a lookup that may find nothing. */
-async function pinFor(address: string | null, pin: LocationInput["pin"]) {
+async function pinFor(tx: Tx, address: string | null, pin: LocationInput["pin"]) {
   if (pin) {
     checkCoords(pin.lat, pin.lng);
     return { lat: pin.lat, lng: pin.lng, geocodeSource: pin.source };
   }
-  const found = address && pin === undefined ? await geocodeAddress(address) : null;
+  const found = address && pin === undefined ? await geocodeAddress(address, geocoderFor(await getSettings(tx))) : null;
   return { lat: found?.lat ?? null, lng: found?.lng ?? null, geocodeSource: "auto" as const };
 }
 
@@ -314,7 +321,7 @@ export async function addLocation(actor: Actor, tx: Tx, vendorId: string, input:
   const address = cleanText(input.address);
   const [row] = await tx
     .insert(vendorLocations)
-    .values({ vendorId, name, address, ...(await pinFor(address, input.pin)), notes: cleanText(input.notes) })
+    .values({ vendorId, name, address, ...(await pinFor(tx, address, input.pin)), notes: cleanText(input.notes) })
     .returning();
   await recordAudit(tx, { actor, action: "vendor_location.create", entityType: "vendor_location", entityId: row.id, before: null, after: row });
   return row;
@@ -332,9 +339,9 @@ export async function updateLocation(actor: Actor, tx: Tx, locationId: string, i
   const address = input.address === undefined ? before.address : cleanText(input.address);
   if (address !== before.address) {
     // A new address makes the old pin (automatic or manual) stale.
-    Object.assign(patch, { address, ...(await pinFor(address, input.pin)) });
+    Object.assign(patch, { address, ...(await pinFor(tx, address, input.pin)) });
   } else if (input.pin && (input.pin.lat !== before.lat || input.pin.lng !== before.lng || input.pin.source !== before.geocodeSource)) {
-    Object.assign(patch, await pinFor(address, input.pin));
+    Object.assign(patch, await pinFor(tx, address, input.pin));
   }
   if (Object.keys(patch).length === 0) return before;
   const [after] = await tx.update(vendorLocations).set(patch).where(eq(vendorLocations.id, locationId)).returning();

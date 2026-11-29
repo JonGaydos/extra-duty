@@ -36,6 +36,12 @@ async function rows<T>(sql: string, params: unknown[] = []): Promise<T[]> {
   }
 }
 const one = async <T,>(sql: string, params: unknown[] = []) => (await rows<T>(sql, params))[0];
+
+/** Opens the detail's one edit form (Edit detail, above the detail) and returns it. */
+async function openEditor(page: Page) {
+  await page.getByRole("button", { name: "Edit detail" }).click();
+  return page.getByRole("form", { name: "Edit detail" });
+}
 const shot = (page: Page, name: string) => page.screenshot({ path: `${E2E.screenshotDir}/t39a-${name}.png`, fullPage: true });
 
 /** An agency date key `days` from today. */
@@ -167,12 +173,12 @@ test("Management shows each position type's pay differential", async ({ page, co
   await expectNoSeriousA11yIssues(page);
 });
 
-test("quick edit changes rate and times in place at phone size", async ({ page, context }) => {
+test("the one edit form changes rate and times in place at phone size, then closes", async ({ page, context }) => {
   const id = await makeJob("Quick edit check", 12);
   await signInAs(context, "coordinator");
   await page.setViewportSize(PHONE);
   await page.goto(`/jobs/${id}?tab=manage`);
-  const form = page.getByRole("form", { name: "Quick edit" });
+  const form = await openEditor(page);
   await form.getByLabel("Rate per hour").fill("75");
   await form.getByLabel("End time").fill("22:00");
   await form.getByLabel("Description").fill("Bring a reflective vest.");
@@ -181,6 +187,9 @@ test("quick edit changes rate and times in place at phone size", async ({ page, 
   await noSideScroll(page);
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  // The form closes and the page shows the new values without a reload.
+  await expect(page.getByRole("form", { name: "Edit detail" })).toHaveCount(0);
+  await expect(page.getByRole("main")).toContainText("Bring a reflective vest.");
   const job = await one<{ rate_cents: number; end: string; description: string }>(
     "select rate_cents, to_char(end_at at time zone 'America/Chicago', 'HH24:MI') as end, description from jobs where id = $1",
     [id],
@@ -293,7 +302,7 @@ test("My details only and remembered filters belong to the person, and Reset cle
   await expect(page.getByRole("main")).toContainText("Quick edit check");
 });
 
-test("quick edit is closed on a detail that has started, and bulk edit flags it", async ({ page, context }) => {
+test("the edit form keeps the date and times of a detail that has started, and bulk edit flags it", async ({ page, context }) => {
   const id = await makeJob("Started quick edit check", 0);
   // Started an hour ago, but never before agency midnight: the calendar list starts there, so an earlier start
   // would hide the detail in the first hour of the agency day.
@@ -304,8 +313,9 @@ test("quick edit is closed on a detail that has started, and bulk edit flags it"
   await signInAs(context, "coordinator");
   await page.setViewportSize(PHONE);
   await page.goto(`/jobs/${id}?tab=manage`);
-  await expect(page.getByTestId("quick-edit-closed")).toHaveText("This detail has started. Quick edit is for details that have not started.");
-  await expect(page.getByRole("form", { name: "Quick edit" })).toHaveCount(0);
+  const form = await openEditor(page);
+  for (const label of ["Date", "Start time", "End time"]) await expect(form.getByLabel(label)).toBeDisabled();
+  await expect(form.getByLabel("Title")).toBeEnabled();
   await page.goto("/calendar?view=list&f=1&q=Started%20quick");
   await expect(page.getByRole("main")).toContainText("Not editable: This detail has started.");
   await expect(page.getByRole("checkbox", { name: /Started quick edit check/ })).toHaveCount(0);
@@ -326,10 +336,10 @@ test("a time edit that double-books a deputy lists the conflict and saves only w
   await signInAs(context, "coordinator");
   await page.setViewportSize(PHONE);
   await page.goto(`/jobs/${first}?tab=manage`);
-  const form = page.getByRole("form", { name: "Quick edit" });
+  const form = await openEditor(page);
   await form.getByLabel("End time").fill("22:30");
   await form.getByRole("button", { name: "Save changes" }).click();
-  const conflicts = page.getByTestId("quick-conflicts");
+  const conflicts = page.getByTestId("edit-conflicts");
   await expect(conflicts).toContainText(`${COORD.signed.name} on #`);
   await expect(conflicts).toContainText(`Overlaps Detail #${secondNumber}`);
   expect((await one<{ end: string }>("select to_char(end_at at time zone 'America/Chicago', 'HH24:MI') as end from jobs where id = $1", [first])).end).toBe("21:00");
@@ -353,6 +363,68 @@ test("a time edit that double-books a deputy lists the conflict and saves only w
   expect((await one<{ end: string }>("select to_char(end_at at time zone 'America/Chicago', 'HH24:MI') as end from jobs where id = $1", [first])).end).toBe("22:30");
   const audit = await one<{ reason: string }>("select reason from audit_log where entity_id = $1 and action = 'job.schedule_conflict_override'", [first]);
   expect(audit.reason).toBe("Riley leaves early; second detail starts late");
+});
+
+test("closing the edit form drops the conflicts of the discarded edit", async ({ page, context }) => {
+  const first = await makeJob("Close conflict first", 13);
+  const second = await makeJob("Close conflict second", 13);
+  await rows("update jobs set start_at = start_at + interval '4 hours 30 minutes', end_at = end_at + interval '2 hours 30 minutes' where id = $1", [second]);
+  const riley = (await one<{ id: string }>("select id from users where email = $1", [COORD.signed.email])).id;
+  for (const id of [first, second]) {
+    const pos = await one<{ id: string }>("select id from job_positions where job_id = $1", [id]);
+    await rows("insert into assignments (id, job_id, job_position_id, user_id, status) values (gen_random_uuid()::text, $1, $2, $3, 'signed_up')", [id, pos.id, riley]);
+  }
+  await signInAs(context, "coordinator");
+  await page.setViewportSize(PHONE);
+  await page.goto(`/jobs/${first}?tab=manage`);
+  let form = await openEditor(page);
+  await form.getByLabel("End time").fill("22:30");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByTestId("edit-conflicts")).toContainText("Overlaps Detail #");
+  await form.getByRole("button", { name: "Close" }).click();
+  form = await openEditor(page);
+  await form.getByLabel("Description").fill("Only the description changes");
+  await expect(page.getByTestId("edit-conflicts")).toHaveCount(0);
+});
+
+test("a description-only edit alerts the people on the detail", async ({ page, context }) => {
+  const id = await makeJob("Description alert check", 14);
+  const riley = (await one<{ id: string }>("select id from users where email = $1", [COORD.signed.email])).id;
+  const pos = await one<{ id: string }>("select id from job_positions where job_id = $1", [id]);
+  await rows("insert into assignments (id, job_id, job_position_id, user_id, status) values (gen_random_uuid()::text, $1, $2, $3, 'signed_up')", [id, pos.id, riley]);
+  await signInAs(context, "coordinator");
+  await page.setViewportSize(PHONE);
+  await page.goto(`/jobs/${id}?tab=manage`);
+  const form = await openEditor(page);
+  await form.getByLabel("Description").fill("Enter by the north gate");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
+  const alerts = await rows<{ body: string }>("select body from notifications where user_id = $1 and type = 'job.changed' and title like '%Description alert check'", [riley]);
+  expect(alerts.map((a) => a.body)).toEqual(["The description changed."]);
+});
+
+test("a series edit of only the start time keeps each later detail's own end time", async ({ page, context }) => {
+  const a = await makeJob("Series sparse times", 15);
+  const b = await makeJob("Series sparse times", 16);
+  const series = await one<{ id: string }>("insert into job_series (id, name) values (gen_random_uuid()::text, 'Sparse times') returning id");
+  await rows("update jobs set series_id = $1 where id = any($2)", [series.id, [a, b]]);
+  // The later detail ends at 23:00, not 21:00.
+  await rows("update jobs set end_at = end_at + interval '2 hours' where id = $1", [b]);
+  await signInAs(context, "coordinator");
+  await page.setViewportSize(PHONE);
+  await page.goto(`/jobs/${a}?tab=manage`);
+  const form = await openEditor(page);
+  await form.getByLabel("This and later details in the series (2)").check();
+  await form.getByLabel("Start time").fill("16:00");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved 2 details." })).toBeVisible();
+  const times = await rows<{ id: string; start: string; end: string }>(
+    "select id, to_char(start_at at time zone 'America/Chicago', 'HH24:MI') as start, to_char(end_at at time zone 'America/Chicago', 'HH24:MI') as end from jobs where id = any($1)",
+    [[a, b]],
+  );
+  const byId = Object.fromEntries(times.map((t) => [t.id, `${t.start}-${t.end}`]));
+  expect(byId[a]).toBe("16:00-21:00");
+  expect(byId[b]).toBe("16:00-23:00");
 });
 
 test("Edit detail offers the same conflict override for a date move", async ({ page, context }) => {
@@ -411,4 +483,45 @@ test("a bulk save refused after the preview drops the stale preview and asks for
   await expect(page.getByTestId("bulk-conflicts")).toContainText(`${COORD.signed.name} on #${na}`);
   await shot(page, "bulk-stale-phone-day");
   await expectNoSeriousA11yIssues(page);
+});
+
+test("the edit form is full width, shows each field once, and nothing in it overflows at 1280 and 1440 px", async ({ page, context }) => {
+  const id = await makeJob("A detail title long enough to need the full width of the form at desktop sizes", 13);
+  await signInAs(context, "coordinator");
+  for (const width of [1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/jobs/${id}?tab=manage`);
+    // One way in: no second Edit detail in the Manage card.
+    await expect(page.getByRole("button", { name: "Edit detail" })).toHaveCount(1);
+    const form = await openEditor(page);
+    for (const label of ["Title", "Location", "Type", "Rate per hour", "Date", "Start time", "End time", "Description", "Ops plan required"]) await expect(page.getByLabel(label, { exact: true })).toHaveCount(1);
+    await expect(page.getByRole("form", { name: "Quick edit" })).toHaveCount(0);
+    // The form spans the main column, not the narrow side column.
+    const box = (await form.boundingBox())!;
+    const main = (await page.getByRole("main").boundingBox())!;
+    expect(box.width).toBeGreaterThan(main.width * 0.85);
+    // No control is cut off: each input and select fits inside its own box and inside the form.
+    const overflow = await form.evaluate((f) => {
+      const fr = f.getBoundingClientRect();
+      return [...f.querySelectorAll("input, select, textarea")]
+        .filter((el) => (el as HTMLElement).offsetParent !== null && !["checkbox", "radio"].includes((el as HTMLInputElement).type))
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          const cut = el instanceof HTMLSelectElement ? false : el.scrollWidth > el.clientWidth + 1 && el instanceof HTMLTextAreaElement;
+          return cut || r.left < fr.left - 1 || r.right > fr.right + 1 || r.width < 60;
+        })
+        .map((el) => (el as HTMLInputElement).name || el.id);
+    });
+    expect(overflow, `controls cut off at ${width} px`).toEqual([]);
+    // Each select is wide enough for its chosen text.
+    const narrowSelects = await form.evaluate((f) =>
+      [...f.querySelectorAll("select")].filter((s) => {
+        const text = s.selectedOptions[0]?.text ?? "";
+        const ctx = document.createElement("canvas").getContext("2d")!;
+        ctx.font = getComputedStyle(s).font;
+        return ctx.measureText(text).width > s.clientWidth;
+      }).map((s) => s.selectedOptions[0]?.text),
+    );
+    expect(narrowSelects, `selects cut off at ${width} px`).toEqual([]);
+  }
 });

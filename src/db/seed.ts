@@ -67,73 +67,71 @@ export async function seed(db: Db, opts: { adminEmail?: string } = {}): Promise<
 
 /** The built-in seed inside the caller's transaction. */
 export async function seedInTx(tx: Tx, opts: { adminEmail?: string } = {}): Promise<void> {
-  {
-    await tx.insert(ranks).values(RANKS).onConflictDoNothing({ target: ranks.name });
-    await tx
-      .insert(qualifications)
-      .values(QUALIFICATIONS.map((name) => ({ name })))
-      .onConflictDoNothing({ target: qualifications.name });
+  await tx.insert(ranks).values(RANKS).onConflictDoNothing({ target: ranks.name });
+  await tx
+    .insert(qualifications)
+    .values(QUALIFICATIONS.map((name) => ({ name })))
+    .onConflictDoNothing({ target: qualifications.name });
 
-    const rankId = new Map((await tx.select().from(ranks)).map((r) => [r.name, r.id]));
-    const qualId = new Map((await tx.select().from(qualifications)).map((q) => [q.name, q.id]));
+  const rankId = new Map((await tx.select().from(ranks)).map((r) => [r.name, r.id]));
+  const qualId = new Map((await tx.select().from(qualifications)).map((q) => [q.name, q.id]));
 
-    await tx
-      .insert(positionTypes)
-      .values(
-        POSITION_TYPES.map((p, i) => ({
-          name: p.name,
-          eligibleRankIds: p.ranks.map((r) => rankId.get(r)!),
-          requiredQualificationIds: (p.requires ?? []).map((q) => qualId.get(q)!),
-          isIncidentCommander: p.isIncidentCommander ?? false,
-          vendorRequestable: p.vendorRequestable,
-          // Incident Commanders earn $25.00 an hour over the detail's rate; coordinators change it in Management.
-          rateDifferentialCents: p.isIncidentCommander ? 2500 : 0,
-          sortOrder: i + 1,
-        })),
-      )
-      .onConflictDoNothing({ target: positionTypes.name });
+  await tx
+    .insert(positionTypes)
+    .values(
+      POSITION_TYPES.map((p, i) => ({
+        name: p.name,
+        eligibleRankIds: p.ranks.map((r) => rankId.get(r)!),
+        requiredQualificationIds: (p.requires ?? []).map((q) => qualId.get(q)!),
+        isIncidentCommander: p.isIncidentCommander ?? false,
+        vendorRequestable: p.vendorRequestable,
+        // Incident Commanders earn $25.00 an hour over the detail's rate; coordinators change it in Management.
+        rateDifferentialCents: p.isIncidentCommander ? 2500 : 0,
+        sortOrder: i + 1,
+      })),
+    )
+    .onConflictDoNothing({ target: positionTypes.name });
 
-    await tx
-      .insert(jobTypes)
-      .values(JOB_TYPES.map((name, i) => ({ name, sortOrder: i + 1 })))
-      .onConflictDoNothing({ target: jobTypes.name });
-    await tx
-      .insert(paymentMethods)
-      .values(PAYMENT_METHODS.map((name, i) => ({ name, sortOrder: i + 1 })))
-      .onConflictDoNothing({ target: paymentMethods.name });
+  await tx
+    .insert(jobTypes)
+    .values(JOB_TYPES.map((name, i) => ({ name, sortOrder: i + 1 })))
+    .onConflictDoNothing({ target: jobTypes.name });
+  await tx
+    .insert(paymentMethods)
+    .values(PAYMENT_METHODS.map((name, i) => ({ name, sortOrder: i + 1 })))
+    .onConflictDoNothing({ target: paymentMethods.name });
 
-    // Presets have no unique name; seed a context only while it has no presets at all.
-    // Sequential: reads and writes in this transaction.
-    for (const [context, texts] of Object.entries(NOTE_PRESETS) as [keyof typeof NOTE_PRESETS, string[]][]) {
-      const have = await tx.select({ id: notePresets.id }).from(notePresets).where(eq(notePresets.context, context));
-      if (have.length === 0) {
-        await tx.insert(notePresets).values(texts.map((text, i) => ({ context, text, sortOrder: i + 1 })));
-      }
+  // Presets have no unique name; seed a context only while it has no presets at all.
+  // Sequential: reads and writes in this transaction.
+  for (const [context, texts] of Object.entries(NOTE_PRESETS) as [keyof typeof NOTE_PRESETS, string[]][]) {
+    const have = await tx.select({ id: notePresets.id }).from(notePresets).where(eq(notePresets.context, context));
+    if (have.length === 0) {
+      await tx.insert(notePresets).values(texts.map((text, i) => ({ context, text, sortOrder: i + 1 })));
     }
+  }
 
-    const existingSeason = await tx.select({ id: seasons.id }).from(seasons).where(eq(seasons.name, "All year"));
-    if (existingSeason.length === 0) {
-      await tx.insert(seasons).values({
-        name: "All year",
-        startMonthDay: "01-01",
-        endMonthDay: "12-31",
-        rollingCapMinutes: 960,
-        weekCapMinutes: null,
-        monthCapMinutes: null,
-      });
-    }
+  const existingSeason = await tx.select({ id: seasons.id }).from(seasons).where(eq(seasons.name, "All year"));
+  if (existingSeason.length === 0) {
+    await tx.insert(seasons).values({
+      name: "All year",
+      startMonthDay: "01-01",
+      endMonthDay: "12-31",
+      rollingCapMinutes: 960,
+      weekCapMinutes: null,
+      monthCapMinutes: null,
+    });
+  }
 
-    await seedBuiltInReports(tx);
+  await seedBuiltInReports(tx);
 
-    if (opts.adminEmail) {
-      const email = opts.adminEmail.trim().toLowerCase();
-      const existing = await tx
-        .select({ id: users.id })
-        .from(users)
-        .where(eq(users.email, email));
-      if (existing.length === 0) {
-        await tx.insert(users).values({ name: "Administrator", email, emailVerified: true, role: "admin" });
-      }
+  if (opts.adminEmail) {
+    const email = opts.adminEmail.trim().toLowerCase();
+    const existing = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, email));
+    if (existing.length === 0) {
+      await tx.insert(users).values({ name: "Administrator", email, emailVerified: true, role: "admin" });
     }
   }
 }

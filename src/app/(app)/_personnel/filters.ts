@@ -8,7 +8,7 @@ import { getSettings } from "@/domain/settings/settings";
 
 export type ListFilters = { q: string; open: boolean; mine: boolean; week: boolean; flex: boolean; type: string; workable: boolean; sort: JobSort };
 
-const SORTS: JobSort[] = ["date", "total_pay", "rate", "vendor"];
+const SORTS: ReadonlySet<JobSort> = new Set<JobSort>(["date", "total_pay", "rate", "vendor"]);
 const DAY_MS = 86_400_000;
 /** How far ahead the lists look. */
 const LIST_DAYS = 120;
@@ -26,7 +26,7 @@ export function parseFilters(p: Params): ListFilters {
     flex: one(p.flex) === "1",
     type: one(p.type),
     workable: one(p.workable) === "1",
-    sort: SORTS.includes(sort) ? sort : "date",
+    sort: SORTS.has(sort) ? sort : "date",
   };
 }
 

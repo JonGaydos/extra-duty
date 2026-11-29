@@ -37,10 +37,10 @@ import { lockedPeople } from "../billing/lock";
 import { isOverdue, paidLabel, responsibleDueAt, type Party } from "../billing/payments";
 import { NotFoundError } from "../errors";
 import { formatInvoiceNumber } from "../invoices/invoices";
-import { dueInvoiceBatches, queuedSendFor, type VendorBatch } from "../invoices/batch";
+import { dueInvoiceBatches, QUEUED, queuedSendFor, queuedSendOf, type VendorBatch } from "../invoices/batch";
 import { approveLine, sendLine, type SendLineInvoice } from "../invoices/send-line";
 import { listInvoicesForReview, sendableLater, type ReviewRow } from "../invoices/review";
-import { effectiveSchedule, scheduleText, type SendSchedule } from "../invoices/send-schedule";
+import { effectiveSchedule, scheduleText, sendDayLabel, type SendSchedule } from "../invoices/send-schedule";
 import { upcomingMissingContract } from "../jobs/contract-status";
 import { opsPlanDueAt } from "../ops-plans/ops-plans";
 import { scheduledPayCents } from "../planning/recommend";
@@ -50,7 +50,7 @@ import { findOpenReview } from "../users/access-review";
 import { lockedDetailsForTodo } from "../vendor-portal/holds";
 import { releaseAt } from "../release/release";
 import { positionRateCents } from "../jobs/rate";
-import { agencyDateParts, agencyInstant } from "../time/agency-time";
+import { agencyDateParts, agencyDayKey, agencyInstant } from "../time/agency-time";
 import type { Cents } from "../types";
 
 /**
@@ -71,7 +71,7 @@ type NoteRow = { id: string; body: string; vendorName: string; locationName: str
 type FlagRequestRow = { id: string; userName: string; qualificationName: string; note: string | null; requestedAt: Date };
 type MissingContractRow = { jobId: string; number: number; title: string; vendorId: string; vendorName: string; startAt: Date };
 type IssueRow = { issueId: string; invoiceId: string; number: string; vendorName: string; payeeName: string; totalCents: Cents; since: Date; day: number; limitDays: number };
-export type OpsRow = { jobId: string; opsPlanId: string | null; title: string; vendorName: string; startAt: Date; dueAt: Date | null; icName: string | null; version: number; waitingSince: Date | null; canReview: boolean; versionId: string | null };
+export type OpsRow = { jobId: string; jobNumber: number; opsPlanId: string | null; title: string; vendorName: string; startAt: Date; dueAt: Date | null; icName: string | null; version: number; waitingSince: Date | null; canReview: boolean; versionId: string | null };
 type UnfilledRow = { jobId: string; number: number; title: string; vendorName: string; startAt: Date; open: number };
 type LockRow = { userId: string; name: string; unbilled: number; unacknowledged: number };
 
@@ -103,17 +103,24 @@ export type CoordinatorTodo = {
   offeredNotTaken: OfferedNotTaken[];
   /** Messages past their acknowledgement due date that some recipients have not acknowledged. */
   overdueAcks: OverdueAck[];
+  /**
+   * Information only, never counted: approved invoices queued for a send day still ahead, per day
+   * ("3 invoices scheduled to send Fri, Dec 4"). Owner request 2026-11-28.
+   */
+  scheduledSends: ScheduledSend[];
 };
 
-export type RateRow = { jobId: string; title: string; vendorName: string; startAt: Date; rateCents: Cents };
+export type ScheduledSend = { day: string; count: number; text: string };
+
+export type RateRow = { jobId: string; number: number; title: string; vendorName: string; startAt: Date; rateCents: Cents };
 
 /** Upcoming details outside the agency rate range, without an approved override, soonest first. */
-export async function ratesOutsideRange(tx: Tx, settings: Pick<AgencySettingsLike, "rateMinCents" | "rateMaxCents">, now: Date): Promise<RateRow[]> {
+export function ratesOutsideRange(tx: Tx, settings: Pick<AgencySettingsLike, "rateMinCents" | "rateMaxCents">, now: Date): Promise<RateRow[]> {
   const { rateMinCents: min, rateMaxCents: max } = settings;
-  if (min === null && max === null) return [];
+  if (min === null && max === null) return Promise.resolve([]);
   const outside = or(min !== null ? sql`${jobs.rateCents} < ${min}` : undefined, max !== null ? sql`${jobs.rateCents} > ${max}` : undefined);
   return tx
-    .select({ jobId: jobs.id, title: jobs.title, vendorName: vendors.name, startAt: jobs.startAt, rateCents: jobs.rateCents })
+    .select({ jobId: jobs.id, number: jobs.number, title: jobs.title, vendorName: vendors.name, startAt: jobs.startAt, rateCents: jobs.rateCents })
     .from(jobs)
     .innerJoin(vendors, eq(vendors.id, jobs.vendorId))
     .where(and(gt(jobs.startAt, now), inArray(jobs.state, ["requested", "scheduled", "active"]), isNull(jobs.rateOverrideReason), outside))
@@ -195,7 +202,7 @@ export async function opsPlanQueue(actor: Actor, tx: Tx, now: Date = new Date())
     const dueAt = ic ? opsPlanDueAt(job, ic.icAssignedAt ?? ic.createdAt) : job.opsPlanDueAt;
     const mine = plan ? versions.filter((v) => v.opsPlanId === plan.id) : [];
     const latest = mine[0];
-    const base = { jobId: job.id, opsPlanId: plan?.id ?? null, title: job.title, vendorName, startAt: job.startAt, dueAt, icName: ic?.name ?? null, version: mine.length };
+    const base = { jobId: job.id, jobNumber: job.number, opsPlanId: plan?.id ?? null, title: job.title, vendorName, startAt: job.startAt, dueAt, icName: ic?.name ?? null, version: mine.length };
     if (plan?.status === "submitted" && latest?.decision === "pending") {
       // As eligibleReviewers: a reviewer from settings who neither submitted this version nor is the IC.
       const canReview = reviewer && latest.submittedBy !== actor.userId && ic?.userId !== actor.userId;
@@ -390,7 +397,96 @@ export async function coordinatorTodo(actor: Actor, tx: Tx, now: Date = new Date
     w9Reviews: await pendingW9Reviews(tx),
     offeredNotTaken: await offeredNotTaken(tx, now),
     overdueAcks: await overdueAcknowledgements(tx, now),
+    scheduledSends: isStaff(actor) ? scheduledSendsFrom(await queuedRows(tx, settings, now), now) : [],
   };
+}
+
+/** Per send day still ahead, how many queued invoices go then, soonest first. */
+function scheduledSendsFrom(rows: ScheduledRow[], now: Date): ScheduledSend[] {
+  const today = agencyDayKey(now);
+  const byDay = new Map<string, number>();
+  for (const r of rows) if (r.sendDay > today) byDay.set(r.sendDay, (byDay.get(r.sendDay) ?? 0) + 1);
+  return [...byDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, count]) => ({ day, count, text: `${count} ${count === 1 ? "invoice" : "invoices"} scheduled to send ${sendDayLabel(day)}` }));
+}
+
+export type ScheduledRow = {
+  id: string;
+  number: string;
+  payeeName: string;
+  payeeUserId: string;
+  vendorId: string;
+  vendorName: string;
+  jobTitle: string;
+  totalCents: Cents;
+  /** When it was approved and queued. */
+  readyAt: Date;
+  /** When the invoice was made: the invoice date the filters use. */
+  createdAt: Date;
+  /** The vendor's batch day for it (agency date key), the same day the to-do uses; past when it is due. */
+  sendDay: string;
+  /** "Sends Fri, Dec 4", or "Due to send since Fri, Nov 27" once that day has passed unsent. */
+  sendsText: string;
+};
+
+/**
+ * Approved invoices waiting for their vendor's scheduled send (not paid ones going out marked paid), soonest send
+ * first. Each shows its vendor batch's day: the earliest among everything the batch send takes, paid ones included.
+ */
+async function queuedRows(tx: Tx, s: AgencySettingsLike, now: Date): Promise<ScheduledRow[]> {
+  const today = agencyDayKey(now);
+  const rows = await tx
+    .select({ inv: invoices, payeeName: users.name, vendorName: vendors.name, vendorSchedule: vendors.invoiceSendSchedule, jobTitle: jobs.title })
+    .from(invoices)
+    .innerJoin(users, eq(users.id, invoices.payeeUserId))
+    .innerJoin(vendors, eq(vendors.id, invoices.vendorId))
+    .innerJoin(assignments, eq(assignments.id, invoices.assignmentId))
+    .innerJoin(jobs, eq(jobs.id, assignments.jobId))
+    .where(QUEUED)
+    .orderBy(asc(invoices.number));
+  const batchDay = new Map<string, string>();
+  for (const r of rows) {
+    // A vendor moved to "right away" since: it goes with the next run, today.
+    const day = queuedSendOf({ ...r.inv, readyAt: r.inv.readyAt ?? r.inv.updatedAt }, r.vendorSchedule, s)?.day ?? today;
+    const earliest = batchDay.get(r.inv.vendorId);
+    if (!earliest || day < earliest) batchDay.set(r.inv.vendorId, day);
+  }
+  const out: ScheduledRow[] = [];
+  for (const r of rows) {
+    if (r.inv.status !== "ready_to_send") continue;
+    const readyAt = r.inv.readyAt ?? r.inv.updatedAt;
+    const sendDay = batchDay.get(r.inv.vendorId)!;
+    out.push({
+      id: r.inv.id,
+      number: formatInvoiceNumber(s.invoiceNumberPrefix, r.inv.number),
+      payeeName: r.payeeName,
+      payeeUserId: r.inv.payeeUserId,
+      vendorId: r.inv.vendorId,
+      vendorName: r.vendorName,
+      jobTitle: r.jobTitle,
+      totalCents: r.inv.totalCents,
+      readyAt,
+      createdAt: r.inv.createdAt,
+      sendDay,
+      sendsText: sendDay < today ? `Due to send since ${sendDayLabel(sendDay)}` : `Sends ${sendDayLabel(sendDay)}`,
+    });
+  }
+  return out.sort((a, b) => a.sendDay.localeCompare(b.sendDay) || a.number.localeCompare(b.number));
+}
+
+/** Payments' "Scheduled to send": approved invoices queued for a vendor's scheduled send. Staff only. */
+export async function scheduledInvoices(actor: Actor, tx: Tx, now: Date = new Date()): Promise<ScheduledRow[]> {
+  assertCan(actor, "invoice.review");
+  return queuedRows(tx, await getSettings(tx), now);
+}
+
+/** The "Scheduled to send" card: queued invoices plus those approved without sending, each once. */
+export function scheduledCard(scheduled: Array<{ id: string; totalCents: Cents }>, unsent: Array<{ id: string; totalCents: Cents }>): { count: number; cents: Cents } {
+  const all = new Map([...scheduled, ...unsent].map((r) => [r.id, r.totalCents]));
+  let cents = 0;
+  for (const c of all.values()) cents += c;
+  return { count: all.size, cents };
 }
 
 export type UnsentRow = { id: string; number: string; payeeName: string; payeeUserId: string; vendorId: string; vendorName: string; jobTitle: string; totalCents: Cents; createdAt: Date; deputyPaid: boolean };
@@ -580,7 +676,7 @@ export type StaffInvoice = {
   sentAt: Date | null;
   /** How this vendor's approved invoices go out (its override, else the agency setting). */
   sendSchedule: SendSchedule;
-  /** On a queued invoice: "Queued for the weekly send on Fri, Nov 27." */
+  /** On a queued invoice: "Scheduled to send Fri, Nov 27, with the weekly send." */
   queuedSend: string | null;
   /** The vendor's "Email approved invoices to this vendor": pre-selects Approve and send, or Approve, don't send. */
   sendByDefault: boolean;
@@ -916,11 +1012,12 @@ export async function vendorRecord(actor: Actor, tx: Tx, vendorId: string, now: 
 /** Active personnel, coordinators and admins by name: for pickers (assign, restrict, earnings lookup). Vendor managers get it to assign. */
 export async function staffDirectory(actor: Actor, tx: Tx): Promise<Array<{ id: string; name: string; role: string }>> {
   if (!isVendorManager(actor)) assertCan(actor, "user.manage");
-  return tx
+  const rows = await tx
     .select({ id: users.id, name: users.name, role: users.role })
     .from(users)
     .where(and(eq(users.active, true), ne(users.role, "vendor")))
     .orderBy(asc(users.name));
+  return rows;
 }
 
 export type DetailFormOptions = {

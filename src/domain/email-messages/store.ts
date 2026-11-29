@@ -124,9 +124,13 @@ export async function resetMessage(actor: Actor, tx: Tx, key: string): Promise<S
   return loadMessage(tx, k);
 }
 
-/** The sample values for previews and tests, with the agency's own name. */
-export async function previewValues(tx: Tx): Promise<PlaceholderValues> {
-  return { ...sampleValues(), "agency.name": (await getSettings(tx)).agency.name };
+/**
+ * The sample values for previews and tests, with the agency's own name and, for an alert email, the alert's own
+ * sample title and text, so each message previews with words of its own type.
+ */
+export async function previewValues(tx: Tx, key?: string): Promise<PlaceholderValues> {
+  const sample = key && isMessageKey(key) ? MESSAGES[key].sample : undefined;
+  return { ...sampleValues(), ...(sample ? { "alert.title": sample.title, "alert.body": sample.body } : {}), "agency.name": (await getSettings(tx)).agency.name };
 }
 
 /**
@@ -142,7 +146,7 @@ export async function sendTestMessage(actor: Actor, run: <T>(fn: (tx: Tx) => Pro
   if (problem) throw new ValidationError(problem);
   const { email, values } = await run(async (tx) => ({
     email: (await tx.select({ email: users.email }).from(users).where(eq(users.id, actor.userId)))[0]?.email,
-    values: await previewValues(tx),
+    values: await previewValues(tx, key),
   }));
   if (!email) throw new ValidationError("Your account has no email address.");
   const r = renderMessage(m, values);

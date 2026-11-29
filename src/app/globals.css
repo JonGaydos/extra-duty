@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @import "../ui/tokens.css";
 
+/* A list with no markers that still reads as a list: Safari drops list semantics for list-style: none, but keeps
+   them with an empty-looking marker (a zero-width space). */
+@utility list-plain {
+  list-style-type: "\200B";
+}
+
 /* Leaflet maps drawn with the design tokens (pins are PayLabel pills; controls follow the theme). */
 @layer components {
   .ed-map,
@@ -36,9 +42,17 @@
     background: var(--color-surface);
     color: var(--color-ink);
   }
-  .ed-map .leaflet-marker-icon:focus-visible {
+  /* Pins on a Google map: the same pill, placed by the map, dragged by its own pointer handling. */
+  .ed-map .ed-gpin {
+    cursor: pointer;
+    touch-action: none;
+    white-space: nowrap;
+  }
+  .ed-map .leaflet-marker-icon:focus-visible,
+  .ed-map .ed-gpin:focus-visible {
     outline: none;
   }
+  .ed-map .ed-gpin:focus-visible .ed-pin-label,
   .ed-map .leaflet-marker-icon:focus-visible .ed-pin-label {
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;

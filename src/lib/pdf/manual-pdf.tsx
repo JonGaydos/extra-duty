@@ -143,7 +143,7 @@ function Footer({ title }: Readonly<{ title: string }>) {
 }
 
 /** One manual as a PDF: a cover with the agency header and the contents, then one chapter per page onward. */
-export async function renderManualPdf(d: ManualPdfData): Promise<Buffer> {
+export function renderManualPdf(d: ManualPdfData): Promise<Buffer> {
   return renderToBuffer(
     <Document title={d.title} author={d.agency.name}>
       <Page size="LETTER" style={s.page}>

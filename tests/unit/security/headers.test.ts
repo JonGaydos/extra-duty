@@ -22,6 +22,21 @@ describe("security headers", () => {
     expect(h["strict-transport-security"]).toBeUndefined();
   });
 
+  test("the W-9 file keeps its own sandboxing policy: a later rule wins over the site-wide one, the same as the route's", async () => {
+    const rules = await (await loadConfig()).headers!();
+    const { W9_FILE_CSP } = (await import(pathToFileURL(resolve("next.config.mjs")).href)) as { W9_FILE_CSP: string };
+    const { inlinePdf } = await import("@/app/api/v1/files");
+    expect(inlinePdf(Buffer.from("%PDF-1.4"), "W-9.pdf").headers.get("content-security-policy")).toBe(W9_FILE_CSP);
+    expect(W9_FILE_CSP).toMatch(/^sandbox;/);
+    expect(W9_FILE_CSP).toContain("default-src 'none'");
+    expect(W9_FILE_CSP).not.toMatch(/allow-scripts|script-src/);
+    for (const source of ["/api/v1/me/w9", "/api/v1/users/:id/w9"]) {
+      const at = rules.findIndex((r) => r.source === source);
+      expect(at, source).toBeGreaterThan(rules.findIndex((r) => r.source === "/:path*"));
+      expect(rules[at].headers).toEqual([{ key: "Content-Security-Policy", value: W9_FILE_CSP }]);
+    }
+  });
+
   test("HSTS is sent by the HTTPS Caddy site only, never on the plain-LAN config or the HTTP redirect", async () => {
     const https = await readFile("docker/caddy/Caddyfile.https", "utf8");
     const lan = await readFile("docker/caddy/Caddyfile.lan", "utf8");

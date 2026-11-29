@@ -87,7 +87,8 @@ async function assertNoOverlap(tx: Tx, candidate: SeasonInput, ignoreId?: string
 
 export async function listSeasons(actor: Actor, tx: Tx): Promise<Season[]> {
   assertCan(actor, "season.manage");
-  return tx.select().from(seasons).orderBy(asc(seasons.startMonthDay));
+  const rows = await tx.select().from(seasons).orderBy(asc(seasons.startMonthDay));
+  return rows;
 }
 
 export async function createSeason(actor: Actor, tx: Tx, input: SeasonInput): Promise<Season> {

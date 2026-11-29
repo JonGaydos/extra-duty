@@ -51,6 +51,8 @@ export const users = pgTable(
     preferredMapsApp: mapsApp("preferred_maps_app"),
     /** The person's own Calendar and Details filters ("My details only", remembered filters); never shared. */
     detailFilters: jsonb("detail_filters"),
+    /** The person's remembered Management, Users filters (staff only); never shared. */
+    userListFilters: jsonb("user_list_filters"),
     ...timestamps,
   },
   (t) => [index("users_rank_idx").on(t.rankId)],
@@ -78,6 +80,10 @@ export const accessReviewItems = pgTable(
     decidedBy: text("decided_by").references(() => users.id),
     decidedAt: tstz("decided_at"),
     note: text("note"),
+    /** The role, rank and special flags the reviewer confirmed (Keep) or left (Changed), at the decision. */
+    snapshot: jsonb("snapshot"),
+    /** A change made through the review: the role, rank and flags before and after. */
+    changes: jsonb("changes"),
     ...timestamps,
   },
   (t) => [index("access_review_items_review_idx").on(t.reviewId)],

@@ -42,8 +42,8 @@ describe("invoice send schedule", () => {
   });
 
   test("the deputy sees when a queued invoice goes out", () => {
-    expect(queuedSendText("weekly", "2026-11-27")).toBe("Queued for the weekly send on Fri, Nov 27.");
-    expect(queuedSendText("every_2_weeks", "2026-12-04")).toBe("Queued for the every-two-weeks send on Fri, Dec 4.");
-    expect(queuedSendText("monthly", "2026-11-30")).toBe("Queued for the monthly send on Mon, Nov 30.");
+    expect(queuedSendText("weekly", "2026-11-27")).toBe("Scheduled to send Fri, Nov 27, with the weekly send.");
+    expect(queuedSendText("every_2_weeks", "2026-12-04")).toBe("Scheduled to send Fri, Dec 4, with the every-two-weeks send.");
+    expect(queuedSendText("monthly", "2026-11-30")).toBe("Scheduled to send Mon, Nov 30, with the monthly send.");
   });
 });

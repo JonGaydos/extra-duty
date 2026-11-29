@@ -16,19 +16,23 @@ import { PageTitle } from "../../../_personnel/TabLinks";
 import { dateLabel, dateTime, dayLabel } from "../../../_personnel/format";
 import { ROLE_LABEL } from "../../_admin/labels";
 import { managementActor } from "../../_admin/session";
-import { AccessActions, EditAccount, GrantFlag, ManagedVendors, LiftSuspension, ReactivateForm, RevokeFlag, SuspendForm, WriteOffDetail } from "../UserActions";
+import { AccessActions, EditAccount, EditMailingAddress, GrantFlag, ManagedVendors, LiftSuspension, ReactivateForm, RevokeFlag, SuspendForm, WriteOffDetail } from "../UserActions";
 import { UNPAID_STATUS_LABEL } from "../departure-labels";
 import { ActionLink, ButtonLink } from "@/ui/components/Button";
 import { dollars } from "@/ui/components/PayLabel";
 import { CountSection, Row, Rows } from "../../../coordinate/_coordinator/ui";
 import { Disclosure } from "@/ui/components/Disclosure";
 import { Icon } from "@/ui/icons";
-import { W9_FORM_REVISIONS, w9History, type W9HistoryRow } from "@/domain/w9/w9";
+import { w9History, type W9HistoryRow } from "@/domain/w9/w9";
 import { signedText, W9StatusChip } from "../../../_shared/w9";
 import { W9Upload } from "../../../profile/forms";
 import { W9Review } from "../W9Review";
+import { W9ReviewViewer, W9View } from "../../../_shared/W9View";
 import { managedVendorIdsOf } from "@/domain/vendors/managers";
 import { vendorDirectory } from "@/domain/coordinator/views";
+import { addressStatus } from "@/domain/users/account-status";
+import { AddressChip } from "../status-chips";
+import { invoicePath, jobHref } from "@/domain/links";
 
 export const metadata: Metadata = { title: "User" };
 
@@ -90,7 +94,7 @@ function LeftOpenWork({ rec }: Readonly<{ rec: UserRec }>) {
               <Row
                 key={b.assignmentId}
                 title={`#${b.jobNumber} ${b.vendorName}`}
-                href={`/jobs/${b.jobId}?tab=manage`}
+                href={jobHref({ number: b.jobNumber }, "?tab=manage")}
                 meta={`${dayLabel(b.startAt)}${b.lateCancel ? ". Late cancel pay" : ""}`}
                 actions={
                   <>
@@ -111,7 +115,7 @@ function LeftOpenWork({ rec }: Readonly<{ rec: UserRec }>) {
         {rec.unpaid.length ? (
           <Rows>
             {rec.unpaid.map((i) => (
-              <Row key={i.invoiceId} title={`${i.number} ${i.vendorName}`} href={`/invoices/${i.invoiceId}`} meta={`${dollars(i.totalCents)}. ${UNPAID_STATUS_LABEL[i.status] ?? i.status}. Detail #${i.jobNumber}. Vendors still owe it.`} />
+              <Row key={i.invoiceId} title={`${i.number} ${i.vendorName}`} href={invoicePath(i.number)} meta={`${dollars(i.totalCents)}. ${UNPAID_STATUS_LABEL[i.status] ?? i.status}. Detail #${i.jobNumber}. Vendors still owe it.`} />
             ))}
           </Rows>
         ) : (
@@ -136,15 +140,24 @@ function AccountCard({ rec, ranks, canPickAdmin }: Readonly<{ rec: UserRec; rank
         items={[
           { label: "Email", value: <EmailLinks emails={[u.email]} /> },
           { label: "Phone", value: u.phone ? <PhoneLink phone={u.phone} /> : null },
+          {
+            label: "Mailing address",
+            value: (
+              <span className="flex flex-col items-start gap-1">
+                <AddressChip status={addressStatus(u.mailingAddress)} />
+                {u.mailingAddress ? <span className="whitespace-pre-line">{u.mailingAddress}</span> : null}
+              </span>
+            ),
+          },
           { label: "Role", value: ROLE_LABEL[u.role] },
           { label: "Rank", value: rec.rankName },
           { label: "Badge", value: u.badgeNumber },
-          { label: "Mailing address", value: u.mailingAddress ? <span className="whitespace-pre-line">{u.mailingAddress}</span> : null },
           { label: "Last sign-in", value: u.lastSignInAt ? dateTime(u.lastSignInAt) : "Never" },
           { label: "Invite", value: inviteText(rec.invite) },
           { label: "Locked", value: lockedText(u) },
         ]}
       />
+      {rec.canChange && u.active ? <EditMailingAddress userId={u.id} mailingAddress={u.mailingAddress ?? ""} /> : null}
       {rec.canChange && u.active ? (
         <EditAccount
           userId={u.id}
@@ -232,12 +245,19 @@ function W9Card({ rec, history, today }: Readonly<{ rec: UserRec; history: W9His
           </p>
           {latest.status === "approved" ? <p className="m-0 text-muted">{signedText(latest)}. Approved{latest.reviewedByName ? ` by ${latest.reviewedByName}` : ""}.</p> : null}
           {latest.status === "rejected" ? <p className="m-0 text-danger-ink">Not approved: {latest.rejectReason}</p> : null}
-          <p className="m-0 text-xs text-muted">Every download is kept in the audit log. W-9s hold Social Security numbers.</p>
+          <p className="m-0 text-xs text-muted">Every view and download is kept in the audit log. W-9s hold Social Security numbers.</p>
+          {latest.status === "pending" ? null : <W9View userId={u.id} w9Id={latest.id} title={`W-9 for ${u.name}`} />}
         </div>
       ) : (
         <p className="m-0 text-sm text-muted">No W-9 on file. They cannot sign up for details until one is approved.</p>
       )}
-      {latest?.status === "pending" ? <W9Review w9Id={latest.id} name={u.name} today={today} revisions={W9_FORM_REVISIONS} /> : null}
+      {latest?.status === "pending" ? (
+        // The form beside the decision: the W-9 on the left, Approve and Reject on the right (stacked on a phone).
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]">
+          <W9ReviewViewer userId={u.id} w9Id={latest.id} title={`W-9 for ${u.name}, waiting for review`} />
+          <W9Review key={latest.id} w9Id={latest.id} name={u.name} today={today} uploadedOn={agencyDayKey(latest.uploadedAt)} />
+        </div>
+      ) : null}
       {older.length ? (
         <Disclosure label={`Earlier W-9s (${older.length})`} openLabel="Hide earlier W-9s">
           <ul className="m-0 flex list-none flex-col divide-y divide-divider p-0">
@@ -249,6 +269,7 @@ function W9Card({ rec, history, today }: Readonly<{ rec: UserRec; history: W9His
                   {by(h)}
                 </span>
                 <span className="text-muted">{h.status === "rejected" ? `Not approved: ${h.rejectReason}` : null}{h.status === "approved" ? signedText(h) : null}</span>
+                <W9View userId={u.id} w9Id={h.id} label="View this W-9" title={`W-9 for ${u.name}, uploaded ${dateLabel(h.uploadedAt)}`} />
               </li>
             ))}
           </ul>
@@ -324,10 +345,12 @@ export default async function UserPage({ params }: Readonly<Props>) {
           <AccountCard rec={rec} ranks={ranks} canPickAdmin={actor.role === "admin"} />
           <FlagsCard rec={rec} flags={flags} />
           {u.role === "personnel" ? <ManagedVendorsCard rec={rec} vendors={vendorList} managed={managed} /> : null}
-          <W9Card rec={rec} history={w9} today={agencyDayKey(now)} />
         </div>
         {rec.canChange && u.active && u.id !== actor.userId ? <ManageCards rec={rec} today={agencyDayKey(now)} apiKeys={apiKeys} /> : null}
       </div>
+      {/* Full width, always in this one place (so an upload's result survives the refresh), so a W-9 waiting for review
+          sits beside Approve and Reject. */}
+      <W9Card rec={rec} history={w9} today={agencyDayKey(now)} />
     </div>
   );
 }

@@ -26,6 +26,9 @@ import {
 } from "../_admin/actions";
 import { SIGNUP_STATUS_LABEL, UNPAID_STATUS_LABEL } from "./departure-labels";
 import { Check, CheckGroup } from "../_admin/forms";
+import { AddressField } from "@/ui/components/AddressField";
+import { addressValue } from "@/ui/components/address-value";
+import { saveMailingAddressAction, sendPasswordResetAction, signOutEverywhereAction } from "./user-actions";
 
 type Option = { id: string; name: string };
 type Account = { name: string; phone: string; role: Role; rankId: string; badgeNumber: string };
@@ -432,8 +435,78 @@ export function AccessActions({
           {sent ? "Resend invite" : "Send invite"}
         </Button>
       ) : null}
+      <StaffSignInActions userId={userId} name={name} />
       <DepartureFlow userId={userId} name={name} today={today} apiKeys={apiKeys} />
     </div>
+  );
+}
+
+/**
+ * Reset password (the standard reset email; staff never see or set the password) and Sign them out everywhere. Each
+ * asks once before it runs.
+ */
+function StaffSignInActions({ userId, name }: Readonly<{ userId: string; name: string }>) {
+  const [confirm, setConfirm] = useState<"reset" | "signout" | null>(null);
+  const { run, busy } = useCoordAction();
+  if (confirm)
+    return (
+      <div className="flex flex-col gap-2 rounded-md border border-line p-3">
+        <p className="m-0 text-sm">
+          {confirm === "reset"
+            ? `Email ${name} a link to choose a new password? The link works for one hour. Their current password keeps working until they change it.`
+            : `Sign ${name} out on every device? They sign in again with their password.`}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" busy={busy} onClick={() => run(() => (confirm === "reset" ? sendPasswordResetAction(userId) : signOutEverywhereAction(userId)), () => setConfirm(null))}>
+            {confirm === "reset" ? "Send reset email" : "Sign out everywhere"}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => setConfirm(null)}>
+            Close
+          </Button>
+        </div>
+      </div>
+    );
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button variant="secondary" onClick={() => setConfirm("reset")} className="w-fit">
+        Reset password
+      </Button>
+      <Button variant="secondary" onClick={() => setConfirm("signout")} className="w-fit">
+        Sign them out everywhere
+      </Button>
+    </div>
+  );
+}
+
+/** Staff change a person's mailing address with the same address field (and check) as the person's own Profile. */
+export function EditMailingAddress({ userId, mailingAddress }: Readonly<{ userId: string; mailingAddress: string }>) {
+  const [open, setOpen] = useState(false);
+  const [a, setA] = useState(() => addressValue(mailingAddress));
+  const { run, busy } = useCoordAction();
+  if (!open)
+    return (
+      <Button variant="secondary" size="sm" onClick={() => setOpen(true)} className="w-fit">
+        {mailingAddress ? "Edit mailing address" : "Add mailing address"}
+      </Button>
+    );
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => saveMailingAddressAction(userId, a.address), () => setOpen(false));
+      }}
+    >
+      <AddressField label="Mailing address" hint="Prints on their invoices so vendors can mail checks." value={a} onChange={setA} multiline maxLength={500} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" busy={busy}>
+          Save mailing address
+        </Button>
+        <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+          Close
+        </Button>
+      </div>
+    </form>
   );
 }
 

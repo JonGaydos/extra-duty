@@ -10,16 +10,16 @@ Every new W-9 starts as **Pending review**, whether the person uploaded it in **
 
    ![W-9 to review on the To-do page](../images/coordinator-admin/32-w9-review-and-requests-1-desktop.webp)
 
-2. The person's page opens at the **W-9** card. Choose **Download** to open the form. The download is logged under your name.
+2. The person's page opens at the **W-9** card, across the full width of the page. The form is drawn on the left, with **Approve** and **Reject** beside it (below it on a phone). Scroll the form to read every page. **Open in new tab** shows it on a page of its own; **Download** saves a copy. Every view and download is logged under your name. Viewing does not save the form on your device: the browser is told not to keep a copy. A downloaded copy is a file on your device, so keeping it safe and deleting it when you are done is up to you.
 3. Choose **Approve** or **Reject**.
-   - **Approve**: enter the **Signature date** from the signature line and the **IRS form revision** from the top left of the form (pick March 2024 or October 2018, or type another). Choose **Approve W-9**.
+   - **Approve**: check the **Signature date** against the signature line. It starts as the day the W-9 was uploaded; change it if the form shows another date. It cannot be in the future. Choose **Approve W-9**.
    - **Reject**: enter a **Reason**, such as "Line 2 missing" or "Not signed". Choose **Reject W-9**. The person sees the reason with a link to upload again.
 
    ![Reviewing a W-9 on the person's page](../images/coordinator-admin/32-w9-review-and-requests-2-desktop.webp)
 
 The person gets an alert either way, in the app and by email or push as your notification settings allow. W-9 alerts never go to vendors.
 
-Earlier W-9s stay in the person's history under **Earlier W-9s**, with their status and dates.
+Earlier W-9s stay in the person's history under **Earlier W-9s**, with their status and dates. Choose **View this W-9** to draw one below its line, or **Open in new tab**. On an approved W-9, **View W-9** does the same.
 
 ## Uploading a W-9 for someone
 

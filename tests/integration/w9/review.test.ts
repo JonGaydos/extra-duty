@@ -84,16 +84,26 @@ describe("W-9 review", () => {
     await expect(db.transaction((tx) => reviewW9(coordinator, tx, w9.id, { decision: "reject", reason: "again" }, NOW))).rejects.toThrow("already reviewed");
   });
 
-  test("approval records the signature date and form revision, is audited and notifies", async () => {
+  test("approval needs only the signature date (not in the future); no form revision is asked or stored", async () => {
     const { db } = get();
     const fresh = await db.transaction((tx) => uploadW9(deputy, tx, PDF, "w9.pdf", storage));
-    await expect(db.transaction((tx) => reviewW9(coordinator, tx, fresh.id, { decision: "approve", signedOn: "2026-12-25", formRevision: "March 2024" }, NOW))).rejects.toThrow("future");
-    await expect(db.transaction((tx) => reviewW9(coordinator, tx, fresh.id, { decision: "approve", signedOn: "2026-11-01", formRevision: "" }, NOW))).rejects.toThrow("revision");
-    const row = await db.transaction((tx) => reviewW9(coordinator, tx, fresh.id, { decision: "approve", signedOn: "2026-11-01", formRevision: "March 2024" }, NOW));
-    expect(row).toMatchObject({ status: "approved", signedOn: "2026-11-01", formRevision: "March 2024" });
+    await expect(db.transaction((tx) => reviewW9(coordinator, tx, fresh.id, { decision: "approve", signedOn: "2026-12-25" }, NOW))).rejects.toThrow("future");
+    await expect(db.transaction((tx) => reviewW9(coordinator, tx, fresh.id, { decision: "approve", signedOn: "" }, NOW))).rejects.toThrow("signed");
+    const row = await db.transaction((tx) => reviewW9(coordinator, tx, fresh.id, { decision: "approve", signedOn: "2026-11-01" }, NOW));
+    expect(row).toMatchObject({ status: "approved", signedOn: "2026-11-01", formRevision: null });
     expect((await db.transaction((tx) => approvedW9(tx, deputy.userId)))!.id).toBe(fresh.id);
-    expect(await db.select().from(auditLog).where(and(eq(auditLog.action, "w9.approve"), eq(auditLog.entityId, fresh.id)))).toHaveLength(1);
+    const [audit] = await db.select().from(auditLog).where(and(eq(auditLog.action, "w9.approve"), eq(auditLog.entityId, fresh.id)));
+    expect(audit).toBeTruthy();
+    expect(JSON.stringify(audit.after)).not.toContain("formRevision");
     expect(await db.select().from(notifications).where(and(eq(notifications.userId, deputy.userId), eq(notifications.type, "w9.approved")))).toHaveLength(1);
+  });
+
+  test("an older API client that still sends a form revision is approved and the revision is ignored", async () => {
+    const { db } = get();
+    const fresh = await db.transaction((tx) => uploadW9(deputy, tx, PDF, "w9.pdf", storage));
+    const legacy = { decision: "approve", signedOn: "2026-11-02", formRevision: "March 2024" } as unknown as Parameters<typeof reviewW9>[3];
+    const row = await db.transaction((tx) => reviewW9(coordinator, tx, fresh.id, legacy, NOW));
+    expect(row).toMatchObject({ status: "approved", signedOn: "2026-11-02", formRevision: null });
   });
 
   test("a newer pending upload does not replace the approved W-9; history keeps every upload", async () => {
@@ -102,7 +112,7 @@ describe("W-9 review", () => {
     await db.transaction((tx) => uploadW9(deputy, tx, PDF, "w9.pdf", storage));
     expect((await db.transaction((tx) => approvedW9(tx, deputy.userId)))!.id).toBe(approved.id);
     const history = await db.transaction((tx) => w9History(coordinator, tx, deputy.userId));
-    expect(history.map((h) => h.status)).toEqual(["pending", "approved", "rejected"]);
+    expect(history.map((h) => h.status)).toEqual(["pending", "approved", "approved", "rejected"]);
     await expect(db.transaction((tx) => w9History(other, tx, deputy.userId))).rejects.toBeInstanceOf(ForbiddenError);
   });
 

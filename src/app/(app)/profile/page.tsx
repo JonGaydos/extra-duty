@@ -11,6 +11,7 @@ import { getSettings } from "@/domain/settings/settings";
 import { approvedW9, currentW9, dayText, type W9Row } from "@/domain/w9/w9";
 import { openW9RequestsFor, readW9Lock, type W9Lock, type W9Request } from "@/domain/w9/requests";
 import { signedText, W9StatusChip } from "../_shared/w9";
+import { W9View } from "../_shared/W9View";
 import { ActionLink } from "@/ui/components/Button";
 import { Card, CardTitle } from "@/ui/components/Card";
 import { Notice } from "@/ui/components/Notice";
@@ -104,7 +105,7 @@ function FourWeeks({
           <span className="size-3 rounded-xs border-2 border-dashed border-warning-strong" /> Day off
         </span>
       </p>
-      {exceptions.filter((e) => e.date >= today).length > 0 ? (
+      {exceptions.some((e) => e.date >= today) ? (
         <ul className="m-0 flex list-none flex-col divide-y divide-divider p-0">
           {exceptions
             .filter((e) => e.date >= today)
@@ -164,6 +165,7 @@ function W9Card({ w9 }: Readonly<{ w9: { latest: W9Row | null; approved: W9Row |
           {latest.status === "pending" ? <p className="m-0 text-muted">The extra duty office reviews it before it can go with an invoice.</p> : null}
           {latest.status === "rejected" ? <Notice tone="danger">Not approved: {latest.rejectReason}. Upload a corrected W-9 below.</Notice> : null}
           {latest.status !== "approved" && approved ? <p className="m-0 text-muted">Until then your approved W-9 from {dateLabel(approved.uploadedAt)} is used. {signedText(approved)}.</p> : null}
+          <W9View userId={latest.userId} w9Id={latest.id} own title="Your W-9" />
         </div>
       ) : (
         <p className="m-0 text-sm text-muted">No W-9 on file. You need an approved W-9 to sign up for details, and vendors often need one with your first invoice.</p>

@@ -87,7 +87,7 @@ export default async function MapPage({ searchParams }: Readonly<Props>) {
       <div className="grid gap-4.5 md:grid-cols-[272px_minmax(0,1fr)] md:items-start md:gap-6">
         <FilterPanel path="/map" keep={{}} filters={filters} options={data.options} remember={prefs.remember} active={activeCount(filters, true)} staff={staff} scheduleNote={data.note} />
         <div className="flex min-w-0 flex-col gap-4.5">
-          <MapView jobs={jobs} tileUrl={data.settings.mapTileUrl} attribution={data.settings.mapAttribution} center={data.settings.mapDefaultCenter} />
+          <MapView jobs={jobs} center={data.settings.mapDefaultCenter} />
           <Card pad={false}>
             <div className="px-4 pt-4">
               <CardTitle>On the map</CardTitle>

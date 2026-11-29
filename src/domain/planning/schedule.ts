@@ -177,7 +177,7 @@ function instant(t: IcsTime, tzid: string | null): Date {
   if (t.isDate) return agencyInstant(t.year, t.month, t.day, 0, 0);
   if (t.zone === ICAL.Timezone.localTimezone) {
     const zone = ianaZone(tzid);
-    if (zone) return new Date(new TZDate(t.year, t.month - 1, t.day, t.hour, t.minute, t.second, 0, zone).getTime());
+    if (zone) return new Date(new TZDate(t.year, t.month - 1, t.day, t.hour, t.minute, t.second, 0, zone));
     return agencyInstant(t.year, t.month, t.day, t.hour, t.minute);
   }
   return t.toJSDate();
@@ -401,7 +401,8 @@ export async function removeScheduleException(actor: Actor, tx: Tx, id: string):
 
 export async function listScheduleExceptions(actor: Actor, tx: Tx, userId: string): Promise<Array<typeof scheduleExceptions.$inferSelect>> {
   assertOwn(actor, userId);
-  return tx.select().from(scheduleExceptions).where(eq(scheduleExceptions.userId, userId)).orderBy(asc(scheduleExceptions.date), asc(scheduleExceptions.id));
+  const rows = await tx.select().from(scheduleExceptions).where(eq(scheduleExceptions.userId, userId)).orderBy(asc(scheduleExceptions.date), asc(scheduleExceptions.id));
+  return rows;
 }
 
 async function loadScheduleRows(tx: Tx, userId: string) {

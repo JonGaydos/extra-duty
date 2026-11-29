@@ -74,10 +74,10 @@ async function main(): Promise<void> {
   }
 }
 
-main().then(
-  () => process.exit(0),
-  (err: unknown) => {
-    console.error(err);
-    process.exit(1);
-  },
-);
+try {
+  await main();
+} catch (err: unknown) {
+  console.error(err);
+  process.exit(1);
+}
+process.exit(0);

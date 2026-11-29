@@ -205,14 +205,14 @@ export const GROUPS = {
   map: {
     slug: "map",
     title: "Map",
-    intro: "Where maps open and which map tiles they use.",
+    intro: "Which maps and address checks the agency uses, where maps open and, with OpenStreetMap, which map tiles they use.",
     save: "Save map settings",
     saved: "Map settings saved.",
     fields: [
       { key: "mapDefaultCenter.lat", label: "Default center latitude", kind: "float" },
       { key: "mapDefaultCenter.lng", label: "Default center longitude", kind: "float" },
       { key: "mapDefaultCenter.zoom", label: "Default zoom (1 to 19)", kind: "int" },
-      { key: "mapTileUrl", label: "Tile address", kind: "text", hint: "A URL with {z}, {x} and {y} in it." },
+      { key: "mapTileUrl", label: "Tile address", kind: "text", hint: "OpenStreetMap only. A URL with {z}, {x} and {y} in it." },
       { key: "mapAttribution", label: "Attribution", kind: "text", hint: "Credit the tile provider as its terms require." },
     ],
   },

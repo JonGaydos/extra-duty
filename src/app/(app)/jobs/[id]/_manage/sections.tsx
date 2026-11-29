@@ -1,7 +1,6 @@
 import Link from "next/link";
 import type { DetailEvent } from "@/domain/assignments/history";
 import type { JobDisplayStatus } from "@/domain/jobs/status";
-import { editBlockReason } from "@/domain/jobs/bulk-edit";
 import { MAX_FILE_BYTES } from "@/domain/files/files";
 import { agencyDateParts, agencyDayKey } from "@/domain/time/agency-time";
 import { Card, CardTitle } from "@/ui/components/Card";
@@ -16,7 +15,6 @@ import { keyedByContent } from "@/lib/list-keys";
 import { clock, dateLabel, dateTime, plural, timeRange, whenText } from "../../../_personnel/format";
 import { DetailInvoiceHold } from "../../../coordinate/_coordinator/ChoiceSave";
 import type { DetailWire } from "../../../coordinate/_coordinator/detail-input";
-import { QuickEdit } from "../../../coordinate/_coordinator/EditPanel";
 import { RateOverrideNote } from "../../../coordinate/_coordinator/rate-override";
 import { Facts } from "../../../coordinate/_coordinator/ui";
 import {
@@ -124,37 +122,17 @@ export function DetailHeader({ c }: Readonly<{ c: DetailContext }>) {
   );
 }
 
-/** Quick edit of the rate, times, description and positions, closed once the detail has started. */
-export function QuickEditCard({ c }: Readonly<{ c: DetailContext }>) {
-  const { job, admin, options } = c.d;
-  const { initial } = c;
-  const quickBlock = editBlockReason(job, c.now);
-  return (
-    <Card>
-      <CardTitle>Quick edit</CardTitle>
-      {quickBlock ? (
-        <p className="m-0 text-sm text-muted" data-testid="quick-edit-closed">
-          {quickBlock} Quick edit is for details that have not started.
-        </p>
-      ) : (
-        <QuickEdit
-          key={JSON.stringify([initial.rate, initial.startTime, initial.endTime, initial.description, initial.positions])}
-          jobId={job.id}
-          initial={{ rate: initial.rate, startTime: initial.startTime, endTime: initial.endTime, description: initial.description, positions: initial.positions }}
-          types={options.positionTypes}
-          defaultTypeId={options.defaultPositionTypeId ?? options.positionTypes[0]?.id ?? ""}
-          seriesLater={admin.laterInSeries}
-          started={c.started}
-          range={options.rateRange}
-          approved={!!c.d.rateOverride}
-          approver={c.coordinator}
-        />
-      )}
-    </Card>
-  );
+/**
+ * The detail's one edit form, full width above the detail (owner request 2026-11-28): every field the former quick
+ * edit and Edit detail had, in one place. Not for a canceled or declined detail.
+ */
+export function EditDetailCard({ c }: Readonly<{ c: DetailContext }>) {
+  const { job, admin } = c.d;
+  if (c.closed) return null;
+  return <EditDetail key={JSON.stringify(c.initial)} jobId={job.id} initial={c.initial} date={agencyDayKey(job.startAt)} options={c.d.options} seriesLater={admin.laterInSeries} started={c.started} approved={!!c.d.rateOverride} />;
 }
 
-/** Edit, hold and release, the invoice hold, reactivate, waive late-cancel pay and cancel. */
+/** Confidential, hold and release, the invoice hold, reactivate, waive late-cancel pay and cancel. */
 export function ManageCard({ c }: Readonly<{ c: DetailContext }>) {
   const { job, admin } = c.d;
   const { closed, started } = c;
@@ -162,9 +140,6 @@ export function ManageCard({ c }: Readonly<{ c: DetailContext }>) {
   return (
     <Card>
       <CardTitle>Manage</CardTitle>
-      {!closed ? (
-        <EditDetail jobId={job.id} initial={c.initial} date={agencyDayKey(job.startAt)} options={c.d.options} seriesLater={admin.laterInSeries} started={started} approved={!!c.d.rateOverride} />
-      ) : null}
       {live && c.coordinator && !started ? <ConfidentialControl jobId={job.id} on={job.confidential} /> : null}
       {!closed && job.state !== "requested" && !started && !job.confidential ? (
         <HoldRelease jobId={job.id} held={job.held} opensLater={!!job.releaseAt && job.releaseAt.getTime() > c.now.getTime()} seriesLater={admin.laterInSeries} status={c.releaseStatus} />

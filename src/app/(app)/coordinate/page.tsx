@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { rateDollars } from "@/domain/jobs/rate";
 import Link from "next/link";
 import { withTx } from "@/ui/shell/request";
-import { coordinatorTodo } from "@/domain/coordinator/views";
+import { coordinatorTodo, type CoordinatorTodo } from "@/domain/coordinator/views";
 import { waitingText } from "@/domain/invoices/batch";
 import { sendDayLabel } from "@/domain/invoices/send-schedule";
 import { agencyDateParts } from "@/domain/time/agency-time";
@@ -20,6 +20,7 @@ import { manageHref, todoCount, todoLine } from "./_coordinator/todo";
 import { uploadedBy } from "../_shared/w9";
 import { CountSection, Row, Rows } from "./_coordinator/ui";
 import { ApproveInvoiceButton, FlagDecision, LiftLock, LockedCancel, NoteReview } from "./TodoActions";
+import { invoicePath } from "@/domain/links";
 
 export const metadata: Metadata = { title: "To-do" };
 
@@ -60,7 +61,7 @@ function LockedStartedSection({ t, now }: Readonly<{ t: Todo; now: Date }>) {
           {t.lockedStarted.map((j) => (
             <li key={j.jobId} className="flex flex-col gap-3 px-4 py-3.5 md:flex-row md:items-start md:justify-between">
               <div className="flex min-w-0 flex-col gap-1">
-                <Link href={manageHref(j.jobId)} className="font-semibold text-danger-ink hover:text-danger-ink">
+                <Link href={manageHref(j.number)} className="font-semibold text-danger-ink hover:text-danger-ink">
                   #{j.number} {j.title}, {j.vendorName}
                 </Link>
                 <p className="m-0 text-sm text-danger-ink">
@@ -89,7 +90,7 @@ function RequestsSection({ t, now }: Readonly<{ t: Todo; now: Date }>) {
           <Row
             key={r.jobId}
             title={`#${r.number} ${r.vendorName}: ${r.title}`}
-            href={manageHref(r.jobId)}
+            href={manageHref(r.number)}
             meta={
               <>
                 {whenText(r.startAt, r.endAt, now)}
@@ -99,7 +100,7 @@ function RequestsSection({ t, now }: Readonly<{ t: Todo; now: Date }>) {
               </>
             }
             actions={
-              <ButtonLink href={manageHref(r.jobId)} size="sm" variant="secondary" aria-label={`Review request, ${r.title}`}>
+              <ButtonLink href={manageHref(r.number)} size="sm" variant="secondary" aria-label={`Review request, ${r.title}`}>
                 Review
               </ButtonLink>
             }
@@ -109,10 +110,10 @@ function RequestsSection({ t, now }: Readonly<{ t: Todo; now: Date }>) {
           <Row
             key={c.requestId}
             title={`#${c.number} ${c.vendorName}: change to ${c.title}`}
-            href={manageHref(c.jobId)}
+            href={manageHref(c.number)}
             meta={`Asked ${dateTime(c.requestedAt)}`}
             actions={
-              <ButtonLink href={manageHref(c.jobId)} size="sm" variant="secondary" aria-label={`Review change, ${c.title}`}>
+              <ButtonLink href={manageHref(c.number)} size="sm" variant="secondary" aria-label={`Review change, ${c.title}`}>
                 Review
               </ButtonLink>
             }
@@ -153,7 +154,7 @@ function OfferedSection({ t, now }: Readonly<{ t: Todo; now: Date }>) {
           <Row
             key={o.assignmentId}
             title={`Offered spot not taken: ${o.name}, #${o.number}, ${monthDay(o.startAt)}`}
-            href={manageHref(o.jobId)}
+            href={manageHref(o.number)}
             meta={`${o.title}, ${relativeDay(o.startAt, now)} ${clock(o.startAt, true)}. Offered ${dateTime(o.offeredAt)}. ${o.name} is still expected to work it.`}
           />
         ))}
@@ -178,6 +179,20 @@ function OverdueAckSection({ t }: Readonly<{ t: Todo }>) {
         ))}
       </Rows>
     </CountSection>
+  );
+}
+
+/** Information only: queued invoices whose send day is still ahead. Not counted in the to-do total. */
+function ScheduledSends({ sends }: Readonly<{ sends: CoordinatorTodo["scheduledSends"] }>) {
+  if (!sends.length) return null;
+  return (
+    <ul aria-label="Scheduled to send" className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-muted">
+      {sends.map((s) => (
+        <li key={s.day} className="flex min-h-11 items-center">
+          <Link href="/coordinate/send-invoices">{s.text}</Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -224,7 +239,7 @@ export default async function TodoPage() {
         <CountSection title="Locked, starting within 24 hours" count={t.lockedSoon.length}>
           <Rows tone="warning">
             {t.lockedSoon.map((j) => (
-              <Row key={j.jobId} title={`#${j.number} ${j.vendorName}, ${relativeDay(j.startAt, now)} ${timeRange(j.startAt, j.endAt)}`} href={manageHref(j.jobId)} meta={`Vendor on payment hold. ${plural(j.signedUp, "person", "people")} signed up.`} />
+              <Row key={j.jobId} title={`#${j.number} ${j.vendorName}, ${relativeDay(j.startAt, now)} ${timeRange(j.startAt, j.endAt)}`} href={manageHref(j.number)} meta={`Vendor on payment hold. ${plural(j.signedUp, "person", "people")} signed up.`} />
             ))}
           </Rows>
         </CountSection>
@@ -280,7 +295,7 @@ export default async function TodoPage() {
           <Capped
             items={t.missingContract}
             render={(m) => (
-              <Row key={m.jobId} title={`#${m.number} ${m.vendorName}, ${relativeDay(m.startAt, now)}`} href={manageHref(m.jobId)} meta={`${m.title}. No vendor contract and none on the detail.`} actions={<ButtonLink href={`/coordinate/vendors/${m.vendorId}#documents`} size="sm" variant="secondary" aria-label={`Add contract, ${m.vendorName}`}>Add contract</ButtonLink>} />
+              <Row key={m.jobId} title={`#${m.number} ${m.vendorName}, ${relativeDay(m.startAt, now)}`} href={manageHref(m.number)} meta={`${m.title}. No vendor contract and none on the detail.`} actions={<ButtonLink href={`/coordinate/vendors/${m.vendorId}#documents`} size="sm" variant="secondary" aria-label={`Add contract, ${m.vendorName}`}>Add contract</ButtonLink>} />
             )}
           />
         </CountSection>
@@ -293,12 +308,12 @@ export default async function TodoPage() {
               <Row
                 key={i.id}
                 title={`${i.payeeName}, ${i.vendorName}, ${dollars(i.totalCents)}`}
-                href={`/invoices/${i.id}`}
+                href={invoicePath(i.formattedNumber)}
                 meta={`${i.formattedNumber}, ${i.jobTitle}. Worked ${hoursText(i.workedMinutes, true)}, scheduled ${hoursText(i.scheduledMinutes, true)}.`}
                 actions={
                   <>
                     <ApproveInvoiceButton invoiceId={i.id} batched={i.batched} sendByDefault={i.sendByDefault} />
-                    <ButtonLink href={`/invoices/${i.id}`} size="sm" variant="secondary" aria-label={`Edit or send back, ${i.formattedNumber}`}>
+                    <ButtonLink href={invoicePath(i.formattedNumber)} size="sm" variant="secondary" aria-label={`Edit or send back, ${i.formattedNumber}`}>
                       Edit or send back
                     </ButtonLink>
                   </>
@@ -347,6 +362,8 @@ export default async function TodoPage() {
         </CountSection>
       ) : null}
 
+      <ScheduledSends sends={t.scheduledSends} />
+
       {t.issues.length ? (
         <CountSection title="Payment issues with you" count={t.issues.length}>
           <Rows>
@@ -354,7 +371,7 @@ export default async function TodoPage() {
               <Row
                 key={i.issueId}
                 title={`${i.vendorName}, ${dollars(i.totalCents)}, for ${i.payeeName}`}
-                href={`/invoices/${i.invoiceId}`}
+                href={invoicePath(i.number)}
                 meta={i.number}
                 actions={
                   <>
@@ -362,7 +379,7 @@ export default async function TodoPage() {
                       Day {i.day} of {i.limitDays}
                       {i.day > i.limitDays ? ", overdue" : ""}
                     </Chip>
-                    <ButtonLink href={`/invoices/${i.invoiceId}`} size="sm" variant="secondary" aria-label={`Work it, ${i.number}`}>
+                    <ButtonLink href={invoicePath(i.number)} size="sm" variant="secondary" aria-label={`Work it, ${i.number}`}>
                       Work it
                     </ButtonLink>
                   </>
@@ -380,7 +397,7 @@ export default async function TodoPage() {
               <Row
                 key={o.jobId}
                 title={`${o.title}${prefixed(", IC ", o.icName)}`}
-                href={manageHref(o.jobId, "#ops-plan")}
+                href={manageHref(o.jobNumber, "#ops-plan")}
                 meta={o.vendorName}
                 actions={<Chip tone="danger">Overdue, due {o.dueAt ? dateTime(o.dueAt) : "before the start"}</Chip>}
               />
@@ -389,7 +406,7 @@ export default async function TodoPage() {
               <Row
                 key={o.jobId}
                 title={`${o.title}, version ${o.version}`}
-                href={manageHref(o.jobId, "#ops-plan")}
+                href={manageHref(o.jobNumber, "#ops-plan")}
                 meta={o.vendorName}
                 actions={<Chip tone="warning">Waiting for the reviewer since {o.waitingSince ? dateTime(o.waitingSince) : ""}</Chip>}
               />
@@ -406,7 +423,7 @@ export default async function TodoPage() {
         <CountSection title="Unfilled, starting within 72 hours" count={t.unfilled.length}>
           <Capped
             items={t.unfilled}
-            render={(u) => <Row key={u.jobId} title={`#${u.number} ${u.vendorName}, ${relativeDay(u.startAt, now)} ${clock(u.startAt, true)}`} href={manageHref(u.jobId)} meta={u.title} actions={<Chip tone="attention">{u.open} open</Chip>} />}
+            render={(u) => <Row key={u.jobId} title={`#${u.number} ${u.vendorName}, ${relativeDay(u.startAt, now)} ${clock(u.startAt, true)}`} href={manageHref(u.number)} meta={u.title} actions={<Chip tone="attention">{u.open} open</Chip>} />}
           />
         </CountSection>
       ) : null}
@@ -419,7 +436,7 @@ export default async function TodoPage() {
               <Row
                 key={r.jobId}
                 title={`${r.vendorName}, ${relativeDay(r.startAt, now)} ${clock(r.startAt, true)}`}
-                href={manageHref(r.jobId)}
+                href={manageHref(r.number)}
                 meta={r.title}
                 actions={<Chip tone="warning">{rateDollars(r.rateCents)} an hour</Chip>}
               />

@@ -29,7 +29,7 @@ import { effectiveSchedule, isSendDay, nextSendDay, queuedSendText, type Schedul
  * Queued for a batch: ready to send, or a paid invoice explicitly queued to go out as its paid version (it stays paid
  * and closed). A queued date alone never queues a paid invoice, so a closed or unsent row with a stale one is never sent.
  */
-const QUEUED = or(eq(invoices.status, "ready_to_send"), and(eq(invoices.status, "paid"), eq(invoices.paidSendQueued, true), isNull(invoices.sentAt)))!;
+export const QUEUED = or(eq(invoices.status, "ready_to_send"), and(eq(invoices.status, "paid"), eq(invoices.paidSendQueued, true), isNull(invoices.sentAt)))!;
 const isQueued = (i: Pick<Invoice, "status" | "sentAt" | "paidSendQueued">) => i.status === "ready_to_send" || (i.status === "paid" && i.paidSendQueued && i.sentAt === null);
 /** Members of a sent batch: the unpaid invoices it sent, and the paid ones that went out as paid versions. */
 const IN_SENT_BATCH = or(eq(invoices.status, "sent"), and(eq(invoices.status, "paid"), eq(invoices.paidSendQueued, true)))!;
@@ -99,12 +99,13 @@ export type SendBatchInput = {
 
 export type SendBatchResult = { batchId: string; sent: number; held: number };
 
-/** The date a queued invoice is scheduled to go: the schedule's next send day on or after both its queued date and today. */
-function queuedSendDay(schedule: SendSchedule, s: ScheduleAnchors, readyAt: Date, now: Date): string {
-  const ready = agencyDayKey(readyAt);
-  const today = agencyDayKey(now);
-  // Once the scheduled day has passed unsent, name the next real send day.
-  return nextSendDay(schedule, s, ready > today ? ready : today);
+/**
+ * The batch day a queued invoice belongs to: the schedule's next send day on or after the day it was queued. The
+ * vendor's batch, the to-do and Payments all use it, so once that day has passed unsent the batch is due and every
+ * screen says so.
+ */
+export function batchSendDay(schedule: SendSchedule, s: ScheduleAnchors, readyAt: Date): string {
+  return nextSendDay(schedule, s, agencyDayKey(readyAt));
 }
 
 /** The batched send a ready invoice waits for: its schedule and send day; null for any other or an immediate schedule. */
@@ -112,23 +113,25 @@ export function queuedSendOf(
   inv: { status: Invoice["status"]; readyAt: Date | null; sentAt: Date | null; paidSendQueued: boolean },
   vendorSchedule: SendSchedule | null,
   s: ScheduleAnchors & { invoiceSendSchedule: SendSchedule },
-  now: Date,
 ): { schedule: Exclude<SendSchedule, "immediate">; day: string } | null {
   if (!inv.readyAt || !isQueued(inv)) return null;
   const schedule = effectiveSchedule(vendorSchedule, s);
   if (schedule === "immediate") return null;
-  return { schedule, day: queuedSendDay(schedule, s, inv.readyAt, now) };
+  return { schedule, day: batchSendDay(schedule, s, inv.readyAt) };
 }
 
-/** "Queued for the weekly send on Fri, Nov 27." for a ready invoice; null for any other or an immediate schedule. */
+/** "Scheduled to send Fri, Nov 27, with the weekly send." for a ready invoice; null for any other or an immediate schedule. */
 export function queuedSendFor(
   inv: { status: Invoice["status"]; readyAt: Date | null; sentAt: Date | null; paidSendQueued: boolean },
   vendorSchedule: SendSchedule | null,
   s: AgencySettings,
   now: Date,
 ): string | null {
-  const q = queuedSendOf(inv, vendorSchedule, s, now);
-  return q ? queuedSendText(q.schedule, q.day) : null;
+  const q = queuedSendOf(inv, vendorSchedule, s);
+  if (!q) return null;
+  // The payee is told a day still ahead: once the batch day has passed unsent, the next real send day.
+  const today = agencyDayKey(now);
+  return queuedSendText(q.schedule, q.day < today ? nextSendDay(q.schedule, s, today) : q.day);
 }
 
 /** True when an approved invoice for this vendor waits for a batch instead of going at once. */
@@ -228,8 +231,7 @@ function addToBatch(
   if (!waiting && inv.status !== "paid") b.totalCents += inv.totalCents;
   if (waiting && !b.waiting.some((w) => w.jobId === job.id)) b.waiting.push({ jobId: job.id, jobNumber: job.number, jobTitle: job.title, names, inReview });
   if (!hasW9 && !b.missingW9.some((m) => m.userId === inv.payeeUserId)) b.missingW9.push({ userId: inv.payeeUserId, name: payeeName });
-  const readyKey = agencyDayKey(inv.readyAt ?? inv.updatedAt);
-  const day = nextSendDay(b.schedule, s, readyKey);
+  const day = batchSendDay(b.schedule, s, inv.readyAt ?? inv.updatedAt);
   if (!b.sendDay || day < b.sendDay) b.sendDay = day;
 }
 
@@ -476,7 +478,8 @@ function readStart(message: string, limit: number): string {
  */
 export function redactProviderError(message: string): string {
   const out = readStart(message, 2000)
-    .replace(/[^\s<>"'@,;]+@[^\s<>"'@,;]+\.[^\s<>"'@,;]+/g, "[email]")
+    // Starts only where a word starts, and the domain is dot-separated labels: no backtracking on long runs.
+    .replace(/(?<![^\s<>"'@,;])[^\s<>"'@,;]+@[^\s<>"'@,;.]+(?:\.[^\s<>"'@,;.]+)+/g, "[email]")
     // An Authorization value is dropped whole (scheme and credential), up to the end of its clause.
     .replace(/\b(authorization)(\s*[=:]\s*)[^\r\n,;]*/gi, "$1$2[redacted]")
     .replace(/\b(Bearer|Basic|Token)\s+[^\s,;]+/gi, "$1 [redacted]")

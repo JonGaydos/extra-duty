@@ -12,8 +12,12 @@ export type UserQualification = typeof userQualifications.$inferSelect;
 export type QualificationRequest = typeof qualificationRequests.$inferSelect;
 
 /** Flags on an admin account are changed only by admins, like the rest of that account. */
+/**
+ * Also locks the person's row until commit, the lock an access review's change takes, so a grant or revoke never
+ * lands between that review's before and after snapshots.
+ */
 async function assertCanTouchUser(actor: Actor, tx: Tx, userId: string): Promise<void> {
-  const [user] = await tx.select({ role: users.role }).from(users).where(eq(users.id, userId));
+  const [user] = await tx.select({ role: users.role }).from(users).where(eq(users.id, userId)).for("update");
   if (!user) throw new NotFoundError("User not found.");
   assertCanTouchRole(actor, user.role);
 }
@@ -93,6 +97,7 @@ export async function grantQualification(
   tx: Tx,
   userId: string,
   qualificationId: string,
+  tag?: { bulkId?: string },
 ): Promise<UserQualification> {
   assertCan(actor, "qualification.manage");
   await assertCanTouchUser(actor, tx, userId);
@@ -110,7 +115,7 @@ export async function grantQualification(
     entityType: "user",
     entityId: userId,
     before: null,
-    after: grant,
+    after: tag?.bulkId ? { ...grant, bulkId: tag.bulkId } : grant,
   });
   return grant;
 }
@@ -121,6 +126,7 @@ export async function revokeQualification(
   tx: Tx,
   userId: string,
   qualificationId: string,
+  tag?: { bulkId?: string },
 ): Promise<UserQualification> {
   assertCan(actor, "qualification.manage");
   await assertCanTouchUser(actor, tx, userId);
@@ -137,7 +143,7 @@ export async function revokeQualification(
     entityType: "user",
     entityId: userId,
     before,
-    after,
+    after: tag?.bulkId ? { ...after, bulkId: tag.bulkId } : after,
   });
   return after;
 }

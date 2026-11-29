@@ -5,7 +5,8 @@ import { ButtonLink } from "@/ui/components/Button";
 import { Card } from "@/ui/components/Card";
 import { MapsLink } from "@/ui/components/MapsLink";
 import { PayLabel, payRangeText } from "@/ui/components/PayLabel";
-import { LeafletMap, type MapPin } from "../_personnel/LeafletMap";
+import type { MapPin } from "../_personnel/LeafletMap";
+import { PinsMap } from "../_personnel/PinsMap";
 
 export type MapJob = {
   id: string;
@@ -26,7 +27,7 @@ export type MapJob = {
 };
 
 /** The map and the card for the chosen pin, which links to the detail. */
-export function MapView({ jobs, tileUrl, attribution, center }: Readonly<{ jobs: MapJob[]; tileUrl: string; attribution: string; center: { lat: number; lng: number; zoom: number } }>) {
+export function MapView({ jobs, center }: Readonly<{ jobs: MapJob[]; center: { lat: number; lng: number; zoom: number } }>) {
   const [chosen, setChosen] = useState<string | null>(null);
   const pins: MapPin[] = useMemo(
     () => jobs.map((j) => ({ id: j.id, lat: j.lat, lng: j.lng, label: payRangeText(j, j.upTo), name: `${j.vendorName}, ${j.when}, ${payRangeText(j, j.upTo)}${j.held ? ", held" : ""}` })),
@@ -35,7 +36,7 @@ export function MapView({ jobs, tileUrl, attribution, center }: Readonly<{ jobs:
   const job = jobs.find((j) => j.id === chosen) ?? null;
   return (
     <div className="flex flex-col gap-3">
-      <LeafletMap tileUrl={tileUrl} attribution={attribution} pins={pins} label="Map of details" onSelect={setChosen} center={center} className="h-[55vh] min-h-80" wheel="page" />
+      <PinsMap pins={pins} label="Map of details" onSelect={setChosen} center={center} className="h-[55vh] min-h-80" wheel="page" />
       <output className="block" aria-live="polite">
         {job ? (
           <Card tone="accent">

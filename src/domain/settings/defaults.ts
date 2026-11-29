@@ -24,6 +24,7 @@ export const DEFAULT_SETTINGS: AgencySettings = {
   rateMaxCents: null,
   invoiceReviewMode: "changed_hours_only",
   invoiceNumberPrefix: "ED-",
+  earlierInvoicePrefixes: [],
   invoiceSendSchedule: "immediate",
   invoiceSendDayOfWeek: 5,
   invoiceSendStartDate: "2026-01-02",
@@ -33,6 +34,7 @@ export const DEFAULT_SETTINGS: AgencySettings = {
   email: {
     provider: "smtp",
     from: "",
+    fromName: "",
     smtp: { host: "", port: 587, secure: false, user: "", passwordEnc: "" },
     apiKeyEnc: "",
     region: "",
@@ -60,6 +62,7 @@ export const DEFAULT_SETTINGS: AgencySettings = {
   vendorCanSetRate: false,
   vendorSeesAssignedNames: true,
   personnelCanMessageAll: true,
+  mapProvider: { provider: "osm", browserKeyEnc: "", serverKeyEnc: "" },
   mapTileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
   mapAttribution: "© OpenStreetMap contributors",
   /**

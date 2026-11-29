@@ -17,6 +17,7 @@ import type { OutgoingEmail } from "@/lib/email/types";
 import { formatMoney, renderInvoicePdf } from "@/lib/pdf/invoice-pdf";
 import type { Storage } from "@/lib/storage";
 import { buildInvoicePdfData, formatInvoiceNumber } from "./invoices";
+import { invoiceHrefById } from "@/domain/link-lookup";
 
 const PURPOSE = "sending invoices";
 
@@ -165,7 +166,7 @@ async function markFailed(invoiceId: string, reason: string, summary: string): P
       type: "invoice.email_failed",
       title: `Invoice ${number} could not be emailed`,
       body: summary,
-      link: `/invoices/${invoiceId}`,
+      link: await invoiceHrefById(tx, invoiceId),
     });
   });
 }

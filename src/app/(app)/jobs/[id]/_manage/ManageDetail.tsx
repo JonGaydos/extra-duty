@@ -11,7 +11,7 @@ import {
   ManageCard,
   NotesAndActivity,
   OpsPlanCard,
-  QuickEditCard,
+  EditDetailCard,
   SafetyCard,
   StaffingCard,
   VendorAsks,
@@ -26,8 +26,8 @@ const hhmm = (d: Date) => {
 };
 
 /**
- * Manage this detail (coordinators and admins, and a vendor manager on their vendor's details, on the shared detail page): request decision, quick edit and edit
- * (one or series), hold and release, cancel and reactivate, the roster and sign-up history with assign and remove,
+ * Manage this detail (coordinators and admins, and a vendor manager on their vendor's details, on the shared detail page): request decision, the one
+ * edit form (one or series, full width), hold and release, cancel and reactivate, the roster and sign-up history with assign and remove,
  * officer safety, the ops plan review, attachments and contract, activity, copy and repeat.
  */
 export async function ManageDetail({ actor, id, now, coordinator }: Readonly<{ actor: Actor; id: string; now: Date; coordinator: boolean }>) {
@@ -68,11 +68,11 @@ export async function ManageDetail({ actor, id, now, coordinator }: Readonly<{ a
   return (
     <div className="flex flex-col gap-4.5" data-testid="manage-detail">
       <DetailHeader c={c} />
+      <EditDetailCard c={c} />
 
       <div className="grid gap-4.5 md:grid-cols-[minmax(0,1fr)_340px] md:grid-rows-[auto_1fr] md:items-start md:gap-6">
         {/* Manage comes first on phones; on desktop it heads the right column. */}
         <div className="flex flex-col gap-4.5 md:col-start-2 md:row-start-1">
-          {job.state !== "requested" ? <QuickEditCard c={c} /> : null}
           <ManageCard c={c} />
         </div>
 

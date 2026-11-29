@@ -10,6 +10,7 @@ import { emit } from "../notifications/notify";
 import { getSettings } from "../settings/settings";
 import { confidentialVisible, maySeeJobId } from "../jobs/confidential";
 import { ackColumns, type AckOptions } from "./acknowledgements";
+import { containsPattern } from "@/lib/like";
 
 export type Audience =
   | { kind: "all" }
@@ -139,7 +140,8 @@ export async function linkableDetails(actor: Actor, tx: Tx, now: Date = new Date
   const live = and(gt(jobs.endAt, now), notInArray(jobs.state, ["canceled", "declined"]), onlyJobId ? eq(jobs.id, onlyJobId) : undefined);
   const cols = { id: jobs.id, number: jobs.number, vendorName: vendors.name, startAt: jobs.startAt };
   if (isCoordinator(actor)) {
-    return tx.select(cols).from(jobs).innerJoin(vendors, eq(vendors.id, jobs.vendorId)).where(live).orderBy(asc(jobs.startAt), asc(jobs.number));
+    const all = await tx.select(cols).from(jobs).innerJoin(vendors, eq(vendors.id, jobs.vendorId)).where(live).orderBy(asc(jobs.startAt), asc(jobs.number));
+    return all;
   }
   const offered = exists(
     tx
@@ -148,13 +150,14 @@ export async function linkableDetails(actor: Actor, tx: Tx, now: Date = new Date
       .where(and(eq(spotOffers.status, "open"), or(eq(spotOffers.offeredToAssignmentId, assignments.id), and(eq(spotOffers.mode, "all_backups"), eq(spotOffers.jobPositionId, assignments.jobPositionId))))),
   );
   const mine = or(inArray(assignments.status, ["signed_up", "pending_short"]), and(eq(assignments.status, "backup"), offered));
-  return tx
+  const own = await tx
     .selectDistinct(cols)
     .from(assignments)
     .innerJoin(jobs, eq(jobs.id, assignments.jobId))
     .innerJoin(vendors, eq(vendors.id, jobs.vendorId))
     .where(and(eq(assignments.userId, actor.userId), mine, live, confidentialVisible(tx, actor)))
     .orderBy(asc(jobs.startAt), asc(jobs.number));
+  return own;
 }
 
 /** Refuses an "About a detail" link the actor may not make: an unknown detail, an ended one, or (for a deputy) not theirs. */
@@ -285,7 +288,7 @@ export async function listInbox(actor: Actor, tx: Tx, filter: { text?: string; u
   if (filter.unreadOnly) conds.push(isNull(messageRecipients.readAt));
   const text = filter.text?.trim().slice(0, 200);
   if (text) {
-    const like = `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+    const like = containsPattern(text);
     conds.push(or(ilike(messages.subject, like), ilike(messages.body, like))!);
   }
   const rows = await tx

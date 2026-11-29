@@ -66,7 +66,7 @@ export type ReportPdfData = {
   totals: string[] | null;
 };
 
-export async function renderReportPdf(d: ReportPdfData): Promise<Buffer> {
+export function renderReportPdf(d: ReportPdfData): Promise<Buffer> {
   return renderToBuffer(
     <Document title={d.name}>
       <Page size="LETTER" orientation="landscape" style={s.page}>
@@ -103,7 +103,7 @@ const TAX_COLUMNS: PdfColumn[] = [
   { label: "Notes", weight: 1.6 },
 ];
 
-export async function renderTaxSummaryPdf(d: TaxPdfData): Promise<Buffer> {
+export function renderTaxSummaryPdf(d: TaxPdfData): Promise<Buffer> {
   const title = `Payment summary for ${d.year}`;
   return renderToBuffer(
     <Document title={title}>

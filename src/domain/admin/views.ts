@@ -1,10 +1,12 @@
-import { and, asc, count, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { accessReviewItems, accessReviews, invites, qualificationRequests, qualifications, ranks, userQualifications, users } from "@/db/schema";
+import { accessReviewItems, accessReviews, invites, qualificationRequests, qualifications, ranks, userQualifications, users, w9RequestPeople, w9Requests, w9s } from "@/db/schema";
 import type { Actor, Role } from "../actor";
 import { assertCan } from "../auth/policy";
 import { NotFoundError } from "../errors";
 import { isSuspended } from "../users/suspension";
+import { addressStatus, signInStatus, w9Status, type AddressStatus, type SignInStatus, type W9Status } from "../users/account-status";
+import { agencyDayKey } from "../time/agency-time";
 import { unbilledWork, unpaidInvoices, type DepartureInvoice, type DepartureUnbilled } from "../users/departure";
 
 /** Read models for the Management screens. Each checks the person first; writes go through the domain services. */
@@ -18,25 +20,66 @@ export type UserListRow = {
   active: boolean;
   suspended: boolean;
   lockedAt: Date | null;
+  rankId: string | null;
+  /** Rank order (highest first), for sorting; null without a rank. */
+  rankOrder: number | null;
+  /** Special flags held now, by name. */
+  flags: Array<{ id: string; name: string }>;
+  address: AddressStatus;
+  w9: W9Status;
+  signIn: SignInStatus;
+  lastSignInAt: Date | null;
 };
+
+/** Grouped by user id. */
+function byUser<T extends { userId: string }>(rows: T[]): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const r of rows) out.set(r.userId, [...(out.get(r.userId) ?? []), r]);
+  return out;
+}
 
 export async function userDirectory(actor: Actor, tx: Tx, now: Date = new Date()): Promise<UserListRow[]> {
   assertCan(actor, "user.manage");
   const rows = await tx
-    .select({ u: users, rankName: ranks.name })
+    .select({ u: users, rankName: ranks.name, rankOrder: ranks.sortOrder })
     .from(users)
     .leftJoin(ranks, eq(ranks.id, users.rankId))
     .where(ne(users.role, "vendor"))
     .orderBy(asc(users.name));
-  return rows.map(({ u, rankName }) => ({
+  // One query each for every account's flags, W-9 uploads, renewal requests and accepted invites.
+  const flags = byUser(
+    await tx
+      .select({ userId: userQualifications.userId, id: qualifications.id, name: qualifications.name })
+      .from(userQualifications)
+      .innerJoin(qualifications, eq(qualifications.id, userQualifications.qualificationId))
+      .where(isNull(userQualifications.revokedAt))
+      .orderBy(asc(qualifications.name)),
+  );
+  const uploads = byUser(await tx.select({ userId: w9s.userId, status: w9s.status, uploadedAt: w9s.uploadedAt }).from(w9s));
+  const asked = byUser(
+    await tx
+      .select({ userId: w9RequestPeople.userId, requestedAt: w9Requests.requestedAt, dueOn: w9Requests.dueOn })
+      .from(w9RequestPeople)
+      .innerJoin(w9Requests, eq(w9Requests.id, w9RequestPeople.requestId)),
+  );
+  const accepted = new Set((await tx.select({ userId: invites.userId }).from(invites).where(isNotNull(invites.usedAt))).map((r) => r.userId));
+  const today = agencyDayKey(now);
+  return rows.map(({ u, rankName, rankOrder }) => ({
     id: u.id,
     name: u.name,
     email: u.email,
     role: u.role,
     rankName,
+    rankOrder,
+    rankId: u.rankId,
     active: u.active,
     suspended: isSuspended(u, now),
     lockedAt: u.lockedAt,
+    flags: [...new Map((flags.get(u.id) ?? []).map((f) => [f.id, { id: f.id, name: f.name }])).values()],
+    address: addressStatus(u.mailingAddress),
+    w9: w9Status(uploads.get(u.id) ?? [], asked.get(u.id) ?? [], today),
+    signIn: signInStatus({ lockedAt: u.lockedAt, lastSignInAt: u.lastSignInAt, inviteUsed: accepted.has(u.id) }),
+    lastSignInAt: u.lastSignInAt,
   }));
 }
 
@@ -170,7 +213,11 @@ type ReviewSummary = {
 };
 
 export type AccessReviewOverview = {
-  open: (ReviewSummary & { pending: Array<{ itemId: string; userId: string; name: string; email: string; role: Role; lastSignInAt: Date | null }> }) | null;
+  open:
+    | (ReviewSummary & {
+        pending: Array<{ itemId: string; userId: string; name: string; email: string; role: Role; lastSignInAt: Date | null; rankId: string | null; rankName: string | null; flags: Array<{ id: string; name: string }> }>;
+      })
+    | null;
   past: ReviewSummary[];
 };
 
@@ -194,12 +241,25 @@ export async function accessReviewOverview(actor: Actor, tx: Tx): Promise<Access
   let open: AccessReviewOverview["open"] = null;
   if (openReview) {
     const pending = await tx
-      .select({ itemId: accessReviewItems.id, userId: users.id, name: users.name, email: users.email, role: users.role, lastSignInAt: users.lastSignInAt })
+      .select({ itemId: accessReviewItems.id, userId: users.id, name: users.name, email: users.email, role: users.role, lastSignInAt: users.lastSignInAt, rankId: users.rankId, rankName: ranks.name })
       .from(accessReviewItems)
       .innerJoin(users, eq(users.id, accessReviewItems.userId))
+      .leftJoin(ranks, eq(ranks.id, users.rankId))
       .where(and(eq(accessReviewItems.reviewId, openReview.id), isNull(accessReviewItems.decision)))
       .orderBy(asc(users.name));
-    open = { ...openReview, pending };
+    const flags = byUser(
+      await tx
+        .select({ userId: userQualifications.userId, id: qualifications.id, name: qualifications.name })
+        .from(userQualifications)
+        .innerJoin(qualifications, eq(qualifications.id, userQualifications.qualificationId))
+        .where(isNull(userQualifications.revokedAt))
+        .orderBy(asc(qualifications.name)),
+    );
+    // Vendor logins have no rank or flags; they show as they are.
+    open = {
+      ...openReview,
+      pending: pending.map((p) => (p.role === "vendor" ? { ...p, rankId: null, rankName: null, flags: [] } : { ...p, flags: [...new Map((flags.get(p.userId) ?? []).map((f) => [f.id, { id: f.id, name: f.name }])).values()] })),
+    };
   }
   return { open, past: reviews.filter((r) => r.completedAt) };
 }
@@ -207,9 +267,10 @@ export async function accessReviewOverview(actor: Actor, tx: Tx): Promise<Access
 /** Active staff who may review ops plans (coordinators, admins and personnel). */
 export async function reviewerOptions(actor: Actor, tx: Tx): Promise<Array<{ id: string; name: string; role: Role }>> {
   assertCan(actor, "settings.read");
-  return tx
+  const rows = await tx
     .select({ id: users.id, name: users.name, role: users.role })
     .from(users)
     .where(and(eq(users.active, true), ne(users.role, "vendor")))
     .orderBy(asc(users.name));
+  return rows;
 }

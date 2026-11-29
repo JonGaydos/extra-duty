@@ -3,8 +3,9 @@ import { and, eq, sql } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { makeUser } from "../users/helpers";
-import { auditLog, emailMessages, users } from "@/db/schema";
+import { auditLog, emailMessages, jobTypes, jobs, users, vendors } from "@/db/schema";
 import { createInvite } from "@/domain/auth/invites";
+import { MESSAGES } from "@/domain/email-messages/catalog";
 import { listMessages, loadMessage, messageForEditor, resetMessage, saveMessage, sendTestMessage } from "@/domain/email-messages/store";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/domain/errors";
 import { emit } from "@/domain/notifications/notify";
@@ -43,14 +44,14 @@ describe("editable email messages", () => {
 
     const audit = await get().db.select().from(auditLog).where(and(eq(auditLog.action, "email_message.update"), eq(auditLog.entityId, "job.changed")));
     expect(audit).toHaveLength(1);
-    expect(audit[0].before).toMatchObject({ subject: "{{alert.title}}", custom: false });
+    expect(audit[0].before).toMatchObject({ subject: MESSAGES["job.changed"].subject, custom: false });
     expect(audit[0].after).toMatchObject({ subject: "Heads up: {{alert.title}}", custom: true });
 
     const back = await run((tx) => resetMessage(coord.actor, tx, "job.changed"));
-    expect(back).toMatchObject({ custom: false, subject: "{{alert.title}}" });
+    expect(back).toMatchObject({ custom: false, subject: MESSAGES["job.changed"].subject });
     const resetAudit = await get().db.select().from(auditLog).where(and(eq(auditLog.action, "email_message.reset"), eq(auditLog.entityId, "job.changed")));
     expect(resetAudit[0].before).toMatchObject({ subject: "Heads up: {{alert.title}}" });
-    expect(resetAudit[0].after).toMatchObject({ subject: "{{alert.title}}", custom: false });
+    expect(resetAudit[0].after).toMatchObject({ subject: MESSAGES["job.changed"].subject, custom: false });
   });
 
   test("the editor shows who changed it", async () => {
@@ -112,5 +113,36 @@ describe("editable email messages", () => {
     expect(groups.flatMap((g) => g.messages.map((m) => m.key))).not.toContain("user.suspended");
     const deputy = await person("personnel");
     await expect(run((tx) => listMessages(deputy.actor, tx))).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  test("a built-in alert email fills in the facts of the detail its link names, by number", async () => {
+    const deputy = await person("personnel");
+    const [vendor] = await get().db.insert(vendors).values({ name: "Springfield Stadium" }).returning();
+    const [type] = await get().db.select().from(jobTypes).limit(1);
+    const startAt = new Date("2026-12-04T23:00:00Z");
+    const [job] = await get().db.insert(jobs).values({ title: "Stadium security", vendorId: vendor.id, typeId: type.id, startAt, endAt: new Date(startAt.getTime() + 6 * 3_600_000), rateCents: 7000, state: "scheduled" }).returning();
+    await run((tx) => emit(tx, { type: "job.changed", recipients: [deputy.row.id], title: `Detail changed: #${job.number} Stadium security`, body: "The time changed.", link: `/jobs/${job.number}` }));
+    await drainNotifications();
+    expect(mail.sent[0].subject).toBe(`Detail #${job.number} Stadium security changed`);
+    expect(mail.sent[0].text).toContain("Fri, Dec 4, 2026, 5:00 PM to 11:00 PM, at no set location for Springfield Stadium.");
+    expect(mail.sent[0].text).toContain("What changed: The time changed.");
+    expect(mail.sent[0].text).toContain(`http://localhost:3000/jobs/${job.number}`);
+  });
+
+  test("with no detail or invoice behind the link, the built-in email falls back to the alert's own words", async () => {
+    const deputy = await person("personnel");
+    await run((tx) => emit(tx, { type: "job.changed", recipients: [deputy.row.id], title: "Detail changed", body: "The start time moved.", link: "/calendar" }));
+    await drainNotifications();
+    expect(mail.sent[0]).toMatchObject({ subject: "Detail changed", text: "The start time moved.\n\nOpen in Signal 90: http://localhost:3000/calendar" });
+  });
+
+  test("an edited message stays as the agency wrote it; only messages at their default take the new wording", async () => {
+    const coord = await person("coordinator");
+    const deputy = await person("personnel");
+    await run((tx) => saveMessage(coord.actor, tx, "job.canceled", { subject: "Old style: {{alert.title}}", body: "{{alert.body}}\n\n{{link}}" }));
+    await run((tx) => emit(tx, { type: "job.canceled", recipients: [deputy.row.id], title: "Detail canceled", body: "Rain.", link: "/calendar" }));
+    await drainNotifications();
+    expect(mail.sent[0].subject).toBe("Old style: Detail canceled");
+    expect((await run((tx) => loadMessage(tx, "job.reminder"))).custom).toBe(false);
   });
 });

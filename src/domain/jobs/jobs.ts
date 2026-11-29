@@ -23,6 +23,9 @@ import { LATE_CANCEL_VOID_ACTION } from "../assignments/history";
 import { cleanReminderHours, cleanReminderNote } from "./reminder-choices";
 import { applySafety, loadSafety, type JobSafetyView, type SafetyInput } from "./safety";
 import { conflictsAt, overrideReason, ScheduleConflictError, type ConflictOverride, type ScheduleConflict } from "./schedule-conflicts";
+import { jobHref } from "@/domain/links";
+import { jobHrefById } from "@/domain/link-lookup";
+import { containsPattern } from "@/lib/like";
 
 export type Job = typeof jobs.$inferSelect;
 type JobPosition = typeof jobPositions.$inferSelect;
@@ -216,7 +219,7 @@ export async function createJobInSeries(actor: Actor, tx: Tx, input: JobInput, s
   if (!title) throw new ValidationError("A title is required.");
   const settings = await getSettings(tx);
   const vendor = await assertRefs(tx, input.vendorId, input.locationId, input.typeId);
-  assertTimes(input.startAt, input.endAt, input.flex ? input.flex : null);
+  assertTimes(input.startAt, input.endAt, input.flex ?? null);
   const rate = resolveRate(input.rateCents, vendor.defaultRateCents, settings.agencyDefaultRateCents);
   assertRate(rate);
   // Only a single detail made by a coordinator or admin may carry an override; a series, copy or vendor request never does.
@@ -334,23 +337,19 @@ export async function editOne(actor: Actor, tx: Tx, before: Job, patch: Partial<
   let change: JobChange | null = null;
   let conflicts: ScheduleConflict[] = [];
   let resolved = true;
-  const job = await updateOne(
-    actor,
-    tx,
-    before,
-    patch,
-    await getSettings(tx),
+  const job = await updateOne(actor, tx, before, patch, {
+    settings: await getSettings(tx),
     positions,
     scope,
-    (c) => {
+    collect: (c) => {
       change = c;
     },
-    (c, ok) => {
+    onConflicts: (c, ok) => {
       conflicts = c;
       resolved = ok;
     },
-    true,
-  );
+    collectConflicts: true,
+  });
   return { job, change, conflicts, resolved };
 }
 
@@ -485,16 +484,19 @@ async function auditRate(actor: Actor, tx: Tx, before: Job, after: Job, rateChan
   }
 }
 
-/** The lines of the change alert. Quick and bulk edit (collecting) also tell people when the positions or description changed. */
-function changeDetails(before: Job, after: Job, rateChanged: boolean, positionsChanged: boolean, collecting: boolean): string[] {
+/**
+ * The lines of the change alert. With `content` (quick and bulk edit, and the detail's edit form) they also tell
+ * people when the positions or description changed.
+ */
+function changeDetails(before: Job, after: Job, rateChanged: boolean, positionsChanged: boolean, content: boolean): string[] {
   const details: string[] = [];
   if (rateChanged) details.push(`The hourly rate changed from ${money(before.rateCents)} to ${money(after.rateCents)}.`);
   if (after.startAt.getTime() !== before.startAt.getTime() || after.endAt.getTime() !== before.endAt.getTime()) {
     details.push(`The time changed to ${when(after.startAt)} to ${when(after.endAt)}.`);
   }
   if (after.locationId !== before.locationId) details.push("The location changed.");
-  if (collecting && positionsChanged) details.push("The positions changed.");
-  if (collecting && after.description !== before.description) details.push("The description changed.");
+  if (content && positionsChanged) details.push("The positions changed.");
+  if (content && after.description !== before.description) details.push("The description changed.");
   return details;
 }
 
@@ -546,7 +548,7 @@ async function alertChange(tx: Tx, before: Job, after: Job, details: string[], c
     collect({ jobId: before.id, number: after.number, title: after.title, startAt: after.startAt, details, audience: await jobAudience(tx, after) });
     return;
   }
-  await emit(tx, { recipients: await jobAudience(tx, after), type: "job.changed", title: `Detail changed: #${after.number} ${after.title}`, body: details.join(" "), link: `/jobs/${before.id}` });
+  await emit(tx, { recipients: await jobAudience(tx, after), type: "job.changed", title: `Detail changed: #${after.number} ${after.title}`, body: details.join(" "), link: jobHref(before) });
 }
 
 /** Saves the safety change; when it changed anything, audits it (if people signed up) and alerts the people on the job. */
@@ -561,28 +563,29 @@ async function applySafetyEdit(actor: Actor, tx: Tx, before: Job, after: Job, sa
       type: "job.safety_changed",
       title: `Officer safety information changed: #${after.number} ${after.title}`,
       body: "Review the officer safety notes and addresses before the detail.",
-      link: `/jobs/${before.id}`,
+      link: jobHref(before),
     });
   }
 }
 
-async function updateOne(
-  actor: Actor,
-  tx: Tx,
-  before: Job,
-  patch: Partial<JobInput>,
-  settings: AgencySettings,
-  positions: Normalized[] | null,
-  scope: "one" | "series",
-  collect?: (c: JobChange) => void,
-  onConflicts?: (c: ScheduleConflict[], resolved: boolean) => void,
+type UpdateOneOptions = {
+  settings: AgencySettings;
+  positions: Normalized[] | null;
+  scope: "one" | "series";
+  collect?: (c: JobChange) => void;
+  onConflicts?: (c: ScheduleConflict[], resolved: boolean) => void;
   /**
    * Quick and bulk edit: never throw on deputy conflicts; save past them and report whether a valid override covered
    * them, so the caller checks every detail in save order and refuses the whole edit (rolling it back) if any is
    * unresolved. Never set from a client.
    */
-  collectConflicts = false,
-): Promise<Job> {
+  collectConflicts?: boolean;
+  /** Also alert a positions or description change (always on when collecting). */
+  alertContent?: boolean;
+};
+
+async function updateOne(actor: Actor, tx: Tx, before: Job, patch: Partial<JobInput>, o: UpdateOneOptions): Promise<Job> {
+  const { settings, positions, scope, collect, onConflicts, collectConflicts = false } = o;
   assertJobEditable(before, patch);
 
   const vendor = await assertEditRefs(tx, before, patch);
@@ -616,7 +619,7 @@ async function updateOne(
 
   if (Object.keys(set).length || positionsChanged) await auditJobUpdate(actor, tx, before, after, positionsChanged ? positionsBefore : null);
   await auditRate(actor, tx, before, after, rateChanged, Boolean(hasSignups));
-  await alertChange(tx, before, after, changeDetails(before, after, rateChanged, positionsChanged, Boolean(collect)), collect);
+  await alertChange(tx, before, after, changeDetails(before, after, rateChanged, positionsChanged, Boolean(collect) || Boolean(o.alertContent)), collect);
   if (patch.safety) await applySafetyEdit(actor, tx, before, after, patch.safety, Boolean(hasSignups));
   if (scope === "one" && patch.confidential !== undefined && patch.confidential !== after.confidential) {
     after = await setConfidential(actor, tx, before.id, patch.confidential, patch.confidentialReason ?? "");
@@ -629,13 +632,13 @@ async function updateOne(
  * in the same series; times cannot be changed that way. Rate and safety changes on
  * a job with sign-ups write audit rows. A change to the rate, times, location or officer safety alerts the job's audience.
  */
-export async function updateJob(actor: Actor, tx: Tx, id: string, patch: Partial<JobInput>, scope: "one" | "series"): Promise<Job[]> {
+export async function updateJob(actor: Actor, tx: Tx, id: string, patch: Partial<JobInput>, scope: "one" | "series", opts: { alertContent?: boolean } = {}): Promise<Job[]> {
   assertCan(actor, "job.update", { vendorId: await jobVendorId(tx, id) });
-  return updateJobUnchecked(actor, tx, id, patch, scope);
+  return updateJobUnchecked(actor, tx, id, patch, scope, opts);
 }
 
 /** updateJob without the policy check, for services that have authorized the actor themselves (vendor portal). */
-export async function updateJobUnchecked(actor: Actor, tx: Tx, id: string, patch: Partial<JobInput>, scope: "one" | "series"): Promise<Job[]> {
+export async function updateJobUnchecked(actor: Actor, tx: Tx, id: string, patch: Partial<JobInput>, scope: "one" | "series", opts: { alertContent?: boolean } = {}): Promise<Job[]> {
   const first = await getRow(tx, id);
   let targets = [first];
   if (scope === "series" && first.seriesId) {
@@ -652,7 +655,7 @@ export async function updateJobUnchecked(actor: Actor, tx: Tx, id: string, patch
   const positions = patch.positions ? await normalizePositions(tx, patch.positions, settings) : null;
   const out: Job[] = [];
   // Sequential: each detail of the series is saved in order in this transaction.
-  for (const t of targets) out.push(await updateOne(actor, tx, t, patch, settings, positions, scope));
+  for (const t of targets) out.push(await updateOne(actor, tx, t, patch, { settings, positions, scope, alertContent: opts.alertContent }));
   return out;
 }
 
@@ -709,7 +712,7 @@ export async function cancelJobUnchecked(actor: Actor, tx: Tx, id: string, reaso
   // Sequential: writes and alerts in this transaction.
   for (const a of pending) {
     await recordAudit(tx, { actor, action: "assignment.short_declined", entityType: "assignment", entityId: a.id, before: { ...a, status: "pending_short" }, after: a, reason: "Detail canceled" });
-    await emit(tx, { recipients: [a.userId], type: "signup.short_declined", title: `Shorter shift declined: #${after.number} ${after.title}`, body: "Detail canceled", link: `/jobs/${id}` });
+    await emit(tx, { recipients: [a.userId], type: "signup.short_declined", title: `Shorter shift declined: #${after.number} ${after.title}`, body: "Detail canceled", link: await jobHrefById(tx, id) });
   }
   const lateRows = late
     ? await tx
@@ -738,17 +741,17 @@ export async function cancelJobUnchecked(actor: Actor, tx: Tx, id: string, reaso
     await recordAudit(tx, { actor, action: "assignment.job_canceled", entityType: "assignment", entityId: a.id, before: { ...a, status: a.backupPosition === null ? "signed_up" : "backup" }, after: a, reason: why });
   }
   const paid = new Set(lateRows.map((a) => a.userId));
-  await emit(tx, { recipients: audience.filter((u) => !paid.has(u)), type: "job.canceled", title: `Detail canceled: #${after.number} ${after.title}`, body: why, link: `/jobs/${id}` });
+  await emit(tx, { recipients: audience.filter((u) => !paid.has(u)), type: "job.canceled", title: `Detail canceled: #${after.number} ${after.title}`, body: why, link: await jobHrefById(tx, id) });
   await emit(tx, {
     recipients: [...paid],
     type: "job.canceled",
     title: `Detail canceled: #${after.number} ${after.title}`,
     body: `${why}. This is a late cancellation: you are paid for it. Bill it from your unbilled details after its scheduled end.`,
-    link: `/jobs/${id}`,
+    link: await jobHrefById(tx, id),
   });
   // Staff canceling tell the vendor's logins; a vendor canceling its own detail already knows. No reason is given.
   if (actor.role === "coordinator" || actor.role === "admin" || managesJob(actor, after)) {
-    await emit(tx, { recipients: await vendorAudience(tx, after.vendorId), type: "job.canceled", title: "Detail canceled", body: `Detail #${after.number} on ${dayText(after.startAt)} was canceled.`, link: `/jobs/${id}` });
+    await emit(tx, { recipients: await vendorAudience(tx, after.vendorId), type: "job.canceled", title: "Detail canceled", body: `Detail #${after.number} on ${dayText(after.startAt)} was canceled.`, link: await jobHrefById(tx, id) });
   }
   return after;
 }
@@ -809,7 +812,7 @@ async function peopleAtCancel(tx: Tx, jobId: string, since: Date | null): Promis
   return rows;
 }
 
-async function unbilledLateCancels(tx: Tx, jobId: string): Promise<ReactivationPreview["unbilled"]> {
+function unbilledLateCancels(tx: Tx, jobId: string): Promise<ReactivationPreview["unbilled"]> {
   return tx
     .select({ assignmentId: assignments.id, userId: assignments.userId, name: users.name })
     .from(assignments)
@@ -867,8 +870,8 @@ export async function reactivateJob(actor: Actor, tx: Tx, jobId: string, reason:
 
   const on = `Detail #${after.number} on ${dayText(after.startAt)}`;
   const people = await peopleAtCancel(tx, jobId, cancel?.at ?? null);
-  await emit(tx, { recipients: people.map((p) => p.userId), type: "job.reactivated", title: `Detail back on: #${after.number} ${after.title}`, body: `${on} is back on. Sign up again if you still want it.`, link: `/jobs/${jobId}` });
-  await emit(tx, { recipients: await vendorAudience(tx, after.vendorId), type: "job.reactivated", title: `Detail reactivated: #${after.number} ${after.title}`, body: `${on} has been reactivated.`, link: `/jobs/${jobId}` });
+  await emit(tx, { recipients: people.map((p) => p.userId), type: "job.reactivated", title: `Detail back on: #${after.number} ${after.title}`, body: `${on} is back on. Sign up again if you still want it.`, link: await jobHrefById(tx, jobId) });
+  await emit(tx, { recipients: await vendorAudience(tx, after.vendorId), type: "job.reactivated", title: `Detail reactivated: #${after.number} ${after.title}`, body: `${on} has been reactivated.`, link: await jobHrefById(tx, jobId) });
   return after;
 }
 
@@ -1064,7 +1067,7 @@ function assertCanList(actor: Actor): void {
 
 /** A search on the title, description, vendor, location, or the job number ("1234" or "#1234"). */
 function textMatch(q: string): SQL | undefined {
-  const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+  const like = containsPattern(q);
   const number = /^#?(\d{1,9})$/.exec(q);
   return or(
     ilike(jobs.title, like),

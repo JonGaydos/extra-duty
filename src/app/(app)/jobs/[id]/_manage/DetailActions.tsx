@@ -26,7 +26,7 @@ import {
   reviewOpsPlanAction,
   saveSafetyAction,
   setConfidentialAction,
-  updateDetailAction,
+  editDetailAction,
   waiveLateCancelAction,
 } from "../../../coordinate/_coordinator/actions";
 import { DatesStep } from "../../../coordinate/_coordinator/DatesStep";
@@ -133,7 +133,12 @@ export function ChangeDecision({ requestId, jobId }: Readonly<{ requestId: strin
   );
 }
 
-/** The editor, behind "Edit detail". On a series, Apply to chooses this detail or this and the later ones. */
+/**
+ * The detail's one edit form (owner request 2026-11-28), full width above the detail: every field in place, in the
+ * style of the former quick edit, saved together. Edit detail opens it; Save changes closes it. On a series, Apply
+ * to chooses this detail or this and the later ones: a series edit keeps each detail's date, and changed times apply
+ * on each detail's own date. A detail that has started keeps its date and times.
+ */
 export function EditDetail({ jobId, initial, date, options, seriesLater, started, approved = false }: Readonly<{ jobId: string; initial: DetailWire; date: string; options: DetailFormOptions; seriesLater: number; started: boolean; approved?: boolean }>) {
   const [open, setOpen] = useState(false);
   const [d, setD] = useState(initial);
@@ -148,29 +153,49 @@ export function EditDetail({ jobId, initial, date, options, seriesLater, started
     if (clearsConflicts(k)) guard.touch();
   };
   const locations = options.locations.filter((l) => l.vendorId === d.vendorId);
+  // Only the clock times that changed: a series edit sets each on every later detail, so an unchanged end time
+  // must not overwrite a later detail's own end.
+  const changedTimes = {
+    ...(d.startTime === initial.startTime ? {} : { startTime: d.startTime }),
+    ...(d.endTime === initial.endTime ? {} : { endTime: d.endTime }),
+  };
+  const timesChanged = Object.keys(changedTimes).length > 0;
+  const changed = JSON.stringify(d) !== JSON.stringify(initial) || day !== date;
+  const close = () => {
+    setOpen(false);
+    setD(initial);
+    setDay(date);
+    setScope("one");
+    // The conflicts listed were for the discarded edit; the next save lists its own.
+    guard.touch();
+  };
   if (!open)
     return (
-      <Button variant="secondary" onClick={() => setOpen(true)} aria-expanded={false} className="w-fit">
-        Edit detail
-      </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 md:rounded-2xl md:px-5.5">
+        <p className="m-0 text-sm text-muted">Change the title, place, date and times, rate, positions, contact, ops plan or reminders.</p>
+        <Button variant="secondary" onClick={() => setOpen(true)} aria-expanded={false} className="w-fit">
+          Edit detail
+        </Button>
+      </div>
     );
   return (
-    <Card tone="accent" as="div">
+    <Card tone="accent" as="div" data-testid="edit-detail">
       <CardTitle>Edit detail</CardTitle>
       <form
         aria-label="Edit detail"
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           guard.submitted();
-          run(() => updateDetailAction({ jobId, detail: d, date: day, scope, ...(guard.override ? { conflictOverride: guard.override } : {}) }), () => {
+          const times = scope === "series" && timesChanged && !started ? changedTimes : undefined;
+          run(() => editDetailAction({ jobId, detail: d, date: day, scope, ...(times ? { times } : {}), ...(guard.override ? { conflictOverride: guard.override } : {}) }), () => {
             guard.reset();
             setOpen(false);
           });
         }}
       >
         {seriesLater > 1 ? (
-          <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+          <fieldset className="m-0 flex flex-col gap-0.5 border-0 p-0">
             <legend className="mb-1 text-sm font-medium text-muted">Apply to</legend>
             <label className="flex min-h-11 items-center gap-2">
               <input type="radio" name="scope" checked={scope === "one"} onChange={() => {
@@ -185,13 +210,15 @@ export function EditDetail({ jobId, initial, date, options, seriesLater, started
               }} className={check} />
               This and later details in the series ({seriesLater})
             </label>
-            {scope === "series" ? <p className="m-0 text-xs text-muted">Dates and times change one detail at a time.</p> : null}
+            {scope === "series" ? <p className="m-0 text-xs text-muted">Each detail keeps its own date. Changed times apply on each detail&apos;s own date.</p> : null}
           </fieldset>
         ) : null}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <FormField label="Title">
-            <Input value={d.title} onChange={(e) => set("title", e.target.value)} required maxLength={200} />
-          </FormField>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div className="md:col-span-2">
+            <FormField label="Title">
+              <Input value={d.title} onChange={(e) => set("title", e.target.value)} required maxLength={200} />
+            </FormField>
+          </div>
           <FormField label="Location">
             <Select value={d.locationId} onChange={(e) => set("locationId", e.target.value)}>
               <option value="">No set location</option>
@@ -211,57 +238,64 @@ export function EditDetail({ jobId, initial, date, options, seriesLater, started
               ))}
             </Select>
           </FormField>
-          <FormField label="Rate per hour" hint="Blank uses the vendor's default. People on the detail are alerted.">
-            <Input inputMode="decimal" value={d.rate} onChange={(e) => set("rate", e.target.value)} />
-          </FormField>
-          <RateRangeNotice
-            rateCents={typedCents(d.rate)}
-            range={options.rateRange}
-            reason={d.rateOverrideReason ?? ""}
-            onReason={(v) => set("rateOverrideReason", v)}
-            canApprove={scope === "one"}
-            approved={approved && d.rate === initial.rate}
-            approver={options.canApproveRate}
-          />
         </div>
-        {scope === "one" && !started ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <FormField label="Date">
-              <Input type="date" value={day} onChange={(e) => {
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {scope === "one" ? (
+            <FormField label="Date" hint={started ? "Started" : undefined}>
+              <Input type="date" value={day} disabled={started} onChange={(e) => {
                   setDay(e.target.value);
                   guard.touch();
                 }} required />
             </FormField>
-            <FormField label="Start time">
-              <Input type="time" value={d.startTime} onChange={(e) => set("startTime", e.target.value)} required />
-            </FormField>
-            <FormField label="End time">
-              <Input type="time" value={d.endTime} onChange={(e) => set("endTime", e.target.value)} required />
-            </FormField>
-          </div>
-        ) : null}
-        <FormField label="Description">
-          <TextArea value={d.description} onChange={(e) => set("description", e.target.value)} maxLength={4000} />
-        </FormField>
-        <div className="flex flex-col gap-2">
-          <span className="text-sm font-medium text-muted">Positions</span>
-          <PositionsEditor value={d.positions} onChange={(v) => set("positions", v)} types={options.positionTypes} defaultTypeId={options.defaultPositionTypeId ?? options.positionTypes[0]?.id ?? ""} idPrefix="edit" />
+          ) : null}
+          <FormField label="Start time" hint={started ? "Started" : undefined}>
+            <Input type="time" value={d.startTime} disabled={started} onChange={(e) => set("startTime", e.target.value)} required />
+          </FormField>
+          <FormField label="End time">
+            <Input type="time" value={d.endTime} disabled={started} onChange={(e) => set("endTime", e.target.value)} required />
+          </FormField>
+          <FormField label="Rate per hour" hint="Blank uses the vendor's default.">
+            <Input inputMode="decimal" value={d.rate} onChange={(e) => set("rate", e.target.value)} />
+          </FormField>
         </div>
-        <SiteContactFields
-          contacts={options.contacts.filter((c) => c.vendorId === d.vendorId)}
-          value={{ contactName: d.contactName, contactPhone: d.contactPhone, newContact: d.newContact ?? null }}
-          onChange={(c) => setD((x) => ({ ...x, ...c }))}
+        <RateRangeNotice
+          rateCents={typedCents(d.rate)}
+          range={options.rateRange}
+          reason={d.rateOverrideReason ?? ""}
+          onReason={(v) => set("rateOverrideReason", v)}
+          canApprove={scope === "one"}
+          approved={approved && d.rate === initial.rate}
+          approver={options.canApproveRate}
         />
-        <label className="flex min-h-11 items-center gap-2">
-          <input type="checkbox" checked={d.opsPlanRequired} onChange={(e) => set("opsPlanRequired", e.target.checked)} className={check} />Ops plan required
-        </label>
-        <ReminderFields value={d.reminders ?? { mode: "agency", hours: [] }} note={d.reminderNote ?? ""} agencyHours={options.reminderHours} onChange={(v) => set("reminders", v)} onNote={(v) => set("reminderNote", v)} />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-muted">Positions</span>
+            <PositionsEditor value={d.positions} onChange={(v) => set("positions", v)} types={options.positionTypes} defaultTypeId={options.defaultPositionTypeId ?? options.positionTypes[0]?.id ?? ""} idPrefix="edit" />
+          </div>
+          <FormField label="Description">
+            <TextArea value={d.description} onChange={(e) => set("description", e.target.value)} maxLength={4000} rows={5} />
+          </FormField>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <SiteContactFields
+            contacts={options.contacts.filter((c) => c.vendorId === d.vendorId)}
+            value={{ contactName: d.contactName, contactPhone: d.contactPhone, newContact: d.newContact ?? null }}
+            onChange={(c) => setD((x) => ({ ...x, ...c }))}
+          />
+          <div className="flex flex-col gap-2">
+            <label className="flex min-h-11 items-center gap-2">
+              <input type="checkbox" checked={d.opsPlanRequired} onChange={(e) => set("opsPlanRequired", e.target.checked)} className={check} />Ops plan required
+            </label>
+            <ReminderFields value={d.reminders ?? { mode: "agency", hours: [] }} note={d.reminderNote ?? ""} agencyHours={options.reminderHours} onChange={(v) => set("reminders", v)} onNote={(v) => set("reminderNote", v)} />
+          </div>
+        </div>
+        <p className="m-0 text-xs text-muted">People on the detail are alerted when the rate, date, times, positions or description change.</p>
         <ConflictOverride {...guard.props} idPrefix="edit" />
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" busy={busy} disabled={guard.conflicts.length > 0 && guard.confirmed && !guard.override}>
+          <Button type="submit" busy={busy} disabled={!changed || (guard.conflicts.length > 0 && guard.confirmed && !guard.override)}>
             {guard.override ? "Save with override" : "Save changes"}
           </Button>
-          <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+          <Button type="button" variant="secondary" onClick={close}>
             Close
           </Button>
         </div>
@@ -644,7 +678,10 @@ export function CancelDetail({ jobId, locked, latePayDefault }: Readonly<{ jobId
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => cancelDetailAction({ jobId, reason, cause: cancelCause(locked, forVendor), applyLateCancelPay: locked ? latePayDefault || applyPay : undefined }));
+        run(() => cancelDetailAction({ jobId, reason, cause: cancelCause(locked, forVendor), applyLateCancelPay: locked ? latePayDefault || applyPay : undefined }), () => {
+          setOpen(false);
+          setReason(locked ? "Vendor on payment hold" : "");
+        });
       }}
     >
       <FormField label="Reason" hint="Everyone on the detail is told.">
@@ -726,7 +763,11 @@ export function ConfidentialControl({ jobId, on }: Readonly<{ jobId: string; on:
           className="flex flex-col gap-2.5"
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => setConfidentialAction({ jobId, on: !on, reason }));
+            // Closed and cleared on success, so the card shows the new state and never a confirm step for the opposite change.
+            run(() => setConfidentialAction({ jobId, on: !on, reason }), () => {
+              setOpen(false);
+              setReason("");
+            });
           }}
         >
           <FormField label={on ? "Reason for making it not confidential" : "Reason for making it confidential"} hint={on ? "It will release on the normal schedule. Saved in the audit log." : "Backups and watches on it end. Saved in the audit log."}>
@@ -736,7 +777,14 @@ export function ConfidentialControl({ jobId, on }: Readonly<{ jobId: string; on:
             <Button type="submit" variant="secondary" busy={busy}>
               {label}
             </Button>
-            <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setOpen(false);
+                setReason("");
+              }}
+            >
               Keep as is
             </Button>
           </div>
@@ -758,7 +806,7 @@ export function WaiveLateCancel({ jobId }: Readonly<{ jobId: string }>) {
       className="flex flex-col gap-2.5"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => waiveLateCancelAction({ jobId, reason }));
+        run(() => waiveLateCancelAction({ jobId, reason }), () => setReason(""));
       }}
     >
       <FormField label="Reason to waive late cancellation pay">
@@ -803,7 +851,10 @@ export function ReactivateDetail({ jobId, preview }: Readonly<{ jobId: string; p
         className="flex flex-col gap-3 border-t border-divider pt-3"
         onSubmit={(e) => {
           e.preventDefault();
-          run(() => reactivateDetailAction({ jobId, reason }));
+          run(() => reactivateDetailAction({ jobId, reason }), () => {
+            setOpen(false);
+            setReason("");
+          });
         }}
       >
         <FormField label="Reason" hint="Kept in the detail's history for coordinators and admins. Deputies and the vendor do not see it.">

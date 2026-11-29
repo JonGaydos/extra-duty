@@ -58,7 +58,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 /** Rows that no longer hold a spot or a place in line. */
-const ENDED_STATUSES: readonly string[] = ["canceled", "removed", "no_show", "late_canceled"];
+const ENDED_STATUSES: ReadonlySet<string> = new Set<string>(["canceled", "removed", "no_show", "late_canceled"]);
 
 /**
  * Which of these removed rows a suspension removed: by its audit action, or (older rows) by the suspension's marker
@@ -112,7 +112,7 @@ export type HistoryEntry = { label: string; active: boolean; ended: Ending | nul
  * query. Staff only; callers must have checked that the actor may see removal reasons.
  */
 export async function signupHistory(tx: Tx, rows: Array<{ id: string; status: string; updatedAt: Date; removalReason: string | null }>): Promise<Map<string, HistoryEntry>> {
-  const ended = rows.filter((r) => ENDED_STATUSES.includes(r.status));
+  const ended = rows.filter((r) => ENDED_STATUSES.has(r.status));
   const events = ended.length
     ? await tx
         .select({ entityId: auditLog.entityId, action: auditLog.action, at: auditLog.at, reason: auditLog.reason, by: users.name })
@@ -126,7 +126,7 @@ export async function signupHistory(tx: Tx, rows: Array<{ id: string; status: st
   const bySuspension = await suspensionRemovals(tx, ended);
   return new Map(
     rows.map((r) => {
-      const active = !ENDED_STATUSES.includes(r.status);
+      const active = !ENDED_STATUSES.has(r.status);
       const e = active ? undefined : latest.get(r.id);
       let label: string;
       if (bySuspension.has(r.id)) label = REMOVED_BY_SUSPENSION;

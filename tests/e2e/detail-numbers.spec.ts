@@ -63,8 +63,15 @@ test("the number shows on rows, the calendar and the invoice", async ({ page, co
   const invoiced = await job(FIXTURE.invoicedJob);
   const client = new Client({ connectionString: E2E.databaseURL });
   await client.connect();
-  const inv = (await client.query<{ id: string }>("select i.id from invoices i join assignments a on a.id = i.assignment_id where a.job_id = $1", [invoiced.id])).rows[0];
+  const inv = (await client.query<{ id: string; number: number }>("select i.id, i.number from invoices i join assignments a on a.id = i.assignment_id where a.job_id = $1", [invoiced.id])).rows[0];
   await client.end();
+  // The invoice's address is its number; an old id address moves there.
+  const numbered = `/invoices/ED-${String(inv.number).padStart(6, "0")}`;
   await page.goto(`/invoices/${inv.id}`);
+  await expect(page).toHaveURL(new RegExp(`${numbered}$`));
   await expect(page.getByRole("main").getByText(new RegExp(`#${invoiced.number} ${FIXTURE.invoicedJob}`)).first()).toBeVisible();
+  await page.goto(numbered);
+  await expect(page.getByRole("main").getByText(new RegExp(`#${invoiced.number} ${FIXTURE.invoicedJob}`)).first()).toBeVisible();
+  // A number nobody has is not found, the same as one the person may not see.
+  expect((await page.goto("/invoices/ED-999999"))?.status()).toBe(404);
 });

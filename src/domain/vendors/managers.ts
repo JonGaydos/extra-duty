@@ -31,9 +31,9 @@ export async function vendorManagerIds(tx: Tx, vendorId: string): Promise<string
 }
 
 /** The vendors the actor manages, by name. */
-export async function managedVendors(actor: Actor, tx: Tx): Promise<Array<{ id: string; name: string; active: boolean }>> {
+export function managedVendors(actor: Actor, tx: Tx): Promise<Array<{ id: string; name: string; active: boolean }>> {
   const ids = actor.role === "personnel" ? [...(actor.managedVendorIds ?? [])] : [];
-  if (ids.length === 0) return [];
+  if (ids.length === 0) return Promise.resolve([]);
   return tx.select({ id: vendors.id, name: vendors.name, active: vendors.active }).from(vendors).where(inArray(vendors.id, ids)).orderBy(asc(vendors.name));
 }
 

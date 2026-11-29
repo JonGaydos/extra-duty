@@ -54,7 +54,7 @@ export async function seedBuiltInReports(tx: Tx): Promise<void> {
   // Sequential: reads and writes in this transaction.
   for (const r of BUILT_IN_REPORTS) {
     validateSavedSpec(r.spec);
-    const spec = JSON.parse(JSON.stringify(r.spec)) as Record<string, unknown>;
+    const spec = structuredClone(r.spec) as Record<string, unknown>;
     const [stored] = await tx.select().from(savedReports).where(and(eq(savedReports.builtIn, true), eq(savedReports.name, r.name)));
     if (!stored) {
       await tx.insert(savedReports).values({ name: r.name, spec, builtIn: true, ownerUserId: null }).onConflictDoNothing();
@@ -83,11 +83,12 @@ export async function saveReport(actor: Actor, tx: Tx, name: string, rawSpec: Re
 /** Built-ins plus the caller's own reports. */
 export async function listSavedReports(actor: Actor, tx: Tx): Promise<SavedReport[]> {
   assertCan(actor, "report.run");
-  return tx
+  const rows = await tx
     .select()
     .from(savedReports)
     .where(and(isNull(savedReports.deletedAt), or(eq(savedReports.builtIn, true), eq(savedReports.ownerUserId, actor.userId))))
     .orderBy(desc(savedReports.builtIn), asc(savedReports.name), asc(savedReports.id));
+  return rows;
 }
 
 /** Soft delete of the caller's own report. Built-ins cannot be deleted. */

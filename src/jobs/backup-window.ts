@@ -7,6 +7,7 @@ import { withoutHiddenVendor } from "@/domain/notifications/audiences";
 import { emit } from "@/domain/notifications/notify";
 import { evaluateSignup } from "@/domain/eligibility/eligibility";
 import { getSettings } from "@/domain/settings/settings";
+import { jobHref } from "@/domain/links";
 
 const inOwnTx = <T>(tx: Tx | undefined, fn: (t: Tx) => Promise<T>): Promise<T> => (tx ? fn(tx) : withTx(fn));
 
@@ -86,7 +87,7 @@ export async function watchReleaseTick(now: Date, tx?: Tx): Promise<{ alerted: n
           type: "job.watch_released",
           title: `Now open for sign-up: #${job.number} ${job.title}`,
           body: "A detail you are watching has been released.",
-          link: `/jobs/${job.id}`,
+          link: jobHref(job),
         });
         n++;
       }

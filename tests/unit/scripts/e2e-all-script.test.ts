@@ -1,0 +1,67 @@
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+
+/**
+ * scripts/e2e-all.sh in a throwaway folder, with stand-ins for the build step and for Playwright. The stand-in passes
+ * every spec except one named "stopped", where it stops its own lane the way a TERM from outside would.
+ */
+const SCRIPT = resolve("scripts/e2e-all.sh");
+let root: string;
+
+function exe(path: string, body: string): void {
+  writeFileSync(path, body);
+  chmodSync(path, 0o755);
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "ed-e2e-all-"));
+  mkdirSync(join(root, "scripts"));
+  mkdirSync(join(root, "node_modules/.bin"), { recursive: true });
+  mkdirSync(join(root, "tests/e2e"), { recursive: true });
+  exe(join(root, "scripts/e2e-all.sh"), readFileSync(SCRIPT, "utf8"));
+  writeFileSync(join(root, "scripts/e2e-env.sh"), "");
+  exe(join(root, "node_modules/.bin/tsx"), "#!/bin/sh\nexit 0\n");
+  // No listeners, so freeing the lane's ports can never stop a real process on this host.
+  mkdirSync(join(root, "bin"));
+  exe(join(root, "bin/ss"), "#!/bin/sh\nexit 0\n");
+  exe(
+    join(root, "node_modules/.bin/playwright"),
+    [
+      "#!/bin/bash",
+      'case "$2" in',
+      // The lane is the parent of `timeout`, which is this stand-in's parent.
+      '  *stopped*) kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d " ")"; exec sleep 30 ;;',
+      '  *) echo "  1 passed (1s)" ;;',
+      "esac",
+      "",
+    ].join("\n"),
+  );
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+function run(specs: string[]) {
+  const r = spawnSync("bash", ["scripts/e2e-all.sh", ...specs], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, LANES: "1", PATH: `${join(root, "bin")}:${process.env.PATH}` },
+    timeout: 60_000,
+  });
+  return { code: r.status, out: `${r.stdout}${r.stderr}` };
+}
+
+describe("scripts/e2e-all.sh", () => {
+  test("passes when every spec passed", () => {
+    const r = run(["tests/e2e/a.spec.ts", "tests/e2e/b.spec.ts"]);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("2 tests passed");
+  });
+
+  test("fails when a lane stops before its spec has a result", () => {
+    const r = run(["tests/e2e/a.spec.ts", "tests/e2e/stopped.spec.ts"]);
+    expect(r.code, r.out).not.toBe(0);
+    expect(r.out).toContain("tests/e2e/stopped.spec.ts");
+  });
+});

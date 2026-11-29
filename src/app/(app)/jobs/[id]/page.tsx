@@ -141,7 +141,7 @@ function DetailView({ data, staff, manages, userId, now }: Readonly<{ data: NonN
         <div className="flex flex-col gap-4.5 md:col-start-1 md:row-start-1">
           <FactsCard d={data} staff={staff} showWatch={showWatch} />
 
-          {safety ? <SafetyCard safety={safety} tileUrl={settings.mapTileUrl} attribution={settings.mapAttribution} /> : null}
+          {safety ? <SafetyCard safety={safety} /> : null}
         </div>
         <div className="flex flex-col gap-4.5 md:sticky md:top-6 md:col-start-2 md:row-span-2 md:row-start-1 md:self-start">
           <Card tone="accent" id="sign-up" aria-labelledby="signup-title">

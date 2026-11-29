@@ -17,8 +17,8 @@ const OPTIONS: { value: ThemePreference; label: string; icon: IconName }[] = [
 /** Repaints the page (and the browser chrome color) in a theme, and moves every toggle on the page to it. */
 function paint(theme: ThemePreference) {
   const root = document.documentElement;
-  if (theme) root.setAttribute("data-theme", theme);
-  else root.removeAttribute("data-theme");
+  if (theme) root.dataset.theme = theme;
+  else delete root.dataset.theme;
   document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
     m.content = themeColorFor(theme, m.getAttribute("media"));
   });

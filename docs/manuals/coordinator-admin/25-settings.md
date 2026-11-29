@@ -16,6 +16,19 @@ The agency's rules are settings, so changing one needs no programmer. Every chan
 
    ![Seasons and caps](../images/coordinator-admin/25-settings-2-desktop.webp)
 
+## Map provider
+
+**Management**, **Map** chooses the map provider for maps and address checks together: **OpenStreetMap** (the default, free, no key) or **Google** (Street, Satellite and Hybrid maps, Google address checks and suggestions as people type). Only admins can change it; coordinators see which one is in use.
+
+1. Choose **Google** and enter the **Browser key** and, if you have one, the **Server key**. Your IT staff make them in Google's console; see the operations guide, "Google Maps".
+2. Choose **Save map provider**. The keys are stored encrypted, and the page only says whether each is set. Leave a key blank to keep it.
+
+   ![Map provider](../images/coordinator-admin/25-settings-4-desktop.webp)
+
+If Google cannot be used (no browser key, a key Google refuses, or a key saved before the server's encryption key changed), maps and address checks go back to OpenStreetMap. Coordinators and admins see a note saying why, on this page and above each map; nobody else sees it, and saving is never affected. The change is kept in the audit log, with keys shown only as set or changed.
+
+With Google, the addresses people check and the maps they open go to Google.
+
 ## Detail reminders
 
 **Management**, **Reminders and locks**, **Remind assigned people before a detail starts** sets when the people on a detail are reminded: any of 72, 48, 24 and 2 hours before the start (72 and 24 by default). Clear every box for no reminders. Each reminder goes by email and push, following the agency's switches for **Detail reminder** under **Notifications** and each person's own choices, and always to the in-app inbox.

@@ -37,7 +37,7 @@ export function guardWheelZoom(map: LeafletMap, el: HTMLElement, onBlockedWheel:
 
 /** Keeps the map's zoom level on its element (`data-zoom`), for tests and styles. */
 export function markZoom(map: LeafletMap, el: HTMLElement): void {
-  const set = () => el.setAttribute("data-zoom", String(map.getZoom()));
+  const set = () => (el.dataset.zoom = String(map.getZoom()));
   map.on("zoomend", set);
   map.whenReady(set);
 }

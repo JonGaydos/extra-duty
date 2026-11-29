@@ -30,7 +30,10 @@ describe("reactivate a canceled detail", () => {
   useEmailQueue(get);
 
   const rows = (jobId: string) => get().db.select().from(assignments).where(eq(assignments.jobId, jobId)).orderBy(asc(assignments.createdAt), asc(assignments.id));
-  const alerts = (jobId: string, type: string) => get().db.select().from(notifications).where(and(eq(notifications.type, type), eq(notifications.link, `/jobs/${jobId}`)));
+  const alerts = async (jobId: string, type: string) => {
+    const [j] = await get().db.select({ number: jobs.number }).from(jobs).where(eq(jobs.id, jobId));
+    return get().db.select().from(notifications).where(and(eq(notifications.type, type), eq(notifications.link, `/jobs/${j.number}`)));
+  };
   const ruleMessage = async (p: Promise<unknown>) => {
     const e = await p.then(() => null, (x: unknown) => x);
     expect(e).toBeInstanceOf(RuleViolation);

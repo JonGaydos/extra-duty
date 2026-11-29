@@ -4,7 +4,9 @@ import { jobSafety, jobSafetyAddresses, users } from "@/db/schema";
 import type { Actor, Role } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { ValidationError } from "../errors";
-import { geocodeAddress } from "../vendors/geocode";
+import { currentGeocoder, geocodeAddress, type GeocodeProvider } from "../vendors/geocode";
+import { geocoderFor } from "../settings/map-provider";
+import { getSettings } from "../settings/settings";
 
 type SafetyAddressInput = {
   address: string;
@@ -55,7 +57,7 @@ const clean = (s: string | undefined | null) => (s?.trim() ? s.trim() : null);
  * database transaction so a slow lookup never holds a connection; a failed
  * lookup yields a null pin and the address is still saved.
  */
-export async function resolveSafetyPins(safety: SafetyInput): Promise<SafetyInput> {
+export async function resolveSafetyPins(safety: SafetyInput, provider?: GeocodeProvider): Promise<SafetyInput> {
   assertCount(safety.addresses.length);
   const addresses: SafetyAddressInput[] = [];
   // Sequential: the geocoder allows one lookup at a time.
@@ -66,7 +68,7 @@ export async function resolveSafetyPins(safety: SafetyInput): Promise<SafetyInpu
       addresses.push({ ...a, source: a.source === "auto" ? "auto" : "manual", lookedUp: false });
       continue;
     }
-    const pin = await geocodeAddress(a.address);
+    const pin = await geocodeAddress(a.address, provider ?? (await currentGeocoder()));
     addresses.push({ ...a, lat: pin?.lat ?? null, lng: pin?.lng ?? null, source: "auto", lookedUp: true });
   }
   return { ...safety, addresses };
@@ -106,7 +108,7 @@ async function insertSafetyAddress(actor: Actor, tx: Tx, jobId: string, a: Safet
   let lng = a.lng;
   let source: "auto" | "manual" = a.lookedUp || a.source === "auto" ? "auto" : "manual";
   if (lat === undefined || lng === undefined) {
-    const pin = await geocodeAddress(a.address);
+    const pin = await geocodeAddress(a.address, geocoderFor(await getSettings(tx)));
     lat = pin?.lat ?? null;
     lng = pin?.lng ?? null;
     source = "auto";

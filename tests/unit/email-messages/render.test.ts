@@ -88,8 +88,13 @@ describe("email messages", () => {
   test("the defaults keep the built-in wording", () => {
     const code = renderMessage(def("auth.sign_in_code"), { code: "123456", "code.minutes": "10" });
     expect(code).toMatchObject({ subject: "Your sign-in code", text: "Your Signal 90 sign-in code is 123456.\n\nIt expires in 10 minutes. If you did not try to sign in, reset your password." });
-    const alert = renderMessage(def("job.changed"), { "alert.title": "Detail changed", "alert.body": "The start time moved.", link: "http://localhost/jobs/1" });
-    expect(alert).toMatchObject({ subject: "Detail changed", text: "The start time moved.\n\nOpen in Signal 90: http://localhost/jobs/1" });
+    // An alert email has its own wording with the detail's facts (owner request 2026-11-28).
+    const facts = { "detail.number": "1", "detail.title": "Gate", "detail.date": "Fri, Dec 4, 2026", "detail.time": "5:00 PM to 11:00 PM", "detail.location": "North Field", "vendor.name": "V" };
+    const alert = renderMessage(def("job.changed"), { ...facts, "alert.title": "Detail changed", "alert.body": "The start time moved.", link: "http://localhost/jobs/1" });
+    expect(alert).toMatchObject({
+      subject: "Detail #1 Gate changed",
+      text: "A detail you are on changed.\n\nDetail #1 Gate, Fri, Dec 4, 2026, 5:00 PM to 11:00 PM, at North Field for V.\n\nWhat changed: The start time moved.\n\nOpen in Signal 90: http://localhost/jobs/1",
+    });
     const batch = renderMessage(def("invoice.batch"), { "agency.name": "A", "vendor.name": "V", "batch.count": "2 invoices", "invoice.amount": "$10.00", "batch.payWord": "invoice" });
     expect(batch.subject).toBe("2 invoices from A");
     expect(batch.text).toBe("A is sending 2 invoices to V.\n\nTotal due: $10.00. A summary and each invoice are attached as PDFs. Pay each invoice to the payee named on it.\n\nReply to this message with any billing questions.");

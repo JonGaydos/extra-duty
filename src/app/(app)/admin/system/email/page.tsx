@@ -32,7 +32,7 @@ export default async function EmailPage() {
       <div className="grid items-start gap-4.5 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card>
           <EmailSettingsForm
-            initial={{ provider: e.provider, from: e.from, host: e.smtp.host, port: String(e.smtp.port), secure: e.smtp.secure, user: e.smtp.user, region: e.region }}
+            initial={{ provider: e.provider, from: e.from, fromName: e.fromName, host: e.smtp.host, port: String(e.smtp.port), secure: e.smtp.secure, user: e.smtp.user, region: e.region }}
             secrets={{ passwordSet: !!e.smtp.passwordEnc, apiKeySet: !!e.apiKeyEnc }}
           />
         </Card>

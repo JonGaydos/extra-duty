@@ -146,6 +146,6 @@ function CoverDocument({ d }: Readonly<{ d: BatchCoverData }>) {
 }
 
 /** Server only. The cover (one page for most batches) listing every invoice in a vendor batch, with the grand total. */
-export async function renderBatchCoverPdf(data: BatchCoverData): Promise<Buffer> {
+export function renderBatchCoverPdf(data: BatchCoverData): Promise<Buffer> {
   return renderToBuffer(<CoverDocument d={data} />);
 }

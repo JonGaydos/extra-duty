@@ -95,7 +95,7 @@ describe("detail reminders before the start", () => {
       "Note: Check in with the gate officer.",
       "Officer safety: Busy road, wear the vest.",
       "Site contact: Sam Site, 555-201-3344",
-      `/jobs/${d.job.id}`,
+      `/jobs/${d.job.number}`,
       "(agency time)",
     ])
       expect(text).toContain(part);
