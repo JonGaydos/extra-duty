@@ -1,6 +1,6 @@
-import { and, asc, count, eq, isNotNull, isNull, like, lte, min, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNotNull, isNull, like, lte, min, sql } from "drizzle-orm";
 import type { Db, Tx } from "@/db/client";
-import { accounts, authThrottle, users, vendorUsers, verifications } from "@/db/schema";
+import { accounts, authThrottle, invites, users, vendorUsers, verifications } from "@/db/schema";
 import { managedVendorIdsOf } from "../vendors/managers";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
@@ -13,7 +13,9 @@ export const THROTTLE_WINDOW_MS = 15 * 60_000;
 /**
  * Attempts allowed per key inside the window; the next one is refused with 429.
  * `password_ip`: password checks for one email from one IP (the sixth is refused).
- * `password`: password checks for one email from every IP together, against guessing spread over many addresses.
+ * `password`: failed password checks for one email from every IP together, against guessing spread over many
+ * addresses. Counted after the check and never a refusal, so nobody can lock the owner out: past the limit, the right
+ * password always needs the emailed code (see applySignInCodeRule).
  * People who share an IP (an office) never count against each other. A success clears both.
  * `code_send`: emailed codes per user. `code_verify`: code checks per user, across codes and sign-ins.
  */
@@ -64,9 +66,14 @@ export async function pruneThrottle(db: Db, now = new Date()): Promise<void> {
   await db.delete(authThrottle).where(lte(authThrottle.at, new Date(now.getTime() - THROTTLE_WINDOW_MS)));
 }
 
-/** Takes back one counted attempt (`at` as recorded): another limit refused it, so it was never made. */
-export async function forgetAttempt(db: Db, kind: ThrottleKind, key: string, at: Date): Promise<void> {
-  await db.delete(authThrottle).where(and(eq(authThrottle.kind, kind), eq(authThrottle.key, key), eq(authThrottle.at, at)));
+/** Whether the key already has its limit of counted attempts in the window. Reads only; records nothing. */
+export async function limitReached(db: Db, kind: ThrottleKind, key: string, now = new Date()): Promise<boolean> {
+  const cutoff = new Date(now.getTime() - THROTTLE_WINDOW_MS);
+  const [row] = await db
+    .select({ n: count() })
+    .from(authThrottle)
+    .where(and(eq(authThrottle.kind, kind), eq(authThrottle.key, key), gt(authThrottle.at, cutoff)));
+  return row.n >= THROTTLE_LIMITS[kind];
 }
 
 /** Forgets counted attempts after a success. */
@@ -157,9 +164,16 @@ export async function recordSignIn(db: Db, userId: string, now = new Date()): Pr
   });
 }
 
+/** Forgets every trusted device of the account, so its next sign-in needs the emailed code. */
+export async function forgetTrustedDevices(tx: Db | Tx, userId: string): Promise<void> {
+  await tx.delete(verifications).where(and(eq(verifications.value, userId), like(verifications.identifier, "trust-device-%")));
+}
+
 /**
  * After a completed password reset: clears an inactivity or forced lock and
- * forgets trusted devices, so the next sign-in needs the emailed code.
+ * forgets trusted devices, so the next sign-in needs the emailed code. Every
+ * other reset link and every unused invite stops working, so none of them can
+ * set the password again.
  */
 export async function completePasswordReset(db: Db, userId: string): Promise<void> {
   await db.transaction(async (tx) => {
@@ -168,9 +182,9 @@ export async function completePasswordReset(db: Db, userId: string): Promise<voi
       .from(users)
       .where(eq(users.id, userId));
     if (!u) return;
-    await tx
-      .delete(verifications)
-      .where(and(eq(verifications.value, userId), like(verifications.identifier, "trust-device-%")));
+    await forgetTrustedDevices(tx, userId);
+    await revokeResetTokens(tx, userId);
+    await tx.delete(invites).where(and(eq(invites.userId, userId), isNull(invites.usedAt)));
     await recordAudit(tx, { actor: "system", action: "user.password_reset", entityType: "user", entityId: userId });
     if (!u.lockedAt) return;
     const unlocked = await tx
@@ -246,11 +260,12 @@ export function signInCodeRequired(role: string, codes: AgencySettings["security
 
 /**
  * Sets the account's two-factor flag from its role's switch, before the password check reads the user, so the code
- * step follows the current setting at every sign-in. Sessions already open are not touched.
+ * step follows the current setting at every sign-in. `force` (many failed passwords for the account) asks for the
+ * code whatever the switch says. Sessions already open are not touched.
  */
-export async function applySignInCodeRule(db: Db, email: string, codes: AgencySettings["security"]["signInCodes"]): Promise<void> {
+export async function applySignInCodeRule(db: Db, email: string, codes: AgencySettings["security"]["signInCodes"], force = false): Promise<void> {
   const [u] = await db.select({ id: users.id, role: users.role, on: users.twoFactorEnabled }).from(users).where(eq(users.email, email)).limit(1);
   if (!u) return;
-  const required = signInCodeRequired(u.role, codes);
+  const required = force || signInCodeRequired(u.role, codes);
   if (u.on !== required) await db.update(users).set({ twoFactorEnabled: required }).where(eq(users.id, u.id));
 }

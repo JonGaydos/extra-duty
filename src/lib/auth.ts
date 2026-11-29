@@ -19,7 +19,7 @@ import {
   applySignInCodeRule,
   dropResetTokenOfInactive,
   mayGetSignInCode,
-  forgetAttempt,
+  limitReached,
   normalizeEmail,
   recordSignIn,
   signInCodeRequired,
@@ -50,11 +50,15 @@ const DAY_S = 86_400;
 /** Better Auth two-factor plugin challenge cookie name. */
 const TWO_FACTOR_COOKIE = "two_factor";
 
-/** Endpoints that must not be reachable: self sign-up, profile edits, and every authenticator or backup-code route. */
+/**
+ * Endpoints that must not be reachable: self sign-up, profile edits, password changes outside the reset link (the
+ * screens never offer one), and every authenticator or backup-code route.
+ */
 const DISABLED_PATHS = [
   "/sign-up/email",
   "/update-user",
   "/change-email",
+  "/change-password",
   "/delete-user",
   "/two-factor/enable",
   "/two-factor/disable",
@@ -126,18 +130,13 @@ function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthP
               // No email: Better Auth rejects the request itself.
               if (!email) return;
               if (email.length > MAX_EMAIL_LENGTH) throw new APIError("BAD_REQUEST", { message: "Enter a valid email address." });
-              // The account from this address first, then the account from every address.
+              // The account from this address is refused past its limit. Account-wide only failures count, after the
+              // check, and they never refuse: a stranger's wrong passwords cannot lock the owner out. Past that limit
+              // the right password still needs the emailed code, so a guessed password alone gets nobody in.
               const ip = getIP(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options) ?? "unknown";
-              const at = new Date();
-              const perIp = await takeAttempt(db, "password_ip", `${email}|${ip}`, at);
+              const perIp = await takeAttempt(db, "password_ip", `${email}|${ip}`);
               if (!perIp.ok) throw throttleError("password_ip", perIp.retryAfterMs);
-              const wide = await takeAttempt(db, "password", email, at);
-              if (!wide.ok) {
-                // Refused account-wide: the attempt was never made, so it does not count against this address either.
-                await forgetAttempt(db, "password_ip", `${email}|${ip}`, at);
-                throw throttleError("password", wide.retryAfterMs);
-              }
-              await applySignInCodeRule(db, email, security.signInCodes);
+              await applySignInCodeRule(db, email, security.signInCodes, await limitReached(db, "password", email));
               return;
             }
             const kind: ThrottleKind = ctx.path === "/two-factor/send-otp" ? "code_send" : "code_verify";
@@ -157,8 +156,11 @@ function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthP
           handler: createAuthMiddleware(async (ctx) => {
             if (ctx.path === "/sign-in/email") {
               const email = normalizeEmail(ctx.body?.email);
+              const returned = ctx.context.returned;
+              // A wrong password (or an unknown address) counts against the account from every address.
+              if (email && isAPIError(returned) && returned.statusCode === 401) await takeAttempt(db, "password", email);
               // The password was right (a code is needed, or a trusted device signed in).
-              if (email && !isAPIError(ctx.context.returned)) {
+              if (email && !isAPIError(returned)) {
                 await clearAttempts(db, "password", email);
                 const ip = getIP(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options) ?? "unknown";
                 await clearAttempts(db, "password_ip", `${email}|${ip}`);
