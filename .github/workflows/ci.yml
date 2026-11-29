@@ -28,7 +28,8 @@ on:
         default: ""
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # Each manual task has its own group, so starting one never cancels the other.
+  group: ci-${{ github.event_name }}-${{ inputs.task || 'auto' }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
