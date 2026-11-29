@@ -63,7 +63,7 @@ export async function suggestPlanAction(input: { vendorId: string; title: string
   return act(async (actor, tx) => {
     assertCan(actor, "job.create", { vendorId: input.vendorId || undefined });
     if (!input.vendorId || !input.title.trim() || !DATE.test(input.date)) return { ok: true };
-    const s = await suggestPriorPlan(tx, { vendorId: input.vendorId, title: input.title, startAt: onDay(input.date, "12:00", "Date") });
+    const s = await suggestPriorPlan(actor, tx, { vendorId: input.vendorId, title: input.title, startAt: onDay(input.date, "12:00", "Date") });
     return { ok: true, value: s ? JSON.stringify({ year: s.year, title: s.jobTitle, versionId: s.versionId, filename: s.filename }) : undefined };
   });
 }

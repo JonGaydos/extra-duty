@@ -101,10 +101,13 @@ export async function searchLibrary(actor: Actor, tx: Tx, filter: LibraryFilter,
 /**
  * Last year's plan as a starting point for a repeat event: the same vendor's agreed plan whose event name is
  * similar to the title (`pg_trgm` similarity >= 0.6), from an earlier agency year than `startAt`. The most
- * recent past year wins, then the closest title. Null when none.
+ * recent past year wins, then the closest title. Null when none. A confidential detail's plan is suggested only to
+ * staff and the people assigned to it, as in the library.
  */
-export async function suggestPriorPlan(tx: Tx, input: { vendorId: string; title: string; startAt: Date }, now: Date = new Date()): Promise<OpsPlanSummary | null> {
+export async function suggestPriorPlan(actor: Actor, tx: Tx, input: { vendorId: string; title: string; startAt: Date }, now: Date = new Date()): Promise<OpsPlanSummary | null> {
   const { conds, query } = agreedPlans(tx, now);
+  const visible = confidentialVisible(tx, actor);
+  if (visible) conds.push(visible);
   const similarity = sql<number>`similarity(${opsPlans.eventName}, ${input.title})`;
   const [row] = await query
     .where(and(...conds, eq(vendors.id, input.vendorId), lt(opsPlans.year, agencyDateParts(input.startAt).year), sql`${similarity} >= ${PRIOR_PLAN_SIMILARITY}`))
