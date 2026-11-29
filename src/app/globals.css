@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @import "../ui/tokens.css";
 
+/* A list with no markers that still reads as a list: Safari drops list semantics for list-style: none, but keeps
+   them with an empty-looking marker (a zero-width space). */
+@utility list-plain {
+  list-style-type: "\200B";
+}
+
 /* Leaflet maps drawn with the design tokens (pins are PayLabel pills; controls follow the theme). */
 @layer components {
   .ed-map,

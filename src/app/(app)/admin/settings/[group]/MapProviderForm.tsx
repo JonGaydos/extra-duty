@@ -21,9 +21,9 @@ export function MapProviderForm({ initial, browserKeySet, serverKeySet }: Readon
   const option = (value: "osm" | "google", title: string, text: string) => (
     <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-line p-3 has-checked:border-2 has-checked:border-accent">
       <input type="radio" name="map-provider" value={value} checked={v.provider === value} onChange={() => setV({ ...v, provider: value })} className="mt-0.5 size-4.5 shrink-0 accent-accent" />
-      <span className="flex flex-col gap-0.5">
-        <span className="font-semibold">{title}</span>
-        <span className="text-sm text-muted">{text}</span>
+      <span className="flex flex-col gap-0.5 font-semibold">
+        {title}
+        <span className="text-sm font-normal text-muted">{text}</span>
       </span>
     </label>
   );

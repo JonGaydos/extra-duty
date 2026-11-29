@@ -54,8 +54,8 @@ function KeepConfirm({ ids, plan, onDone }: Readonly<{ ids: string[]; plan: Keep
                   })
                 }
               />
-              <span>
-                <span className="font-medium">{e.name}</span> <span className="text-muted">{e.reason}</span>
+              <span className="font-medium">
+                {e.name} <span className="font-normal text-muted">{e.reason}</span>
               </span>
             </label>
           ))}

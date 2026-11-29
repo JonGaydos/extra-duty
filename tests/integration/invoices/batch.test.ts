@@ -586,6 +586,13 @@ describe("batched invoice sending", () => {
     expect(b.lastSendFailed).toContain("421 service unavailable");
   });
 
+  test("provider errors lose email addresses, and a long run without one is read quickly", () => {
+    expect(redactProviderError("550 rejected for ap@bills.vendor.example, cc boss@x.example; retry")).toBe("550 rejected for [email], cc [email]; retry");
+    const started = performance.now();
+    redactProviderError(`${"a".repeat(1999)}@`);
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
   test("provider errors lose any credential after Authorization, Bearer or Basic, however short", () => {
     const out = redactProviderError("401 bad auth. Authorization: Bearer abc123, retry with Basic dXNlcg== or bearer x1");
     expect(out).toContain("401 bad auth.");

@@ -28,7 +28,7 @@ const back = (href: string, label: string) => (
 /** One row per chapter, numbered, the whole row a link. */
 function Contents({ manual, chapters, current }: Readonly<{ manual: ManualId; chapters: Chapter[]; current?: string }>) {
   return (
-    <ol role="list" className="m-0 list-none p-0">
+    <ol className="m-0 list-plain p-0">
       {chapters.map((c) => (
         <li key={c.slug} className="border-t border-divider first:border-t-0">
           <Link
@@ -68,7 +68,7 @@ export default async function HelpPage({ params }: Readonly<{ params: Promise<Pa
           <h1 className="m-0 text-2xl font-bold md:text-3xl">Help</h1>
           <p className="m-0 max-w-[70ch] text-muted">Step-by-step guides with pictures. Each chapter covers one task.</p>
         </div>
-        <ul role="list" className="m-0 grid list-none gap-3 p-0 md:grid-cols-[repeat(auto-fill,minmax(300px,1fr))]">
+        <ul className="m-0 grid list-plain gap-3 p-0 md:grid-cols-[repeat(auto-fill,minmax(300px,1fr))]">
           {mine.map((m, i) => (
             <li key={m.id} className="flex">
               <Card as="div" className="flex-1">

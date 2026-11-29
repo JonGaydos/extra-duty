@@ -47,7 +47,7 @@ function ConfidentialFields({ on, reason, onChange }: Readonly<{ on: boolean; re
       <label className="flex min-h-11 items-start gap-2 py-2.5">
         <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked, reason)} className="mt-0.5 size-4.5 shrink-0 accent-accent" />
         <span className="flex flex-col">
-          <span>Confidential</span>
+          {"Confidential"}
           <span className="text-sm text-muted">For example VIP or dignitary protection. Only coordinators, admins and the people you assign see it. It is never released for sign-up.</span>
         </span>
       </label>

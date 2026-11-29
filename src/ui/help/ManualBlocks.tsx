@@ -130,7 +130,7 @@ function BlockView({ block, ctx, nested = false }: Readonly<{ block: Block; ctx:
       return <Shot alt={block.alt} src={block.src} ctx={ctx} />;
     case "list":
       return block.ordered ? (
-        <ol role="list" className="m-0 flex list-none flex-col gap-6 p-0">
+        <ol className="m-0 flex list-plain flex-col gap-6 p-0">
           {keyedByContent(block.items).map(({ key, item, index: i }) => (
             <li key={key} className="grid grid-cols-[28px_1fr] gap-x-3 gap-y-3">
               <span className="flex size-7 items-center justify-center rounded-full bg-sunken text-sm font-bold text-ink" data-numeric>

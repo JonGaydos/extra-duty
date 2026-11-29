@@ -186,7 +186,7 @@ export function BillForm(p: Readonly<Props>) {
         <label className="flex min-h-11 items-center gap-2.5">
           <input type="checkbox" checked={attachW9} disabled={p.w9 === null} onChange={(e) => setAttachW9(e.target.checked)} className="size-4.5 accent-accent" />
           <span className="flex flex-col">
-            <span>{p.onBehalf ? "Attach their W-9" : "Attach my W-9"}</span>
+            {p.onBehalf ? "Attach their W-9" : "Attach my W-9"}
             <span className="text-xs text-muted">{w9Note(p)}</span>
           </span>
         </label>

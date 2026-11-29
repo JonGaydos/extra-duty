@@ -247,6 +247,13 @@ function SuggestionList({ id, label, items, active, onPick }: Readonly<{ id: str
             // Keeps the focus in the field, so leaving it does not look the typed text up first.
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onPick(i)}
+            // The keys work from the field (aria-activedescendant); this covers an option that has the focus itself.
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onPick(i);
+              }
+            }}
             className="flex min-h-11 cursor-pointer items-center rounded-sm px-3 text-sm aria-selected:bg-accent-soft aria-selected:text-link hover:bg-subtle"
           >
             {s.text}

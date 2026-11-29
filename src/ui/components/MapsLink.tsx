@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MAPS_APPS, mapsUrls, type MapsApp, type Place } from "@/lib/maps";
 import { Icon } from "../icons";
 import { ACTION_LINK } from "./Button";
@@ -12,7 +12,8 @@ const MapsPreference = createContext<Pref | null>(null);
 /** Holds the signed-in person's maps app for every MapsLink on the page, so a remembered choice applies at once. */
 export function MapsPreferenceProvider({ initial, children }: Readonly<{ initial: MapsApp | null; children: React.ReactNode }>) {
   const [app, setApp] = useState<MapsApp | null>(initial);
-  return <MapsPreference.Provider value={{ app, setApp }}>{children}</MapsPreference.Provider>;
+  const value = useMemo(() => ({ app, setApp }), [app]);
+  return <MapsPreference.Provider value={value}>{children}</MapsPreference.Provider>;
 }
 
 function useMapsPreference(): Pref {
@@ -53,8 +54,18 @@ export function MapsLink({ label = "Open in Maps", className, ...place }: Place 
     const away = (e: PointerEvent) => {
       if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
     };
+    // Escape while the focus is in the link or its menu closes the menu and returns to its button.
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !box.current?.contains(document.activeElement)) return;
+      setOpen(false);
+      toggle.current?.focus();
+    };
     document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", escape);
+    };
   }, [open]);
 
   // Keep the menu on screen: when it would run past the right edge (a link at the end of a row), it opens leftward.
@@ -94,16 +105,7 @@ export function MapsLink({ label = "Open in Maps", className, ...place }: Place 
   );
 
   return (
-    <span
-      ref={box}
-      className={withClass("relative inline-flex flex-wrap items-center gap-x-4", className)}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && open) {
-          setOpen(false);
-          toggle.current?.focus();
-        }
-      }}
-    >
+    <span ref={box} className={withClass("relative inline-flex flex-wrap items-center gap-x-4", className)}>
       {app ? (
         <>
           <a href={urls[app]} target="_blank" rel="noreferrer" className={ACTION_LINK}>

@@ -476,7 +476,8 @@ function readStart(message: string, limit: number): string {
  */
 export function redactProviderError(message: string): string {
   const out = readStart(message, 2000)
-    .replace(/[^\s<>"'@,;]+@[^\s<>"'@,;]+\.[^\s<>"'@,;]+/g, "[email]")
+    // Starts only where a word starts, and the domain is dot-separated labels: no backtracking on long runs.
+    .replace(/(?<![^\s<>"'@,;])[^\s<>"'@,;]+@[^\s<>"'@,;.]+(?:\.[^\s<>"'@,;.]+)+/g, "[email]")
     // An Authorization value is dropped whole (scheme and credential), up to the end of its clause.
     .replace(/\b(authorization)(\s*[=:]\s*)[^\r\n,;]*/gi, "$1$2[redacted]")
     .replace(/\b(Bearer|Basic|Token)\s+[^\s,;]+/gi, "$1 [redacted]")
