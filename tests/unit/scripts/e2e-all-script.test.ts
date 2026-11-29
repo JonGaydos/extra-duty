@@ -32,8 +32,9 @@ beforeEach(() => {
     [
       "#!/bin/bash",
       'case "$2" in',
-      // The lane is the parent of `timeout`, which is this stand-in's parent.
-      '  *stopped*) kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d " ")"; exec sleep 30 ;;',
+      // The lane is the parent of `timeout`, which is this stand-in's parent. The stand-in stays running, off the
+      // test's output pipes so the run's end does not wait for it.
+      '  *stopped*) kill -TERM "$(ps -o ppid= -p "$PPID" | tr -d " ")"; exec sleep 30 >/dev/null 2>&1 ;;',
       '  *) echo "  1 passed (1s)" ;;',
       "esac",
       "",
@@ -63,5 +64,5 @@ describe("scripts/e2e-all.sh", () => {
     const r = run(["tests/e2e/a.spec.ts", "tests/e2e/stopped.spec.ts"]);
     expect(r.code, r.out).not.toBe(0);
     expect(r.out).toContain("tests/e2e/stopped.spec.ts");
-  });
+  }, 20_000);
 });
