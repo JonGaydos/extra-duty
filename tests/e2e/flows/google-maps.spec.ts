@@ -1,4 +1,5 @@
-import { DESKTOP, agencyAt, expect, one, sql, test } from "../fixtures";
+import type { Page } from "@playwright/test";
+import { DESKTOP, agencyAt, expect, one, sql, test, type Agency, type Person } from "../fixtures";
 
 /**
  * Owner request (2026-11-28): Google Maps as an optional map provider. An admin chooses Google and enters the keys;
@@ -143,4 +144,75 @@ test("Google as the map provider: maps, suggestions, pins and the fallback", asy
     await vendor.getByRole("button", { name: "Add location" }).click();
     await expect(vendor.getByRole("status").filter({ hasText: "Location added." })).toBeVisible();
   });
+});
+
+/** Google on, and a vendor on Add a location with the address field ready. */
+async function googleLocationForm(agency: Agency, session: (who: Person, o: { viewport: typeof DESKTOP }) => Promise<Page>) {
+  await agency.settings({ mapProvider: { provider: "google", browserKey: `fake-browser-${agency.tag.toLowerCase()}`, serverKey: `fake-server-${agency.tag.toLowerCase()}` } });
+  const vendor = await session(agency.vendorLogin, { viewport: DESKTOP });
+  await vendor.route(/tile\.openstreetmap\.org/, (r) => r.abort());
+  await vendor.goto("/vendor/locations");
+  await vendor.getByRole("button", { name: "Add a location" }).click();
+  await vendor.getByLabel("Location name").fill(`Race lot ${agency.tag}`);
+  return { vendor, field: vendor.getByRole("combobox", { name: "Address" }), list: vendor.getByRole("listbox", { name: "Suggestions for Address" }) };
+}
+
+test("Google: a place that answers after the address was edited is dropped", async ({ agency, session }) => {
+  const { vendor, field, list } = await googleLocationForm(agency, session);
+  await vendor.evaluate(() => ((window as unknown as { __fakeGoogle: { placeDelayMs: number } }).__fakeGoogle.placeDelayMs = 1500));
+  await field.pressSequentially("174 lake", { delay: 30 });
+  await expect(list.getByRole("option").first()).toBeVisible();
+  await field.press("ArrowDown");
+  await field.press("Enter");
+  await field.fill("99 Other Rd");
+  await vendor.waitForTimeout(2000);
+  await expect(field).toHaveValue("99 Other Rd");
+});
+
+test("Google: leaving the address field right after typing closes the suggestions for good", async ({ agency, session }) => {
+  const { vendor, field, list } = await googleLocationForm(agency, session);
+  await field.pressSequentially("174 lake", { delay: 10 });
+  await vendor.getByLabel("Location name").focus();
+  await vendor.waitForTimeout(800);
+  await expect(list.getByRole("option")).toHaveCount(0);
+});
+
+test("Google: a pin drag the browser cancels gives the map back and moves nothing", async ({ agency, session }) => {
+  const { vendor, field, list } = await googleLocationForm(agency, session);
+  await field.pressSequentially("174 lake", { delay: 30 });
+  await expect(list.getByRole("option").first()).toBeVisible();
+  await field.press("ArrowDown");
+  await field.press("Enter");
+  await expect(vendor.getByText("Found on the map.")).toBeVisible();
+  const map = vendor.getByTestId("pin-map");
+  const pin = map.locator(".ed-gpin .ed-pin-label");
+  await pin.scrollIntoViewIfNeeded();
+  const at = (await pin.boundingBox())!;
+  await vendor.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await vendor.mouse.down();
+  await vendor.mouse.move(at.x + at.width / 2 + 40, at.y + at.height / 2 + 20, { steps: 4 });
+  await expect(map).toHaveAttribute("data-fake-draggable", "false");
+  await map.locator(".ed-gpin").dispatchEvent("pointercancel");
+  await expect(map).toHaveAttribute("data-fake-draggable", "true");
+  await vendor.mouse.up();
+  await expect(vendor.getByText("Pin placed by hand. It is used instead of the address lookup.")).toHaveCount(0);
+});
+
+test("Google: the Map page keeps Satellite when the details are drawn again", async ({ agency, session }) => {
+  await agency.settings({ mapProvider: { provider: "google", browserKey: `fake-browser-${agency.tag.toLowerCase()}`, serverKey: `fake-server-${agency.tag.toLowerCase()}` } });
+  await sql("update vendor_locations set lat = 29.3712, lng = -82.2244 where id = $1", [agency.vendor.location.id]);
+  await agency.detail({ title: `Type keep ${agency.tag}`, startAt: agencyAt(3, 9) });
+  const deputy = await session(agency.deputy, { viewport: DESKTOP });
+  await deputy.route(/tile\.openstreetmap\.org/, (r) => r.abort());
+  await deputy.goto("/map?f=1");
+  const map = deputy.getByRole("region", { name: "Map of details" });
+  await expect(map).toHaveAttribute("data-map-provider", "google");
+  await deputy.getByRole("radio", { name: "Satellite" }).check();
+  await expect(map).toHaveAttribute("data-fake-map-type", "satellite");
+  // A refresh brings the details again (new pins) without leaving the page, as new filters or data do.
+  const drawn = Number(await deputy.evaluate(() => (window as unknown as { __fakeGoogle: { maps?: number } }).__fakeGoogle.maps ?? 0));
+  await deputy.evaluate(() => (window as unknown as { next: { router: { refresh(): void } } }).next.router.refresh());
+  await expect.poll(() => deputy.evaluate(() => (window as unknown as { __fakeGoogle: { maps?: number } }).__fakeGoogle.maps ?? 0)).toBeGreaterThan(drawn);
+  await expect(deputy.getByRole("radio", { name: "Satellite" })).toBeChecked();
+  await expect(map).toHaveAttribute("data-fake-map-type", "satellite");
 });

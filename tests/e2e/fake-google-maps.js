@@ -65,6 +65,8 @@
   class Map extends Events {
     constructor(el, opts) {
       super();
+      // How many maps this page has drawn, for tests that check a map is drawn again.
+      window.__fakeGoogle.maps = (window.__fakeGoogle.maps || 0) + 1;
       this.el = el;
       this.opts = Object.assign({}, opts);
       this.center = plain(opts.center || { lat: 0, lng: 0 });
@@ -141,6 +143,7 @@
     }
     setOptions(o) {
       Object.assign(this.opts, o);
+      if ("draggable" in o) this.el.setAttribute("data-fake-draggable", String(o.draggable));
     }
   }
 
@@ -185,6 +188,9 @@
       this._p = p;
     }
     async fetchFields() {
+      // A test can slow the place answer down (window.__fakeGoogle.placeDelayMs).
+      const delay = window.__fakeGoogle.placeDelayMs || 0;
+      if (delay) await new Promise((r) => setTimeout(r, delay));
       this.formattedAddress = this._p.formatted;
       this.location = new LatLng(this._p.lat, this._p.lng);
       return { place: this };

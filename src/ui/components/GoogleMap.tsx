@@ -97,13 +97,16 @@ export function GooglePinsMap({
   const select = useRef(onSelect);
   select.current = onSelect;
   const [type, setType] = useState<MapTypeId>("roadmap");
+  // A map drawn again (new pins) starts on the type chosen, not Street.
+  const typeNow = useRef(type);
+  typeNow.current = type;
   const hint = useWheelHint();
   const showHint = hint.show;
 
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    const m = new maps.Map(el, { ...baseOptions({ lat: center.lat, lng: center.lng }, center.zoom, "roadmap"), scrollwheel: wheel === "page" });
+    const m = new maps.Map(el, { ...baseOptions({ lat: center.lat, lng: center.lng }, center.zoom, typeNow.current), scrollwheel: wheel === "page" });
     map.current = m;
     markGoogle(m, el);
     const unguard = wheel === "guarded" ? guardGoogleWheel(m, el, showHint) : () => {};
@@ -171,6 +174,8 @@ export function GooglePinPicker({ maps, config, point, onMove, label }: Readonly
   const move = useRef(onMove);
   move.current = onMove;
   const [type, setType] = useState<MapTypeId>("roadmap");
+  const typeNow = useRef(type);
+  typeNow.current = type;
   const hint = useWheelHint();
   const showHint = hint.show;
   const lat = point?.lat ?? null;
@@ -182,7 +187,7 @@ export function GooglePinPicker({ maps, config, point, onMove, label }: Readonly
     const el = box.current;
     if (!el) return;
     placed.current = false;
-    const m = new maps.Map(el, baseOptions({ lat: config.center.lat, lng: config.center.lng }, config.center.zoom, "roadmap"));
+    const m = new maps.Map(el, baseOptions({ lat: config.center.lat, lng: config.center.lng }, config.center.zoom, typeNow.current));
     map.current = m;
     markGoogle(m, el);
     const unguard = guardGoogleWheel(m, el, showHint);
@@ -200,10 +205,14 @@ export function GooglePinPicker({ maps, config, point, onMove, label }: Readonly
       move.current({ lat: round(at.lat + d[0]), lng: round(at.lng + d[1]) });
     });
     // Dragging: the pin follows the pointer; the map does not pan meanwhile. A press that does not move is a click
-    // (it still counts as a click into the map for the wheel rule) and leaves the pin where it is.
+    // (it still counts as a click into the map for the wheel rule) and leaves the pin where it is. A drag the browser
+    // cancels (an orientation change, say) puts the pin back and commits nothing; every end gives the map back.
+    let endDrag: (() => void) | null = null;
     pinEl.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      endDrag?.();
       const start = { x: e.clientX, y: e.clientY };
+      const from = p.position();
       pinEl.setPointerCapture(e.pointerId);
       m.setOptions({ draggable: false, gestureHandling: "none" });
       const rect = el.getBoundingClientRect();
@@ -212,20 +221,32 @@ export function GooglePinPicker({ maps, config, point, onMove, label }: Readonly
         const ll = at(ev);
         if (ll) p.setPosition({ lat: ll.lat(), lng: ll.lng() });
       };
-      const onUp = (ev: PointerEvent) => {
+      const end = () => {
         pinEl.removeEventListener("pointermove", onMovePointer);
         pinEl.removeEventListener("pointerup", onUp);
+        pinEl.removeEventListener("pointercancel", onCancel);
         m.setOptions({ draggable: true, gestureHandling: "greedy" });
+        endDrag = null;
+      };
+      function onUp(ev: PointerEvent) {
+        end();
         if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 3) return;
         const ll = at(ev);
         if (ll) move.current({ lat: round(ll.lat()), lng: round(ll.lng()) });
-      };
+      }
+      function onCancel() {
+        end();
+        p.setPosition(from);
+      }
+      endDrag = end;
       pinEl.addEventListener("pointermove", onMovePointer);
       pinEl.addEventListener("pointerup", onUp);
+      pinEl.addEventListener("pointercancel", onCancel);
     });
     pinEl.addEventListener("click", (e) => e.stopPropagation());
     setReady(true);
     return () => {
+      endDrag?.();
       unguard();
       p.setMap(null);
       maps.event.clearInstanceListeners(m);

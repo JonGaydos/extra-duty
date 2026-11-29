@@ -21,14 +21,19 @@ export function PdfViewer({ src, title, fallback, className = "h-[70vh] min-h-96
   useEffect(() => {
     let alive = true;
     let destroy = () => {};
+    // Closing the viewer stops a download still on its way.
+    const abort = new AbortController();
     setState({ status: "loading" });
     void (async () => {
       try {
         const pdfjs = await import("pdfjs-dist");
+        if (!alive) return;
         pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
-        const res = await fetch(src, { cache: "no-store", credentials: "same-origin" });
+        const res = await fetch(src, { cache: "no-store", credentials: "same-origin", signal: abort.signal });
         if (!res.ok || res.headers.get("content-type") !== "application/pdf") throw new Error(`status ${res.status}`);
         const data = new Uint8Array(await res.arrayBuffer());
+        // Closed meanwhile: start no reader (its worker would never be released).
+        if (!alive) return;
         const task = pdfjs.getDocument({ data, isEvalSupported: false, enableXfa: false });
         destroy = () => void task.destroy();
         const doc = await task.promise;
@@ -60,6 +65,7 @@ export function PdfViewer({ src, title, fallback, className = "h-[70vh] min-h-96
     })();
     return () => {
       alive = false;
+      abort.abort();
       destroy();
     };
   }, [src, title]);

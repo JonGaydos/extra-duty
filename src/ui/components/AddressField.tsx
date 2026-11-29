@@ -116,6 +116,9 @@ function useSuggestions(maps: GoogleMaps | null) {
   );
 
   const close = () => {
+    // A pending pause would ask anyway and reopen the list after the person left the field.
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
     asked.current = "";
     setItems([]);
     setActive(-1);
@@ -164,8 +167,8 @@ type Ref<T> = { current: T };
  * The field's two lookups: `check` when the person leaves it (skipped when the address was already checked), and
  * `pick` when they choose a Google suggestion (its address and point, verified, so leaving looks nothing up).
  */
-function useLookups(o: { latest: Ref<AddressValue>; checked: Ref<string>; report: Ref<(v: AddressValue) => void>; osm: boolean; suggest: ReturnType<typeof useSuggestions> }) {
-  const { latest, checked, report, osm, suggest } = o;
+function useLookups(o: { latest: Ref<AddressValue>; checked: Ref<string>; report: Ref<(v: AddressValue) => void>; osm: boolean; suggest: ReturnType<typeof useSuggestions>; selection: Ref<number> }) {
+  const { latest, checked, report, osm, suggest, selection } = o;
   const check = async () => {
     const q = latest.current.address.trim();
     if (!q || q === checked.current) return;
@@ -179,9 +182,13 @@ function useLookups(o: { latest: Ref<AddressValue>; checked: Ref<string>; report
   const pick = async (i: number) => {
     const s = suggest.items[i];
     if (!s) return;
+    // A newer edit or choice bumps the generation; this choice's answer is then dropped.
+    selection.current += 1;
+    const mine = selection.current;
     checked.current = s.text;
     report.current({ ...latest.current, address: s.text, state: "checking", suggestion: null, unavailable: false });
     const place = await suggest.choose(s);
+    if (selection.current !== mine) return;
     if (!place) {
       // Google gave the words but no point: look it up as if typed.
       checked.current = "";
@@ -341,9 +348,11 @@ export function AddressField({
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
-  const { check, pick } = useLookups({ latest, checked, report, osm: google.state === "failed", suggest });
+  const selection = useRef(0);
+  const { check, pick } = useLookups({ latest, checked, report, osm: google.state === "failed", suggest, selection });
 
   const edit = (text: string) => {
+    selection.current += 1;
     // A changed address makes any earlier pin stale, a hand-placed one included, and is looked up again on leaving.
     checked.current = "";
     onChange({ address: text, lat: null, lng: null, pin: null, state: "idle", suggestion: null });
