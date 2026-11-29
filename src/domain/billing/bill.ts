@@ -4,7 +4,7 @@ import { assignments, invoiceEvents, invoices, jobPositions, jobs, paymentMethod
 import type { Actor } from "@/domain/actor";
 import { recordAudit } from "@/domain/audit/audit";
 import { assertCan } from "@/domain/auth/policy";
-import { applyResponsibility, closeIfPaidOnSpot, closeUnsentIfPaid, vendorEvent } from "@/domain/billing/payments";
+import { applyResponsibility, closeIfPaidOnSpot, closeUnsentIfPaid, NO_VENDOR_PAID, vendorEvent } from "@/domain/billing/payments";
 import { billableMinutes, hoursChanged, invoiceTotal, lateCancelBillableText, lateCancelMinutes, resolveMinimum, reviewDecision } from "@/domain/billing/rules";
 import { NotFoundError, RuleViolation, ValidationError } from "@/domain/errors";
 import { isJobLocked } from "@/domain/vendor-portal/holds";
@@ -165,6 +165,8 @@ function billFields(input: BillInput, lateCancel: boolean, send: boolean, now: D
     deputyPaidAt: spot ? now : null,
     deputyMethodId: spot ? spot.methodId : null,
     deputyReference: spot?.reference?.trim() || null,
+    // A vendor's paid mark was for the invoice it saw; a re-bill is a new amount the vendor has not paid yet.
+    ...NO_VENDOR_PAID,
   };
 }
 

@@ -5,7 +5,7 @@ import { emit } from "@/domain/notifications/notify";
 import type { Actor } from "@/domain/actor";
 import { ownRecord, recordAudit } from "@/domain/audit/audit";
 import { assertCan } from "@/domain/auth/policy";
-import { applyResponsibility, closeUnsentIfPaid, vendorEvent } from "@/domain/billing/payments";
+import { applyResponsibility, closeUnsentIfPaid, NO_VENDOR_PAID, vendorEvent } from "@/domain/billing/payments";
 import { billableMinutes, invoiceTotal, lateCancelMinutes, resolveMinimum } from "@/domain/billing/rules";
 import { NotFoundError, RuleViolation, ValidationError } from "@/domain/errors";
 import { isBatched, queueForBatch, queuePaidSend } from "@/domain/invoices/batch";
@@ -284,17 +284,22 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
   if (rateCents === inv.rateCents && !minimumChanged && !timesChanged) throw new ValidationError("Nothing changed");
   const rateOverrideReason = rateCents === inv.rateCents ? null : rateOverride(rateCents - row.differential, settings, input.rateOverrideReason);
 
+  const totalCents = invoiceTotal(minutes, rateCents);
+  // A vendor's paid mark was for the amount it saw; a new amount is one the vendor has not paid yet.
+  const clearVendorPaid = inv.vendorPaidAt !== null && totalCents !== inv.totalCents;
   const [updated] = await tx
     .update(invoices)
     .set({
       minutes,
       rateCents,
-      totalCents: invoiceTotal(minutes, rateCents),
+      totalCents,
       minimumOverrideMinutes: overrideMinutes,
       revision: resend ? inv.revision + 1 : inv.revision,
+      ...(clearVendorPaid ? NO_VENDOR_PAID : {}),
     })
     .where(eq(invoices.id, id))
     .returning();
+  if (clearVendorPaid) await applyResponsibility(tx, id, new Date(), actor);
   if (!lateCancel && (input.startAt || input.endAt)) {
     await tx
       .update(assignments)
@@ -307,7 +312,14 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
     entityType: "invoice",
     entityId: id,
     before: { ...snapshot(inv), startAt: a.actualStartAt, endAt: a.actualEndAt },
-    after: { ...snapshot(updated), startAt, endAt, ...(rateOverrideReason ? { rateOverrideReason } : {}), ...ownRecord(actor, inv.payeeUserId) },
+    after: {
+      ...snapshot(updated),
+      startAt,
+      endAt,
+      ...(rateOverrideReason ? { rateOverrideReason } : {}),
+      ...(clearVendorPaid ? { vendorPaidCleared: true } : {}),
+      ...ownRecord(actor, inv.payeeUserId),
+    },
     reason,
   });
   await tx.insert(invoiceEvents).values({ invoiceId: id, actorUserId: actor.userId, event: "edited", note: reason });
@@ -347,7 +359,8 @@ export async function sendBackInvoice(actor: Actor, tx: Tx, id: string, comment?
   await tx
     .update(invoices)
     // Clearing the batch keeps a later retry of that batch's email from picking this invoice up again.
-    .set({ status: "returned", emailStatus: "not_queued", batchId: null, readyAt: null, paidSendQueued: false })
+    // The vendor's paid mark goes too: the re-bill is a new invoice amount for the vendor to pay.
+    .set({ status: "returned", emailStatus: "not_queued", batchId: null, readyAt: null, paidSendQueued: false, ...NO_VENDOR_PAID })
     .where(eq(invoices.id, id));
   await tx
     .update(assignments)
@@ -361,7 +374,7 @@ export async function sendBackInvoice(actor: Actor, tx: Tx, id: string, comment?
     action: "invoice.send_back",
     entityType: "invoice",
     entityId: id,
-    before: { ...snapshot(inv), assignmentStatus: a.status, startAt: a.actualStartAt, endAt: a.actualEndAt, billedAt: a.billedAt },
+    before: { ...snapshot(inv), assignmentStatus: a.status, startAt: a.actualStartAt, endAt: a.actualEndAt, billedAt: a.billedAt, vendorPaidAt: inv.vendorPaidAt },
     after: { ...snapshot(updated), assignmentStatus: restored, ...ownRecord(actor, inv.payeeUserId) },
     reason: note ?? undefined,
   });

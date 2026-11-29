@@ -32,6 +32,9 @@ const VENDOR_NOTE_EVENTS = new Set(["vendor_paid", "deputy_paid"]);
 
 const DAY_MS = 86_400_000;
 
+/** Clears a vendor's paid mark, method and reference: set when the amount it marked paid changes or is sent back. */
+export const NO_VENDOR_PAID = { vendorPaidAt: null, vendorPaidMethodId: null, vendorPaidReference: null } as const;
+
 function violation(check: string, message: string): RuleViolation {
   return new RuleViolation([{ check: `payment.${check}`, ok: false, message }], message);
 }

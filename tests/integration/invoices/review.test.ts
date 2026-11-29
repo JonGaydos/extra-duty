@@ -156,6 +156,25 @@ describe("invoice review", () => {
     }
   });
 
+  test("a vendor's paid mark is cleared when an edit changes the amount, and when the invoice is sent back", async () => {
+    const { db } = get();
+    const vendor: Actor = { ...(await makeUser(db, "vendor", "rev-paidmark@example.test")).actor, vendorId: fx.vendorId };
+    const [{ id: methodId }] = await db.select({ id: paymentMethods.id }).from(paymentMethods).limit(1);
+    const pay = { paymentMethodId: methodId, reference: "CHK 7", paidAt: new Date("2035-12-01T00:00:00Z") };
+    const cleared = { vendorPaidAt: null, vendorPaidMethodId: null, vendorPaidReference: null };
+
+    const edited = await held({ mode: "immediate" });
+    await db.transaction((tx) => vendorMarkPaid(vendor, tx, edited.inv.id, pay, AFTER));
+    expect((await row(edited.inv.id)).responsibleParty).toBe("deputy");
+    await db.transaction((tx) => editInvoice(fx.coord, tx, edited.inv.id, { rateCents: 8000, reason: "Agreed rate" }));
+    expect(await row(edited.inv.id)).toMatchObject({ ...cleared, status: "sent", responsibleParty: "vendor" });
+
+    const returned = await held({ mode: "immediate" });
+    await db.transaction((tx) => vendorMarkPaid(vendor, tx, returned.inv.id, pay, AFTER));
+    await db.transaction((tx) => sendBackInvoice(fx.coord, tx, returned.inv.id, "Check the hours"));
+    expect(await row(returned.inv.id)).toMatchObject({ ...cleared, status: "returned" });
+  });
+
   test("a rate-only edit keeps the billed minutes even after the agency minimum changed", async () => {
     const { inv } = await held();
     expect(inv.minutes).toBe(360);
