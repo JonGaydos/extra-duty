@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-11-28",
+  "capturedAt": "2026-11-29",
   "source": "staging",
   "shots": [
     {
@@ -132,7 +132,7 @@
       "file": "coordinator-admin/05-address-field-1-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/coordinate/vendors/01a2244c-28e4-769c-8210-4cbc4c90c2e4",
+      "path": "/coordinate/vendors/01a228c9-9585-7026-8d20-7b4b107ee0ff",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -240,7 +240,7 @@
       "file": "coordinator-admin/12-vendor-requests-2-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/jobs/187",
+      "path": "/jobs/192",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -330,7 +330,7 @@
       "file": "coordinator-admin/18-invoice-review-3-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/invoices/ED-000003",
+      "path": "/invoices/ED-000003/pdf",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -1293,19 +1293,19 @@
       "file": "deputy/18-locks-2-desktop.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/jobs/189",
+      "path": "/jobs/184",
       "size": "desktop",
       "width": 468,
-      "height": 360
+      "height": 390
     },
     {
       "file": "deputy/18-locks-2-phone.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/jobs/189",
+      "path": "/jobs/184",
       "size": "phone",
       "width": 700,
-      "height": 716
+      "height": 776
     },
     {
       "file": "deputy/19-earnings-and-tax-summary-1-desktop.webp",
@@ -1342,6 +1342,24 @@
       "size": "phone",
       "width": 700,
       "height": 1140
+    },
+    {
+      "file": "deputy/19-earnings-and-tax-summary-3-desktop.webp",
+      "source": "staging",
+      "role": "deputy",
+      "path": "/billing/earnings",
+      "size": "desktop",
+      "width": 1192,
+      "height": 260
+    },
+    {
+      "file": "deputy/19-earnings-and-tax-summary-3-phone.webp",
+      "source": "staging",
+      "role": "deputy",
+      "path": "/billing/earnings",
+      "size": "phone",
+      "width": 700,
+      "height": 594
     },
     {
       "file": "deputy/20-ops-plans-1-desktop.webp",
