@@ -44,10 +44,19 @@ files_path_inside() {
     $1 == "target:" && $2 == "/data" { print kind, source; exit }
   ' <<< "$config") || true
   [[ "$kind" == "bind" && -n "$source" ]] || return 0
-  source=$(realpath -ms -- "$source")
-  case "$source" in
+  # Both the path as given and, when it is a link, the folder it points to: files under either name stay.
+  local named physical real_dir
+  named=$(realpath -ms -- "$source")
+  physical=$(realpath -m -- "$source")
+  real_dir=$(realpath -m -- "$dir")
+  case "$named" in
     "$dir") die "FILES_PATH is the install folder itself; give the files a folder of their own" ;;
-    "$dir"/*) echo "${source#"$dir"/}" ;;
+    "$dir"/*) echo "${named#"$dir"/}" ;;
+    *) ;;
+  esac
+  case "$physical" in
+    "$real_dir") die "FILES_PATH is the install folder itself; give the files a folder of their own" ;;
+    "$real_dir"/*) [[ "${physical#"$real_dir"/}" == "${named#"$dir"/}" ]] || echo "${physical#"$real_dir"/}" ;;
     *) ;;
   esac
   return 0
@@ -148,7 +157,9 @@ main() {
     esac
     shift
   done
-  [[ "$source" =~ ^[Hh][Tt][Tt][Pp]:// ]] && die "give the release as an https:// address, not http://; nothing was changed"
+  # A clear-text download could be swapped on the way, so only HTTPS is taken.
+  local scheme=${source%%://*}
+  [[ "$source" == *://* && "${scheme,,}" == http ]] && die "give the release as an https:// address; nothing was changed"
   if [[ -n "$source" && ! "$source" =~ ^https:// ]]; then
     source=$(cd "$(dirname "$source")" && pwd)/$(basename "$source")
   fi
@@ -158,9 +169,11 @@ main() {
   if ! looks_like_app "$dir" || [[ ! -f "$dir/app.env" && ! -f "$dir/.env" ]]; then
     die "$dir does not look like a Signal 90 install (it needs docker-compose.yml, Dockerfile, package.json and app.env); nothing was changed"
   fi
-  local inside
+  local inside kept
   inside=$(files_path_inside "$dir") || die "could not read the files folder with docker compose config (check .env and docker-compose.yml); nothing was changed"
-  [[ -n "$inside" ]] && KEEP_DIRS+=("$inside")
+  while IFS= read -r kept; do
+    if [[ -n "$kept" ]]; then KEEP_DIRS+=("$kept"); fi
+  done <<< "$inside"
 
   local tmp
   tmp=$(mktemp -d)
@@ -176,6 +189,11 @@ main() {
     is_kept "$p" && continue
     if [[ ! -e "$dir/$p" && ! -L "$dir/$p" ]]; then
       added+=("$p")
+    elif [[ -L "$RELEASE/$p" || -L "$dir/$p" ]]; then
+      # Links match only when both are links to the same target; the bytes behind them do not count.
+      if [[ ! -L "$RELEASE/$p" || ! -L "$dir/$p" || "$(readlink -- "$RELEASE/$p")" != "$(readlink -- "$dir/$p")" ]]; then
+        changed+=("$p")
+      fi
     elif ! cmp -s "$RELEASE/$p" "$dir/$p"; then
       changed+=("$p")
     fi

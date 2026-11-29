@@ -24,6 +24,9 @@ beforeEach(() => {
   exe(join(root, "scripts/e2e-all.sh"), readFileSync(SCRIPT, "utf8"));
   writeFileSync(join(root, "scripts/e2e-env.sh"), "");
   exe(join(root, "node_modules/.bin/tsx"), "#!/bin/sh\nexit 0\n");
+  // No listeners, so freeing the lane's ports can never stop a real process on this host.
+  mkdirSync(join(root, "bin"));
+  exe(join(root, "bin/ss"), "#!/bin/sh\nexit 0\n");
   exe(
     join(root, "node_modules/.bin/playwright"),
     [
@@ -43,7 +46,7 @@ function run(specs: string[]) {
   const r = spawnSync("bash", ["scripts/e2e-all.sh", ...specs], {
     cwd: root,
     encoding: "utf8",
-    env: { ...process.env, LANES: "1" },
+    env: { ...process.env, LANES: "1", PATH: `${join(root, "bin")}:${process.env.PATH}` },
     timeout: 60_000,
   });
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
