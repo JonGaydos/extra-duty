@@ -54,7 +54,10 @@ export function sendLine(inv: SendLineInvoice, s: Settings, now: Date): string {
     default:
       break;
   }
-  if (queued) return `Paid; goes marked Paid with ${sendName(queued.schedule)} on ${sendDayLabel(queued.day)}${ofAgency}`;
+  if (queued) {
+    const send = sendName(queued.schedule);
+    return queued.day < agencyDayKey(now) ? `Paid; due to go marked Paid with ${send}, since ${sendDayLabel(queued.day)}${ofAgency}` : `Paid; goes marked Paid with ${send} on ${sendDayLabel(queued.day)}${ofAgency}`;
+  }
   if (!inv.sentAt) return inv.status === "written_off" ? "Written off without being sent to the vendor" : "Closed as paid without being sent to the vendor";
   if (inv.batched && schedule !== "immediate") return `Sent with ${sendName(schedule)} on ${day(inv.sentAt)}`;
   if (inv.batched) return `Sent in a batch on ${day(inv.sentAt)}`;

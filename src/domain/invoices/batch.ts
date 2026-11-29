@@ -29,7 +29,7 @@ import { effectiveSchedule, isSendDay, nextSendDay, queuedSendText, type Schedul
  * Queued for a batch: ready to send, or a paid invoice explicitly queued to go out as its paid version (it stays paid
  * and closed). A queued date alone never queues a paid invoice, so a closed or unsent row with a stale one is never sent.
  */
-const QUEUED = or(eq(invoices.status, "ready_to_send"), and(eq(invoices.status, "paid"), eq(invoices.paidSendQueued, true), isNull(invoices.sentAt)))!;
+export const QUEUED = or(eq(invoices.status, "ready_to_send"), and(eq(invoices.status, "paid"), eq(invoices.paidSendQueued, true), isNull(invoices.sentAt)))!;
 const isQueued = (i: Pick<Invoice, "status" | "sentAt" | "paidSendQueued">) => i.status === "ready_to_send" || (i.status === "paid" && i.paidSendQueued && i.sentAt === null);
 /** Members of a sent batch: the unpaid invoices it sent, and the paid ones that went out as paid versions. */
 const IN_SENT_BATCH = or(eq(invoices.status, "sent"), and(eq(invoices.status, "paid"), eq(invoices.paidSendQueued, true)))!;

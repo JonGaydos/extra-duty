@@ -37,7 +37,7 @@ import { lockedPeople } from "../billing/lock";
 import { isOverdue, paidLabel, responsibleDueAt, type Party } from "../billing/payments";
 import { NotFoundError } from "../errors";
 import { formatInvoiceNumber } from "../invoices/invoices";
-import { dueInvoiceBatches, queuedSendFor, queuedSendOf, type VendorBatch } from "../invoices/batch";
+import { dueInvoiceBatches, QUEUED, queuedSendFor, queuedSendOf, type VendorBatch } from "../invoices/batch";
 import { approveLine, sendLine, type SendLineInvoice } from "../invoices/send-line";
 import { listInvoicesForReview, sendableLater, type ReviewRow } from "../invoices/review";
 import { effectiveSchedule, scheduleText, sendDayLabel, type SendSchedule } from "../invoices/send-schedule";
@@ -430,8 +430,12 @@ export type ScheduledRow = {
   sendsText: string;
 };
 
-/** Approved invoices waiting for their vendor's scheduled send (not paid ones going out marked paid), soonest send first. */
+/**
+ * Approved invoices waiting for their vendor's scheduled send (not paid ones going out marked paid), soonest send
+ * first. Each shows its vendor batch's day: the earliest among everything the batch send takes, paid ones included.
+ */
 async function queuedRows(tx: Tx, s: AgencySettingsLike, now: Date): Promise<ScheduledRow[]> {
+  const today = agencyDayKey(now);
   const rows = await tx
     .select({ inv: invoices, payeeName: users.name, vendorName: vendors.name, vendorSchedule: vendors.invoiceSendSchedule, jobTitle: jobs.title })
     .from(invoices)
@@ -439,13 +443,20 @@ async function queuedRows(tx: Tx, s: AgencySettingsLike, now: Date): Promise<Sch
     .innerJoin(vendors, eq(vendors.id, invoices.vendorId))
     .innerJoin(assignments, eq(assignments.id, invoices.assignmentId))
     .innerJoin(jobs, eq(jobs.id, assignments.jobId))
-    .where(eq(invoices.status, "ready_to_send"))
+    .where(QUEUED)
     .orderBy(asc(invoices.number));
+  const batchDay = new Map<string, string>();
+  for (const r of rows) {
+    // A vendor moved to "right away" since: it goes with the next run, today.
+    const day = queuedSendOf({ ...r.inv, readyAt: r.inv.readyAt ?? r.inv.updatedAt }, r.vendorSchedule, s)?.day ?? today;
+    const earliest = batchDay.get(r.inv.vendorId);
+    if (!earliest || day < earliest) batchDay.set(r.inv.vendorId, day);
+  }
   const out: ScheduledRow[] = [];
   for (const r of rows) {
+    if (r.inv.status !== "ready_to_send") continue;
     const readyAt = r.inv.readyAt ?? r.inv.updatedAt;
-    // A vendor moved to "right away" since: it goes with the next run, today.
-    const sendDay = queuedSendOf({ ...r.inv, readyAt }, r.vendorSchedule, s)?.day ?? agencyDayKey(now);
+    const sendDay = batchDay.get(r.inv.vendorId)!;
     out.push({
       id: r.inv.id,
       number: formatInvoiceNumber(s.invoiceNumberPrefix, r.inv.number),
@@ -458,7 +469,7 @@ async function queuedRows(tx: Tx, s: AgencySettingsLike, now: Date): Promise<Sch
       readyAt,
       createdAt: r.inv.createdAt,
       sendDay,
-      sendsText: sendDay < agencyDayKey(now) ? `Due to send since ${sendDayLabel(sendDay)}` : `Sends ${sendDayLabel(sendDay)}`,
+      sendsText: sendDay < today ? `Due to send since ${sendDayLabel(sendDay)}` : `Sends ${sendDayLabel(sendDay)}`,
     });
   }
   return out.sort((a, b) => a.sendDay.localeCompare(b.sendDay) || a.number.localeCompare(b.number));
