@@ -15,6 +15,7 @@ import { byText } from "@/lib/sort";
 const EXPORTED = [
   "access_review_items",
   "access_reviews",
+  "address_reviews",
   "api_keys",
   "assignments",
   "audit_log",
