@@ -20,6 +20,7 @@ import { THEME_COOKIE, ThemeSync, parseTheme } from "@/ui/theme";
 import { trainingConfigured } from "@/db/client";
 import { appEnvFromProcess } from "@/lib/env";
 import { PRACTICE_ROLE_LABELS } from "@/domain/training/mode";
+import { canOpenOutbox } from "@/domain/training/outbox";
 import { TrainingBanner } from "@/ui/shell/TrainingSwitch";
 import { AckBar } from "@/ui/shell/AckBar";
 import { pendingAcknowledgements } from "@/domain/messages/acknowledgements";
@@ -41,7 +42,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   // Coordinators and admins switch from the top bar while live; in training the banner takes them back.
   const canSwitch = !training && (userRole === "coordinator" || userRole === "admin") && trainingConfigured();
   const cookieTheme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
-  const nav = navFor(actor.role, { outbox: mode === "training" || appEnvFromProcess() === "staging", manager: isVendorManager(actor) });
+  const nav = navFor(actor.role, { outbox: (mode === "training" || appEnvFromProcess() === "staging") && canOpenOutbox(actor, mode), manager: isVendorManager(actor) });
   const staff = actor.role === "coordinator" || actor.role === "admin";
   const { unreadAlerts, settings, logo, acks } = await withTx(async (tx) => ({
     unreadAlerts: await unreadAlertCount(actor, tx),

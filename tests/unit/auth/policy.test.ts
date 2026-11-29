@@ -64,6 +64,7 @@ const unscoped: Array<[Action, boolean, boolean, boolean, boolean]> = [
   ["training.switch", true, true, false, false],
   ["training.reset", true, true, false, false],
   ["training.outbox", true, true, false, false],
+  ["staging.outbox", true, false, false, false],
 ];
 
 describe("unscoped actions by role", () => {

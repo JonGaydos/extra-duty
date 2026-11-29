@@ -9,6 +9,7 @@ import { isVendorManager } from "@/domain/auth/policy";
 import { appEnvFromProcess } from "@/lib/env";
 import { trainingConfigured } from "@/db/client";
 import { PRACTICE_ROLE_LABELS } from "@/domain/training/mode";
+import { canOpenOutbox } from "@/domain/training/outbox";
 import { BackToLiveButton, TrainingSwitch } from "@/ui/shell/TrainingSwitch";
 import { backToLiveAction, switchToTrainingAction } from "@/ui/shell/training-actions";
 
@@ -41,7 +42,7 @@ function Rows({ items, label }: Readonly<{ items: NavItem[]; label?: string }>) 
 export default async function MorePage() {
   const shell = await loadShell();
   if (!shell) redirect("/sign-in");
-  const nav = navFor(shell.actor.role, { outbox: shell.mode === "training" || appEnvFromProcess() === "staging", manager: isVendorManager(shell.actor) });
+  const nav = navFor(shell.actor.role, { outbox: (shell.mode === "training" || appEnvFromProcess() === "staging") && canOpenOutbox(shell.actor, shell.mode), manager: isVendorManager(shell.actor) });
   const training = shell.mode === "training";
   const canTrain = (shell.userRole === "coordinator" || shell.userRole === "admin") && trainingConfigured();
   if (nav.more.length === 0 && !canTrain) redirect(nav.home);
