@@ -234,9 +234,9 @@ export class Agency {
   }
 
   /** Another deputy (rank Deputy Sheriff unless given), with flags by name; with an approved W-9 unless `w9: false`. */
-  /** A deputy whose email is built from the name; trimmed dots keep it valid when the name ends in the tag's digits. */
+  /** A deputy whose email is built from the name's letter runs, so a name ending in the tag's digits gives no empty part. */
   async addDeputy(name: string, o: { rank?: string; flags?: string[]; w9?: boolean } = {}): Promise<Person> {
-    const p = await person({ name, email: `${name.toLowerCase().replace(/[^a-z]+/g, ".").replace(/^\.+|\.+$/g, "")}.${this.tag.toLowerCase()}@flow.test`, role: "personnel", rank: o.rank, w9: o.w9 });
+    const p = await person({ name, email: `${name.toLowerCase().split(/[^a-z]+/).filter(Boolean).join(".")}.${this.tag.toLowerCase()}@flow.test`, role: "personnel", rank: o.rank, w9: o.w9 });
     if (o.flags?.length) {
       const qs = await appDb.select().from(qualifications).where(inArray(qualifications.name, o.flags));
       for (const q of qs) await appDb.insert(userQualifications).values({ userId: p.id, qualificationId: q.id });
