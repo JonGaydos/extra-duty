@@ -3,6 +3,7 @@ import type { Tx } from "@/db/client";
 import { jobPositions, jobs, positionTypes, vendors } from "@/db/schema";
 import type { Actor } from "../actor";
 import { assertCan } from "../auth/policy";
+import { rowVendorId } from "../auth/scope";
 import { DomainError, NotFoundError, ValidationError } from "../errors";
 import { emit } from "../notifications/notify";
 import { agencyDateParts, agencyInstant, AGENCY_TZ } from "../time/agency-time";
@@ -136,9 +137,9 @@ function problemOf(e: unknown): string {
 async function run(actor: Actor, tx: Tx, ids: string[], patch: EditPatch, now: Date, save: boolean): Promise<{ rows: EditRow[]; changes: JobChange[]; unresolved: boolean }> {
   if (isEmpty(patch)) throw new ValidationError("Change at least one thing.");
   const targets = await loadTargets(tx, ids);
-  // Every detail must be the actor's to edit (a vendor manager: only their vendors' details).
+  // Every detail must be the actor's to edit (a vendor manager: only their vendors' details, never a confidential one).
   if (targets.length === 0) assertCan(actor, "job.update");
-  for (const t of targets) assertCan(actor, "job.update", { vendorId: t.job.vendorId });
+  for (const t of targets) assertCan(actor, "job.update", { vendorId: rowVendorId(t.job) });
   const allowOverride = targets.length === 1;
   const normalized = await normalizeForEdit(tx, patch.positions);
   const rows: EditRow[] = [];
