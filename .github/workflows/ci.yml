@@ -1,0 +1,103 @@
+name: CI
+
+# Every pull request and every push to main: type check, lint (with the SonarCloud rules), unit and integration
+# tests, and the privacy scan. Browser tests run on demand (Actions, CI, Run workflow): every spec, or the spec files
+# given.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      specs:
+        description: "Spec files to run, separated by spaces (empty runs every spec and flow)"
+        required: false
+        default: ""
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm rebuild embedded-postgres @embedded-postgres/linux-x64
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm run lint:sonar
+      - run: npm run test:unit
+      - run: npm run test:integration
+
+  privacy:
+    name: Privacy scan
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      # The terms live in the PRIVACY_TERMS secret, one per line, never in the repo. Matches are counted, never
+      # printed, because the log is public.
+      - name: Scan new lines and commit messages
+        env:
+          PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ -z "$PRIVACY_TERMS" ]; then echo "::error::The PRIVACY_TERMS secret is not set."; exit 1; fi
+          pattern=$(printf '%s\n' "$PRIVACY_TERMS" | tr -d '\r' | grep -v '^[[:space:]]*$' | paste -sd'|')
+          keys='sk_(live|test)_[A-Za-z0-9]{10,}|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|github_pat_|BEGIN [A-Z ]*PRIVATE KEY|AIza[0-9A-Za-z_-]{30,}'
+          # The public GitHub identity is allowed.
+          strip='s/[0-9]*\+?JonGaydos@users\.noreply\.github\.com//g; s/JonGaydos//g'
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then BASE_SHA=$(git rev-list --max-parents=0 HEAD | tail -n 1); fi
+          base=$(git merge-base "$BASE_SHA" HEAD)
+          added=$(git diff -U0 "$base" HEAD | grep '^+' | grep -v '^+++' || true)
+          lines=$(printf '%s\n' "$added" | sed -E "$strip" | grep -c -i -E "$pattern" || true)
+          found_keys=$(printf '%s\n' "$added" | grep -c -E "$keys" || true)
+          messages=$(git log --format='%an %ae%n%B' "$base..HEAD" | sed -E "$strip" | grep -c -i -E "$pattern|co-authored-by" || true)
+          if [ "$lines" != "0" ] || [ "$found_keys" != "0" ] || [ "$messages" != "0" ]; then
+            echo "::error::Private terms or key patterns found: $lines new lines, $found_keys key patterns, $messages commit message lines. Run the scan locally to see them."
+            exit 1
+          fi
+          echo "No private terms or key patterns in $(git rev-list --count "$base..HEAD") commits."
+
+  e2e:
+    name: Browser tests
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm rebuild embedded-postgres @embedded-postgres/linux-x64
+      - run: npx playwright install --with-deps chromium
+      - name: Run the specs
+        env:
+          SPECS: ${{ inputs.specs }}
+        # SPECS is split into file names on purpose.
+        run: scripts/e2e-all.sh $SPECS
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: .local-preview/e2e-all
+          retention-days: 7
