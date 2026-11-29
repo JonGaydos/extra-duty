@@ -179,7 +179,9 @@ export async function lookupAddress(address: string, opts: { user?: string; prov
   const hit = cached(google ? `google:${key}` : key);
   if (hit) return hit;
   if (google) return lookupGoogle(address, key, google.key, opts.user, started);
-  if (waiting >= GEOCODE_MAX_WAITING || turnWait() > MAX_TURN_WAIT_MS) return { status: "unavailable" };
+  // A fallback's turn must also come before its first lookup's deadline.
+  const left = started + GEOCODE_ANSWER_WITHIN_MS - Date.now();
+  if (waiting >= GEOCODE_MAX_WAITING || turnWait() > Math.min(MAX_TURN_WAIT_MS, left)) return { status: "unavailable" };
   if (opts.user !== undefined && !takeUserLookup(opts.user)) return { status: "unavailable" };
   await takeTurn();
   const budget = Math.min(GEOCODE_TIMEOUT_MS, started + GEOCODE_ANSWER_WITHIN_MS - Date.now());
