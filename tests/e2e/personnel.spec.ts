@@ -107,7 +107,7 @@ test("a deputy signs up after accepting the warning and sees the job on Home and
   await expect(page.getByText("You are signed up for this detail")).toBeVisible();
 
   await page.goto("/home");
-  const upNext = page.getByRole("region", { name: "Up next" });
+  const upNext = page.getByRole("region", { name: "My Schedule" });
   await expect(upNext).toContainText(FIXTURE.openJob);
   await expect(upNext).toContainText("Harborfront Arts");
 
@@ -288,14 +288,14 @@ test("a deputy cannot open another deputy's invoice, bill or invoice PDF", async
   expect((await page.request.get(`/api/v1/me/w9`)).status()).toBe(404);
 });
 
-test("a sign-up a suspension removed leaves Home's Up next and reads as a plain Canceled in My details", async ({ page, context }) => {
+test("a sign-up a suspension removed leaves Home's My Schedule and reads as a plain Canceled in My details", async ({ page, context }) => {
   await signInAs(context, "suspensionRemoved");
   for (const [size, viewport] of [["phone", PHONE], ["desktop", DESKTOP]] as const) {
     await page.setViewportSize(viewport);
     await page.goto("/home");
-    // Up next lists only what the person still works, so the canceled sign-up is not there (owner rule 2026-11-27);
+    // My Schedule lists only what the person still works, so the canceled sign-up is not there (owner rule 2026-11-27);
     // its history is in My details. (The open spot may still be offered under Open for you.)
-    await expect(page.getByRole("list", { name: "Up next" }).getByText(FIXTURE.suspensionRemovedJob)).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "My Schedule" }).getByText(FIXTURE.suspensionRemovedJob)).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText(/suspen/i);
     await page.screenshot({ path: `${E2E.screenshotDir}/personnel-suspension-removed-home-${size}.png`, fullPage: true });
 

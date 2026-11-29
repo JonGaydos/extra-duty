@@ -41,9 +41,9 @@ test("Carmen gives her spot away and Jordan takes it over", async ({ agency, ses
     await expect(page.getByRole("button", { name: /^Remove Everyone on/ })).toHaveCount(0);
   });
 
-  await test.step("Home still lists the offered spot under Up next", async () => {
+  await test.step("Home still lists the offered spot under My Schedule", async () => {
     await page.goto("/home");
-    const upNext = page.getByRole("list", { name: "Up next" });
+    const upNext = page.getByRole("list", { name: "My Schedule" });
     await expect(upNext.getByText(title)).toBeVisible();
     await expect(upNext.getByText("Offered", { exact: true })).toBeVisible();
   });
@@ -58,12 +58,12 @@ test("Carmen gives her spot away and Jordan takes it over", async ({ agency, ses
     expect((await one<{ status: string }>("select status from assignments where id = $1", [mine])).status).toBe("canceled");
   });
 
-  await test.step("Carmen's panel shows the one new state, and the detail leaves Up next", async () => {
+  await test.step("Carmen's panel shows the one new state, and the detail leaves My Schedule", async () => {
     await page.goto(`/jobs/${job.id}`);
     await expect(page.getByTestId("sign-up-state")).toHaveText(`Taken over by Jordan Example ${agency.tag}. You are no longer on this detail.`);
     await expect(page.getByTestId("sign-up-state")).toHaveCount(1);
     await page.goto("/home");
-    await expect(page.getByRole("list", { name: "Up next" }).getByText(title)).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "My Schedule" }).getByText(title)).toHaveCount(0);
   });
 
   await test.step("the coordinator sees Gave away with the offer and who took it over", async () => {

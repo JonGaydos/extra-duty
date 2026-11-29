@@ -275,12 +275,12 @@ export default async function HomePage() {
             </Card>
           ) : null}
 
-          <Section title="Up next">
+          <Section title="My Schedule">
             <Card pad={false}>
               {upNext.length === 0 ? (
                 <EmptyState title="Nothing scheduled">Details you sign up for show here.</EmptyState>
               ) : (
-                <RowList label="Up next">
+                <RowList label="My Schedule">
                   {upNext.map((d) => (
                     <li key={d.assignmentId}>
                       <JobRow card={d.job} now={now} />

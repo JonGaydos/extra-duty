@@ -37,9 +37,9 @@ test("suspension: staff see Removed by suspension, the deputy sees Canceled, the
   });
 
   await test.step("the deputy sees a plain Canceled, with no word of the suspension", async () => {
-    // Home's Up next lists only what they still work; the canceled sign-up is history, on Details.
+    // Home's My Schedule lists only what they still work; the canceled sign-up is history, on Details.
     await deputy.goto("/home");
-    await expect(deputy.getByRole("list", { name: "Up next" }).getByText(title)).toHaveCount(0);
+    await expect(deputy.getByRole("list", { name: "My Schedule" }).getByText(title)).toHaveCount(0);
     await expect(deputy.locator("body")).not.toContainText(/suspen/i);
     await deputy.goto("/jobs?f=1&mine=1&status=canceled");
     const row = deputy.getByRole("list", { name: "Details" }).getByRole("listitem").filter({ hasText: title });

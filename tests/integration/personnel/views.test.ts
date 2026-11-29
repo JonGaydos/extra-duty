@@ -48,7 +48,7 @@ describe("personnel views", () => {
     expect(afterwards.find((d) => d.job.id === canceled.job.id)).toBeUndefined();
   });
 
-  test("Home's Up next lists only sign-ups the person still works; backups go under On backup; history stays on Details", async () => {
+  test("Home's My Schedule lists only sign-ups the person still works; backups go under On backup; history stays on Details", async () => {
     const who = await f.person();
     const put = async (status: "signed_up" | "pending_short" | "backup" | "canceled" | "removed", removalReason: string | null = null) => {
       const { job, positionId } = await f.mkJob({ count: 3 });

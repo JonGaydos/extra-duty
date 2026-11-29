@@ -63,7 +63,7 @@ describe("giving a spot away keeps the deputy responsible until someone takes it
     return { job, positionId, carmen, mine, backups, at: new Date(job.startAt.getTime() - 48 * HOUR) };
   }
 
-  test("an offer keeps the deputy assigned: still signed up, on Up next and the roster as Offered", async () => {
+  test("an offer keeps the deputy assigned: still signed up, on My Schedule and the roster as Offered", async () => {
     const s = await held();
     await offer(s.carmen, s.mine.id, s.at);
     expect((await row(s.mine.id)).status).toBe("signed_up");
@@ -104,7 +104,7 @@ describe("giving a spot away keeps the deputy responsible until someone takes it
     expect(await inbox(s.carmen.userId, "giveaway.taken_over")).toEqual(["Jordan Example took over your spot. You are no longer on this detail."]);
     expect((await inbox(jordan.userId, "giveaway.taken_over"))[0]).toContain("You replace Carmen Caldwell");
     expect((await inbox(vendorLogin.row.id, "giveaway.taken_over"))[0]).toContain("Jordan Example replaces Carmen Caldwell");
-    // Carmen's calendar and caps free up: the detail leaves her Up next.
+    // Carmen's calendar and caps free up: the detail leaves her My Schedule.
     const { upNext } = upNextAndBackup(await f.run((tx) => myDetails(s.carmen, tx, s.at)), s.at);
     expect(upNext).toHaveLength(0);
     const audit = await get().db.select().from(auditLog).where(and(eq(auditLog.entityId, s.mine.id), eq(auditLog.action, "assignment.taken_over")));
