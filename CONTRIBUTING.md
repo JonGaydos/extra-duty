@@ -24,7 +24,7 @@ Run the unit and integration tests, the type check and the linter before opening
 tests for every change in behavior. The integration suite runs its files one after another; on a small machine,
 run it in parts by folder, for example `npx vitest run --project integration tests/integration/users`.
 
-Every pull request also runs these on Linux in GitHub Actions (`.github/workflows/ci.yml`), with a privacy scan of
+Every pull request also runs the type check, the linter and the unit and integration tests on Linux in GitHub Actions (`.github/workflows/ci.yml`), with a privacy scan of
 the new lines and commit messages. Browser tests run there on demand: Actions, CI, Run workflow, with the spec files
 to run (empty runs them all).
 
