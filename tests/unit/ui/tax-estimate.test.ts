@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DEFAULT_TAX_RATE, TAX_RATES, TAX_RATE_KEY, parseTaxRate, rateStore, taxEstimateCents } from "@/ui/components/tax-estimate";
+import { DEFAULT_TAX_RATE, TAX_RATES, TAX_RATE_KEY, isTaxRateChange, parseTaxRate, rateStore, taxEstimateCents } from "@/ui/components/tax-estimate";
 
 describe("estimated tax", () => {
   test("the slider runs from 5% to 50% in 5% steps and starts at 30%", () => {
@@ -49,5 +49,14 @@ describe("estimated tax", () => {
     expect(store.read()).toBe(30);
     store.write(15);
     expect(store.read()).toBe(15);
+  });
+
+  test("only another tab's change to the rate, or clearing the storage, counts as a rate change", () => {
+    const area = {} as Storage;
+    const other = {} as Storage;
+    expect(isTaxRateChange({ key: TAX_RATE_KEY, storageArea: area }, area)).toBe(true);
+    expect(isTaxRateChange({ key: null, storageArea: area }, area)).toBe(true);
+    expect(isTaxRateChange({ key: "ed-scroll:/home", storageArea: area }, area)).toBe(false);
+    expect(isTaxRateChange({ key: TAX_RATE_KEY, storageArea: other }, area)).toBe(false);
   });
 });

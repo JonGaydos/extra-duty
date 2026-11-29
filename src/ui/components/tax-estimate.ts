@@ -52,3 +52,8 @@ export function rateStore(storage: () => RateStorage) {
     },
   };
 }
+
+/** A storage event that changes the kept rate: its key in the given storage area, or that area cleared (key null). */
+export function isTaxRateChange(e: Pick<StorageEvent, "key" | "storageArea">, area: Storage | null): boolean {
+  return e.storageArea === area && (e.key === null || e.key === TAX_RATE_KEY);
+}

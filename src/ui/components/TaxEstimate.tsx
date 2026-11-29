@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { Cents } from "@/domain/types";
 import { dollars } from "./PayLabel";
-import { DEFAULT_TAX_RATE, TAX_RATES, parseTaxRate, rateStore, taxEstimateCents } from "./tax-estimate";
+import { DEFAULT_TAX_RATE, TAX_RATES, isTaxRateChange, parseTaxRate, rateStore, taxEstimateCents } from "./tax-estimate";
 
 const CHANGED = "ed-tax-rate-change";
 const store = rateStore(() => localStorage);
@@ -16,7 +16,9 @@ function writeRate(rate: number): void {
 
 function subscribe(changed: () => void): () => void {
   // Another tab's change arrives as a storage event; this page's own as CHANGED.
-  const fromOtherTab = () => {
+  const fromOtherTab = (e: StorageEvent) => {
+    // Only another tab's change to this rate (or clearing this site's storage) counts; other keys are ignored.
+    if (!isTaxRateChange(e, localStorage)) return;
     store.storedElsewhere();
     changed();
   };
