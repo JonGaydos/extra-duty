@@ -11,6 +11,7 @@ import { inactivityLockTick, liftExpiredSuspensions } from "@/domain/users/suspe
 import { contractExpiryTick } from "@/domain/vendors/vendors";
 import { w9RenewalRemindersTick } from "@/domain/w9/requests";
 import { AGENCY_TZ } from "@/domain/time/agency-time";
+import { errorForLog } from "@/lib/log-error";
 import { opsPlanRemindersTick } from "./ops-plan-reminders";
 import { billingReadyTick, unbilledRemindersTick } from "./unbilled-reminders";
 import { responseDeadlinesTick } from "./vendor-reminders";
@@ -102,7 +103,7 @@ export async function runTick(t: ScheduledTick, now: Date = new Date()): Promise
     try {
       await runInMode(mode, () => t.run(now));
     } catch (err) {
-      console.error(`Scheduled job ${t.name} failed${mode === "training" ? " (training)" : ""}:`, err);
+      console.error(`Scheduled job ${t.name} failed${mode === "training" ? " (training)" : ""}:`, errorForLog(err));
     }
   }
 }

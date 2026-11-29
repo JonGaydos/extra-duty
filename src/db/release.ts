@@ -16,6 +16,7 @@ import { seed } from "./seed";
 import { closeDeputyConfirmedInvoices } from "../domain/billing/payments";
 import { auditGrandfatheredW9s } from "../domain/w9/w9";
 import { appEnvFromProcess } from "../lib/env";
+import { errorForLog } from "../lib/log-error";
 
 /**
  * Migration 0052 makes the audit tables append-only for the app's role. The training reset empties every table, so on
@@ -76,7 +77,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     await release();
   } catch (err) {
-    console.error("release failed:", err);
+    console.error("release failed:", errorForLog(err));
     process.exit(1);
   }
   process.exit(0);

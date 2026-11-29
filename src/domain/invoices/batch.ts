@@ -12,6 +12,7 @@ import { getSettings, type AgencySettings } from "@/domain/settings/settings";
 import { agencyDayKey } from "@/domain/time/agency-time";
 import { approvedW9s, attachableFrom, readW9ForInvoiceEmail } from "@/domain/w9/w9";
 import { queueInvoiceBatchJob } from "@/jobs/boss";
+import { errorForLog } from "@/lib/log-error";
 import { settingsProblemMessage } from "@/lib/email/provider";
 import { getEmailSender } from "@/lib/email/sender";
 import { invoiceBatchValues } from "@/lib/email/templates/invoice-batch";
@@ -653,7 +654,7 @@ export async function deliverInvoiceBatchEmail(batchId: string, o: { finalAttemp
       await markBatchSent(batchId);
       return;
     } catch (err) {
-      console.error(`Invoice batch ${batchId} was emailed but marking it sent failed (attempt ${attempt}):`, err);
+      console.error(`Invoice batch ${batchId} was emailed but marking it sent failed (attempt ${attempt}):`, errorForLog(err));
     }
   }
 }

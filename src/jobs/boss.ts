@@ -3,6 +3,7 @@ import { PgBoss, type Db as IDatabase } from "pg-boss";
 import { currentMode, databaseUrl, type DataMode, type Tx } from "@/db/client";
 import { decryptSecret, encryptSecret } from "@/lib/crypto/secrets";
 import type { OutgoingEmail } from "@/lib/email/types";
+import { errorForLog } from "@/lib/log-error";
 
 export const EMAIL_QUEUE = "email.send";
 export const INVOICE_EMAIL_QUEUE = "email.invoice";
@@ -37,7 +38,7 @@ function createBoss(connectionString: string, opts: { worker: boolean; schedule?
     migrate: opts.migrate ?? false,
     application_name: "extra-duty",
   });
-  boss.on("error", (err) => console.error("pg-boss error:", err));
+  boss.on("error", (err) => console.error("pg-boss error:", errorForLog(err)));
   return boss;
 }
 
