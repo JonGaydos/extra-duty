@@ -5,6 +5,7 @@ import { auditLog, sessions, users, verifications } from "@/db/schema";
 import { queueEmail } from "@/jobs/boss";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
+import { afterAddressSave } from "../addresses/review";
 import { appUrl } from "../auth/invites";
 import { assertCan } from "../auth/policy";
 import { RESET_REQUEST_LIMIT, RESET_TOKEN_PREFIX, RESET_TOKEN_SECONDS } from "../auth/sign-in-policy";
@@ -77,9 +78,12 @@ export async function signOutEverywhere(actor: Actor, tx: Tx, userId: string, no
 
 /** Staff change a person's mailing address, with the same check as the person's own Profile. Blank clears. */
 export async function updateMailingAddressFor(actor: Actor, tx: Tx, userId: string, address: string | null): Promise<void> {
-  const u = await staffTarget(actor, tx, userId);
+  // Locked, so a save racing this one reads this address as its before (and the review follows the stored address).
+  const u = await staffTarget(actor, tx, userId, true);
   const mailingAddress = cleanMailingAddress(address);
   if (mailingAddress === u.mailingAddress) return;
   await tx.update(users).set({ mailingAddress, updatedAt: new Date() }).where(eq(users.id, userId));
   await recordAudit(tx, { actor, action: "user.contact_update", entityType: "user", entityId: userId, before: { mailingAddress: u.mailingAddress }, after: { mailingAddress } });
+  // Staff saving the address closes an open review of it as corrected.
+  await afterAddressSave(actor, tx, { kind: "mailing", userId }, { before: u.mailingAddress, after: mailingAddress, verified: true });
 }

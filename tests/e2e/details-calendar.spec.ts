@@ -403,12 +403,12 @@ test("a description-only edit alerts the people on the detail", async ({ page, c
   expect(alerts.map((a) => a.body)).toEqual(["The description changed."]);
 });
 
-test("a series edit of only the start time keeps each later detail's own end time", async ({ page, context }) => {
+test("a series edit sets this detail's start and end times on each later detail (owner decision 2026-11-29)", async ({ page, context }) => {
   const a = await makeJob("Series sparse times", 15);
   const b = await makeJob("Series sparse times", 16);
   const series = await one<{ id: string }>("insert into job_series (id, name) values (gen_random_uuid()::text, 'Sparse times') returning id");
   await rows("update jobs set series_id = $1 where id = any($2)", [series.id, [a, b]]);
-  // The later detail ends at 23:00, not 21:00.
+  // The later detail ends at 23:00, not 21:00; the series edit sets it to this detail's end too.
   await rows("update jobs set end_at = end_at + interval '2 hours' where id = $1", [b]);
   await signInAs(context, "coordinator");
   await page.setViewportSize(PHONE);
@@ -424,7 +424,30 @@ test("a series edit of only the start time keeps each later detail's own end tim
   );
   const byId = Object.fromEntries(times.map((t) => [t.id, `${t.start}-${t.end}`]));
   expect(byId[a]).toBe("16:00-21:00");
-  expect(byId[b]).toBe("16:00-23:00");
+  expect(byId[b]).toBe("16:00-21:00");
+});
+
+test("a series edit copies this detail's times even when they did not change in that save", async ({ page, context }) => {
+  const a = await makeJob("Series unchanged times", 17);
+  const b = await makeJob("Series unchanged times", 18);
+  const series = await one<{ id: string }>("insert into job_series (id, name) values (gen_random_uuid()::text, 'Unchanged times') returning id");
+  await rows("update jobs set series_id = $1 where id = any($2)", [series.id, [a, b]]);
+  // This detail was moved one hour later on its own; the later one still has the old times.
+  await rows("update jobs set start_at = start_at + interval '1 hour', end_at = end_at + interval '1 hour' where id = $1", [a]);
+  await signInAs(context, "coordinator");
+  await page.setViewportSize(PHONE);
+  await page.goto(`/jobs/${a}?tab=manage`);
+  const form = await openEditor(page);
+  await form.getByLabel("This and later details in the series (2)").check();
+  await form.getByLabel("Description").fill("Same times for the whole series");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved 2 details." })).toBeVisible();
+  const times = await rows<{ id: string; start: string; end: string }>(
+    "select id, to_char(start_at at time zone 'America/Chicago', 'HH24:MI') as start, to_char(end_at at time zone 'America/Chicago', 'HH24:MI') as end from jobs where id = any($1)",
+    [[a, b]],
+  );
+  const byId = Object.fromEntries(times.map((t) => [t.id, `${t.start}-${t.end}`]));
+  expect(byId[b]).toBe(byId[a]);
 });
 
 test("Edit detail offers the same conflict override for a date move", async ({ page, context }) => {

@@ -10,7 +10,20 @@ import { agencyInstant } from "@/domain/time/agency-time";
 
 const agency = { name: "Bayside County Sheriff's Office", sheriffName: "Pat Lane", address: "", phone: "", website: "", logo: null };
 
+/** Each page's size in points, from the PDF's MediaBox entries. */
+const pageSizes = (pdf: Buffer) => [...pdf.toString("latin1").matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g)].map((m) => [Number(m[1]), Number(m[2])]);
+const coverRow = (i: number) => ({ number: `ED-${String(100 + i).padStart(6, "0")}`, jobNumber: 200 + i, jobTitle: "Parking lot", jobStartAt: agencyInstant(2026, 11, 1 + (i % 28), 17, 0), payeeName: "Sam Ortiz", totalCents: 42000 });
+
 describe("batch cover summary", () => {
+  test("every page is a full US Letter page, for one invoice and for a summary that runs to more pages", async () => {
+    for (const count of [1, 40]) {
+      const pdf = await renderBatchCoverPdf({ agency, vendorName: "Lakeside Stadium", sentAt: agencyInstant(2026, 12, 4, 9, 0), replyTo: "billing@sheriff.example", rows: Array.from({ length: count }, (_, i) => coverRow(i)) });
+      const sizes = pageSizes(pdf);
+      expect(sizes.length, `${count} invoices`).toBeGreaterThan(0);
+      for (const size of sizes) expect(size, `${count} invoices`).toEqual([612, 792]);
+    }
+  });
+
   test("lists each invoice with detail, date, payee and amount, and a grand total on one page", async () => {
     const pdf = await renderBatchCoverPdf({
       agency,

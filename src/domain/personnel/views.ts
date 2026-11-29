@@ -233,7 +233,7 @@ export type MyDetail = {
 export const WORKING_STATUSES: readonly AssignmentStatus[] = ["signed_up", "pending_short"];
 
 /**
- * Home's "Up next" and "On backup": details still ahead that the person works (signed up or pending a shorter
+ * Home's "My Schedule" and "On backup": details still ahead that the person works (signed up or pending a shorter
  * shift), and those they wait on as a backup. Canceled, removed and late-canceled sign-ups, and anything on a
  * canceled detail, are history: they stay on Details (My details) and in alerts, never here.
  */

@@ -4,6 +4,7 @@ import { Client } from "pg";
 import { laterLocalInput } from "./clock";
 import { E2E, E2E_EXTRA_USERS } from "./env";
 import { FIXTURE, WARNING_TEXT } from "./personnel-fixtures";
+import { VENDOR } from "./vendor-fixtures";
 import { signInAs } from "./session";
 
 const PHONE = { width: 390, height: 844 };
@@ -107,7 +108,7 @@ test("a deputy signs up after accepting the warning and sees the job on Home and
   await expect(page.getByText("You are signed up for this detail")).toBeVisible();
 
   await page.goto("/home");
-  const upNext = page.getByRole("region", { name: "Up next" });
+  const upNext = page.getByRole("region", { name: "My Schedule" });
   await expect(upNext).toContainText(FIXTURE.openJob);
   await expect(upNext).toContainText("Harborfront Arts");
 
@@ -265,8 +266,10 @@ test("vendors are sent to their own pages and coordinators get the staff invoice
   await signInAs(context, "vendor");
   await page.goto("/home");
   await expect(page).not.toHaveURL(/\/home$/);
-  await page.goto(`/jobs/${await jobId(FIXTURE.openJob)}`);
-  await expect(page).not.toHaveURL(/\/jobs\//);
+  // Another vendor's detail is not found at the same address; the vendor's own detail opens on its vendor page.
+  expect((await page.goto(`/jobs/${await jobId(FIXTURE.openJob)}`))?.status()).toBe(404);
+  await page.goto(`/jobs/${await jobId(VENDOR.filledJob)}`);
+  await expect(page).toHaveURL(/\/vendor\/details\/\d+$/);
   await page.goto(`/invoices/${await invoiceId(FIXTURE.invoicedJob)}`);
   await expect(page).toHaveURL(/\/vendor\/invoices$/);
   await context.clearCookies();
@@ -274,12 +277,18 @@ test("vendors are sent to their own pages and coordinators get the staff invoice
   await page.goto(`/invoices/${await invoiceId(FIXTURE.invoicedJob)}`);
   await expect(page.getByRole("link", { name: "Back to payments" })).toBeVisible();
   await expect(page.getByRole("main")).toContainText("Sam Whitley");
+  // View PDF draws the invoice in the page, with its download beside it.
+  await page.getByRole("link", { name: /^View PDF/ }).click();
+  await expect(page).toHaveURL(/\/invoices\/[^/]+\/pdf$/);
+  await expect(page.getByRole("link", { name: "Download PDF" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("img").first()).toBeVisible();
 });
 
 test("a deputy cannot open another deputy's invoice, bill or invoice PDF", async ({ page, context }) => {
   await signInAs(context, "capped");
   const inv = await invoiceId(FIXTURE.invoicedJob);
   expect((await page.goto(`/invoices/${inv}`))?.status()).toBe(404);
+  expect((await page.goto(`/invoices/${inv}/pdf`))?.status()).toBe(404);
   const pdf = await page.request.get(`/api/v1/invoices/${inv}/pdf`);
   expect(pdf.status()).toBe(404);
   expect(pdf.headers()["content-disposition"]).toBeUndefined();
@@ -288,14 +297,14 @@ test("a deputy cannot open another deputy's invoice, bill or invoice PDF", async
   expect((await page.request.get(`/api/v1/me/w9`)).status()).toBe(404);
 });
 
-test("a sign-up a suspension removed leaves Home's Up next and reads as a plain Canceled in My details", async ({ page, context }) => {
+test("a sign-up a suspension removed leaves Home's My Schedule and reads as a plain Canceled in My details", async ({ page, context }) => {
   await signInAs(context, "suspensionRemoved");
   for (const [size, viewport] of [["phone", PHONE], ["desktop", DESKTOP]] as const) {
     await page.setViewportSize(viewport);
     await page.goto("/home");
-    // Up next lists only what the person still works, so the canceled sign-up is not there (owner rule 2026-11-27);
+    // My Schedule lists only what the person still works, so the canceled sign-up is not there (owner rule 2026-11-27);
     // its history is in My details. (The open spot may still be offered under Open for you.)
-    await expect(page.getByRole("list", { name: "Up next" }).getByText(FIXTURE.suspensionRemovedJob)).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "My Schedule" }).getByText(FIXTURE.suspensionRemovedJob)).toHaveCount(0);
     await expect(page.locator("body")).not.toContainText(/suspen/i);
     await page.screenshot({ path: `${E2E.screenshotDir}/personnel-suspension-removed-home-${size}.png`, fullPage: true });
 

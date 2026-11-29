@@ -56,6 +56,17 @@ describe("quick edit and bulk edit", () => {
     expect((await get().db.select().from(jobs).where(eq(jobs.id, ok.job.id)))[0].rateCents).toBe(7000);
   });
 
+  test("on a vendor on payment hold, times equal to the detail's own pass and only a real time change is refused", async () => {
+    const f = await setupFixture(get().db, "be2b");
+    const locked = await f.mkJob({ vendor: f.otherVendorId });
+    await get().db.insert(vendorHolds).values({ vendorId: f.otherVendorId, reason: "Unpaid", placedBy: f.coord.userId, placedAt: new Date() });
+    // A series edit sends this detail's own times with every save (mkJob makes 17:00 to 23:00).
+    const same = await f.run((tx) => previewEdit(f.coord, tx, [locked.job.id], { startTime: "17:00", endTime: "23:00", description: "Gate code changed" }));
+    expect(same[0].problem).toBeNull();
+    const moved = await f.run((tx) => previewEdit(f.coord, tx, [locked.job.id], { startTime: "16:00", endTime: "23:00" }));
+    expect(moved[0].problem).toMatch(/payment hold/);
+  });
+
   test("a rate outside the agency range is refused in bulk", async () => {
     const f = await setupFixture(get().db, "be3");
     const admin = (await makeUser(get().db, "admin", "be3-admin@example.test")).actor;

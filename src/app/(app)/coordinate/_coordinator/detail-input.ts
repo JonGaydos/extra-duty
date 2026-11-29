@@ -4,6 +4,14 @@ import { addDays } from "@/domain/jobs/recurrence";
 import { agencyInstant } from "@/domain/time/agency-time";
 import type { Cents } from "@/domain/types";
 
+/**
+ * The clock times a series edit sets on this and every later detail (owner decision 2026-11-29): always this
+ * detail's start and end, changed in this save or not. None for one detail, or once this detail has started.
+ */
+export function seriesEditTimes(scope: "one" | "series", started: boolean, d: Pick<DetailWire, "startTime" | "endTime">): { startTime: string; endTime: string } | undefined {
+  return scope === "series" && !started ? { startTime: d.startTime, endTime: d.endTime } : undefined;
+}
+
 /** "Add a new contact" on a detail form: saved to the vendor, then copied onto the detail. */
 export type NewContactWire = { name: string; phone: string; email: string };
 

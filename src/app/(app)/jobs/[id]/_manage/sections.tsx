@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { DetailEvent } from "@/domain/assignments/history";
 import type { JobDisplayStatus } from "@/domain/jobs/status";
 import { MAX_FILE_BYTES } from "@/domain/files/files";
+import { jobHref } from "@/domain/links";
 import { agencyDateParts, agencyDayKey } from "@/domain/time/agency-time";
 import { Card, CardTitle } from "@/ui/components/Card";
 import { Chip } from "@/ui/components/Chip";
@@ -12,7 +13,7 @@ import { PayLabel, dollars } from "@/ui/components/PayLabel";
 import { StaffingGrid } from "@/ui/components/StaffingGrid";
 import { Icon } from "@/ui/icons";
 import { keyedByContent } from "@/lib/list-keys";
-import { clock, dateLabel, dateTime, plural, timeRange, whenText } from "../../../_personnel/format";
+import { clock, dateLabel, dateTime, dayLabel, plural, timeRange, whenText } from "../../../_personnel/format";
 import { DetailInvoiceHold } from "../../../coordinate/_coordinator/ChoiceSave";
 import type { DetailWire } from "../../../coordinate/_coordinator/detail-input";
 import { RateOverrideNote } from "../../../coordinate/_coordinator/rate-override";
@@ -167,6 +168,35 @@ function describePatch(patch: unknown): string {
   return named.length ? `new ${named.join(", ")}` : "a change";
 }
 
+/** Every date of a multi-date vendor request, each linked, with the vendor total for each and for all of them. */
+function RequestDates({ c }: Readonly<{ c: DetailContext }>) {
+  const { job, admin } = c.d;
+  const dates = admin.requestDates;
+  if (dates.length < 2) return null;
+  const all = dates.reduce((n, r) => n + r.vendorTotalCents, 0);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p className="m-0 text-sm font-semibold">Dates in this request ({dates.length})</p>
+      <ul aria-label="Dates in this request" className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+        {dates.map((r) => {
+          const when = `#${r.number} ${dayLabel(r.startAt)}, ${timeRange(r.startAt, r.endAt)}`;
+          return (
+            <li key={r.id} className="flex flex-wrap justify-between gap-x-3">
+              {r.id === job.id ? <span>{when} (this one)</span> : <Link href={jobHref(r)}>{when}</Link>}
+              <span className="text-muted" data-numeric>
+                {dollars(r.vendorTotalCents)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="m-0 text-sm text-muted" data-numeric>
+        Vendor total when full, all {dates.length} dates: {dollars(all)}
+      </p>
+    </div>
+  );
+}
+
 /** A vendor's request to approve or decline, and the changes a vendor asked for. */
 export function VendorAsks({ c }: Readonly<{ c: DetailContext }>) {
   const { job, admin } = c.d;
@@ -176,6 +206,7 @@ export function VendorAsks({ c }: Readonly<{ c: DetailContext }>) {
         <Card tone="accent">
           <CardTitle>Vendor request</CardTitle>
           <p className="m-0 text-sm text-muted">Approving publishes it under the normal release rules. Declining tells the vendor your reason.</p>
+          <RequestDates c={c} />
           <RequestDecision jobId={job.id} dates={Math.max(1, admin.seriesCount)} />
         </Card>
       ) : null}

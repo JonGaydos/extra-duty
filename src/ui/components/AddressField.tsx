@@ -8,7 +8,7 @@ import { Input, TextArea } from "./FormField";
 import { GooglePinPicker, useGoogleMaps } from "./GoogleMap";
 import type { GoogleMaps, GSuggestion } from "./google-maps";
 import { MapFallbackNotice, useMapConfig, type MapConfig } from "./MapConfig";
-import type { AddressValue } from "./address-value";
+import { addressSaveBlock, type AddressValue } from "./address-value";
 import { PinPicker } from "./PinPicker";
 
 export { addressValue, pinWire, type AddressValue } from "./address-value";
@@ -308,7 +308,8 @@ function AddressPin({ config, google, point, onMove, label }: Readonly<{ config:
  * An address input that looks the address up on the agency's map provider (OpenStreetMap, or Google with
  * suggestions while typing) when the person leaves it. A different match is
  * offered as "Did you mean"; no match, a failed lookup or "Keep as entered" shows Not verified. With `pin`, a map
- * with a draggable pin follows, and a pin placed by hand wins over the lookup. Nothing here ever blocks saving.
+ * with a draggable pin follows, and a pin placed by hand wins over the lookup. A "Did you mean" waiting for an answer
+ * blocks the form's save at this field (owner decision 2026-11-29).
  */
 export function AddressField({
   label,
@@ -348,6 +349,11 @@ export function AddressField({
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
+  // The browser refuses the form's submit at this field while the address waits for an answer.
+  const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const block = addressSaveBlock(value);
+  useEffect(() => field.current?.setCustomValidity(block), [block]);
+
   const selection = useRef(0);
   const { check, pick } = useLookups({ latest, checked, report, osm: google.state === "failed", suggest, selection });
 
@@ -370,6 +376,7 @@ export function AddressField({
   const describedBy = [hint ? hintId : null, value.state !== "idle" ? statusId : null].filter(Boolean).join(" ") || undefined;
   const control = {
     id,
+    ref: field,
     value: value.address,
     required,
     maxLength,

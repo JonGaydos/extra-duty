@@ -8,7 +8,7 @@ You cannot drop a detail you are signed up for. Instead you give the spot away: 
 
    ![Giving away a spot, with the reason typed](../images/deputy/12-canceling-1-phone.webp)
 
-The panel now shows **Offered: waiting for someone to take over.** with an **Offered** chip. The detail stays on **Up next** on **Home** and on your calendar, and the roster shows you as **Offered**.
+The panel now shows **Offered: waiting for someone to take over.** with an **Offered** chip. The detail stays on **My Schedule** on **Home** and on your calendar, and the roster shows you as **Offered**.
 
 ## While your spot is offered
 
@@ -18,7 +18,7 @@ The panel now shows **Offered: waiting for someone to take over.** with an **Off
 
 ## When someone takes it over
 
-The first eligible person to take it replaces you. You both get the alert **Spot taken over**, and the vendor is told when vendors see who is assigned. The detail leaves **Up next** and your hours, and the panel shows **Taken over by** that person.
+The first eligible person to take it replaces you. You both get the alert **Spot taken over**, and the vendor is told when vendors see who is assigned. The detail leaves **My Schedule** and your hours, and the panel shows **Taken over by** that person.
 
 ## If nobody takes it
 
@@ -32,7 +32,7 @@ Nothing is removed automatically. Inside the agency's late cancellation window (
 
 ## When a detail you are on is canceled
 
-If the vendor or a coordinator cancels a detail, you get an alert and the detail shows **Canceled**. It leaves **Up next** on **Home**, which lists only the details you still work. To look back at canceled and removed sign-ups, open **Details**, tick **My details only** and the **Canceled** status, and choose **Apply**; your alerts keep them too. If the vendor canceled late, inside the agency's window, you are usually paid the minimum hours. See [Late-cancel pay](15-late-cancel-pay.md).
+If the vendor or a coordinator cancels a detail, you get an alert and the detail shows **Canceled**. It leaves **My Schedule** on **Home**, which lists only the details you still work. To look back at canceled and removed sign-ups, open **Details**, tick **My details only** and the **Canceled** status, and choose **Apply**; your alerts keep them too. If the vendor canceled late, inside the agency's window, you are usually paid the minimum hours. See [Late-cancel pay](15-late-cancel-pay.md).
 
 ## Who is on a detail
 

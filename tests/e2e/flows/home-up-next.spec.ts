@@ -1,10 +1,10 @@
 import { DESKTOP, agencyAt, expect, sql, test } from "../fixtures";
 
 /**
- * Home's Up next lists only what the person still works. Canceled, removed and job-canceled sign-ups stay out of it
+ * Home's My Schedule lists only what the person still works. Canceled, removed and job-canceled sign-ups stay out of it
  * (they remain on Details with My details and the Canceled filter); a backup spot shows under On backup.
  */
-test("Up next keeps to the details a deputy works, with backups apart and history on Details", async ({ agency, session }) => {
+test("My Schedule keeps to the details a deputy works, with backups apart and history on Details", async ({ agency, session }) => {
   const me = agency.deputy;
   const t = (name: string) => `${name} ${agency.tag}`;
   const working = await agency.detail({ title: t("Boat ramp watch"), startAt: agencyAt(3, 8) });
@@ -22,7 +22,7 @@ test("Up next keeps to the details a deputy works, with backups apart and histor
 
   const page = await session(me, { viewport: DESKTOP });
   await page.goto("/home");
-  const upNext = page.getByRole("list", { name: "Up next" });
+  const upNext = page.getByRole("list", { name: "My Schedule" });
   await expect(upNext.getByText(working.title)).toBeVisible();
   for (const gone of [dropped, removed, jobGone, backup]) await expect(upNext.getByText(gone.title)).toHaveCount(0);
   await expect(upNext.getByText("Canceled", { exact: true })).toHaveCount(0);

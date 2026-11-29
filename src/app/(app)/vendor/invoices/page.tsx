@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { withTx } from "@/ui/shell/request";
-import { invoicePdfPath } from "@/domain/links";
 import { activePaymentMethods } from "@/domain/personnel/views";
 import { agencyDayKey } from "@/domain/time/agency-time";
 import { vendorInvoices, type VendorInvoiceRow } from "@/domain/vendor-portal/views";
@@ -8,11 +7,11 @@ import { Card } from "@/ui/components/Card";
 import { Chip, type ChipTone } from "@/ui/components/Chip";
 import { EmptyState } from "@/ui/components/EmptyState";
 import { PayLabel, dollars } from "@/ui/components/PayLabel";
-import { Icon } from "@/ui/icons";
 import { dateLabel, dayLabel, hoursText, monthDay, plural } from "../../_personnel/format";
 import { PageTitle } from "../../_personnel/TabLinks";
 import { vendorActor } from "../_vendor/session";
 import { MarkPaid } from "./MarkPaid";
+import { InvoicePdfLink } from "../../invoices/[id]/InvoicePdfLink";
 
 export const metadata: Metadata = { title: "Invoices" };
 
@@ -80,10 +79,7 @@ function InvoiceCard({ i, methods, today }: Readonly<{ i: VendorInvoiceRow; meth
         </p>
       ) : null}
       <div className="flex flex-wrap items-center gap-x-4 border-t border-divider pt-1">
-        <a href={invoicePdfPath(i.number)} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold">
-          Download PDF<span className="sr-only">, invoice {i.number}</span>
-          <Icon name="download" size={16} />
-        </a>
+        <InvoicePdfLink number={i.number} />
       </div>
       {i.status === "sent" || i.canMarkPaid ? <MarkPaid invoiceId={i.id} number={i.number} methods={methods} today={today} canMark={i.canMarkPaid} /> : null}
     </Card>

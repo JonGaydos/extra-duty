@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type KeyboardEvent } from "react";
 import { AddressField, addressValue } from "@/ui/components/AddressField";
+import { addressCheck } from "@/ui/components/address-value";
 import { Button } from "@/ui/components/Button";
 import { FormField, Input, Select } from "@/ui/components/FormField";
 import { PhoneField } from "@/ui/components/PhoneField";
@@ -44,7 +45,7 @@ export function ContactForm({ phone, mailingAddress }: Readonly<{ phone: string;
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => saveContactAction({ phone: p, mailingAddress: a.address }));
+        run(() => saveContactAction({ phone: p, mailingAddress: a.address, mailingCheck: addressCheck(a) }));
       }}
     >
       <FormField label="Phone">

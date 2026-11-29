@@ -46,6 +46,7 @@ import { opsPlanDueAt } from "../ops-plans/ops-plans";
 import { scheduledPayCents } from "../planning/recommend";
 import { getSettings, type AgencySettings as AgencySettingsLike } from "../settings/settings";
 import { attachableW9, currentYearNotice, pendingW9Reviews, type PendingW9 } from "../w9/w9";
+import { openAddressReviews, type OpenAddressReview } from "../addresses/review";
 import { findOpenReview } from "../users/access-review";
 import { lockedDetailsForTodo } from "../vendor-portal/holds";
 import { releaseAt } from "../release/release";
@@ -99,6 +100,8 @@ export type CoordinatorTodo = {
   departed: Array<DepartureUnbilled & { name: string }>;
   /** Latest W-9s waiting for staff review. */
   w9Reviews: PendingW9[];
+  /** Addresses a deputy or vendor kept as entered, waiting for staff review. */
+  addressReviews: OpenAddressReview[];
   /** Spots offered to others that nobody has taken inside the late cancellation window. */
   offeredNotTaken: OfferedNotTaken[];
   /** Messages past their acknowledgement due date that some recipients have not acknowledged. */
@@ -395,6 +398,7 @@ export async function coordinatorTodo(actor: Actor, tx: Tx, now: Date = new Date
     sendInvoices: await dueInvoiceBatches(tx, settings, now),
     departed: isStaff(actor) ? await departedUnbilled(tx, now) : [],
     w9Reviews: await pendingW9Reviews(tx),
+    addressReviews: isStaff(actor) ? await openAddressReviews(actor, tx) : [],
     offeredNotTaken: await offeredNotTaken(tx, now),
     overdueAcks: await overdueAcknowledgements(tx, now),
     scheduledSends: isStaff(actor) ? scheduledSendsFrom(await queuedRows(tx, settings, now), now) : [],
@@ -829,12 +833,34 @@ export type JobAdmin = {
   events: DetailEvent[];
   seriesCount: number;
   laterInSeries: number;
+  /** A vendor request's still-requested dates, this one included, in date order; empty once it is decided. */
+  requestDates: RequestDate[];
   pendingChanges: Array<{ id: string; requestedAt: Date; patch: unknown }>;
   locked: boolean;
   /** A locked detail whose hold came inside the late cancellation window: canceling pays the people signed up. */
   latePay: boolean;
   lateCanceled: number;
 };
+
+/** One date of a vendor request, with what the vendor pays on it when every spot is filled. */
+export type RequestDate = { id: string; number: number; startAt: Date; endAt: Date; vendorTotalCents: Cents };
+
+/** The still-requested details of this detail's request (its series, or the one detail), each with its vendor total. */
+async function requestDatesOf(tx: Tx, job: typeof jobs.$inferSelect, vendorMin: number | null, settings: Awaited<ReturnType<typeof getSettings>>): Promise<RequestDate[]> {
+  const set = job.seriesId
+    ? await tx.select().from(jobs).where(and(eq(jobs.seriesId, job.seriesId), eq(jobs.state, "requested"))).orderBy(asc(jobs.startAt), asc(jobs.id))
+    : [job];
+  const pos = await tx.select().from(jobPositions).where(inArray(jobPositions.jobId, set.map((j) => j.id)));
+  return set.map((j) => ({
+    id: j.id,
+    number: j.number,
+    startAt: j.startAt,
+    endAt: j.endAt,
+    vendorTotalCents: pos
+      .filter((p) => p.jobId === j.id)
+      .reduce((n, p) => n + p.count * scheduledPayCents({ ...j, rateCents: positionRateCents(j.rateCents, p) }, vendorMin, settings, { startAt: j.startAt, endAt: j.endAt }), 0),
+  }));
+}
 
 /** What a coordinator needs on a job page beyond getJob: roster with ids and statuses, series size, pending vendor changes. */
 export async function jobAdmin(actor: Actor, tx: Tx, jobId: string): Promise<JobAdmin> {
@@ -915,6 +941,7 @@ export async function jobAdmin(actor: Actor, tx: Tx, jobId: string): Promise<Job
     events: await detailEvents(tx, jobId),
     seriesCount: series.length,
     laterInSeries: series.filter((s) => s.startAt.getTime() >= row.job.startAt.getTime()).length,
+    requestDates: row.job.state === "requested" ? await requestDatesOf(tx, row.job, row.vendorMin, settings) : [],
     pendingChanges: changes.map((c) => ({ id: c.id, requestedAt: c.createdAt, patch: c.patch })),
     locked,
     latePay: locked && !!hold && row.job.startAt.getTime() - hold.placedAt.getTime() <= settings.lateVendorCancelHours * HOUR_MS,

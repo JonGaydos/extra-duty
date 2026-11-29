@@ -2,7 +2,7 @@
 
 Mark an invoice received when the money reaches you. Your confirmation closes the invoice as paid; the vendor does not need to mark it too. A coordinator can also close it.
 
-1. Open **Billing** and choose **Waiting**. Each invoice shows whose turn it is, such as **Vendor's turn**, and what happens next. **Invoice and timeline** opens the full invoice.
+1. Open **Billing** and choose **Waiting**. Each invoice shows whose turn it is, such as **Vendor's turn**, and what happens next. **Invoice and timeline** opens the full invoice, where **View PDF** shows the invoice in the page and **Download PDF** saves a copy.
 
    ![An invoice waiting for payment](../images/deputy/16-marking-paid-1-phone.webp)
 

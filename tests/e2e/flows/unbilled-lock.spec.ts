@@ -21,7 +21,7 @@ test("an unbilled detail blocks sign-up until it is billed", async ({ agency, se
     const since = mail.mark();
     await clock.tick("unbilled-reminders");
     await clock.deliver();
-    const reminder = await mail.waitFor({ to: casey.email, subject: "1 item needs your attention", since });
+    const reminder = await mail.waitFor({ to: casey.email, subject: "You have worked details to bill", since });
     expect(reminder.text).toContain(`Bill Detail #${worked.number}, ${workedTitle}`);
   });
 

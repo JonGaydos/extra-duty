@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/ui/components/Button";
 import { FormField, Input, Select, TextArea } from "@/ui/components/FormField";
-import { approveInvoiceAction, sendApprovedInvoiceAction, cancelDetailAction, decideFlagAction, liftLockAction, reviewNoteAction } from "./_coordinator/actions";
+import { approveAddressAction, approveInvoiceAction, sendApprovedInvoiceAction, cancelDetailAction, decideFlagAction, liftLockAction, reviewNoteAction } from "./_coordinator/actions";
 import { useCoordAction } from "./_coordinator/status";
 import { ApproveChoice } from "../invoices/[id]/StaffInvoiceActions";
 
@@ -194,5 +194,15 @@ export function LiftLock({ userId, name }: Readonly<{ userId: string; name: stri
         </Button>
       </div>
     </form>
+  );
+}
+
+/** "Addresses to review": keep the address as saved. Correct opens where it is kept, where saving it closes the review. */
+export function ApproveAddress({ reviewId, address, who }: Readonly<{ reviewId: string; address: string; who: string }>) {
+  const { run, busy } = useCoordAction();
+  return (
+    <Button size="sm" busy={busy} onClick={() => run(() => approveAddressAction(reviewId, address))} aria-label={`Approve address, ${who}`}>
+      Approve
+    </Button>
   );
 }

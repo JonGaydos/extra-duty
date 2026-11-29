@@ -1,6 +1,7 @@
 "use server";
 
 import { assignPerson, liftVendorRestriction, markNoShow, removePerson, restrictFromVendor } from "@/domain/assignments/coordinator";
+import { approveAddressReview } from "@/domain/addresses/review";
 import { assignReplacement, cancelOffer } from "@/domain/assignments/giveaway";
 import { overrideBillingLock } from "@/domain/billing/lock";
 import { coordinatorCloseInvoice } from "@/domain/billing/payments";
@@ -139,7 +140,7 @@ export async function updateDetailAction(input: { jobId: string; detail: DetailW
 
 /**
  * The detail page's one edit form. This detail only: everything, date and times included (as updateDetailAction).
- * This and later details in the series: everything but the date, and changed times apply on each detail's own date
+ * This and later details in the series: everything but the date, and this detail's start and end times apply on each detail's own date
  * (as the former quick edit did), all in one transaction.
  */
 export async function editDetailAction(input: {
@@ -147,7 +148,7 @@ export async function editDetailAction(input: {
   detail: DetailWire;
   date: string;
   scope: "one" | "series";
-  /** Only the clock times that changed; one left out stays as each detail has it. */
+  /** The clock times to set on each detail (a series edit sends this detail's start and end); one left out stays as each detail has it. */
   times?: { startTime?: string; endTime?: string };
   conflictOverride?: { reason: string; fingerprints: Record<string, string> };
 }): Promise<ActionResult> {
@@ -356,6 +357,14 @@ export async function retireNoteAction(noteId: string): Promise<ActionResult> {
   return act(async (actor, tx) => {
     await retireDeputyNote(actor, tx, noteId);
     return { ok: true, message: "Note retired. Deputies no longer see it." };
+  });
+}
+
+/** Keeps an address a deputy or vendor kept as entered, as it was saved. */
+export async function approveAddressAction(reviewId: string, shownAddress: string): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await approveAddressReview(actor, tx, reviewId, shownAddress);
+    return { ok: true, message: "Address approved." };
   });
 }
 

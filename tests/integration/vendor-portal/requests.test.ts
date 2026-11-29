@@ -51,6 +51,7 @@ import {
   type VendorRequestInput,
 } from "@/domain/vendor-portal/requests";
 import { placePaymentHold, resolvePaymentHold } from "@/domain/vendors/vendors";
+import { jobAdmin } from "@/domain/coordinator/views";
 import { agencyDayKey, agencyInstant } from "@/domain/time/agency-time";
 import { resetGeocoder } from "@/domain/vendors/geocode";
 import { setEmailSender } from "@/lib/email/sender";
@@ -304,6 +305,23 @@ describe("vendor portal", () => {
       expect((await alertsOf(vendorUserId, "vendor.request_decided")).length).toBeGreaterThan(0);
       expect(await auditActions(created[0].id)).toContain("job.request_approve");
       await expect(run((tx) => approveRequest(fx.coord, tx, created[0].id))).rejects.toBeInstanceOf(ValidationError);
+    });
+
+    test("the coordinator's view of any date lists every date of the request with each vendor total, until it is decided", async () => {
+      const base = new Date(Date.now() + 150 * HOUR);
+      const d = (n: number) => new Date(base.getTime() + n * 24 * HOUR).toISOString().slice(0, 10);
+      const start = agencyInstant(base.getUTCFullYear(), base.getUTCMonth() + 1, base.getUTCDate(), 9, 0);
+      const end = agencyInstant(base.getUTCFullYear(), base.getUTCMonth() + 1, base.getUTCDate(), 13, 0);
+      const created = await run((tx) => submitRequest(vendorUser, tx, baseInput({ startAt: start, endAt: end, dates: { kind: "dates", dates: [d(0), d(3), d(5)] } })));
+      const byDate = [...created].sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
+      // Opened from the middle date, the view still lists all three, first date first.
+      const view = await run((tx) => jobAdmin(fx.coord, tx, byDate[1].id));
+      expect(view.requestDates.map((r) => r.number)).toEqual(byDate.map((j) => j.number));
+      expect(view.requestDates.map((r) => r.startAt.toISOString())).toEqual(byDate.map((j) => j.startAt.toISOString()));
+      // One deputy spot at the vendor rate of $70 for 4 hours on each date.
+      expect(view.requestDates.map((r) => r.vendorTotalCents)).toEqual([28000, 28000, 28000]);
+      await run((tx) => approveRequest(fx.coord, tx, byDate[0].id));
+      expect((await run((tx) => jobAdmin(fx.coord, tx, byDate[1].id))).requestDates).toEqual([]);
     });
 
     test("a per-date time change applies to that date only, and the notice rule checks it", async () => {

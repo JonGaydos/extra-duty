@@ -78,6 +78,8 @@ export const NOTIFICATION_TYPES = [
   "job.reminder",
   // Messages that require acknowledgement (owner, 2026-11-27)
   "message.ack_reminder",
+  // Address review (owner, 2026-11-29)
+  "address.corrected",
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

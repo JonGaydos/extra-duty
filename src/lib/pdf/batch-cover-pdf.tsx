@@ -94,7 +94,7 @@ function CoverDocument({ d }: Readonly<{ d: BatchCoverData }>) {
       {keyedByContent(pages).map(({ key, item: rows, index: i }) => {
         const last = i === pages.length - 1;
         return (
-          <Page key={key} size="LETTER" style={s.page} wrap={false}>
+          <Page key={key} size="LETTER" style={s.page}>
             <TrainingMark />
             {i === 0 ? (
               <>

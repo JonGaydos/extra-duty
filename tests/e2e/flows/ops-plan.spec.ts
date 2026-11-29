@@ -26,7 +26,7 @@ test("ops plan required, IC submits, reviewer denies, IC resubmits, reviewer agr
     await expect(ic.getByRole("status").filter({ hasText: "Ops plan submitted for review." })).toBeVisible();
     await expect(ic.getByText("Submitted, waiting for review.", { exact: false })).toBeVisible();
     await clock.deliver();
-    await mail.waitFor({ to: agency.admin.email, subject: `Ops plan submitted: Detail #${job.number}`, since });
+    await mail.waitFor({ to: agency.admin.email, subject: new RegExp(`^Ops plan submitted for Detail #${job.number} `), since });
   });
 
   await test.step("the reviewer denies it with comments", async () => {

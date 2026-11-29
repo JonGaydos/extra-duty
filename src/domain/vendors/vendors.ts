@@ -3,6 +3,7 @@ import type { Tx } from "@/db/client";
 import { users, vendorDocuments, vendorHolds, vendorLocations, vendors, vendorTypes, vendorUsers } from "@/db/schema";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
+import { afterAddressSave } from "../addresses/review";
 import { createInvite } from "../auth/invites";
 import { assertCan, isVendorManager, type Action } from "../auth/policy";
 import { normalizeEmail } from "../auth/sign-in-policy";
@@ -324,6 +325,8 @@ export async function addLocation(actor: Actor, tx: Tx, vendorId: string, input:
     .values({ vendorId, name, address, ...(await pinFor(tx, address, input.pin)), notes: cleanText(input.notes) })
     .returning();
   await recordAudit(tx, { actor, action: "vendor_location.create", entityType: "vendor_location", entityId: row.id, before: null, after: row });
+  // Without a pin (kept as entered, no match, or no lookup answer), a vendor's address goes to coordinator review.
+  await afterAddressSave(actor, tx, { kind: "location", locationId: row.id }, { before: null, after: address, verified: row.lat !== null });
   return row;
 }
 
@@ -346,6 +349,7 @@ export async function updateLocation(actor: Actor, tx: Tx, locationId: string, i
   if (Object.keys(patch).length === 0) return before;
   const [after] = await tx.update(vendorLocations).set(patch).where(eq(vendorLocations.id, locationId)).returning();
   await recordAudit(tx, { actor, action: "vendor_location.update", entityType: "vendor_location", entityId: locationId, before, after });
+  await afterAddressSave(actor, tx, { kind: "location", locationId }, { before: before.address, after: after.address, verified: after.lat !== null });
   return after;
 }
 

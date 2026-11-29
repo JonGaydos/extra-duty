@@ -44,6 +44,8 @@ const RULES = {
   /** Staff upload a W-9 for a person, and approve or reject W-9s. */
   "w9.uploadFor": { min: "coordinator" },
   "w9.review": { min: "coordinator" },
+  /** Approve or correct an address a deputy or vendor kept as entered (owner decision 2026-11-29). */
+  "address.review": { min: "coordinator" },
   "user.manage": { min: "coordinator" },
   "user.suspend": { min: "coordinator" },
   "rank.manage": { min: "coordinator" },

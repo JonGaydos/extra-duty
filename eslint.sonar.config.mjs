@@ -27,6 +27,22 @@ const sonarConfig = [
     },
   },
   {
+    // Charts drawn with elements (billing by month, the earnings goal bar, the four-week preview, the staffing grid):
+    // each is one named image for screen readers, and no <img> tag can hold what they draw. (S6819)
+    files: ["src/app/(app)/billing/page.tsx", "src/app/(app)/home/page.tsx", "src/app/(app)/profile/page.tsx", "src/ui/components/StaffingGrid.tsx"],
+    rules: { "jsx-a11y/prefer-tag-over-role": "off" },
+  },
+  {
+    // Cents and Minutes name the unit at every use; that is the point of the alias.
+    files: ["src/domain/types.ts"],
+    rules: { "sonarjs/redundant-type-aliases": "off" },
+  },
+  {
+    // The SES transport sends through the AWS API over HTTPS; this file has no clear-text address.
+    files: ["src/lib/email/adapters.ts"],
+    rules: { "sonarjs/no-clear-text-protocols": "off" },
+  },
+  {
     // Security hotspot rules that read test data as if it were production configuration. Each is still checked in
     // src and scripts.
     files: ["tests/**/*.{ts,tsx}"],
