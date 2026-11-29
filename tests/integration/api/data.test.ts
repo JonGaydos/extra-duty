@@ -1,11 +1,11 @@
 import { inflateRawSync } from "node:zlib";
 import { beforeAll, describe, expect, test } from "vitest";
-import { getTableName, is } from "drizzle-orm";
+import { eq, getTableName, is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { useApiDb, bearer, call, sessionToken } from "./helpers";
 import { makeUser } from "../users/helpers";
 import * as schema from "@/db/schema";
-import { accounts, vendors } from "@/db/schema";
+import { accounts, auditLog, vendors } from "@/db/schema";
 import { seed } from "@/db/seed";
 import type { Actor } from "@/domain/actor";
 import { createApiKey } from "@/domain/api-keys/api-keys";
@@ -121,6 +121,25 @@ describe("full data access", () => {
       expect(zip.get("files.txt")).toMatch(/W-9 and other files are not included/);
     }
     expect((await call(exportGet, "/api/v1/export?format=xml", { headers: bearer(readKey) })).status).toBe(400);
+  });
+
+  test("a signed-in admin's export and data reads are audited; an API key's are audited once, as key requests", async () => {
+    const { db } = get();
+    const entries = (action: string) => db.select().from(auditLog).where(eq(auditLog.action, action));
+    const session = bearer(adminSecretMarker);
+    expect((await call(exportGet, "/api/v1/export?format=csv", { headers: session })).status).toBe(200);
+    expect((await call(dataGet, "/api/v1/data/vendors?name=Paged%20Vendor%200", { headers: session, params: { entity: "vendors" } })).status).toBe(200);
+    const [exported] = await entries("data.export");
+    expect(exported).toMatchObject({ actorUserId: admin.userId, entityType: "data", entityId: "export", after: { format: "csv" } });
+    const [read] = await entries("data.read");
+    // The filter column is kept, its value (possibly personal data) is not.
+    expect(read).toMatchObject({ actorUserId: admin.userId, entityType: "data", entityId: "vendors", after: { filters: ["name"], rows: 1 } });
+    expect(JSON.stringify(read.after)).not.toContain("Paged Vendor");
+
+    await call(exportGet, "/api/v1/export?format=json", { headers: bearer(readKey) });
+    await call(dataGet, "/api/v1/data/vendors", { headers: bearer(readKey), params: { entity: "vendors" } });
+    expect(await entries("data.export")).toHaveLength(1);
+    expect(await entries("data.read")).toHaveLength(1);
   });
 
   test("personnel cannot read the data API or the export", async () => {

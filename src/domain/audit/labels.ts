@@ -43,6 +43,8 @@ const EXACT: Record<string, string> = {
   "message.acknowledge": "Message acknowledged",
   "message.ack_remind": "Acknowledgement reminder sent",
   "message.ack_export": "Acknowledgements exported",
+  "data.export": "Full data export downloaded",
+  "data.read": "Data read through the API",
 };
 
 const VERBS: Record<string, string> = {
@@ -123,6 +125,7 @@ const EXACT_GROUP: Record<string, AuditGroup> = {
   "job.watch_alerted": "signups",
   "job.watch_end": "signups",
   "data.export": "exports",
+  "data.read": "exports",
 };
 
 /** Groups by the action's first part, the record kind ("invoice.send" is billing). */
