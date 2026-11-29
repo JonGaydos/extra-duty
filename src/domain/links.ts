@@ -12,6 +12,9 @@ export function formatInvoiceNumber(prefix: string, n: number): string {
 /** /jobs/1042, with an optional query or hash ("?tab=manage#ops-plan"). */
 export const jobHref = (job: { number: number }, rest = "") => `/jobs/${job.number}${rest}`;
 
+/** /vendor/details/1042: the vendor portal's page for a detail. */
+export const vendorJobHref = (job: { number: number }) => `/vendor/details/${job.number}`;
+
 /** /invoices/ED-000004 from the invoice's number and the agency's prefix. */
 export const invoiceHref = (invoice: { number: number }, prefix: string, rest = "") => invoicePath(formatInvoiceNumber(prefix, invoice.number), rest);
 

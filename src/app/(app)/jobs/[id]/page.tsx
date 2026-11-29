@@ -15,6 +15,7 @@ import { personnelActor } from "../../_personnel/session";
 import { TabLinks } from "../../_personnel/TabLinks";
 import { parseDetailNumber, visibleJobIdByNumber, visibleJobNumber } from "@/domain/jobs/detail-number";
 import { isVendorManager, managesVendor } from "@/domain/auth/policy";
+import { vendorJobHref } from "@/domain/links";
 import { jobVendorId } from "@/domain/auth/scope";
 import type { Actor } from "@/domain/actor";
 import { loadJobPage } from "./load";
@@ -85,9 +86,9 @@ export default async function JobPage({ params, searchParams }: Readonly<Props>)
   const shell = await loadShell();
   // Alerts link vendors here too; their view of a detail is in the portal.
   if (shell?.actor.role === "vendor") {
-    const vendorJob = number === null ? ref : await withTx((tx) => visibleJobIdByNumber(shell.actor, tx, number));
-    if (!vendorJob) notFound();
-    redirect(`/vendor/details/${vendorJob}`);
+    const n = await withTx(async (tx) => (number === null ? visibleJobNumber(shell.actor, tx, ref) : (await visibleJobIdByNumber(shell.actor, tx, number)) && number));
+    if (!n) notFound();
+    redirect(vendorJobHref({ number: n }));
   }
   const actor = await personnelActor();
   // The address is the detail's number (/jobs/9). An old id address moves to it, with its query; a detail the person

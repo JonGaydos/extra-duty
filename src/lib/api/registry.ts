@@ -635,7 +635,7 @@ export const routes = define({
     tag: "Vendors",
     summary: "A vendor requests a detail",
     form: { request: "The request as JSON.", contractFile: "An optional contract file up to 20 MB." },
-    response: z.object({ id: text, count: z.number().int() }),
+    response: z.object({ id: text, number: z.number().int(), count: z.number().int() }),
     status: 201,
   },
 });

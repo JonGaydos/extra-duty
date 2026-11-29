@@ -30,5 +30,5 @@ export const POST = apiHandler(routes["POST /vendor-requests"], async ({ actor, 
   if (input.safety) input = { ...input, safety: await resolveSafetyPins(input.safety) };
   const created = await run((tx) => submitRequest(actor, tx, input));
   if (created.length === 0) throw new ValidationError("Choose at least one date.");
-  return { id: created[0].id, count: created.length };
+  return { id: created[0].id, number: created[0].number, count: created.length };
 });

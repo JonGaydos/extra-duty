@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { withTx } from "@/ui/shell/request";
+import { vendorJobHref } from "@/domain/links";
 import { getSettings } from "@/domain/settings/settings";
 import { agencyDateParts, agencyDayKey, agencyInstant } from "@/domain/time/agency-time";
 import { VENDOR_STATUS_LABEL, vendorAccount, vendorDetails, type VendorDetailRow } from "@/domain/vendor-portal/views";
@@ -184,7 +185,7 @@ function MonthView({ focus, days, rows, today }: Readonly<{ focus: Ymd; days: Ym
                               {list.map((d) => (
                                 <li key={d.id}>
                                   <Link
-                                    href={`/vendor/details/${d.id}`}
+                                    href={vendorJobHref(d)}
                                     title={d.title}
                                     data-card-link
                                     className="group flex min-h-6 rounded-xs px-0.5 py-0.5 text-xs text-ink no-underline hover:bg-subtle hover:text-ink"

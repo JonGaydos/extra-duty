@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { withTx } from "@/ui/shell/request";
 import { NotFoundError, RuleViolation } from "@/domain/errors";
+import { parseDetailNumber, visibleJobIdByNumber, visibleJobNumber } from "@/domain/jobs/detail-number";
 import { getJob } from "@/domain/jobs/jobs";
+import { vendorJobHref } from "@/domain/links";
 import { vendorViewJob } from "@/domain/vendor-portal/requests";
 import { vendorJobControls, vendorStatus } from "@/domain/vendor-portal/views";
 import { Card, CardTitle } from "@/ui/components/Card";
@@ -130,10 +132,20 @@ function DetailCard({ view, job, controls, status }: Readonly<Loaded & { status:
  */
 export default async function VendorDetailPage({ params }: Readonly<Props>) {
   const actor = await vendorActor();
-  const { id } = await params;
+  const { id: ref } = await params;
   const now = new Date();
+  // The address is the detail's number (/vendor/details/1042); an old id address moves to it. A detail the vendor may
+  // not see is not found either way.
+  const number = parseDetailNumber(ref);
+  if (number === null) {
+    const n = await withTx((tx) => visibleJobNumber(actor, tx, ref));
+    if (n === null) notFound();
+    redirect(vendorJobHref({ number: n }));
+  }
   const data = await withTx(async (tx) => {
     try {
+      const id = await visibleJobIdByNumber(actor, tx, number);
+      if (!id) return null;
       const view = await vendorViewJob(actor, tx, id, now);
       const job = await getJob(actor, tx, id);
       return { view, job, controls: await vendorJobControls(actor, tx, id, now), held: false as const };
