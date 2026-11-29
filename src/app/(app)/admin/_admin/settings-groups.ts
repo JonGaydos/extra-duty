@@ -164,7 +164,6 @@ export const GROUPS = {
         ],
       },
       { key: "vendorReminderEnabled", label: "Remind vendors about unpaid invoices", kind: "switch" },
-      { key: "inactivityLockDays", label: "Lock accounts unused for (days)", kind: "int" },
       { key: "trainingNightlyReset", label: "Reset training data to the demo data every night at 2:00 AM", kind: "switch" },
     ],
   },
@@ -212,8 +211,18 @@ export const GROUPS = {
       { key: "mapDefaultCenter.lat", label: "Default center latitude", kind: "float" },
       { key: "mapDefaultCenter.lng", label: "Default center longitude", kind: "float" },
       { key: "mapDefaultCenter.zoom", label: "Default zoom (1 to 19)", kind: "int" },
-      { key: "mapTileUrl", label: "Tile address", kind: "text", hint: "OpenStreetMap only. A URL with {z}, {x} and {y} in it." },
-      { key: "mapAttribution", label: "Attribution", kind: "text", hint: "Credit the tile provider as its terms require." },
+    ],
+  },
+  /** On the Map page, for admins only: what every map loads and the credit it shows. */
+  "map-tiles": {
+    slug: "map-tiles",
+    title: "Map tiles",
+    intro: "",
+    save: "Save map tiles",
+    saved: "Map tiles saved.",
+    fields: [
+      { key: "mapTileUrl", label: "Tile address", kind: "text", hint: "OpenStreetMap only. An https address with {z}, {x} and {y} in it.", formatHint: "Enter an https address with {z}, {x} and {y} in it." },
+      { key: "mapAttribution", label: "Attribution", kind: "text", hint: "Credit the tile provider as its terms require. Shown as plain text." },
     ],
   },
   agency: {
@@ -245,7 +254,7 @@ export const GROUPS = {
   security: {
     slug: "security",
     title: "Security",
-    intro: "Sign-in codes, trusted devices and passwords.",
+    intro: "Sign-in codes, trusted devices, passwords and the inactivity lock.",
     save: "Save security settings",
     saved: "Security settings saved.",
     fields: [
@@ -253,6 +262,7 @@ export const GROUPS = {
       { key: "security.emailCodeAttempts", label: "Wrong codes allowed before a new one is needed", kind: "int" },
       { key: "security.trustedDeviceDays", label: "Trusted devices stay signed in (days)", kind: "int" },
       { key: "security.passwordMinLength", label: "Minimum password length", kind: "int" },
+      { key: "inactivityLockDays", label: "Lock accounts unused for (days)", kind: "int", hint: "A locked account resets its password to unlock." },
     ],
   },
 } as const satisfies Record<string, Group>;

@@ -149,7 +149,26 @@ type SettingKey = keyof AgencySettings;
 /** Keys only admins may change. Every other key is open to coordinators and admins. */
 const MAX_EARLIER_PREFIXES = 20;
 
-const ADMIN_SETTING_KEYS = ["email", "security", "mapProvider"] as const satisfies readonly SettingKey[];
+/**
+ * The tile address and attribution decide what every map loads and shows to everyone, and the inactivity lock is a
+ * security rule, so they are admins' too.
+ */
+const ADMIN_SETTING_KEYS = ["email", "security", "mapProvider", "mapTileUrl", "mapAttribution", "inactivityLockDays"] as const satisfies readonly SettingKey[];
+
+/**
+ * Why a tile address cannot be saved: it must be an https address with {z}, {x} and {y} in it. Checked only when the
+ * address changes, so a value from the server's MAP_TILE_URL or saved before the rule never blocks another save.
+ */
+export function mapTileUrlProblem(url: string): string | null {
+  const message = "Enter an https address with {z}, {x} and {y} in it.";
+  if (!["{z}", "{x}", "{y}"].every((p) => url.includes(p))) return message;
+  try {
+    // Placeholders such as {s} may sit in the host name, which a URL cannot hold as typed.
+    return new URL(url.replaceAll(/\{[a-z]+\}/g, "a")).protocol === "https:" ? null : message;
+  } catch {
+    return message;
+  }
+}
 
 type DeepPartial<T> = T extends readonly unknown[] ? T : T extends object ? { [K in keyof T]?: DeepPartial<T[K]> } : T;
 
@@ -364,6 +383,8 @@ export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): 
   const after = parsed.data;
   const rateProblems = await rateRangeProblems(tx, before, after);
   if (rateProblems.length) throw new ValidationError(rateProblems.map((p) => p.message).join(" "));
+  const tileProblem = after.mapTileUrl === before.mapTileUrl ? null : mapTileUrlProblem(after.mapTileUrl);
+  if (tileProblem) throw new ValidationError(tileProblem);
 
   let id = rowId;
   if (id) {

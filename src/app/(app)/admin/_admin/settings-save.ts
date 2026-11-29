@@ -1,7 +1,7 @@
 import type { $ZodIssue } from "zod/v4/core";
 import type { Tx } from "@/db/client";
 import type { Actor } from "@/domain/actor";
-import { agencySettingsSchema, getSettings, rateRangeProblems, saveSettings, type SettingsPatch } from "@/domain/settings/settings";
+import { agencySettingsSchema, getSettings, mapTileUrlProblem, rateRangeProblems, saveSettings, type SettingsPatch } from "@/domain/settings/settings";
 import { normalizePhone } from "@/lib/phone";
 import { PHONE_MESSAGE } from "@/domain/phone";
 import type { ActionResult } from "../../_personnel/result";
@@ -143,6 +143,8 @@ export async function saveGroup(actor: Actor, tx: Tx, group: Group, values: Grou
     const keys = new Set(group.fields.map((f) => f.key));
     const problems = (await rateRangeProblems(tx, before, parsed.data)).filter((p) => keys.has(p.key));
     if (problems.length) return { ok: false, error: CHECK_FIELDS, fields: Object.fromEntries(problems.map((p) => [p.key, p.message])) };
+    const tile = keys.has("mapTileUrl") && parsed.data.mapTileUrl !== before.mapTileUrl ? mapTileUrlProblem(parsed.data.mapTileUrl) : null;
+    if (tile) return { ok: false, error: CHECK_FIELDS, fields: { mapTileUrl: tile } };
   }
 
   const { releaseDatesMoved: moved } = await saveSettings(actor, tx, patch as SettingsPatch);

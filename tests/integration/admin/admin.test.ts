@@ -253,8 +253,38 @@ describe("management read models and services", () => {
 
   test("security settings are admin only even through the shared save", async () => {
     const { db } = get();
-    await expect(db.transaction((tx) => saveGroup(coordinator, tx, GROUPS.security, { "security.emailCodeMinutes": "20", "security.emailCodeAttempts": "5", "security.trustedDeviceDays": "30", "security.passwordMinLength": "12" }))).rejects.toBeInstanceOf(ForbiddenError);
-    expect(await db.transaction((tx) => saveGroup(admin, tx, GROUPS.security, { "security.emailCodeMinutes": "20", "security.emailCodeAttempts": "5", "security.trustedDeviceDays": "30", "security.passwordMinLength": "12" }))).toEqual({ ok: true, message: "Security settings saved." });
+    const values = { "security.emailCodeMinutes": "20", "security.emailCodeAttempts": "5", "security.trustedDeviceDays": "30", "security.passwordMinLength": "12", inactivityLockDays: "90" };
+    await expect(db.transaction((tx) => saveGroup(coordinator, tx, GROUPS.security, values))).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await db.transaction((tx) => saveGroup(admin, tx, GROUPS.security, values))).toEqual({ ok: true, message: "Security settings saved." });
+  });
+
+  test("the inactivity lock is a security setting: on the admins' Security page, and refused to coordinators", async () => {
+    const { db } = get();
+    expect(GROUPS.security.fields.map((f) => f.key)).toContain("inactivityLockDays");
+    expect(Object.values(GROUPS).filter((g) => g.fields.some((f) => f.key === "inactivityLockDays")).map((g) => g.slug)).toEqual(["security"]);
+    await expect(db.transaction((tx) => updateSettings(coordinator, tx, { inactivityLockDays: 3650 }))).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await db.transaction((tx) => getSettings(tx))).inactivityLockDays).toBe(90);
+  });
+
+  test("map tiles are admin only, and the tile address must be https with {z}, {x} and {y}", async () => {
+    const { db } = get();
+    const planted = { mapTileUrl: "https://tiles.example.test/{z}/{x}/{y}.png", mapAttribution: "<img src=x onerror=alert(1)>" };
+    expect(GROUPS.map.fields.map((f) => f.key)).not.toContain("mapAttribution");
+    await expect(db.transaction((tx) => saveGroup(coordinator, tx, GROUPS["map-tiles"], planted))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(db.transaction((tx) => updateSettings(coordinator, tx, { mapAttribution: "x" }))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(db.transaction((tx) => updateSettings(coordinator, tx, { mapTileUrl: "https://tiles.example.test/{z}/{x}/{y}.png" }))).rejects.toBeInstanceOf(ForbiddenError);
+    const before = await db.transaction((tx) => getSettings(tx));
+    expect(before.mapAttribution).not.toContain("<img");
+
+    for (const bad of ["http://tiles.example.test/{z}/{x}/{y}.png", "https://tiles.example.test/tile.png", "javascript:alert(1)//{z}{x}{y}", "not a url {z}{x}{y}"]) {
+      const r = await db.transaction((tx) => saveGroup(admin, tx, GROUPS["map-tiles"], { ...planted, mapTileUrl: bad }));
+      expect(r, bad).toEqual({ ok: false, error: "Check the highlighted fields. Nothing was saved.", fields: { mapTileUrl: "Enter an https address with {z}, {x} and {y} in it." } });
+      await expect(db.transaction((tx) => updateSettings(admin, tx, { mapTileUrl: bad })), bad).rejects.toBeInstanceOf(ValidationError);
+    }
+    expect(await db.transaction((tx) => saveGroup(admin, tx, GROUPS["map-tiles"], { ...planted, mapTileUrl: "https://{s}.tiles.example.test/{z}/{x}/{y}.png" }))).toEqual({ ok: true, message: "Map tiles saved." });
+    const after = await db.transaction((tx) => getSettings(tx));
+    expect(after.mapTileUrl).toBe("https://{s}.tiles.example.test/{z}/{x}/{y}.png");
+    await db.transaction((tx) => updateSettings(admin, tx, { mapTileUrl: before.mapTileUrl, mapAttribution: before.mapAttribution }));
   });
 
   test("the billing group shows rate range problems beside the fields", async () => {

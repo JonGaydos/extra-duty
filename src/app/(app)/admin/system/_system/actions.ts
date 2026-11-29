@@ -29,7 +29,15 @@ export async function saveSecurityGroupAction(slug: string, values: GroupValues)
   });
 }
 
-export type SignInCodes = { coordinator: boolean; personnel: boolean; vendor: boolean };
+/** The map tile address and attribution, on the Map page. Admins only: they decide what every map loads and shows. */
+export async function saveMapTilesAction(slug: string, values: GroupValues): Promise<ActionResult> {
+  return systemAct((actor, tx) => {
+    if (slug !== "map-tiles") throw new ValidationError("Unknown settings group.");
+    return saveGroup(actor, tx, GROUPS["map-tiles"], values);
+  });
+}
+
+export type SignInCodes ={ coordinator: boolean; personnel: boolean; vendor: boolean };
 
 /** "Require emailed sign-in codes" per role. Admins are not in the form: they always need a code. Audited. */
 export async function saveSignInCodesAction(codes: SignInCodes): Promise<ActionResult> {
