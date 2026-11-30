@@ -145,10 +145,11 @@ list_files() {
 
 # The SHA-256 of a file, in lowercase hex (sha256sum on Linux, shasum on macOS).
 sha256_of() {
+  local file=$1
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum -- "$1" | awk '{ print $1 }'
+    sha256sum -- "$file" | awk '{ print $1 }'
   else
-    shasum -a 256 -- "$1" | awk '{ print $1 }'
+    shasum -a 256 -- "$file" | awk '{ print $1 }'
   fi
 }
 

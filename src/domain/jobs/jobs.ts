@@ -650,7 +650,7 @@ async function editTargets(tx: Tx, first: Job, patch: Partial<JobInput>, scope: 
   if (patch.startAt !== undefined || patch.endAt !== undefined || patch.flex !== undefined) {
     throw new ValidationError("Change times one detail at a time.");
   }
-  return tx
+  return await tx
     .select()
     .from(jobs)
     .where(and(eq(jobs.seriesId, first.seriesId), gte(jobs.startAt, first.startAt), notInArray(jobs.state, ["canceled", "declined"])))
