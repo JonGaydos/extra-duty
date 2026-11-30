@@ -53,7 +53,8 @@ export function smtpTransportOptions(cfg: SmtpConfig): SMTPTransport.Options {
 }
 
 export function smtpSender(from: string, cfg: SmtpConfig, transport?: MailTransport): EmailSender {
-  const t: MailTransport = transport ?? createTransport(smtpTransportOptions(cfg));
+  // smtpTransportOptions requires TLS (secure or STARTTLS) for every server not on this machine.
+  const t: MailTransport = transport ?? createTransport(smtpTransportOptions(cfg)); // NOSONAR
   return {
     async send(msg) {
       await t.sendMail(mailOptions(from, msg));
