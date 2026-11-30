@@ -37,7 +37,7 @@ describe("the page Content-Security-Policy", () => {
   test("it applies to pages, not to API routes (the W-9 file keeps its own policy), static files or prefetches", () => {
     const matches = (url: string, headers = {}) => unstable_doesMiddlewareMatch({ config, url, headers });
     for (const page of ["/", "/sign-in", "/jobs/9", "/admin/settings/map", "/coordinate/outbox"]) expect(matches(page), page).toBe(true);
-    for (const other of ["/api/auth/sign-in/email", "/api/v1/me/w9", "/_next/static/chunks/main.js", "/sw.js", "/manifest.webmanifest", "/icons/icon-192.png", "/help-images/deputy/01.webp"]) {
+    for (const other of ["/api/auth/sign-in/email", "/api/v1/me/w9", "/_next/static/chunks/main.js", "/_next/image", "/sw.js", "/manifest.webmanifest", "/icons/icon-192.png", "/help-images/deputy/01.webp"]) {
       expect(matches(other), other).toBe(false);
     }
     expect(matches("/jobs", { "next-router-prefetch": "1" })).toBe(false);
