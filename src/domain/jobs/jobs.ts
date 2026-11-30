@@ -587,6 +587,9 @@ type UpdateOneOptions = {
 async function updateOne(actor: Actor, tx: Tx, before: Job, patch: Partial<JobInput>, o: UpdateOneOptions): Promise<Job> {
   const { settings, positions, scope, collect, onConflicts, collectConflicts = false } = o;
   assertJobEditable(before, patch);
+  // Sign-ups count seats under the job row lock; a position change takes it too, so it reads every held seat even
+  // when nothing else on the job row changes (the row update below would otherwise be the only lock).
+  if (positions) await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, before.id)).for("update");
 
   const vendor = await assertEditRefs(tx, before, patch);
   const startAt = patch.startAt ?? before.startAt;
