@@ -307,7 +307,7 @@ test.describe("header theme control", () => {
     // The cookie is written once the profile has saved the choice.
     await expect.poll(async () => (await context.cookies()).find((c) => c.name === "ed-theme")?.value).toBe("day");
     const html = await (await page.request.get("/home")).text();
-    const darkTag = html.match(/<meta name="theme-color"[^>]*prefers-color-scheme: dark[^>]*>/)?.[0];
+    const darkTag = /<meta name="theme-color"[^>]*prefers-color-scheme: dark[^>]*>/.exec(html)?.[0];
     expect(darkTag).toContain('content="#f4f6f8"');
     await topNav(page).getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "System" }).check();
     await expect(darkMeta).toHaveAttribute("content", "#0f1318");
