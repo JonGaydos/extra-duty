@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -51,6 +52,8 @@ function makeTarball(files: Record<string, string>, links: Record<string, string
   }
   const tarball = join(root, "release.tar.gz");
   expect(spawnSync("tar", ["-czf", tarball, "-C", join(root, "release-src"), "extra-duty-2.0.0"]).status).toBe(0);
+  // Published beside it, as a release does.
+  writeFileSync(`${tarball}.sha256`, `${createHash("sha256").update(readFileSync(tarball)).digest("hex")}  release.tar.gz\n`);
   return tarball;
 }
 

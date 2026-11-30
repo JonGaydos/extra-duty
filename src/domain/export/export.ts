@@ -4,6 +4,7 @@ import type { Tx } from "@/db/client";
 import * as schema from "@/db/schema";
 import { csvCell } from "@/lib/csv";
 import type { Actor } from "../actor";
+import { recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
 import { NotFoundError, ValidationError } from "../errors";
 import { byText } from "@/lib/sort";
@@ -178,6 +179,20 @@ export async function readEntity(actor: Actor, tx: Tx, name: string, q: EntityQu
   }
   const rows = await page(tx, e, conds, q.cursor, limit);
   return { rows, nextCursor: rows.length === limit ? String(rows.at(-1)!.id) : null };
+}
+
+/**
+ * Audits a full export ("data.export") or a data API page ("data.read") taken by a signed-in admin. Every API key
+ * request is audited already (api_key.request), so the routes call this for sessions only. Filter values are left
+ * out (they can be personal data); the column names are kept.
+ */
+export async function auditDataAccess(actor: Actor, tx: Tx, access: { format: "json" | "csv" } | { entity: string; filters: string[]; updatedSince?: Date; rows: number }): Promise<void> {
+  if ("format" in access) {
+    await recordAudit(tx, { actor, action: "data.export", entityType: "data", entityId: "export", after: { format: access.format } });
+    return;
+  }
+  const { entity: name, ...after } = access;
+  await recordAudit(tx, { actor, action: "data.read", entityType: "data", entityId: name, after });
 }
 
 const EXPORT_PAGE = 1000;

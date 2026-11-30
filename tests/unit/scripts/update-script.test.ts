@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -77,7 +78,21 @@ function makeTarball(files: Record<string, string> = {}): string {
   });
   const tarball = join(root, "release.tar.gz");
   expect(spawnSync("tar", ["-czf", tarball, "-C", rel, "extra-duty-1.2.0"]).status).toBe(0);
+  // Published beside it, as a release does.
+  writeFileSync(`${tarball}.sha256`, `${sha256(tarball)}  release.tar.gz\n`);
   return tarball;
+}
+
+const sha256 = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
+
+/** A stand-in `curl` that serves https://example.test/<name> from the folder `web` (a missing file fails, as -f does). */
+function fakeCurl(web: string): void {
+  writeFileSync(
+    join(fakeBin, "curl"),
+    `#!/bin/sh\nout=""\nurl=""\nwhile [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; https://*) url=$1 ;; esac; shift; done\n` +
+      `src="${web}/\${url#https://example.test/}"\n[ -f "$src" ] || exit 22\ncp "$src" "$out"\n`,
+  );
+  chmodSync(join(fakeBin, "curl"), 0o755);
 }
 
 function run(args: string[], input = "", cwd = install) {
@@ -126,6 +141,7 @@ describe("scripts/update.sh", () => {
     const bad = join(root, "bad.tar.gz");
     put(join(root, "bad"), { "index.html": "not a release\n" });
     spawnSync("tar", ["-czf", bad, "-C", join(root, "bad"), "index.html"]);
+    writeFileSync(`${bad}.sha256`, `${sha256(bad)}  bad.tar.gz\n`);
     const r = run(["--yes", "--source", bad]);
     expect(r.code).not.toBe(0);
     expect(r.out).toContain("is not a Signal 90 release");
@@ -282,6 +298,71 @@ describe("scripts/update.sh", () => {
     expect(r.out).toContain("https://");
     expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
     expect(dockerCalls()).toEqual([]);
+  });
+
+  test("checks the tarball against the checksum published beside it before unpacking", () => {
+    makeInstall();
+    const r = run(["--yes", "--source", makeTarball()]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("Checksum matches");
+    expect(read("src/app/kept/page.tsx")).toBe("new body\n");
+  });
+
+  test("refuses a tarball that does not match its checksum, and changes nothing", () => {
+    makeInstall();
+    const tarball = makeTarball();
+    writeFileSync(`${tarball}.sha256`, `${"0".repeat(64)}  release.tar.gz\n`);
+    const r = run(["--yes", "--source", tarball]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("does not match its checksum");
+    expect(r.out).toContain("Nothing was changed");
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+    expect(dockerCalls()).toEqual([]);
+  });
+
+  test("refuses a tarball with no checksum, unless --no-checksum is given", () => {
+    makeInstall();
+    const tarball = makeTarball();
+    rmSync(`${tarball}.sha256`);
+    const r = run(["--yes", "--source", tarball]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("no checksum");
+    expect(r.out).toContain("Nothing was changed");
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+    expect(dockerCalls()).toEqual([]);
+
+    const skipped = run(["--yes", "--no-checksum", "--source", tarball]);
+    expect(skipped.code).toBe(0);
+    expect(skipped.out).toContain("--no-checksum");
+    expect(read("src/app/kept/page.tsx")).toBe("new body\n");
+  });
+
+  test("a download is checked against <address>.sha256, and refused when that is missing or wrong", () => {
+    makeInstall();
+    const web = join(root, "web");
+    mkdirSync(web);
+    const tarball = makeTarball();
+    writeFileSync(join(web, "release.tar.gz"), readFileSync(tarball));
+    fakeCurl(web);
+    const url = "https://example.test/release.tar.gz";
+
+    const missing = run(["--yes", "--source", url]);
+    expect(missing.code).not.toBe(0);
+    expect(missing.out).toContain(`no checksum for ${url}`);
+    expect(missing.out).toContain("Nothing was changed");
+
+    writeFileSync(join(web, "release.tar.gz.sha256"), `${"f".repeat(64)}  release.tar.gz\n`);
+    const wrong = run(["--yes", "--source", url]);
+    expect(wrong.code).not.toBe(0);
+    expect(wrong.out).toContain("does not match its checksum");
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+    expect(dockerCalls()).toEqual([]);
+
+    writeFileSync(join(web, "release.tar.gz.sha256"), readFileSync(`${tarball}.sha256`));
+    const good = run(["--yes", "--source", url]);
+    expect(good.code).toBe(0);
+    expect(good.out).toContain(`Checksum matches ${url}.sha256`);
+    expect(read("src/app/kept/page.tsx")).toBe("new body\n");
   });
 
   test("replaces a file with a folder of the same name", () => {

@@ -3,12 +3,14 @@
  * with the e2e accounts added, then a production build of the app (`next build`, `next start`, in .next-e2e so a
  * running preview's .next is untouched) against it, so pages respond at real speed. With E2E_REUSE_BUILD=1 the build
  * is reused while the source is unchanged (tests/e2e/build-cache.ts). Next's output goes to test-results/e2e-server.log
- * (or the lane folder's). SIGTERM or SIGINT stops Next and Postgres.
+ * (or the lane folder's). SIGTERM or SIGINT stops Next and Postgres. On Windows, where Playwright ends the server
+ * without a signal, the server first stops what an earlier run left on its ports, and also stops on 'exit', SIGBREAK
+ * and when its parent process is gone (tests/e2e/leftovers.ts).
  */
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, openSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { createDb, runInMode } from "@/db/client";
 import { seedDemo } from "@/db/demo-seed";
@@ -21,13 +23,17 @@ import { seedAdmin } from "./admin-fixtures";
 import { seedVendor } from "./vendor-fixtures";
 import { startFakeNominatim } from "./fake-nominatim";
 import { seedApprovedW9 } from "./w9-seed";
-import { DIST_DIR, NEXT_CLI, ROOT, ensureBuild } from "./build-cache";
+import { DIST_DIR, NEXT_CLI, ensureBuild } from "./build-cache";
 import { startSpecDb } from "./template-db";
+import { killPostgres, killTree, recordDataDir, stopLeftovers } from "./leftovers";
 
 // E2E_DEMO=staging runs the site as staging on the demo agency (for scripts/capture-screenshots.ts): the live
 // database holds the demo data instead of the e2e accounts.
 const stagingDemo = process.env.E2E_DEMO === "staging";
+const windows = process.platform === "win32";
+if (windows) stopLeftovers({ db: E2E.dbPort, app: E2E.port, nominatim: E2E.nominatimPort });
 const tdb = await startSpecDb(E2E.dbPort);
+if (windows) recordDataDir(E2E.dbPort, tdb.dir);
 const db = createDb(tdb.url);
 // The template already holds the built-in seed (src/db/seed.ts) in both databases.
 async function seedE2E(): Promise<void> {
@@ -96,18 +102,40 @@ if (!dev && !ensureBuild(env, log)) {
 const next = spawn(process.execPath, [NEXT_CLI, dev ? "dev" : "start", "--port", String(E2E.port)], { stdio: ["ignore", log, log], env: dev ? { ...env, NEXT_DIST_DIR: ".next-e2e-dev" } : env });
 
 let stopping = false;
+let stopped = false;
 async function stop(code: number): Promise<void> {
   if (stopping) return;
   stopping = true;
   if (next.exitCode === null && next.signalCode === null) {
-    next.kill("SIGTERM");
+    // Windows has no SIGTERM: end Next and anything it started, so its port is free.
+    if (windows && next.pid) killTree(next.pid);
+    else next.kill("SIGTERM");
     await once(next, "exit");
   }
   nominatim.close();
   await tdb.stop();
+  stopped = true;
   process.exit(code);
 }
 
 process.on("SIGTERM", () => void stop(0));
 process.on("SIGINT", () => void stop(0));
 next.on("exit", (code) => void stop(code ?? 1));
+if (windows) {
+  process.on("SIGBREAK", () => void stop(0));
+  // Any other way out (an error, process.exit elsewhere): only synchronous work runs here.
+  process.on("exit", () => {
+    if (stopped) return;
+    if (next.pid && next.exitCode === null) killTree(next.pid);
+    killPostgres(tdb.dir);
+  });
+  // Playwright ending the process tree can leave this process behind with its parent gone.
+  const parent = process.ppid;
+  setInterval(() => {
+    try {
+      process.kill(parent, 0);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ESRCH") void stop(0);
+    }
+  }, 2000).unref();
+}

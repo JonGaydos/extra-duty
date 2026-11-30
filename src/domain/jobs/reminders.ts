@@ -1,6 +1,7 @@
 import { and, asc, eq, gt, inArray, lte } from "drizzle-orm";
 import { withTx, type Tx } from "@/db/client";
 import { assignments, detailReminderSends, jobPositions, jobSafety, jobs, positionTypes, users, vendorLocations, vendors } from "@/db/schema";
+import { errorForLog } from "@/lib/log-error";
 import { mapsUrls, type MapsApp } from "@/lib/maps";
 import type { PlaceholderValues } from "../email-messages/placeholders";
 import { emit } from "../notifications/notify";
@@ -188,7 +189,7 @@ export async function detailRemindersTick(now: Date = new Date()): Promise<numbe
     try {
       reminded += await withTx((tx) => remindOne(tx, id, now));
     } catch (err) {
-      console.error(`Detail reminder failed for detail ${id}:`, err);
+      console.error(`Detail reminder failed for detail ${id}:`, errorForLog(err));
     }
   }
   return reminded;

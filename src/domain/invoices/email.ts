@@ -14,6 +14,7 @@ import { getEmailSender } from "@/lib/email/sender";
 import { invoiceEmailValues } from "@/lib/email/templates/invoice";
 import { buildEmail } from "@/domain/email-messages/store";
 import type { OutgoingEmail } from "@/lib/email/types";
+import { errorForLog } from "@/lib/log-error";
 import { formatMoney, renderInvoicePdf } from "@/lib/pdf/invoice-pdf";
 import type { Storage } from "@/lib/storage";
 import { buildInvoicePdfData, formatInvoiceNumber } from "./invoices";
@@ -222,7 +223,7 @@ export async function deliverInvoiceEmail(invoiceId: string, o: { finalAttempt: 
       await markSent(invoiceId);
       return;
     } catch (err) {
-      console.error(`Invoice ${invoiceId} was emailed but marking it sent failed (attempt ${attempt}):`, err);
+      console.error(`Invoice ${invoiceId} was emailed but marking it sent failed (attempt ${attempt}):`, errorForLog(err));
     }
   }
 }
