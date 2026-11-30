@@ -128,7 +128,7 @@ function beyondAllowance(p: Readonly<Props>, start: string, end: string): boolea
 /** Why the bill is held for review, in words, or null when it is sent without one. */
 function reviewHold(p: Readonly<Props>, o: { start: string; end: string; changed: boolean; valid: boolean }): string | null {
   const pastAllowance = o.valid && beyondAllowance(p, o.start, o.end);
-  if (p.rebill) return "A bill sent back to you goes to a coordinator for review before the invoice is sent.";
+  if (p.rebill) return "A bill that was sent back goes to a coordinator for review before the invoice is sent.";
   if (pastAllowance) return `Times more than ${p.allowed.minutes} minutes past the schedule go to a coordinator for review before the invoice is sent.`;
   if (reviewDecision(p.reviewMode, o.changed) !== "hold") return null;
   return o.changed ? "Changed hours go to a coordinator for review before the invoice is sent." : "A coordinator reviews every invoice before it is sent.";
