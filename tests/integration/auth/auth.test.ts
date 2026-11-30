@@ -793,6 +793,9 @@ describe("authentication", () => {
       expect((await http("/sign-in/email", { email, password: "wrong password 123" }, "10.0.10.1")).status).toBe(429);
       expect(await wide()).toBe(5);
       expect((await http("/sign-in/email", { email, password: PASSWORD }, "10.0.10.2")).status).toBe(200);
+      // The right password alone keeps the failures while the code is still needed.
+      expect(await wide()).toBe(5);
+      await fullSignIn(email);
       expect(await wide()).toBe(0);
     });
 
@@ -804,7 +807,13 @@ describe("authentication", () => {
       const forced = await http("/sign-in/email", { email, password: PASSWORD }, "10.0.11.99", off);
       expect(((await forced.json()) as { twoFactorRedirect?: boolean }).twoFactorRedirect).toBe(true);
       expect(await get().db.select().from(sessions).where(eq(sessions.userId, id))).toHaveLength(0);
-      // That success cleared the failures, so the next sign-in follows the role's switch again.
+      // The right password alone clears nothing, so the code stays required until a sign-in completes.
+      const again = await passwordStep(off, email, PASSWORD);
+      expect(again.response.twoFactorRedirect).toBe(true);
+      await off.api.sendTwoFactorOTP({ headers: again.jar.headers(), body: {} });
+      await verify(off, again.jar, codeFrom(lastMailTo(email)));
+      expect(await getActor(again.jar.headers())).toMatchObject({ userId: id });
+      // That sign-in cleared the failures, so the next one follows the role's switch again.
       const { response } = await passwordStep(off, email, PASSWORD);
       expect(response.twoFactorRedirect).toBeUndefined();
     });

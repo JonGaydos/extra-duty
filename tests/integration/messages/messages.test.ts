@@ -33,7 +33,7 @@ describe("message center", () => {
     return p;
   };
   const vendorUser = async () => (await makeUser(get().db, "vendor", `mv${++n}@example.test`)).actor;
-  const sub = (userId: string) => get().db.insert(pushSubscriptions).values({ userId, endpoint: `https://push.example.test/${userId}`, keys: { p256dh: "k", auth: "a" } });
+  const sub = (userId: string) => get().db.insert(pushSubscriptions).values({ userId, endpoint: `https://fcm.googleapis.com/fcm/send/${userId}`, keys: { p256dh: "k", auth: "a" } });
   const send = (actor: Actor, audiences: Parameters<typeof sendMessage>[2]["audiences"], extra: Record<string, unknown> = {}) =>
     run((tx) => sendMessage(actor, tx, { audiences, subject: "Parking", body: "Use lot B on Friday.", ...extra }));
   const recipients = async (id: string) =>
@@ -63,7 +63,7 @@ describe("message center", () => {
     expect(await recipients(m.id)).toEqual([a.userId, b.userId].sort(byText));
     expect(m.recipientCount).toBe(2);
     await drain();
-    expect(push.sendNotification.mock.calls.map((c) => c[0].endpoint).sort(byText)).toEqual([`https://push.example.test/${a.userId}`, `https://push.example.test/${b.userId}`].sort(byText));
+    expect(push.sendNotification.mock.calls.map((c) => c[0].endpoint).sort(byText)).toEqual([`https://fcm.googleapis.com/fcm/send/${a.userId}`, `https://fcm.googleapis.com/fcm/send/${b.userId}`].sort(byText));
     const rows = await get().db.select().from(notifications).where(eq(notifications.type, "message.received"));
     expect(rows.filter((r) => r.link === `/messages/${m.id}`).map((r) => r.userId).sort(byText)).toEqual([a.userId, b.userId].sort(byText));
     expect(rows.find((r) => r.userId === a.userId)).toMatchObject({ title: "Parking", body: "Use lot B on Friday." });

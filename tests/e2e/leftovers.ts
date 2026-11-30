@@ -2,8 +2,9 @@
  * Windows only: cleaning up after an e2e server that did not stop. Windows has no SIGTERM, so when Playwright stops
  * the server there it ends the process outright and none of the server's stop handlers run; the embedded Postgres
  * (and sometimes Next) is left running, holding its port, and the next run fails with "webServer exited early".
- * So the server, before it starts, stops whatever still listens on its ports (only a postgres.exe or node.exe, never
- * another program) and deletes the data folder the earlier run recorded; and while it runs it also stops on 'exit',
+ * So the server, before it starts, stops what an earlier run left on its ports (a postgres.exe or node.exe started from
+ * this checkout or on the data folder that run recorded; any other process is left running and reported) and deletes
+ * that data folder; and while it runs it also stops on 'exit',
  * SIGBREAK and when its parent process is gone (see tests/e2e/server.ts). Linux and macOS never call this.
  */
 import { spawnSync } from "node:child_process";
@@ -34,12 +35,30 @@ function listeners(port: number): number[] {
   return [...pids];
 }
 
-/** Stops a leftover `image` (postgres.exe, node.exe) listening on `port`. Another program on the port is left alone. */
-function freePort(port: number, image: string): void {
+/** A process's command line, with forward slashes and in lower case, or "" when it cannot be read. */
+function commandLine(pid: number): string {
+  const out = spawnSync("powershell", ["-NoProfile", "-Command", `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`], {
+    encoding: "utf8",
+  }).stdout;
+  return (out ?? "").trim().replaceAll("\\", "/").toLowerCase();
+}
+
+const slashed = (path: string) => path.replaceAll("\\", "/").toLowerCase();
+
+/**
+ * Stops a leftover `image` (postgres.exe, node.exe) listening on `port`: one whose command line names this checkout or
+ * one of `marks` (the data folder an earlier run recorded). Any other process on the port is left running and reported.
+ */
+function freePort(port: number, image: string, marks: string[] = []): void {
   for (const pid of listeners(port)) {
-    if (imageName(pid) !== image) continue;
-    console.error(`e2e server: stopping a leftover ${image} (pid ${pid}) on port ${port}`);
-    killTree(pid);
+    const name = imageName(pid);
+    const cmd = commandLine(pid);
+    if (name === image && [ROOT, ...marks].some((m) => cmd.includes(slashed(m)))) {
+      console.error(`e2e server: stopping a leftover ${image} (pid ${pid}) on port ${port}`);
+      killTree(pid);
+    } else {
+      console.error(`e2e server: port ${port} is held by ${name ?? "a process"} (pid ${pid}) these tests did not start; leaving it running`);
+    }
   }
 }
 
@@ -48,13 +67,18 @@ const stateFile = (dbPort: number) => join(ROOT, ".local-preview", `e2e-server-$
 
 /** Stops what an earlier server left on these ports, and deletes the data folder it recorded. */
 export function stopLeftovers(ports: { db: number; app: number; nominatim: number }): void {
-  freePort(ports.db, "postgres.exe");
+  const file = stateFile(ports.db);
+  let dir: string | undefined;
+  try {
+    if (existsSync(file)) dir = (JSON.parse(readFileSync(file, "utf8")) as { dir?: string }).dir;
+  } catch (err) {
+    console.error(`e2e server: could not read the earlier run's record: ${String(err)}`);
+  }
+  freePort(ports.db, "postgres.exe", dir ? [dir] : []);
   freePort(ports.app, "node.exe");
   freePort(ports.nominatim, "node.exe");
-  const file = stateFile(ports.db);
   if (!existsSync(file)) return;
   try {
-    const { dir } = JSON.parse(readFileSync(file, "utf8")) as { dir?: string };
     // Retries: Windows keeps the files locked for a moment after the process ends.
     if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   } catch (err) {

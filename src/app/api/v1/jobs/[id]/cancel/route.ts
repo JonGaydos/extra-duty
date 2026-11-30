@@ -11,6 +11,8 @@ import { routes } from "@/lib/api/registry";
  */
 export const POST = apiHandler(routes["POST /jobs/{id}/cancel"], async ({ actor, params, body, run }) =>
   run((tx) =>
-    body.cause === "vendor" ? vendorCancelJob(actor, tx, params.id, body.reason) : cancelJob(actor, tx, params.id, body.reason, { applyLateCancelPay: body.applyLateCancelPay }),
+    body.cause === "vendor"
+      ? vendorCancelJob(actor, tx, params.id, body.reason, new Date(), { applyLateCancelPay: body.applyLateCancelPay })
+      : cancelJob(actor, tx, params.id, body.reason, { applyLateCancelPay: body.applyLateCancelPay }),
   ),
 );

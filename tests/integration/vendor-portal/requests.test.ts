@@ -794,6 +794,17 @@ describe("vendor portal", () => {
       expect((await assignmentRows(second.job.id)).map((r) => r.status)).toEqual(["late_canceled", "late_canceled"]);
     });
 
+    test("a coordinator recording the vendor's cancel of a locked detail can apply late cancellation pay", async () => {
+      const v = await holdVendor();
+      const plain = await jobFor(v.vendorId, 30, 2);
+      const paid = await jobFor(v.vendorId, 30, 2);
+      await place(v.vendorId);
+      await run((tx) => vendorCancelJob(fx.coord, tx, plain.job.id, "Vendor called it off"));
+      expect((await assignmentRows(plain.job.id)).map((r) => r.status)).toEqual(["canceled", "canceled"]);
+      await run((tx) => vendorCancelJob(fx.coord, tx, paid.job.id, "Vendor called it off", new Date(), { applyLateCancelPay: true }));
+      expect((await assignmentRows(paid.job.id)).map((r) => r.status)).toEqual(["late_canceled", "late_canceled"]);
+    });
+
     test("pay on a hold cancel comes from the detail's lock, never from the request: an unlocked detail pays nothing", async () => {
       const { job } = await signedUp(10, 1);
       await run((tx) => cancelJob(fx.coord, tx, job.id, "Vendor on payment hold", { applyLateCancelPay: true }));

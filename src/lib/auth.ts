@@ -159,15 +159,18 @@ function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthP
               const returned = ctx.context.returned;
               // A wrong password (or an unknown address) counts against the account from every address.
               if (email && isAPIError(returned) && returned.statusCode === 401) await takeAttempt(db, "password", email);
-              // The password was right (a code is needed, or a trusted device signed in).
-              if (email && !isAPIError(returned)) {
-                await clearAttempts(db, "password", email);
-                const ip = getIP(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options) ?? "unknown";
-                await clearAttempts(db, "password_ip", `${email}|${ip}`);
-              }
             }
             const created = ctx.context.newSession;
+            // No session yet: a right password that still needs the code keeps the failures, so the code stays
+            // required past the limit until the sign-in completes.
             if (!created) return;
+            // Signed in: forget the account's failures and this address's attempts.
+            const signedIn = normalizeEmail(created.user.email);
+            if (signedIn) {
+              await clearAttempts(db, "password", signedIn);
+              const ip = getIP(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options) ?? "unknown";
+              await clearAttempts(db, "password_ip", `${signedIn}|${ip}`);
+            }
             // A session here comes from a trusted device (sign-in), a code with "trust this device" ticked, or a
             // role that signs in without a code. Only the first two are trusted; anything else is a browser-session
             // cookie. A role without codes has no trusted devices, since no code step offers the choice.

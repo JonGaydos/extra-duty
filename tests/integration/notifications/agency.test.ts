@@ -36,7 +36,7 @@ describe("agency notification settings", () => {
 
   const person = async (role: "personnel" | "coordinator" | "admin" | "vendor" = "personnel") => {
     const u = await makeUser(get().db, role, `ag${++n}@example.test`);
-    await get().db.insert(pushSubscriptions).values({ userId: u.row.id, endpoint: `https://push.example.test/${u.row.id}`, keys: { p256dh: "k", auth: "a" } });
+    await get().db.insert(pushSubscriptions).values({ userId: u.row.id, endpoint: `https://fcm.googleapis.com/fcm/send/${u.row.id}`, keys: { p256dh: "k", auth: "a" } });
     return u;
   };
   const run = (e: Parameters<typeof emit>[1]) => get().db.transaction((tx) => emit(tx, e));
@@ -267,7 +267,7 @@ describe("agency notification settings", () => {
     expect((await queued()).get(deputy.row.id)).toBeUndefined();
     await drainNotifications();
     expect(mail.sent.filter((m) => m.to.includes(deputy.row.email))).toHaveLength(0);
-    expect(push.sendNotification).not.toHaveBeenCalledWith(expect.objectContaining({ endpoint: `https://push.example.test/${deputy.row.id}` }), expect.anything(), expect.anything());
+    expect(push.sendNotification).not.toHaveBeenCalledWith(expect.objectContaining({ endpoint: `https://fcm.googleapis.com/fcm/send/${deputy.row.id}` }), expect.anything(), expect.anything());
     // The deputy's own alert page offers nothing to switch for it, and the agency page shows it as off.
     expect((await get().db.transaction((tx) => agencyTurnedOff(tx, "personnel")))["user.suspended"]).toBeUndefined();
   });

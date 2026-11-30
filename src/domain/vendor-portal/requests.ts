@@ -23,6 +23,7 @@ import {
   cancelJobUnchecked,
   createJobInSeries,
   updateJobUnchecked,
+  type CancelOptions,
   type Job,
   type JobInput,
   type PositionInput,
@@ -485,8 +486,16 @@ export async function declineJobChange(actor: Actor, tx: Tx, requestId: string, 
  * The vendor, or a coordinator for it, cancels a detail. Vendors cancel until `vendorCancelUntilHours` before
  * the start; coordinators any time, after the start too (owner decision 2026-11-29). Inside `lateVendorCancelHours`
  * (or once the detail has started) every signed-up person is paid: their assignment becomes late_canceled.
+ * `applyLateCancelPay` is the staff choice on a detail locked by a payment hold (see cancelJob); it counts only from a coordinator or admin.
  */
-export async function vendorCancelJob(actor: Actor, tx: Tx, jobId: string, reason: string, now: Date = new Date()): Promise<Job> {
+export async function vendorCancelJob(
+  actor: Actor,
+  tx: Tx,
+  jobId: string,
+  reason: string,
+  now: Date = new Date(),
+  opts: Pick<CancelOptions, "applyLateCancelPay"> = {},
+): Promise<Job> {
   const job = await getJobRow(tx, jobId);
   authorizeJob(actor, job, "vendorJob.cancel");
   const why = reason?.trim();
@@ -496,7 +505,7 @@ export async function vendorCancelJob(actor: Actor, tx: Tx, jobId: string, reaso
     const r = vendorEditAllowed({ now, job: { startAt: job.startAt, signedUpCount: 0 }, change: "cancel", s: await getSettings(tx) });
     if (!r.allowed) throw violation("vendor.cancel", r.reason ?? "This detail cannot be canceled.");
   }
-  return cancelJobUnchecked(actor, tx, jobId, why, { byVendor: true, now });
+  return cancelJobUnchecked(actor, tx, jobId, why, { byVendor: true, now, applyLateCancelPay: opts.applyLateCancelPay });
 }
 
 /** Whether the detail was canceled once it had started: its pay is waived by an admin only (owner decision 2026-11-29). */

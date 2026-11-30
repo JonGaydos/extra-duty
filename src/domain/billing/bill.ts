@@ -2,6 +2,7 @@ import { and, eq, gt, inArray, lt, ne } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { assignments, invoiceEvents, invoices, jobPositions, jobs, paymentMethods, users, vendors } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
+import { lockUser } from "@/domain/assignments/signup";
 import { recordAudit } from "@/domain/audit/audit";
 import { assertCan } from "@/domain/auth/policy";
 import { applyResponsibility, closeIfPaidOnSpot, closeUnsentIfPaid, NO_VENDOR_PAID, vendorEvent } from "@/domain/billing/payments";
@@ -25,7 +26,12 @@ export type BillInput = {
   changeReason?: string;
   attachW9: boolean;
   paidOnSpot?: { methodId: string; reference?: string };
+  /** A typed time falls in the repeated hour when clocks fall back. A worked detail refuses it; a late cancellation ignores the times. */
+  ambiguousTime?: boolean;
 };
+
+const AMBIGUOUS_TIME =
+  "Times from 1:00 to 1:59 AM happen twice on the night clocks fall back. Enter 2:00 AM or later, or 12:59 AM or earlier, and say why in the reason.";
 
 export type BillResult = { invoice: Invoice; delivery: "sent_queued" | "held_for_review" | "ready_to_send" | "approved_unsent" };
 
@@ -71,6 +77,8 @@ async function billedTimes(tx: Tx, job: Job, input: BillInput, lateCancel: boole
   }
   const { startAt, endAt } = input;
   if (now.getTime() < job.endAt.getTime()) throw violation("not_ended", "You can bill after the detail ends.");
+  // The repeated hour has two meanings; refuse it rather than bill the wrong one.
+  if (input.ambiguousTime) throw new ValidationError(AMBIGUOUS_TIME);
   // A plain > is false for an invalid date too, so a bad time is refused as well.
   const endsAfterStart = endAt.getTime() > startAt.getTime();
   if (!endsAfterStart) throw new ValidationError("End must be after start");
@@ -296,6 +304,10 @@ export async function billAssignment(
   input: BillInput,
   now: Date = new Date(),
 ): Promise<BillResult> {
+  const [first] = await tx.select({ userId: assignments.userId }).from(assignments).where(eq(assignments.id, assignmentId));
+  if (!first) throw new NotFoundError("Assignment not found.");
+  // Person lock before the assignment row (the usual lock order), so one person's bills run one at a time and the overlap check sees the other.
+  await lockUser(tx, first.userId);
   const [row] = await tx
     .select({ a: assignments, job: jobs, vendor: vendors, differential: jobPositions.rateDifferentialCents })
     .from(assignments)

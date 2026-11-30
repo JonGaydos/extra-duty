@@ -164,20 +164,25 @@ Make a key pair, keep the secret key with `.env` and `app.env`, and leave only t
 The server can then encrypt backups but not read them. The secret key is needed only to restore.
 
 **Every night.** This script dumps the database and packs the files into a private temporary folder, encrypts both
-into one dated file, and removes the unencrypted copies:
+into one dated file, and removes the unencrypted copies. Each step must succeed before the next runs, and the dated
+file is replaced only once encryption has finished, so a failed run never leaves a partial backup in place of a good
+one:
 
     #!/bin/sh
     set -eu
     cd /opt/extra-duty
     out=/var/backups/extra-duty
+    day=$(date +%Y-%m-%d)
+    tmp="$out/.$day.tar.age.part"
     work=$(mktemp -d)
-    trap 'rm -rf "$work"' EXIT
+    trap 'rm -rf "$work"; rm -f "$tmp"' EXIT
     docker compose exec -T postgres pg_dump -U extra_duty_owner -d extra_duty --format=custom > "$work/extra_duty.dump"
     docker compose run --rm --no-deps --user 0 --entrypoint tar -v "$work:/backup" migrate \
       -C /data -czf /backup/files.tar.gz live
     mkdir -p "$out"
-    tar -C "$work" -cf - extra_duty.dump files.tar.gz \
-      | age -R /root/extra-duty-backup.pub > "$out/$(date +%Y-%m-%d).tar.age"
+    tar -C "$work" -cf "$work/backup.tar" extra_duty.dump files.tar.gz
+    age -R /root/extra-duty-backup.pub -o "$tmp" "$work/backup.tar"
+    mv "$tmp" "$out/$day.tar.age"
     chmod -R go-rwx "$out"
 
 Save it as `/opt/extra-duty/backup.sh`, make it executable (`chmod 700`), and run it nightly from root's crontab
@@ -239,8 +244,9 @@ you need the backup file and, from the password manager, `.env`, `app.env` and t
 
 1. Put `.env` and `app.env` back in `/opt/extra-duty` from the password manager (`chmod 600 .env app.env`). Their
    `FILE_MASTER_KEY` and `SECRETS_KEY` must be the ones in use when the backup was made.
-2. Put the backup's secret key back in `/root/extra-duty-backup.key` (`chmod 600`), and keep
-   `/root/extra-duty-backup.pub` for the nightly backups.
+2. Put the backup's secret key back in `/root/extra-duty-backup.key` (`chmod 600`). On a new machine, make the
+   public key the nightly backups need from it:
+   `sudo sh -c 'age-keygen -y /root/extra-duty-backup.key > /root/extra-duty-backup.pub'`.
 3. Decrypt the backup into a private temporary folder and restore from it:
 
        cd /opt/extra-duty

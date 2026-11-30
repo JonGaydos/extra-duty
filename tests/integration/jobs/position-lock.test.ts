@@ -43,8 +43,13 @@ describe("a headcount change and a sign-up at the same time", () => {
       (e: unknown) => e,
     );
     // The change waits on the job row instead of reading the seats around the sign-up in progress.
-    await waitForLockWaits(db);
-    release();
+    // Opens the gate and lets both transactions finish even if the wait fails, so no connection is left held.
+    try {
+      await waitForLockWaits(db);
+    } finally {
+      release();
+      await Promise.allSettled([signing, outcome]);
+    }
     await signing;
     expect(await outcome).toBeInstanceOf(ValidationError);
     expect(((await outcome) as ValidationError).message).toBe("A position cannot hold fewer spots than it has sign-ups.");

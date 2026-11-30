@@ -9,6 +9,7 @@ import { FormField, Input, Select } from "@/ui/components/FormField";
 import { Notice } from "@/ui/components/Notice";
 import { dollars } from "@/ui/components/PayLabel";
 import { billAction } from "../../../_personnel/actions";
+import { fromLocalInput } from "../../../_personnel/format";
 import { ActionStatus, useAction } from "../../../_personnel/use-action";
 
 const REASONS = ["Vendor asked me to stay", "Started late", "Ended early"];
@@ -39,11 +40,8 @@ type Props = {
   allowed: { start: string; end: string; minutes: number };
 };
 
-/** Parses "YYYY-MM-DDTHH:mm" as a plain wall clock (both sides use the same zone, so only the difference matters). */
-const wall = (v: string) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(v);
-  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : Number.NaN;
-};
+/** "YYYY-MM-DDTHH:mm" as an agency-time instant in milliseconds, as the server reads it, so a DST change counts. NaN when malformed. */
+const instant = (v: string) => fromLocalInput(v)?.getTime() ?? Number.NaN;
 const hm = (minutes: number) => {
   const rest = minutes % 60 ? ` ${minutes % 60} m` : "";
   return `${Math.floor(minutes / 60)} h${rest}`;
@@ -122,7 +120,7 @@ function MailingAddressNotice({ p }: Readonly<{ p: Readonly<Props> }>) {
 /** Whether the times start earlier or end later than the allowed times by more than the agency allowance. */
 function beyondAllowance(p: Readonly<Props>, start: string, end: string): boolean {
   const slack = p.allowed.minutes * 60_000;
-  return !p.lateCancel && (wall(start) < wall(p.allowed.start) - slack || wall(end) > wall(p.allowed.end) + slack);
+  return !p.lateCancel && (instant(start) < instant(p.allowed.start) - slack || instant(end) > instant(p.allowed.end) + slack);
 }
 
 /** Why the bill is held for review, in words, or null when it is sent without one. */
@@ -151,7 +149,7 @@ export function BillForm(p: Readonly<Props>) {
   const { run, busy, result } = useAction();
 
   const changed = !p.lateCancel && (start !== p.plannedStart || end !== p.plannedEnd);
-  const worked = p.lateCancel ? p.lateCancelMinutes : Math.round((wall(end) - wall(start)) / 60_000);
+  const worked = p.lateCancel ? p.lateCancelMinutes : Math.round((instant(end) - instant(start)) / 60_000);
   const valid = Number.isFinite(worked) && worked > 0;
   const billed = billedMinutes(p, worked, valid);
   const total = valid ? invoiceTotal(billed, p.rateCents) : 0;

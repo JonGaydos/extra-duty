@@ -38,7 +38,7 @@ describe("notification core", () => {
   const inbox = (userId: string) => get().db.select().from(notifications).where(eq(notifications.userId, userId));
   const jobs = async (queue: string) =>
     (await get().db.execute(sql`select state, start_after as "startAfter" from pgboss.job where name = ${queue}`)).rows as { state: string; startAfter: Date }[];
-  const sub = (userId: string, endpoint = `https://push.example.test/${userId}`) =>
+  const sub = (userId: string, endpoint = `https://fcm.googleapis.com/fcm/send/${userId}`) =>
     get().db.insert(pushSubscriptions).values({ userId, endpoint, keys: { p256dh: "k", auth: "a" } });
 
   beforeAll(async () => {
@@ -78,7 +78,7 @@ describe("notification core", () => {
     await run(ev([a.row.id, b.row.id]));
     await drain();
     expect(push.sendNotification).toHaveBeenCalledTimes(1);
-    expect(push.sendNotification.mock.calls[0][0].endpoint).toBe(`https://push.example.test/${a.row.id}`);
+    expect(push.sendNotification.mock.calls[0][0].endpoint).toBe(`https://fcm.googleapis.com/fcm/send/${a.row.id}`);
     // Each send gives up after a timeout instead of waiting on a slow push service.
     expect(push.sendNotification.mock.calls[0][2]).toEqual({ timeout: 10_000 });
   });
@@ -109,10 +109,10 @@ describe("notification core", () => {
 
   test("a 410 or 404 deletes the subscription; a 503 keeps it and retries only that device", async () => {
     const a = await person();
-    await sub(a.row.id, "https://push.example.test/gone");
-    await sub(a.row.id, "https://push.example.test/missing");
-    await sub(a.row.id, "https://push.example.test/flaky");
-    await sub(a.row.id, "https://push.example.test/fine");
+    await sub(a.row.id, "https://fcm.googleapis.com/fcm/send/gone");
+    await sub(a.row.id, "https://fcm.googleapis.com/fcm/send/missing");
+    await sub(a.row.id, "https://fcm.googleapis.com/fcm/send/flaky");
+    await sub(a.row.id, "https://fcm.googleapis.com/fcm/send/fine");
     let flakyUp = false;
     push.sendNotification.mockImplementation((s: { endpoint: string }) => {
       if (s.endpoint.endsWith("gone")) return Promise.reject(Object.assign(new Error("gone"), { statusCode: 410 }));
@@ -123,7 +123,7 @@ describe("notification core", () => {
     await run(ev([a.row.id]));
     await drain();
     const left = await get().db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, a.row.id));
-    expect(left.map((s) => s.endpoint).sort(byText)).toEqual(["https://push.example.test/fine", "https://push.example.test/flaky"]);
+    expect(left.map((s) => s.endpoint).sort(byText)).toEqual(["https://fcm.googleapis.com/fcm/send/fine", "https://fcm.googleapis.com/fcm/send/flaky"]);
     expect(await pushJobStates()).toEqual(["retry"]);
     expect(push.sendNotification).toHaveBeenCalledTimes(4);
 
@@ -131,7 +131,21 @@ describe("notification core", () => {
     flakyUp = true;
     await retryNow();
     await drain();
-    expect(push.sendNotification.mock.calls.map((c) => c[0].endpoint)).toEqual(["https://push.example.test/flaky"]);
+    expect(push.sendNotification.mock.calls.map((c) => c[0].endpoint)).toEqual(["https://fcm.googleapis.com/fcm/send/flaky"]);
+    expect(await pushJobStates()).toEqual(["completed"]);
+  });
+
+  test("a stored subscription on a host that is not a push service is deleted and never sent to", async () => {
+    const a = await person();
+    // Stored before the push host check existed.
+    await sub(a.row.id, "https://push.example.test/legacy");
+    await sub(a.row.id);
+    push.sendNotification.mockResolvedValue(undefined);
+    await run(ev([a.row.id]));
+    await drain();
+    expect(push.sendNotification.mock.calls.map((c) => c[0].endpoint)).toEqual([`https://fcm.googleapis.com/fcm/send/${a.row.id}`]);
+    const left = await get().db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, a.row.id));
+    expect(left.map((s) => s.endpoint)).toEqual([`https://fcm.googleapis.com/fcm/send/${a.row.id}`]);
     expect(await pushJobStates()).toEqual(["completed"]);
   });
 

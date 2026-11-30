@@ -125,16 +125,14 @@ export async function billAction(input: {
     const startAt = fromLocalInput(input.start);
     const endAt = fromLocalInput(input.end);
     if (!startAt || !endAt) throw new ValidationError("Enter the start and end you worked.");
-    // The repeated hour when clocks fall back has two meanings; refuse it rather than bill the wrong one.
-    if (localInputAmbiguous(input.start) || localInputAmbiguous(input.end)) {
-      throw new ValidationError("Times from 1:00 to 1:59 AM happen twice on the night clocks fall back. Enter 2:00 AM or later, or 12:59 AM or earlier, and say why in the reason.");
-    }
     const { delivery, invoice } = await billAssignment(actor, tx, input.assignmentId, {
       startAt,
       endAt,
       changeReason: input.reason,
       attachW9: input.attachW9,
       paidOnSpot: input.paidOnSpot ?? undefined,
+      // Refused for a worked detail only: a late cancellation bills the job's own times, which the form cannot change.
+      ambiguousTime: localInputAmbiguous(input.start) || localInputAmbiguous(input.end),
     });
     return { ok: true, message: billMessage(delivery, invoice.status) };
   });

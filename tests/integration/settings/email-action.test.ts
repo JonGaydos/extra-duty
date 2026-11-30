@@ -93,6 +93,7 @@ describe("saveEmailAction: the SMTP password belongs to its host", () => {
   });
 
   test("a new host removes the saved password unless a new one is typed, and says so", async () => {
+    expect(await save(form("mail.first.example", "first-secret"))).toMatchObject({ ok: true });
     expect(await save(form("mail.elsewhere.example"))).toEqual({ ok: true, message: "Email settings saved. The host changed, so the saved password was removed." });
     expect(await savedPassword()).toBe("");
     expect(await save(form("mail.agency.example", "relay-secret"))).toMatchObject({ ok: true });

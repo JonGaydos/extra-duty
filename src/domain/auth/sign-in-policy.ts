@@ -16,7 +16,8 @@ export const THROTTLE_WINDOW_MS = 15 * 60_000;
  * `password`: failed password checks for one email from every IP together, against guessing spread over many
  * addresses. Counted after the check and never a refusal, so nobody can lock the owner out: past the limit, the right
  * password always needs the emailed code (see applySignInCodeRule).
- * People who share an IP (an office) never count against each other. A success clears both.
+ * People who share an IP (an office) never count against each other. A completed sign-in (a session made, after the emailed code when one is needed)
+ * clears both; a right password that still needs the code clears neither.
  * `code_send`: emailed codes per user. `code_verify`: code checks per user, across codes and sign-ins.
  */
 const THROTTLE_LIMITS = { password_ip: 5, password: 10, code_send: 5, code_verify: 10 } as const;

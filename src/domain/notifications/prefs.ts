@@ -88,7 +88,8 @@ export async function subscribePush(actor: Actor, tx: Tx, subscription: PushSubs
       .where(eq(pushSubscriptions.userId, actor.userId))
       .orderBy(desc(pushSubscriptions.updatedAt), desc(pushSubscriptions.id))
   ).slice(MAX_PUSH_SUBSCRIPTIONS);
-  if (extra.length) await tx.delete(pushSubscriptions).where(inArray(pushSubscriptions.id, extra.map((s) => s.id)));
+  // Still the actor's: another person may have taken over one of these endpoints since the read.
+  if (extra.length) await tx.delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, actor.userId), inArray(pushSubscriptions.id, extra.map((s) => s.id))));
 }
 
 /** Marks the actor's own inbox rows read. Ids that are not theirs are ignored. */

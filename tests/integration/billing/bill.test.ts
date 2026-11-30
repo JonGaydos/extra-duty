@@ -172,6 +172,26 @@ describe("billing a detail", () => {
     expect(events.find((e) => e.event === "review_required")?.note).toBe(`The billed times overlap detail #${first.job.number}, also billed by this person.`);
   });
 
+  test("two overlapping bills of the same person at once: one goes out, the other sees it and goes to review", async () => {
+    const { db } = get();
+    const first = await mk();
+    const { job, positionId } = await fx.mkJob();
+    await db.update(jobs).set({ startAt: first.job.startAt, endAt: first.job.endAt }).where(eq(jobs.id, job.id));
+    const [second] = await db.insert(assignments).values({ jobId: job.id, jobPositionId: positionId, userId: first.person.userId, status: "signed_up" }).returning();
+    const results = await Promise.all([bill(first.person, first.a.id, input(first.job)), bill(first.person, second.id, input(first.job))]);
+    expect(results.map((r) => r.delivery).sort((x, y) => x.localeCompare(y))).toEqual(["held_for_review", "sent_queued"]);
+  });
+
+  test("a time in the repeated fall-back hour is refused for a worked detail; a late cancellation bills its own times", async () => {
+    const { a, job, person } = await mk();
+    const refused = bill(person, a.id, input(job, { ambiguousTime: true }));
+    await expect(refused).rejects.toThrow(/happen twice on the night clocks fall back/);
+    expect(await invoiceCount(a.id)).toBe(0);
+    const late = await mk({ status: "late_canceled" });
+    const r = await bill(late.person, late.a.id, input(late.job, { ambiguousTime: true }));
+    expect(r.invoice.kind).toBe("late_cancel");
+  });
+
   test("end before start throws", async () => {
     const { a, job, person } = await mk();
     await expect(bill(person, a.id, input(job, { endAt: job.startAt }))).rejects.toThrow(new ValidationError("End must be after start"));
