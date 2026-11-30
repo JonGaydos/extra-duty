@@ -30,7 +30,7 @@ const nextConfig = {
   // On every response: no other site may frame the app (one-click actions would be open to clickjacking), no
   // content sniffing, and only the origin (never the full URL) in the Referer to other sites. Map tile servers require
   // that origin, so the Referer is not dropped altogether. No camera, microphone or payment features; location only
-  // for this site. Pages get their full Content-Security-Policy, with a nonce per response, from src/middleware.ts
+  // for this site. Pages get their full Content-Security-Policy, with a nonce per response, from src/proxy.ts
   // (src/lib/csp.ts); this one covers everything else.
   // HSTS only when the request came over HTTPS (Caddy's HTTPS site says so in X-Forwarded-Proto), since a LAN
   // install serves plain HTTP. Browsers ignore HSTS on a plain HTTP response, so a forged header cannot pin a LAN site.
