@@ -7,7 +7,7 @@ import { describe, expect, test } from "vitest";
 /** next.config.mjs is plain JavaScript (no types), so it is loaded by path. */
 const loadConfig = async () => ((await import(pathToFileURL(resolve("next.config.mjs")).href)) as { default: NextConfig }).default;
 
-/** Anti-framing (clickjacking) and basic hardening headers on every response; HSTS only where HTTPS is certain. */
+/** Anti-framing (clickjacking) and basic hardening headers on every response; HSTS only over HTTPS. Page CSP: csp.test.ts. */
 describe("security headers", () => {
   test("next.config sends the anti-framing and hardening headers on every path", async () => {
     const rules = await (await loadConfig()).headers!();
@@ -18,8 +18,22 @@ describe("security headers", () => {
     expect(h["x-frame-options"]).toBe("DENY");
     expect(h["x-content-type-options"]).toBe("nosniff");
     expect(h["referrer-policy"]).toBe("strict-origin-when-cross-origin");
-    // The app is also served over plain HTTP on a LAN install, so HSTS never comes from the app.
+    expect(h["permissions-policy"]).toBe("camera=(), microphone=(), geolocation=(self), payment=()");
+    // The app is also served over plain HTTP on a LAN install, so HSTS is not on every response.
     expect(h["strict-transport-security"]).toBeUndefined();
+  });
+
+  test("no X-Powered-By header", async () => {
+    expect((await loadConfig()).poweredByHeader).toBe(false);
+  });
+
+  test("HSTS comes only with a request that arrived over HTTPS, with the same value as Caddy's", async () => {
+    const rules = await (await loadConfig()).headers!();
+    const { HSTS } = (await import(pathToFileURL(resolve("next.config.mjs")).href)) as { HSTS: string };
+    expect(HSTS).toBe("max-age=31536000; includeSubDomains");
+    const hsts = rules.filter((r) => r.headers.some((x) => x.key.toLowerCase() === "strict-transport-security"));
+    expect(hsts).toEqual([{ source: "/:path*", has: [{ type: "header", key: "x-forwarded-proto", value: "https" }], headers: [{ key: "Strict-Transport-Security", value: HSTS }] }]);
+    expect(await readFile("docker/caddy/Caddyfile.https", "utf8")).toContain(`Strict-Transport-Security "${HSTS}"`);
   });
 
   test("the W-9 file keeps its own sandboxing policy: a later rule wins over the site-wide one, the same as the route's", async () => {
@@ -37,7 +51,7 @@ describe("security headers", () => {
     }
   });
 
-  test("HSTS is sent by the HTTPS Caddy site only, never on the plain-LAN config or the HTTP redirect", async () => {
+  test("Caddy sends HSTS on its HTTPS site only, never on the plain-LAN config or the HTTP redirect", async () => {
     const https = await readFile("docker/caddy/Caddyfile.https", "utf8");
     const lan = await readFile("docker/caddy/Caddyfile.lan", "utf8");
     const site = https.slice(https.indexOf("{$SITE_DOMAIN} {"), https.indexOf("http:// {"));

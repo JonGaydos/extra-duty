@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { withTx } from "@/ui/shell/request";
@@ -42,6 +42,8 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   // Coordinators and admins switch from the top bar while live; in training the banner takes them back.
   const canSwitch = !training && (userRole === "coordinator" || userRole === "admin") && trainingConfigured();
   const cookieTheme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+  // The page's script nonce (src/middleware.ts), for the one inline script.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   const nav = navFor(actor.role, { outbox: (mode === "training" || appEnvFromProcess() === "staging") && canOpenOutbox(actor, mode), manager: isVendorManager(actor) });
   const staff = actor.role === "coordinator" || actor.role === "admin";
   const { unreadAlerts, settings, logo, acks } = await withTx(async (tx) => ({
@@ -60,7 +62,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
     <MapsPreferenceProvider initial={profile.mapsApp}>
       <MapConfigProvider value={mapConfig}>
         <div data-shell="app" className="relative flex flex-col max-md:h-dvh max-md:overflow-hidden">
-          {profile.themePreference !== cookieTheme ? <ThemeSync theme={profile.themePreference} /> : null}
+          {profile.themePreference !== cookieTheme ? <ThemeSync theme={profile.themePreference} nonce={nonce} /> : null}
           <a
             href="#main"
             className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2.5 focus:font-semibold focus:shadow-float"

@@ -3,7 +3,7 @@
 	encode zstd gzip
 
 	# HTTPS only: browsers then refuse plain HTTP for this domain for a year. Never in Caddyfile.lan.
-	header Strict-Transport-Security "max-age=31536000"
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 
 	reverse_proxy web:3000 {
 		# The one client address the app believes (web trusts this header only from Caddy's network).
