@@ -130,7 +130,9 @@ emailed. Save your email server once from the command line, then use "Forgot pas
       -e SETUP_SMTP_PASSWORD='the-mail-password' \
       migrate
 
-(Add `-e SETUP_SMTP_SECURE=true` for a server on port 465.) The password is stored encrypted. The command works
+(Add `-e SETUP_SMTP_SECURE=true` for a server on port 465.) On any other port the server must offer STARTTLS: mail
+is not sent over a connection that stays unencrypted, except to a server on the same machine (localhost or
+127.0.0.1). The password is stored encrypted. The command works
 only while no email server is saved; after that, change the email server in the app. If you must replace it from
 the command line (for example, nobody can sign in because the mail server changed), add `--replace` at the end. A
 replacement is recorded in the audit log and every admin is told in the app and by email. Then:

@@ -9,7 +9,7 @@ import type { Actor, Role } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { createInvite } from "../auth/invites";
 import { assertCan } from "../auth/policy";
-import { normalizeEmail, revokeResetTokens } from "../auth/sign-in-policy";
+import { forgetTrustedDevices, normalizeEmail, revokeResetTokens } from "../auth/sign-in-policy";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { cleanChangedPhone, cleanPhone } from "../phone";
 import { parseLastDay, signupsAfter, unbilledWork, unpaidInvoices, type DepartureChecklist, type DepartureInvoice, type DepartureSignup, type DepartureUnbilled } from "./departure";
@@ -190,7 +190,7 @@ export async function departureChecklist(actor: Actor, tx: Tx, id: string, lastD
  * all history stay. Their sign-ups on details after the last day that have not started yet are removed one by one through the usual removal
  * path, so a backup is offered the spot or it reopens; nobody is told why, and the person gets no alert. Unbilled
  * work and unpaid invoices are left as they are and returned for staff to follow up. Calendar feeds, API keys,
- * sign-in sessions and reset links end and stay ended.
+ * sign-in sessions, reset links and trusted devices end and stay ended.
  */
 export async function deactivateUser(actor: Actor, tx: Tx, id: string, input: DeactivateInput, now: Date = new Date()): Promise<DeactivationResult> {
   const { reason, last, before } = await checkDeparture(actor, tx, id, input, now);
@@ -208,8 +208,9 @@ export async function deactivateUser(actor: Actor, tx: Tx, id: string, input: De
   // Sequential: audit writes in this transaction.
   for (const k of keys) await recordAudit(tx, { actor, action: "api_key.revoke", entityType: "api_key", entityId: k.id, after: { name: k.name, prefix: k.prefix, revokedAt: now }, reason: "Account deactivated" });
   await tx.update(sessions).set({ expiresAt: now }).where(and(eq(sessions.userId, id), gt(sessions.expiresAt, now)));
-  // Reset links already emailed stop working.
+  // Reset links already emailed stop working, and no device stays trusted (a reactivated account enters a code).
   await revokeResetTokens(tx, id);
+  await forgetTrustedDevices(tx, id);
 
   await lockUser(tx, id);
   const removed = await signupsAfter(tx, id, last.after, now);

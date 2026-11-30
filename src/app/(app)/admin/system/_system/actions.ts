@@ -5,7 +5,7 @@ import type { Tx } from "@/db/client";
 import { requestContext, runInRequest, withTx } from "@/ui/shell/request";
 import type { Actor } from "@/domain/actor";
 import { ValidationError } from "@/domain/errors";
-import { agencySettingsSchema, getSettings, updateSettings } from "@/domain/settings/settings";
+import { agencySettingsSchema, getSettings, smtpHostChanged, updateSettings } from "@/domain/settings/settings";
 import { sendTestEmail } from "@/domain/settings/test-email";
 import { act, actOutsideTx, type ActionResult } from "../../../_personnel/result";
 import { GROUPS, type GroupValues } from "../../_admin/settings-groups";
@@ -29,7 +29,15 @@ export async function saveSecurityGroupAction(slug: string, values: GroupValues)
   });
 }
 
-export type SignInCodes = { coordinator: boolean; personnel: boolean; vendor: boolean };
+/** The map tile address and attribution, on the Map page. Admins only: they decide what every map loads and shows. */
+export async function saveMapTilesAction(slug: string, values: GroupValues): Promise<ActionResult> {
+  return systemAct((actor, tx) => {
+    if (slug !== "map-tiles") throw new ValidationError("Unknown settings group.");
+    return saveGroup(actor, tx, GROUPS["map-tiles"], values);
+  });
+}
+
+export type SignInCodes ={ coordinator: boolean; personnel: boolean; vendor: boolean };
 
 /** "Require emailed sign-in codes" per role. Admins are not in the form: they always need a code. Audited. */
 export async function saveSignInCodesAction(codes: SignInCodes): Promise<ActionResult> {
@@ -51,7 +59,7 @@ export type EmailForm = {
   port: string;
   secure: boolean;
   user: string;
-  /** Blank keeps the saved secret. */
+  /** Blank keeps the saved secret, unless the host changed (then the saved password is removed). */
   password: string;
   clearPassword: boolean;
   apiKey: string;
@@ -80,6 +88,8 @@ export async function saveEmailAction(f: EmailForm): Promise<ActionResult> {
     if ((f.fromName ?? "").trim().length > 100 || /["<>]/.test(f.fromName ?? "")) fields.fromName = "Enter a name of 100 characters or fewer, without quotes or angle brackets.";
     if (Object.keys(fields).length) return { ok: false, error: "Check the highlighted fields. Nothing was saved.", fields };
     const current = (await getSettings(tx)).email;
+    // A new host never gets the old server's password: the save removes it unless a new one is typed.
+    const dropped = !f.clearPassword && !f.password && !!current.smtp.passwordEnc && smtpHostChanged(current.smtp.host, f.host);
     await updateSettings(actor, tx, {
       email: {
         provider: f.provider as (typeof PROVIDERS)[number],
@@ -96,7 +106,7 @@ export async function saveEmailAction(f: EmailForm): Promise<ActionResult> {
         ...secretPatch("apiKey", f.clearApiKey, f.apiKey.trim()),
       },
     });
-    return { ok: true, message: "Email settings saved." };
+    return { ok: true, message: dropped ?"Email settings saved. The host changed, so the saved password was removed." : "Email settings saved." };
   });
 }
 

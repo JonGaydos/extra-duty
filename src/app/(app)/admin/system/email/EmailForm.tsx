@@ -19,6 +19,12 @@ function secretHint(set: boolean, name: string) {
   return set ? `${name} is set. Leave blank to keep it.` : `${name} is not set.`;
 }
 
+/** The saved password goes only to the server it was entered for, so a new host needs it typed again. */
+function passwordHint(set: boolean, savedHost: string, host: string) {
+  if (set && host.trim().toLowerCase() !== savedHost.trim().toLowerCase()) return "The host changed, so saving removes the saved password. Enter the new server's password, or leave it blank if it needs none.";
+  return `${secretHint(set, "Password")}${set ? " Changing the host removes it." : ""}`;
+}
+
 export function EmailSettingsForm({ initial, secrets }: Readonly<{ initial: Omit<Fields, "password" | "apiKey" | "clearPassword" | "clearApiKey">; secrets: SecretState }>) {
   const [v, setV] = useState<Fields>({ ...initial, password: "", apiKey: "", clearPassword: false, clearApiKey: false });
   const { run, busy, error } = useCoordAction();
@@ -66,7 +72,7 @@ export function EmailSettingsForm({ initial, secrets }: Readonly<{ initial: Omit
               <Input value={v.user} onChange={set("user")} maxLength={320} autoComplete="off" spellCheck={false} />
             </FormField>
             <div className="flex flex-col gap-1">
-              <FormField label="Password" hint={secretHint(secrets.passwordSet, "Password")}>
+              <FormField label="Password" hint={passwordHint(secrets.passwordSet, initial.host, v.host)}>
                 <Input type="password" value={v.password} onChange={set("password")} autoComplete="new-password" disabled={v.clearPassword} />
               </FormField>
               {secrets.passwordSet ? <Check label="Remove the saved password" checked={v.clearPassword} onChange={(clearPassword) => setV({ ...v, clearPassword, password: "" })} /> : null}

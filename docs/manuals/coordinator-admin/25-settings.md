@@ -29,6 +29,8 @@ If Google cannot be used (no browser key, a key Google refuses, or a key saved b
 
 With Google, the addresses people check and the maps they open go to Google.
 
+Under **Map tiles**, admins set the **Tile address** OpenStreetMap maps load (an https address with {z}, {x} and {y} in it) and the **Attribution**, the credit shown on every map. The attribution always shows as plain text. Coordinators see both but cannot change them.
+
 ## Detail reminders
 
 **Management**, **Reminders and locks**, **Remind assigned people before a detail starts** sets when the people on a detail are reminded: any of 72, 48, 24 and 2 hours before the start (72 and 24 by default). Clear every box for no reminders. Each reminder goes by email and push, following the agency's switches for **Detail reminder** under **Notifications** and each person's own choices, and always to the in-app inbox.

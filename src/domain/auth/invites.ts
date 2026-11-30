@@ -15,9 +15,19 @@ import { trimTrailingSlashes } from "@/lib/text";
 const INVITE_VALID_DAYS = 7;
 const MAX_PASSWORD_LENGTH = 128;
 const INVALID_INVITE = "This invite link is not valid. It may have expired or already been used. Ask a coordinator for a new invite.";
+const HAS_PASSWORD = "This account already has a password. Sign in, or choose Forgot password? on the Sign in page.";
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
+}
+
+/** Whether the account has set a password (by an invite or a reset link). An invite never replaces one. */
+async function hasPassword(tx: Tx, userId: string): Promise<boolean> {
+  const [acct] = await tx
+    .select({ password: accounts.password })
+    .from(accounts)
+    .where(and(eq(accounts.userId, userId), eq(accounts.providerId, "credential")));
+  return !!acct?.password;
 }
 
 export function appUrl(): string {
@@ -38,6 +48,7 @@ export async function createInvite(actor: Actor, tx: Tx, userId: string, tag?: {
   if (!user) throw new NotFoundError("User not found.");
   if (user.role === "admin" && actor.role !== "admin") throw new ForbiddenError("Only admins can manage admin accounts.");
   if (!user.active) throw new ValidationError("This account is deactivated.");
+  if (await hasPassword(tx, userId)) throw new ValidationError("This person has already set a password, so there is no invite to send. Send a password reset instead.");
 
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + INVITE_VALID_DAYS * 86_400_000);
@@ -58,7 +69,10 @@ export async function createInvite(actor: Actor, tx: Tx, userId: string, tag?: {
   await queueEmail(tx, { ...msg, auth: true });
 }
 
-/** Sets the invited user's password and marks the invite used. Reused, expired or unknown tokens are refused. */
+/**
+ * Sets the invited user's password and marks the invite used. Reused, expired or unknown tokens are refused, and so is
+ * an invite for an account that already has a password, so an old link can never take over a set-up account.
+ */
 export async function acceptInvite(token: string, password: string): Promise<void> {
   if (typeof token !== "string" || !token) throw new ValidationError(INVALID_INVITE);
   if (typeof password !== "string") throw new ValidationError("Enter a password.");
@@ -74,6 +88,7 @@ export async function acceptInvite(token: string, password: string): Promise<voi
 
     const [user] = await tx.select({ active: users.active }).from(users).where(eq(users.id, invite.userId));
     if (!user?.active) throw new ValidationError("This account is deactivated.");
+    if (await hasPassword(tx, invite.userId)) throw new ValidationError(HAS_PASSWORD);
 
     const { security } = await getSettings(tx);
     if (password.length < security.passwordMinLength) {

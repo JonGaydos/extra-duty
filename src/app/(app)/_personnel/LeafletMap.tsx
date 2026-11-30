@@ -3,6 +3,7 @@
 import "leaflet/dist/leaflet.css";
 import { useEffect, useRef } from "react";
 import type { Map as LeafletMapType } from "leaflet";
+import { attributionHtml } from "@/ui/components/map-attribution";
 import { guardWheelZoom, markZoom, useWheelHint, WheelHint } from "@/ui/components/wheel-zoom";
 
 export type MapPin = { id: string; lat: number; lng: number; label: string; name: string; tone?: "pay" | "safety" | "plain" };
@@ -57,7 +58,7 @@ export function LeafletMap({
       markZoom(m, box.current);
       // Only the agency's attribution from settings (the tile provider's credit); no library badge.
       m.attributionControl.setPrefix(false);
-      L.tileLayer(tileUrl, { attribution, maxZoom: 19 }).addTo(m);
+      L.tileLayer(tileUrl, { attribution: attributionHtml(attribution), maxZoom: 19 }).addTo(m);
       // Pins at the same place stack upward instead of hiding each other.
       const seen = new Map<string, number>();
       const markers = pins.map((p) => {

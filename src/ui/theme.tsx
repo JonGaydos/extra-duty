@@ -10,8 +10,10 @@ export { ThemeToggle } from "./theme-toggle";
  * phone, or a change made elsewhere). The inline script runs while the page
  * parses, before the shell paints, and rewrites the cookie so the server
  * renders the right theme from then on. The browser chrome color follows.
+ * `nonce` is the page's script nonce (src/middleware.ts): without it the
+ * Content-Security-Policy stops the script.
  */
-export function ThemeSync({ theme }: Readonly<{ theme: ThemePreference }>) {
+export function ThemeSync({ theme, nonce }: Readonly<{ theme: ThemePreference; nonce?: string }>) {
   const set = theme ? `d.setAttribute("data-theme",${JSON.stringify(theme)})` : `d.removeAttribute("data-theme")`;
   const color = theme
     ? `function(){return ${JSON.stringify(THEME_COLOR[theme])}}`
@@ -20,5 +22,5 @@ export function ThemeSync({ theme }: Readonly<{ theme: ThemePreference }>) {
     `(function(){var d=document.documentElement,c=${color};${set};` +
     `document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.content=c(m)});` +
     `document.cookie=${JSON.stringify(themeCookie(theme))}})()`;
-  return <script dangerouslySetInnerHTML={{ __html: js }} />;
+  return <script nonce={nonce} dangerouslySetInnerHTML={{ __html: js }} />;
 }

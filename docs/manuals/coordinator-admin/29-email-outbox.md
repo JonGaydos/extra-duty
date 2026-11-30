@@ -8,3 +8,5 @@ In training mode, and on the staging site, Signal 90 keeps email instead of send
    ![The Outbox](../images/coordinator-admin/29-email-outbox-1-desktop.webp)
 
 Nothing in the Outbox was sent to anyone. On the live site, the Outbox is not shown and email is sent normally.
+
+On the staging site only admins see the Outbox, because it also holds everyone's sign-in codes, password reset links and invites. In training mode, coordinators and admins both see it.
