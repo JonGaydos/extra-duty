@@ -22,14 +22,15 @@ export function PdfViewer({
   docName = "the W-9",
 }: Readonly<{ src: string; title: string; fallback?: React.ReactNode; className?: string; /** What the PDF is, in the loading and failure lines ("the W-9", "the invoice"). */ docName?: string }>) {
   const box = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<State>({ status: "loading" });
+  // The outcome of drawing one file; a new src or title is loading until its own outcome arrives.
+  const [drawn, setDrawn] = useState<{ src: string; title: string; state: State } | null>(null);
+  const state: State = drawn?.src === src && drawn.title === title ? drawn.state : { status: "loading" };
 
   useEffect(() => {
     let alive = true;
     let destroy = () => {};
     // Closing the viewer stops a download still on its way.
     const abort = new AbortController();
-    setState({ status: "loading" });
     void (async () => {
       try {
         const pdfjs = await import("pdfjs-dist");
@@ -64,9 +65,9 @@ export function PdfViewer({
           holder.append(canvas);
           await page.render({ canvas, canvasContext: canvas.getContext("2d")!, viewport }).promise;
         }
-        if (alive) setState({ status: "ready", pages: doc.numPages });
+        if (alive) setDrawn({ src, title, state: { status: "ready", pages: doc.numPages } });
       } catch {
-        if (alive) setState({ status: "failed" });
+        if (alive) setDrawn({ src, title, state: { status: "failed" } });
       }
     })();
     return () => {

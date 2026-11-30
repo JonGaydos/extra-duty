@@ -1,7 +1,7 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Map as LeafletMap, Marker } from "leaflet";
 import type { MapConfig } from "./MapConfig";
 import { attributionHtml } from "./map-attribution";
@@ -22,7 +22,9 @@ export function PinPicker({ config, point, onMove, label }: Readonly<{ config: M
   const map = useRef<LeafletMap | null>(null);
   const marker = useRef<Marker | null>(null);
   const move = useRef(onMove);
-  move.current = onMove;
+  useLayoutEffect(() => {
+    move.current = onMove;
+  });
   const lat = point?.lat ?? null;
   const lng = point?.lng ?? null;
   const hasPoint = lat !== null && lng !== null;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FormField, Input, Select } from "@/ui/components/FormField";
 import { Notice } from "@/ui/components/Notice";
 import { Icon } from "@/ui/icons";
@@ -174,17 +174,22 @@ export function DatesStep({
   const [range, setRange] = useState({ from: "", to: "", weekdays: [] as number[] });
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [repeat, setRepeat] = useState<Repeat>({ start: "", kind: "weekly", every: "1", weekdays: [], endKind: "count", count: "4", until: "" });
-  const [error, setError] = useState<string | null>(null);
+  // An error belongs to the choices that caused it; any change clears it.
+  const choices = useMemo(() => ({ mode, one, range, picked, repeat, minDate, expand }), [mode, one, range, picked, repeat, minDate, expand]);
+  const [failed, setFailed] = useState<{ choices: typeof choices; error: string } | null>(null);
+  const error = failed?.choices === choices ? failed.error : null;
   const tabs = TABS.filter((t) => modes.includes(t.key));
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const baseId = useId();
   const sent = useRef(onDates);
-  sent.current = onDates;
+  useLayoutEffect(() => {
+    sent.current = onDates;
+  });
 
   useEffect(() => {
+    const { mode, one, range, picked, repeat, minDate, expand } = choices;
     let live = true;
     const done = (d: string[]) => live && sent.current(minDate ? d.filter((x) => x >= minDate) : d);
-    setError(null);
     if (mode === "one") {
       done(/^\d{4}-\d{2}-\d{2}$/.test(one) ? [one] : []);
       return;
@@ -205,12 +210,12 @@ export function DatesStep({
         if (!live) return;
         if (r.ok) done(JSON.parse(r.value ?? "[]"));
         else {
-          setError(r.error);
+          setFailed({ choices, error: r.error });
           done([]);
         }
       } catch {
         if (!live) return;
-        setError("Could not work out the dates. Check your connection and try again.");
+        setFailed({ choices, error: "Could not work out the dates. Check your connection and try again." });
         // A failed expansion never leaves the last list in place.
         done([]);
       }
@@ -219,7 +224,7 @@ export function DatesStep({
       live = false;
       clearTimeout(timer);
     };
-  }, [mode, one, range, picked, repeat, minDate, expand]);
+  }, [choices]);
 
   const onKey = (e: React.KeyboardEvent, i: number) => {
     const next = tabTarget(e.key, i, tabs.length - 1);

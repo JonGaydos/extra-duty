@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { addressDecision, withUnit } from "@/lib/address-match";
 import { Button } from "./Button";
 import { Chip } from "./Chip";
@@ -273,6 +273,7 @@ function SuggestionList({ id, label, items, active, onPick }: Readonly<{ id: str
 }
 
 const autoCompleteFor = (suggesting: boolean) => (suggesting ? "off" : "street-address");
+const noSubscribe = () => () => {};
 
 /** The single-line address input, with Google's suggestions under it when they are on. */
 function SuggestingInput({
@@ -342,12 +343,14 @@ export function AddressField({
   const listId = `${id}-suggestions`;
   const checked = useRef(value.address.trim());
   const latest = useRef(value);
-  latest.current = value;
   // The lookup answers after other fields may have changed: always report through the newest onChange.
   const report = useRef(onChange);
-  report.current = onChange;
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  useLayoutEffect(() => {
+    latest.current = value;
+    report.current = onChange;
+  });
+  // False on the server and while the page hydrates, so the pin map is drawn only in the browser.
+  const mounted = useSyncExternalStore(noSubscribe, () => true, () => false);
 
   // The browser refuses the form's submit at this field while the address waits for an answer.
   const field = useRef<HTMLInputElement & HTMLTextAreaElement>(null);

@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/ui/components/Button";
 import { Notice } from "@/ui/components/Notice";
 import { acknowledgeMessageAction, remindAckAction } from "../../_personnel/actions";
 import { ActionStatus, useAction } from "../../_personnel/use-action";
+
+const noSubscribe = () => () => {};
+const canObserve = () => typeof IntersectionObserver !== "undefined";
 
 /**
  * The end of a message that requires acknowledgement. "I have read and understand" stays disabled until this marker,
@@ -13,20 +16,19 @@ import { ActionStatus, useAction } from "../../_personnel/use-action";
  */
 export function AckPanel({ id, acknowledgedText, due }: Readonly<{ id: string; acknowledgedText: string | null; due: string | null }>) {
   const end = useRef<HTMLDivElement>(null);
-  const [reachedEnd, setReachedEnd] = useState(false);
+  const [seenEnd, setSeenEnd] = useState(false);
+  // A browser that cannot tell when the marker is on screen counts it as reached.
+  const observable = useSyncExternalStore(noSubscribe, canObserve, () => true);
+  const reachedEnd = seenEnd || !observable;
   const { run, busy, result } = useAction();
 
   useEffect(() => {
     if (acknowledgedText || reachedEnd) return;
     const el = end.current;
     if (!el) return;
-    if (typeof IntersectionObserver === "undefined") {
-      setReachedEnd(true);
-      return;
-    }
     const seen = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) {
-        setReachedEnd(true);
+        setSeenEnd(true);
         seen.disconnect();
       }
     });
