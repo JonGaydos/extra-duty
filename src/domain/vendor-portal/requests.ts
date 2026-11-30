@@ -38,6 +38,7 @@ import { AGENCY_TZ, agencyDayKey } from "../time/agency-time";
 import type { Cents } from "../types";
 import { addVendorContact, type VendorContactInput } from "../vendors/contacts";
 import { addLocation, cleanUrl, type LocationInput } from "../vendors/vendors";
+import { lockJob } from "../assignments/signup";
 import { isJobLocked } from "./holds";
 import { VENDOR_FILLED, vendorEditAllowed, type VendorChange } from "./rules";
 import { jobHref } from "@/domain/links";
@@ -496,7 +497,8 @@ export async function vendorCancelJob(
   now: Date = new Date(),
   opts: Pick<CancelOptions, "applyLateCancelPay"> = {},
 ): Promise<Job> {
-  const job = await getJobRow(tx, jobId);
+  // The job row lock, so the state and start that admit the cancel are the ones cancelJobUnchecked then reads.
+  const job = await lockJob(tx, jobId);
   authorizeJob(actor, job, "vendorJob.cancel");
   const why = reason?.trim();
   if (!why) throw new ValidationError("A cancellation reason is required.");
@@ -519,7 +521,8 @@ export async function waiveLateCancelPay(actor: Actor, tx: Tx, jobId: string, re
   assertCan(actor, "lateCancel.waive");
   const why = reason?.trim();
   if (!why) throw new ValidationError("A reason is required to waive late cancellation pay.");
-  const job = await getJobRow(tx, jobId);
+  // The job row lock: the cancel time that decides who may waive cannot change under a reactivation and a new cancel.
+  const job = await lockJob(tx, jobId);
   if (job.state !== "canceled") throw new ValidationError("Only a canceled detail has late cancellation pay.");
   if (canceledAfterStart(job) && actor.role !== "admin") throw new ForbiddenError("Only an admin can waive the pay for a detail canceled after it started.");
   const waived = await tx

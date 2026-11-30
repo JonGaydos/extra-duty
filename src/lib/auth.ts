@@ -17,9 +17,9 @@ import {
   completePasswordReset,
   allowResetEmail,
   applySignInCodeRule,
+  countPasswordFailure,
   dropResetTokenOfInactive,
   mayGetSignInCode,
-  limitReached,
   normalizeEmail,
   recordSignIn,
   signInCodeRequired,
@@ -136,7 +136,7 @@ function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthP
               const ip = getIP(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options) ?? "unknown";
               const perIp = await takeAttempt(db, "password_ip", `${email}|${ip}`);
               if (!perIp.ok) throw throttleError("password_ip", perIp.retryAfterMs);
-              await applySignInCodeRule(db, email, security.signInCodes, await limitReached(db, "password", email));
+              await applySignInCodeRule(db, email, security.signInCodes);
               return;
             }
             const kind: ThrottleKind = ctx.path === "/two-factor/send-otp" ? "code_send" : "code_verify";
@@ -158,7 +158,7 @@ function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthP
               const email = normalizeEmail(ctx.body?.email);
               const returned = ctx.context.returned;
               // A wrong password (or an unknown address) counts against the account from every address.
-              if (email && isAPIError(returned) && returned.statusCode === 401) await takeAttempt(db, "password", email);
+              if (email && isAPIError(returned) && returned.statusCode === 401) await countPasswordFailure(db, email);
             }
             const created = ctx.context.newSession;
             // No session yet: a right password that still needs the code keeps the failures, so the code stays

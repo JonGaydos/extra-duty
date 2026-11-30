@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test, vi } from "vitest";
-import { and, eq, like } from "drizzle-orm";
+import { and, eq, like, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -12,13 +12,14 @@ import { acceptInvite, createInvite } from "@/domain/auth/invites";
 import { deactivateUser, reactivateUser } from "@/domain/users/users";
 import { getActor, requireActor } from "@/domain/auth/session";
 import { ForbiddenError, UnauthenticatedError, ValidationError } from "@/domain/errors";
-import { pruneThrottle, THROTTLE_WINDOW_MS } from "@/domain/auth/sign-in-policy";
+import { applySignInCodeRule, countPasswordFailure, pruneThrottle, THROTTLE_WINDOW_MS } from "@/domain/auth/sign-in-policy";
 import { DEFAULT_SETTINGS } from "@/domain/settings/defaults";
 import { updateSettings } from "@/domain/settings/settings";
 import { createAuth, getAuth, sendSignInCode, type Auth } from "@/lib/auth";
 import { getEmailSender, setEmailSender } from "@/lib/email/sender";
 import { createMemorySender, type OutgoingEmail } from "@/lib/email/types";
 import { useEmailQueue } from "../../setup/email-queue";
+import { waitForLockWaits } from "../../setup/lock-wait";
 import SignInPage from "@/app/(auth)/sign-in/page";
 import { TwoFactorForm } from "@/app/(auth)/two-factor/two-factor-form";
 import { GET as listJobsRoute } from "@/app/api/v1/jobs/route";
@@ -876,6 +877,64 @@ describe("authentication", () => {
       const ok = await http("/sign-in/email", { email, password: PASSWORD }, "10.3.0.99");
       expect(ok.status).toBe(200);
       expect(((await ok.json()) as { twoFactorRedirect?: boolean }).twoFactorRedirect).toBe(true);
+    });
+    test("parallel password checks for one email from one IP: five are checked, the rest refused", async () => {
+      const email = "rl-burst@example.test";
+      await makeUser(email);
+      const results = await Promise.all(Array.from({ length: 20 }, () => http("/sign-in/email", { email, password: "wrong password 123" }, "10.3.1.1")));
+      const statuses = results.map((r) => r.status);
+      expect(statuses.filter((s) => s === 401)).toHaveLength(5);
+      expect(statuses.filter((s) => s === 429)).toHaveLength(15);
+      const perIp = await get().db.select().from(authThrottle).where(and(eq(authThrottle.kind, "password_ip"), eq(authThrottle.key, `${email}|10.3.1.1`)));
+      expect(perIp).toHaveLength(5);
+    });
+
+    test("the code-step decision waits for a failure being counted, so it reads the tenth failure", async () => {
+      const { db } = get();
+      const email = "rl-race@example.test";
+      await makeUser(email);
+      const codesOff = { ...DEFAULT_SETTINGS.security.signInCodes, personnel: false };
+      const at = new Date();
+      await db.insert(authThrottle).values(Array.from({ length: 9 }, () => ({ kind: "password", key: email, at })));
+      let counted!: () => void;
+      const reached = new Promise<void>((resolve) => (counted = resolve));
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      // The tenth failure is being counted: its transaction holds the account's lock, uncommitted, until the gate opens.
+      const lockKey = `password:${email}`;
+      const counting = db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+        await tx.insert(authThrottle).values({ kind: "password", key: email, at });
+        counted();
+        await gate;
+      });
+      await reached;
+      const deciding = applySignInCodeRule(db, email, codesOff);
+      // Opens the gate and lets both finish even if the wait fails, so no connection is left held.
+      try {
+        await waitForLockWaits(db);
+      } finally {
+        release();
+        await Promise.allSettled([counting, deciding]);
+      }
+      await deciding;
+      const [u] = await db.select({ on: users.twoFactorEnabled }).from(users).where(eq(users.email, email));
+      expect(u.on).toBe(true);
+    });
+
+    test("the tenth failure turns the code step on at once, for a right password whose sign-in decided before it", async () => {
+      const { db } = get();
+      const email = "rl-tenth@example.test";
+      await makeUser(email);
+      const codesOff = { ...DEFAULT_SETTINGS.security.signInCodes, personnel: false };
+      const flag = async () => (await db.select({ on: users.twoFactorEnabled }).from(users).where(eq(users.email, email)))[0].on;
+      for (let i = 0; i < 9; i++) await countPasswordFailure(db, email);
+      // The right password's sign-in decides on nine failures: this role signs in without a code.
+      await applySignInCodeRule(db, email, codesOff);
+      expect(await flag()).toBe(false);
+      // The tenth failure is counted before that sign-in's own check reads the account.
+      await countPasswordFailure(db, email);
+      expect(await flag()).toBe(true);
     });
 
     test("a sixth code request within 15 minutes for one user is refused", async () => {

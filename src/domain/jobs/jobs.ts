@@ -21,6 +21,7 @@ import { type ContractStatus, jobContractStatus } from "./contract-status";
 import { outsideRange, rateRangeMessage, resolveRate } from "./rate";
 import { isJobLocked, openHold } from "../vendor-portal/holds";
 import { LATE_CANCEL_VOID_ACTION } from "../assignments/history";
+import { lockJob } from "../assignments/signup";
 import { cleanReminderHours, cleanReminderNote } from "./reminder-choices";
 import { applySafety, loadSafety, type JobSafetyView, type SafetyInput } from "./safety";
 import { conflictsAt, overrideReason, ScheduleConflictError, type ConflictOverride, type ScheduleConflict } from "./schedule-conflicts";
@@ -716,7 +717,8 @@ export async function cancelJobUnchecked(actor: Actor, tx: Tx, id: string, reaso
   const why = reason?.trim();
   if (!why) throw new ValidationError("A cancellation reason is required.");
   const now = opts.now ?? new Date();
-  const before = await getRow(tx, id);
+  // Decided from the locked row: a concurrent cancel or reactivation waits here, then sees this one's result.
+  const before = await lockJob(tx, id);
   if (before.state === "canceled" || before.state === "declined") throw new ValidationError("This job is already closed.");
   const settings = await getSettings(tx);
   const late = await keepsLateCancelPay(actor, tx, before, opts, settings, now);

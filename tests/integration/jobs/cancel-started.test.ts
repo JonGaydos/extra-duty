@@ -5,18 +5,21 @@ import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
+import { waitForLockWaits } from "../../setup/lock-wait";
 import { HOUR, setupFixture } from "../assignments/helpers";
 import { makeUser } from "../users/helpers";
-import { assignments, auditLog, users, vendors } from "@/db/schema";
+import type { Tx } from "@/db/client";
+import { assignments, auditLog, invoices, jobs, users, vendors } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { signUp } from "@/domain/assignments/signup";
 import { billAssignment } from "@/domain/billing/bill";
-import { ForbiddenError } from "@/domain/errors";
-import { cancelJob } from "@/domain/jobs/jobs";
+import { ForbiddenError, ValidationError } from "@/domain/errors";
+import { cancelJob, updateJob } from "@/domain/jobs/jobs";
 import { updateSettings } from "@/domain/settings/settings";
 import { vendorCancelJob, waiveLateCancelPay } from "@/domain/vendor-portal/requests";
 import { setEmailSender } from "@/lib/email/sender";
 import { createMemorySender } from "@/lib/email/types";
+import { byText } from "@/lib/sort";
 
 const GOOD_EMAIL = { provider: "smtp" as const, from: "Sheriff <no-reply@sheriff.example>", smtp: { host: "smtp.test" } };
 
@@ -104,5 +107,92 @@ describe("canceling a detail that has started, and who decides late cancellation
     const early = await staffed();
     await f.run((tx) => vendorCancelJob(f.coord, tx, early.job.id, "The vendor called it off", new Date(early.job.startAt.getTime() - 2 * HOUR)));
     expect(await f.run((tx) => waiveLateCancelPay(f.coord, tx, early.job.id, "Agreed with the vendor"))).toHaveLength(2);
+  });
+
+  /**
+   * Runs `first` in a transaction kept open (holding its locks) until `second`, started in another transaction, waits
+   * for a lock; then lets both finish. Returns what each gave, or the error `second` threw.
+   */
+  async function race<A, B>(first: (tx: Tx) => Promise<A>, second: (tx: Tx) => Promise<B>) {
+    const { db } = get();
+    let reached!: () => void;
+    const holding = new Promise<void>((resolve) => (reached = resolve));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const one = db.transaction(async (tx) => {
+      const out = await first(tx);
+      reached();
+      await gate;
+      return out;
+    });
+    await Promise.race([holding, one]);
+    const two = db.transaction(second).then(
+      (out) => ({ out }),
+      (error: unknown) => ({ error }),
+    );
+    // Opens the gate and lets both transactions finish even if the wait fails, so no connection is left held.
+    try {
+      await waitForLockWaits(db);
+    } finally {
+      release();
+      await Promise.allSettled([one, two]);
+    }
+    return { first: await one, second: await two };
+  }
+
+  test("two cancels of a started detail at the same time: the second waits, sees it canceled and is refused", async () => {
+    const { db } = get();
+    const { job, rows } = await staffed();
+    const firstAt = new Date(job.startAt.getTime() + HOUR);
+    const { second } = await race(
+      (tx) => cancelJob(f.coord, tx, job.id, "Event ended early", { now: firstAt }),
+      (tx) => vendorCancelJob(f.coord, tx, job.id, "The vendor closed early", new Date(job.startAt.getTime() + 2 * HOUR)),
+    );
+    expect("error" in second && second.error).toBeInstanceOf(ValidationError);
+    const [after] = await db.select().from(jobs).where(eq(jobs.id, job.id));
+    expect(after).toMatchObject({ state: "canceled", canceledAt: firstAt, cancelReason: "Event ended early", canceledByVendor: false });
+    expect(await db.select().from(auditLog).where(and(eq(auditLog.entityId, job.id), eq(auditLog.action, "job.cancel")))).toHaveLength(1);
+    expect((await rows()).map((r) => r.status)).toEqual(["late_canceled", "late_canceled"]);
+  });
+
+  test("a cancel and a bill of the same ended detail at the same time: the invoice follows the one that went first", async () => {
+    const { db } = get();
+    const endedAt = (job: { endAt: Date }) => new Date(job.endAt.getTime() + HOUR);
+    const billMine = (p: Actor, job: { id: string; startAt: Date; endAt: Date }, id: string) => (tx: Tx) =>
+      billAssignment(p, tx, id, { startAt: job.startAt, endAt: job.endAt, attachW9: false }, endedAt(job));
+    const mineOf = async (s: Awaited<ReturnType<typeof staffed>>) => (await s.rows()).find((r) => r.userId === s.people[0].userId)!;
+
+    // The cancel first: the bill waits for it and bills the late cancellation.
+    const a = await staffed();
+    const cancelFirst = await race(
+      (tx) => cancelJob(f.coord, tx, a.job.id, "Event ended early", { now: endedAt(a.job) }),
+      billMine(a.people[0], a.job, (await mineOf(a)).id),
+    );
+    expect("out" in cancelFirst.second && cancelFirst.second.out.invoice.kind).toBe("late_cancel");
+
+    // The bill first: the cancel waits for it, so the worked bill stands and only the other person is paid as a late cancel.
+    const b = await staffed();
+    const mine = await mineOf(b);
+    const billFirst = await race(billMine(b.people[0], b.job, mine.id), (tx) => cancelJob(f.coord, tx, b.job.id, "Event ended early", { now: endedAt(b.job) }));
+    expect(billFirst.first.invoice.kind).toBe("detail");
+    expect("out" in billFirst.second && billFirst.second.out.state).toBe("canceled");
+    const statuses = Object.fromEntries((await b.rows()).map((r) => [r.id, r.status]));
+    expect(statuses[mine.id]).toBe("billed");
+    expect(Object.values(statuses).sort(byText)).toEqual(["billed", "late_canceled"]);
+    expect(await db.select().from(invoices).where(eq(invoices.assignmentId, mine.id))).toHaveLength(1);
+  });
+
+  test("a bill waits for an edit of the detail in progress and bills at the rate the edit saved", async () => {
+    const { db } = get();
+    const { job, people, rows } = await staffed();
+    const mine = (await rows()).find((r) => r.userId === people[0].userId)!;
+    const earlier = new Date(job.startAt.getTime() - HOUR);
+    // The edit moves the start, so it also holds the sign-ups' rows while it is open.
+    const { second } = await race(
+      (tx) => updateJob(f.coord, tx, job.id, { rateCents: 8000, startAt: earlier }, "one"),
+      (tx) => billAssignment(people[0], tx, mine.id, { startAt: earlier, endAt: job.endAt, attachW9: false }, new Date(job.endAt.getTime() + HOUR)),
+    );
+    expect("out" in second && second.out.invoice.rateCents).toBe(8000);
+    expect((await db.select().from(invoices).where(eq(invoices.assignmentId, mine.id)))[0].rateCents).toBe(8000);
   });
 });
