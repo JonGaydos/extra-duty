@@ -17,7 +17,7 @@ function ctx(over: Partial<EligibilityContext> = {}): EligibilityContext {
       name: "Deputy", eligibleRankIds: ["deputy"], eligibleRankNames: ["Deputy Sheriff"],
       requiredQualificationIds: [], requiredQualificationNames: [], free: 2,
     },
-    person: { active: true, suspendedUntil: null, rankId: "deputy", qualificationIds: [] },
+    person: { active: true, suspendedUntil: null, suspensionReason: null, rankId: "deputy", qualificationIds: [] },
     personAssignments: [],
     billingLock: { locked: false, unbilledCount: 0, unacknowledgedCount: 0 },
     w9Lock: { locked: false, message: "" },
@@ -150,10 +150,14 @@ describe("evaluateSignup", () => {
     expect(failing(ctx({ person: { ...ctx().person, active: false } }))).toEqual([
       { check: "active", ok: false, message: "Your account is inactive. Contact a coordinator." },
     ]);
-    expect(failing(ctx({ person: { ...ctx().person, suspendedUntil: agencyInstant(2026, 12, 4, 12, 0) } }))).toEqual([
+    expect(failing(ctx({ person: { ...ctx().person, suspendedUntil: agencyInstant(2026, 12, 4, 12, 0), suspensionReason: "Review" } }))).toEqual([
       { check: "suspended", ok: false, message: "Suspended until Dec 4, 2026" },
     ]);
-    expect(failing(ctx({ person: { ...ctx().person, suspendedUntil: agencyInstant(2026, 11, 1, 12, 0) } }))).toEqual([]);
+    // No end date: the suspension lasts until a coordinator lifts it.
+    expect(failing(ctx({ person: { ...ctx().person, suspendedUntil: null, suspensionReason: "Review" } }))).toEqual([
+      { check: "suspended", ok: false, message: "Suspended until lifted" },
+    ]);
+    expect(failing(ctx({ person: { ...ctx().person, suspendedUntil: agencyInstant(2026, 11, 1, 12, 0), suspensionReason: "Review" } }))).toEqual([]);
   });
 
   it("the shown checks leave out a passing suspension check but keep a failing one, which still blocks", () => {
@@ -162,7 +166,7 @@ describe("evaluateSignup", () => {
     expect(shownChecks(clear.checks).map((c) => c.check)).not.toContain("suspended");
     // The passing message acknowledgement check is left out too.
     expect(shownChecks(clear.checks)).toHaveLength(clear.checks.length - 2);
-    const suspended = evaluateSignup(ctx({ person: { ...ctx().person, suspendedUntil: agencyInstant(2026, 12, 4, 12, 0) } }));
+    const suspended = evaluateSignup(ctx({ person: { ...ctx().person, suspendedUntil: agencyInstant(2026, 12, 4, 12, 0), suspensionReason: "Review" } }));
     expect(suspended.canSignUp).toBe(false);
     expect(shownChecks(suspended.checks).filter((c) => c.check === "suspended")).toEqual([{ check: "suspended", ok: false, message: "Suspended until Dec 4, 2026" }]);
   });

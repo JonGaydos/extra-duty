@@ -336,8 +336,11 @@ export function SafetyEditor({ jobId, notes, addresses }: Readonly<{ jobId: stri
 
 type Person = { id: string; name: string };
 
-/** Puts someone in a position. Failing rules need an override reason; a vendor restriction never does. */
-export function AssignForm({ positions, people }: Readonly<{ positions: Array<{ id: string; name: string; open: number }>; people: Person[] }>) {
+/** The note in place of an override for a vendor manager: only coordinators and admins override (owner decision 2026-11-29). */
+const STAFF_OVERRIDE_NOTE = <p className="m-0 text-sm text-muted">Only a coordinator or admin can assign someone past these rules.</p>;
+
+/** Puts someone in a position. Failing rules need an override reason (staff only, `canOverride`); a vendor restriction never does. */
+export function AssignForm({ positions, people, canOverride = true }: Readonly<{ positions: Array<{ id: string; name: string; open: number }>; people: Person[]; canOverride?: boolean }>) {
   const [open, setOpen] = useState(false);
   const [positionId, setPositionId] = useState(positions.find((p) => p.open > 0)?.id ?? positions[0]?.id ?? "");
   const [userId, setUserId] = useState("");
@@ -390,14 +393,20 @@ export function AssignForm({ positions, people }: Readonly<{ positions: Array<{ 
               ))}
             </ul>
           </Notice>
-          <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-            <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className={check} />Assign anyway: I confirm overriding these rules
-          </label>
-          {confirmed ? (
-            <FormField label="Override reason" hint="Required. Kept in the audit log with the rules it overrides. A vendor restriction cannot be overridden.">
-              <Input value={override} onChange={(e) => setOverride(e.target.value)} maxLength={500} required />
-            </FormField>
-          ) : null}
+          {canOverride ? (
+            <>
+              <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+                <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} className={check} />Assign anyway: I confirm overriding these rules
+              </label>
+              {confirmed ? (
+                <FormField label="Override reason" hint="Required. Kept in the audit log with the rules it overrides. A vendor restriction cannot be overridden.">
+                  <Input value={override} onChange={(e) => setOverride(e.target.value)} maxLength={500} required />
+                </FormField>
+              ) : null}
+            </>
+          ) : (
+            STAFF_OVERRIDE_NOTE
+          )}
         </>
       ) : null}
       <label className="flex min-h-11 items-center gap-2">
@@ -416,7 +425,7 @@ export function AssignForm({ positions, people }: Readonly<{ positions: Array<{ 
 }
 
 /** Who replaces an offered spot, with the override the assign rules may ask for. */
-function ReplacementForm({ assignmentId, name, people, onBack }: Readonly<{ assignmentId: string; name: string; people: Person[]; onBack: () => void }>) {
+function ReplacementForm({ assignmentId, name, people, canOverride, onBack }: Readonly<{ assignmentId: string; name: string; people: Person[]; canOverride: boolean; onBack: () => void }>) {
   const [userId, setUserId] = useState("");
   const [override, setOverride] = useState("");
   const { run, busy, error } = useCoordAction();
@@ -449,9 +458,13 @@ function ReplacementForm({ assignmentId, name, people, onBack }: Readonly<{ assi
               ))}
             </ul>
           </Notice>
-          <FormField label="Override reason" hint="Required to assign anyway. Kept in the audit log with the rules it overrides.">
-            <Input value={override} onChange={(e) => setOverride(e.target.value)} maxLength={500} required />
-          </FormField>
+          {canOverride ? (
+            <FormField label="Override reason" hint="Required to assign anyway. Kept in the audit log with the rules it overrides.">
+              <Input value={override} onChange={(e) => setOverride(e.target.value)} maxLength={500} required />
+            </FormField>
+          ) : (
+            STAFF_OVERRIDE_NOTE
+          )}
         </>
       ) : null}
       <div className="flex gap-2">
@@ -490,7 +503,7 @@ export function RosterRowActions({ assignmentId, jobId, userId, name, status, st
   const { run, busy } = useCoordAction();
   const active = status === "signed_up" || status === "backup" || status === "pending_short";
   if (!active) return null;
-  if (mode === "replace") return <ReplacementForm assignmentId={assignmentId} name={name} people={people.filter((p) => p.id !== userId)} onBack={() => setMode(null)} />;
+  if (mode === "replace") return <ReplacementForm assignmentId={assignmentId} name={name} people={people.filter((p) => p.id !== userId)} canOverride={coordinator} onBack={() => setMode(null)} />;
   if (mode)
     return (
       <form

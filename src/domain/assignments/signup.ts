@@ -305,6 +305,7 @@ export async function buildContext(tx: Tx, a: ContextArgs): Promise<EligibilityC
     person: {
       active: user.active,
       suspendedUntil: user.suspendedUntil,
+      suspensionReason: user.suspensionReason,
       rankId: user.rankId ?? "",
       qualificationIds: quals.map((q) => q.id),
     },

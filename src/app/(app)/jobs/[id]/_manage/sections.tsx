@@ -395,7 +395,7 @@ export function StaffingCard({ c }: Readonly<{ c: DetailContext }>) {
           </ul>
         </>
       ) : null}
-      {!c.closed && job.state !== "requested" ? <AssignForm positions={admin.positions.map((p) => ({ id: p.id, name: p.name, open: Math.max(0, p.count - p.filled) }))} people={c.d.people} /> : null}
+      {!c.closed && job.state !== "requested" ? <AssignForm positions={admin.positions.map((p) => ({ id: p.id, name: p.name, open: Math.max(0, p.count - p.filled) }))} people={c.d.people} canOverride={c.coordinator} /> : null}
     </Card>
   );
 }

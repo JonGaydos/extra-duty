@@ -12,3 +12,5 @@
    ![A vendor record](../images/coordinator-admin/16-vendors-and-payment-holds-2-desktop.webp)
 
 The same page has the vendor's locations, site contacts, **Contracts and documents**, **Deputy notes**, **Restricted deputies** (coordinators only; nobody is told the reason) and **Vendor logins** (**Add login** sends an invite).
+
+A restricted deputy no longer sees this vendor's details at all: they leave the lists, and opening one by its number or a link answers as if the detail did not exist, with its roster, activity and deputy notes. A detail they are already on (signed up, waiting on a shorter shift, a backup, worked, billed or paid) stays visible to them. Lifting the restriction shows the vendor's details again.

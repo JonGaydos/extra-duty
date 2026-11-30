@@ -4,6 +4,7 @@ import { jobAttachments, jobs } from "@/db/schema";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
+import { rowVendorId } from "../auth/scope";
 import { NotFoundError, ValidationError } from "../errors";
 import { readStoredFile, uploadFile, type FileRow } from "../files/files";
 import { cleanUrl } from "../vendors/vendors";
@@ -20,8 +21,8 @@ export type ContractAttachmentInput = {
  * for that date). Exactly one of a file or an https link. Audited.
  */
 export async function attachContractToJob(actor: Actor, tx: Tx, jobId: string, input: ContractAttachmentInput): Promise<JobAttachment> {
-  const [job] = await tx.select({ id: jobs.id, vendorId: jobs.vendorId }).from(jobs).where(eq(jobs.id, jobId));
-  assertCan(actor, "job.update", { vendorId: job?.vendorId });
+  const [job] = await tx.select({ id: jobs.id, vendorId: jobs.vendorId, confidential: jobs.confidential }).from(jobs).where(eq(jobs.id, jobId));
+  assertCan(actor, "job.update", { vendorId: rowVendorId(job) });
   if (!job) throw new NotFoundError("Job not found.");
   const label = typeof input.label === "string" ? input.label.trim() : "";
   if (!label) throw new ValidationError("A label is required.");

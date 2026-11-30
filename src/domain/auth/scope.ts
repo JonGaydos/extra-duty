@@ -15,6 +15,11 @@ export async function jobVendorId(tx: Tx, jobId: string): Promise<string | undef
   return row?.vendorId;
 }
 
+/** jobVendorId for a detail already loaded: undefined for a missing or confidential one. */
+export function rowVendorId(job: { vendorId: string; confidential: boolean } | undefined): string | undefined {
+  return job && !job.confidential ? job.vendorId : undefined;
+}
+
 export async function positionVendorId(tx: Tx, jobPositionId: string): Promise<string | undefined> {
   const [row] = await tx.select({ vendorId: jobs.vendorId }).from(jobPositions).innerJoin(jobs, eq(jobs.id, jobPositions.jobId)).where(and(eq(jobPositions.id, jobPositionId), open));
   return row?.vendorId;

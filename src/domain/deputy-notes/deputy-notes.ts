@@ -9,6 +9,7 @@ import { coordinatorAudience } from "@/domain/notifications/audiences";
 import { emit } from "@/domain/notifications/notify";
 import { jobHref } from "@/domain/links";
 import { jobHrefById } from "@/domain/link-lookup";
+import { maySeeDetail } from "@/domain/jobs/visibility";
 
 export type DeputyNote = typeof deputyNotes.$inferSelect;
 export const DEPUTY_NOTE_MAX = 2000;
@@ -159,7 +160,7 @@ export async function deputyNotesForJob(actor: Actor, tx: Tx, jobId: string): Pr
   if (actor.role === "vendor") throw new ForbiddenError();
   assertCan(actor, "job.read");
   const [job] = await tx.select({ vendorId: jobs.vendorId, locationId: jobs.locationId }).from(jobs).where(eq(jobs.id, jobId));
-  if (!job) throw new NotFoundError("Job not found.");
+  if (!job || !(await maySeeDetail(tx, actor, jobId))) throw new NotFoundError("Job not found.");
   const scope = job.locationId ? or(isNull(deputyNotes.locationId), eq(deputyNotes.locationId, job.locationId))! : isNull(deputyNotes.locationId);
   const rows = await tx
     .select({ body: deputyNotes.body, authorName: users.name, writtenAt: deputyNotes.submittedAt })

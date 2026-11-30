@@ -8,7 +8,7 @@ Messages are for people inside the agency: deputies, coordinators and admins. Ve
 2. Under **Send to**, choose **Choose recipients** or, where your agency allows it, **Everyone**. **Everyone** shows how many people that is.
 3. With **Choose recipients**, pick how to add people, then add them:
    - **People by name**: start typing a name and choose **Add**.
-   - **Everyone with a rank**.
+   - **Everyone with a rank**. Where your agency does not allow **Everyone**, choosing every rank at once is refused the same way.
    - **A detail's roster**: everyone signed up, waiting on a shorter shift or backing up on one of your details. The same rule as **About a detail** applies: only a detail you are signed up for, waiting on or offered a spot on, that has not ended.
    - **The coordinators**.
 

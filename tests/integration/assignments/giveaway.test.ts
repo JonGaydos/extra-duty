@@ -15,6 +15,8 @@ import { setConfidential } from "@/domain/jobs/confidential";
 import { linkableDetails } from "@/domain/messages/messages";
 import { jobRoster, loadJobCards, myDetails, upNextAndBackup } from "@/domain/personnel/views";
 import { updateSettings } from "@/domain/settings/settings";
+import { agencyInstant } from "@/domain/time/agency-time";
+import { suspendUser } from "@/domain/users/suspension";
 import { HOUR, MIN, setupFixture } from "./helpers";
 import { makeUser } from "../users/helpers";
 
@@ -132,6 +134,34 @@ describe("giving a spot away keeps the deputy responsible until someone takes it
     expect(won.status).toBe("signed_up");
     expect((await row(s.mine.id)).status).toBe("canceled");
     expect((await giveaway(s.mine.id)).takenByAssignmentId).toBe(s.backups[0].id);
+  });
+
+  test.each([
+    { kind: "until lifted", until: null, message: "Suspended until lifted" },
+    { kind: "until a date", until: agencyInstant(2036, 1, 1, 0, 0), message: "Suspended until Jan 1, 2036" },
+  ])("a person suspended $kind cannot sign up, join the backups, claim a spot or take one over", async ({ until, message }) => {
+    const suspend = (a: Actor) => f.run((tx) => suspendUser(f.coord, tx, a.userId, { reason: "Review", until, removeFutureAssignments: false }));
+    // Sign-up on an open detail.
+    const open = await f.mkJob();
+    const signer = await f.person();
+    await suspend(signer);
+    expect(await failing(sign(signer, open.positionId, new Date(open.job.startAt.getTime() - 48 * HOUR)))).toContain(message);
+    // Backup join on a full detail.
+    const s = await held({ backups: 1 });
+    const joiner = await f.person();
+    await suspend(joiner);
+    expect(await failing(f.run((tx) => joinBackup(joiner, tx, s.positionId, { ...warn, now: s.at })))).toContain(message);
+    // A backup suspended after joining cannot claim the spot offered to them.
+    await suspend(s.backups[0].actor);
+    await offer(s.carmen, s.mine.id, s.at);
+    expect(await failing(f.run((tx) => claimSpot(s.backups[0].actor, tx, s.positionId, { ...warn, now: new Date(s.at.getTime() + 5 * MIN) })))).toContain(message);
+    // Take-over of a spot given away, with no backups waiting.
+    const t = await held();
+    await offer(t.carmen, t.mine.id, t.at);
+    const taker = await f.person();
+    await suspend(taker);
+    expect(await failing(sign(taker, t.positionId, t.at))).toContain(message);
+    expect((await row(t.mine.id)).status).toBe("signed_up");
   });
 
   test("an ineligible person cannot take over, and the deputy keeps the spot", async () => {

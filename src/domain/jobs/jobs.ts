@@ -7,7 +7,8 @@ import { jobAudience, vendorAudience } from "../notifications/audiences";
 import { emit } from "../notifications/notify";
 import { assertCan, managesJob } from "../auth/policy";
 import { assertMaySeeJob, auditConfidential, CONFIDENTIAL_FIELDS, confidentialReason, confidentialVisible, isAssigned, recordConfidentialView, setConfidential } from "./confidential";
-import { jobVendorId } from "../auth/scope";
+import { jobVendorId, rowVendorId } from "../auth/scope";
+import { hiddenByRestriction } from "../assignments/restrictions";
 import { NotFoundError, RuleViolation, ValidationError } from "../errors";
 import { cleanChangedContactName, cleanContactName } from "../contact-name";
 import { cleanChangedPhone, cleanPhone } from "../phone";
@@ -635,23 +636,27 @@ async function updateOne(actor: Actor, tx: Tx, before: Job, patch: Partial<JobIn
  */
 export async function updateJob(actor: Actor, tx: Tx, id: string, patch: Partial<JobInput>, scope: "one" | "series", opts: { alertContent?: boolean } = {}): Promise<Job[]> {
   assertCan(actor, "job.update", { vendorId: await jobVendorId(tx, id) });
+  // Every detail the edit reaches is authorized: a later confidential one in the series refuses a vendor manager.
+  if (scope === "series") for (const t of await editTargets(tx, await getRow(tx, id), patch, scope)) assertCan(actor, "job.update", { vendorId: rowVendorId(t) });
   return updateJobUnchecked(actor, tx, id, patch, scope, opts);
+}
+
+/** The detail and, for `series`, every later open detail of its series; times cannot change that way. */
+async function editTargets(tx: Tx, first: Job, patch: Partial<JobInput>, scope: "one" | "series"): Promise<Job[]> {
+  if (scope !== "series" || !first.seriesId) return [first];
+  if (patch.startAt !== undefined || patch.endAt !== undefined || patch.flex !== undefined) {
+    throw new ValidationError("Change times one detail at a time.");
+  }
+  return tx
+    .select()
+    .from(jobs)
+    .where(and(eq(jobs.seriesId, first.seriesId), gte(jobs.startAt, first.startAt), notInArray(jobs.state, ["canceled", "declined"])))
+    .orderBy(asc(jobs.startAt), asc(jobs.id));
 }
 
 /** updateJob without the policy check, for services that have authorized the actor themselves (vendor portal). */
 export async function updateJobUnchecked(actor: Actor, tx: Tx, id: string, patch: Partial<JobInput>, scope: "one" | "series", opts: { alertContent?: boolean } = {}): Promise<Job[]> {
-  const first = await getRow(tx, id);
-  let targets = [first];
-  if (scope === "series" && first.seriesId) {
-    if (patch.startAt !== undefined || patch.endAt !== undefined || patch.flex !== undefined) {
-      throw new ValidationError("Change times one detail at a time.");
-    }
-    targets = await tx
-      .select()
-      .from(jobs)
-      .where(and(eq(jobs.seriesId, first.seriesId), gte(jobs.startAt, first.startAt), notInArray(jobs.state, ["canceled", "declined"])))
-      .orderBy(asc(jobs.startAt), asc(jobs.id));
-  }
+  const targets = await editTargets(tx, await getRow(tx, id), patch, scope);
   const settings = await getSettings(tx);
   const positions = patch.positions ? await normalizePositions(tx, patch.positions, settings) : null;
   const out: Job[] = [];
@@ -773,7 +778,7 @@ async function reactivationTarget(actor: Actor, tx: Tx, jobId: string, lock = fa
   const q = tx.select().from(jobs).where(eq(jobs.id, jobId));
   const [job] = lock ? await q.for("update") : await q;
   if (!job || (actor.role === "vendor" && actor.vendorId !== job.vendorId)) throw new NotFoundError("Job not found.");
-  assertCan(actor, "job.reactivate", { vendorId: job.vendorId });
+  assertCan(actor, "job.reactivate", { vendorId: rowVendorId(job) });
   return job;
 }
 
@@ -966,6 +971,8 @@ export async function getJob(actor: Actor, tx: Tx, id: string): Promise<JobDetai
   if (actor.role === "vendor" && actor.vendorId !== job.vendorId) throw new NotFoundError("Job not found.");
   // Personnel never see a vendor request before it is approved, or one that was declined, unless they manage the vendor.
   if (actor.role === "personnel" && HIDDEN_FROM_PERSONNEL.includes(job.state) && !managesJob(actor, job)) throw new NotFoundError("Job not found.");
+  // A restricted vendor's detail is hidden from the deputy fully, unless they are on it (owner decision 2026-11-29).
+  if (await hiddenByRestriction(tx, actor, job)) throw new NotFoundError("Job not found.");
   await assertMaySeeJob(tx, actor, job);
   assertCan(actor, "job.read", { vendorId: job.vendorId });
   const positions = await tx.select().from(jobPositions).where(eq(jobPositions.jobId, id)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));

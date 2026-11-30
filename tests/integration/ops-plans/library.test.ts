@@ -4,6 +4,8 @@ import { useTestDb } from "../../setup/test-db";
 import { setupFixture } from "../assignments/helpers";
 import { makeUser } from "../users/helpers";
 import { files, jobs, opsPlanVersions, opsPlans, vendorLocations, vendors } from "@/db/schema";
+import { loadActiveActor } from "@/domain/auth/sign-in-policy";
+import { setManagedVendors } from "@/domain/vendors/managers";
 import type { Actor } from "@/domain/actor";
 import { ForbiddenError, ValidationError } from "@/domain/errors";
 import { searchLibrary, suggestPriorPlan } from "@/domain/ops-plans/library";
@@ -85,7 +87,7 @@ describe("ops plan library", () => {
     const [v] = await get().db.insert(vendors).values({ name: "lib Ordering Vendor", defaultRateCents: 7000 }).returning();
     await mkPlan("Riverfront Holiday Lights Parade", { vendorId: v.id, startAt: agencyInstant(2023, 12, 5, 9, 0) });
     const newer = await mkPlan("Riverfront Holiday Lights Parade Night", { vendorId: v.id, startAt: agencyInstant(2024, 12, 5, 9, 0) });
-    const got = await run((tx) => suggestPriorPlan(tx, { vendorId: v.id, title: "Riverfront Holiday Lights Parade", startAt: agencyInstant(2025, 12, 5, 9, 0) }));
+    const got = await run((tx) => suggestPriorPlan(fx.coord, tx, { vendorId: v.id, title: "Riverfront Holiday Lights Parade", startAt: agencyInstant(2025, 12, 5, 9, 0) }));
     expect(got?.opsPlanId).toBe(newer.plan.id);
   });
 
@@ -94,13 +96,25 @@ describe("ops plan library", () => {
     await mkPlan("Harborfront Mardi Gras Parade", { startAt: agencyInstant(2025, 2, 28, 9, 0) });
     await mkPlan("Harborfront Mardi Gras Parade", { startAt: agencyInstant(2024, 2, 28, 9, 0), decision: "denied" });
     await mkPlan("Totally unrelated gala", { startAt: agencyInstant(2026, 5, 1, 9, 0) });
-    const got = await run((tx) => suggestPriorPlan(tx, { vendorId: fx.vendorId, title: "Harborfront Mardi Gras Parade", startAt: agencyInstant(2027, 2, 9, 9, 0) }));
+    const got = await run((tx) => suggestPriorPlan(fx.coord, tx, { vendorId: fx.vendorId, title: "Harborfront Mardi Gras Parade", startAt: agencyInstant(2027, 2, 9, 9, 0) }));
     expect(got).toMatchObject({ opsPlanId: mine.plan.id, year: 2026, jobTitle: "Harborfront Mardi Gras Parade" });
     // a slightly different title still matches (similarity >= 0.6); an unrelated one does not
-    expect((await run((tx) => suggestPriorPlan(tx, { vendorId: fx.vendorId, title: "Harborfront Mardi Gras Parade 2027", startAt: agencyInstant(2027, 2, 9, 9, 0) })))?.opsPlanId).toBe(mine.plan.id);
-    expect(await run((tx) => suggestPriorPlan(tx, { vendorId: fx.vendorId, title: "Harbor regatta", startAt: agencyInstant(2027, 2, 9, 9, 0) }))).toBeNull();
-    expect(await run((tx) => suggestPriorPlan(tx, { vendorId: fx.otherVendorId, title: "Harborfront Mardi Gras Parade", startAt: agencyInstant(2027, 2, 9, 9, 0) }))).toBeNull();
+    expect((await run((tx) => suggestPriorPlan(fx.coord, tx, { vendorId: fx.vendorId, title: "Harborfront Mardi Gras Parade 2027", startAt: agencyInstant(2027, 2, 9, 9, 0) })))?.opsPlanId).toBe(mine.plan.id);
+    expect(await run((tx) => suggestPriorPlan(fx.coord, tx, { vendorId: fx.vendorId, title: "Harbor regatta", startAt: agencyInstant(2027, 2, 9, 9, 0) }))).toBeNull();
+    expect(await run((tx) => suggestPriorPlan(fx.coord, tx, { vendorId: fx.otherVendorId, title: "Harborfront Mardi Gras Parade", startAt: agencyInstant(2027, 2, 9, 9, 0) }))).toBeNull();
     // only past years: a 2026 request does not see its own year or later
-    expect((await run((tx) => suggestPriorPlan(tx, { vendorId: fx.vendorId, title: "Harborfront Mardi Gras Parade", startAt: agencyInstant(2026, 2, 9, 9, 0) })))?.year).toBe(2025);
+    expect((await run((tx) => suggestPriorPlan(fx.coord, tx, { vendorId: fx.vendorId, title: "Harborfront Mardi Gras Parade", startAt: agencyInstant(2026, 2, 9, 9, 0) })))?.year).toBe(2025);
+  });
+
+  test("suggestPriorPlan never suggests a confidential detail's plan to a vendor manager; staff still get it", async () => {
+    const [v] = await get().db.insert(vendors).values({ name: "lib Confidential Vendor", defaultRateCents: 7000 }).returning();
+    const secret = await mkPlan("Governor Harbor Gala", { vendorId: v.id, startAt: agencyInstant(2024, 6, 1, 9, 0) });
+    await get().db.update(jobs).set({ confidential: true }).where(eq(jobs.id, secret.job.id));
+    const plain = await fx.person();
+    await run((tx) => setManagedVendors(fx.coord, tx, plain.userId, [v.id]));
+    const manager = (await run((tx) => loadActiveActor(tx, plain.userId)))!;
+    const input = { vendorId: v.id, title: "Governor Harbor Gala", startAt: agencyInstant(2025, 6, 1, 9, 0) };
+    expect(await run((tx) => suggestPriorPlan(manager, tx, input))).toBeNull();
+    expect((await run((tx) => suggestPriorPlan(fx.coord, tx, input)))?.opsPlanId).toBe(secret.plan.id);
   });
 });
