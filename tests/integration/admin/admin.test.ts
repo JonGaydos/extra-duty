@@ -224,7 +224,7 @@ describe("management read models and services", () => {
   test("a settings group reports each bad field in plain words and saves nothing", async () => {
     const { db } = get();
     const r = await db.transaction((tx) =>
-      saveGroup(coordinator, tx, GROUPS.billing, { ...Object.fromEntries(GROUPS.billing.fields.map((f) => [f.key, ""])), minimumBillableMinutes: "30", hourRoundingMinutes: "abc", agencyDefaultRateCents: "70.5", invoiceReviewMode: "all", invoiceSendSchedule: "immediate", invoiceSendDayOfWeek: "5", invoiceSendStartDate: "2026-01-02", invoiceSendDayOfMonth: "1", lateCancelPayBasis: "minimum", billingReplyToEmail: "not-an-email", "responseDays.vendor": "30", "responseDays.deputy": "30", "responseDays.coordinator": "7", lateVendorCancelHours: "24" }),
+      saveGroup(coordinator, tx, GROUPS.billing, { ...Object.fromEntries(GROUPS.billing.fields.map((f) => [f.key, ""])), minimumBillableMinutes: "30", hourRoundingMinutes: "abc", agencyDefaultRateCents: "70.5", invoiceReviewMode: "all", billedHoursAllowanceMinutes: "60", invoiceSendSchedule: "immediate", invoiceSendDayOfWeek: "5", invoiceSendStartDate: "2026-01-02", invoiceSendDayOfMonth: "1", lateCancelPayBasis: "minimum", billingReplyToEmail: "not-an-email", "responseDays.vendor": "30", "responseDays.deputy": "30", "responseDays.coordinator": "7", lateVendorCancelHours: "24" }),
     );
     expect(r).toEqual({
       ok: false,
@@ -294,7 +294,7 @@ describe("management read models and services", () => {
       minimumBillableMinutes: "4",
       hourRoundingMinutes: "15",
       agencyDefaultRateCents: "65",
-      invoiceReviewMode: "all",
+      invoiceReviewMode: "all", billedHoursAllowanceMinutes: "60",
       invoiceSendSchedule: "immediate",
       invoiceSendDayOfWeek: "5",
       invoiceSendStartDate: "2026-01-02",
@@ -333,7 +333,7 @@ describe("management read models and services", () => {
       minimumBillableMinutes: "4",
       hourRoundingMinutes: "15",
       agencyDefaultRateCents: "",
-      invoiceReviewMode: "all",
+      invoiceReviewMode: "all", billedHoursAllowanceMinutes: "60",
       lateCancelPayBasis: "minimum",
       "responseDays.vendor": "30",
       "responseDays.deputy": "30",
