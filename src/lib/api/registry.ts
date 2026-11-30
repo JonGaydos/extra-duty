@@ -252,6 +252,7 @@ export const routes = define({
   "POST /jobs/{id}/cancel": {
     tag: "Jobs",
     summary: "Cancel a detail",
+    description: "Late cancellation pay is decided by the server from who cancels and when. `cause` \"vendor\" records the vendor's own cancellation (coordinators and admins); a payment hold is read from the detail's lock, so \"vendor_hold\" changes nothing. `applyLateCancelPay` pays the people signed up on a locked detail whose hold came before the late window.",
     body: z.object({ reason: text, cause: z.enum(["vendor_hold", "vendor"]).optional(), applyLateCancelPay: z.boolean().optional() }),
     response: record("The detail."),
   },

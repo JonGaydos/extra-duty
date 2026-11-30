@@ -4,9 +4,16 @@
 
 1. Open the detail, choose **Manage this detail**, then **Cancel detail**.
 2. Type the **Reason**. Everyone on the detail is told. The vendor gets an email too, unless that alert is switched off.
-3. If you are canceling for the vendor, tick **The vendor canceled (late cancellation pay applies inside the window)**. Inside the window (24 hours by default) the people on it are then paid the minimum.
+3. If you are canceling for the vendor, tick **The vendor canceled (late cancellation pay applies inside the window)**. Inside the window (24 hours by default) the people on it are then paid the minimum. Coordinators and admins see this choice; a vendor manager does not.
 4. Choose **Cancel detail** again to confirm.
 5. To waive late cancellation pay afterwards, open the canceled detail, type a **Reason to waive late cancellation pay** and choose **Waive late cancellation pay**. The people are told.
+
+Signal 90 decides late cancellation pay itself, from who cancels and when:
+
+- **The vendor cancels**, or you record the vendor's cancellation: paid inside the window.
+- **The detail is locked by a payment hold**: paid when the hold was placed inside the window, or when you choose to pay.
+- **The detail has started or ended**: it can still be canceled, and while the agency has a **Minimum billable time**, everyone on it stays billable at the late cancellation hours. Only an admin can waive that pay, with a reason, for example when the cancellation was made in time but reached Signal 90 late. It is kept in the audit log.
+- **The agency cancels before the start**: no pay.
 
    ![Canceling a detail](../images/coordinator-admin/11-canceling-and-reactivating-2-desktop.webp)
 

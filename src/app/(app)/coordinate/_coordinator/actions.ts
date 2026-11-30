@@ -24,7 +24,7 @@ import type { Party } from "@/domain/billing/payments";
 import { runReport, type ReportSpec } from "@/domain/reports/engine";
 import { deleteSavedReport, saveReport } from "@/domain/reports/saved";
 import { agencyDateOnly, agencyDayKey } from "@/domain/time/agency-time";
-import { approveJobChange, approveRequest, declineJobChange, declineRequest, waiveLateCancelPay } from "@/domain/vendor-portal/requests";
+import { approveJobChange, approveRequest, declineJobChange, declineRequest, vendorCancelJob, waiveLateCancelPay } from "@/domain/vendor-portal/requests";
 import { addLocation, addVendorDocument, createVendor, createVendorLogin, placePaymentHold, resolvePaymentHold, setLocationActive, updateVendor, type LocationInput, type VendorInput } from "@/domain/vendors/vendors";
 import { addVendorContact, addVendorContactForJob } from "@/domain/vendors/contacts";
 import { assertCan, isVendorManager } from "@/domain/auth/policy";
@@ -186,10 +186,15 @@ export async function saveSafetyAction(input: { jobId: string; notes: string; ad
   });
 }
 
-/** `vendor_hold` cancels a locked detail; late cancellation pay follows the hold time unless `applyLateCancelPay`. */
-export async function cancelDetailAction(input: { jobId: string; reason: string; cause?: "vendor_hold" | "vendor"; applyLateCancelPay?: boolean }): Promise<ActionResult> {
+/**
+ * Cancels a detail. `forVendor` records the vendor's own cancellation (coordinators and admins, vendorCancelJob); the
+ * server decides late cancellation pay from who cancels and when. `applyLateCancelPay` is the staff choice on a
+ * detail locked by a payment hold placed before the late window.
+ */
+export async function cancelDetailAction(input: { jobId: string; reason: string; forVendor?: boolean; applyLateCancelPay?: boolean }): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    await cancelJob(actor, tx, input.jobId, input.reason, { cause: input.cause, applyLateCancelPay: input.applyLateCancelPay });
+    if (input.forVendor === true) await vendorCancelJob(actor, tx, input.jobId, input.reason);
+    else await cancelJob(actor, tx, input.jobId, input.reason, { applyLateCancelPay: input.applyLateCancelPay === true });
     return { ok: true, message: "Detail canceled." };
   });
 }

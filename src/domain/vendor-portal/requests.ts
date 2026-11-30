@@ -15,7 +15,7 @@ import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { changeRequestVendorId, jobVendorId } from "../auth/scope";
 import { assertCan, type Action } from "../auth/policy";
-import { NotFoundError, RuleViolation, ValidationError, type CheckResult } from "../errors";
+import { ForbiddenError, NotFoundError, RuleViolation, ValidationError, type CheckResult } from "../errors";
 import { uploadFile } from "../files/files";
 import { createJobsOnDates } from "../jobs/copy";
 import {
@@ -483,8 +483,8 @@ export async function declineJobChange(actor: Actor, tx: Tx, requestId: string, 
 
 /**
  * The vendor, or a coordinator for it, cancels a detail. Vendors cancel until `vendorCancelUntilHours` before
- * the start; coordinators any time before it. Inside `lateVendorCancelHours` every signed-up person is paid:
- * their assignment becomes late_canceled and bills at once.
+ * the start; coordinators any time, after the start too (owner decision 2026-11-29). Inside `lateVendorCancelHours`
+ * (or once the detail has started) every signed-up person is paid: their assignment becomes late_canceled.
  */
 export async function vendorCancelJob(actor: Actor, tx: Tx, jobId: string, reason: string, now: Date = new Date()): Promise<Job> {
   const job = await getJobRow(tx, jobId);
@@ -492,24 +492,27 @@ export async function vendorCancelJob(actor: Actor, tx: Tx, jobId: string, reaso
   const why = reason?.trim();
   if (!why) throw new ValidationError("A cancellation reason is required.");
   if (job.state === "canceled" || job.state === "declined") throw new ValidationError("This job is already closed.");
-  if (job.state !== "requested") {
-    if (actor.role === "vendor") {
-      const r = vendorEditAllowed({ now, job: { startAt: job.startAt, signedUpCount: 0 }, change: "cancel", s: await getSettings(tx) });
-      if (!r.allowed) throw violation("vendor.cancel", r.reason ?? "This detail cannot be canceled.");
-    } else if (now.getTime() >= job.startAt.getTime()) {
-      throw new ValidationError("This detail has started and can no longer be canceled.");
-    }
+  if (job.state !== "requested" && actor.role === "vendor") {
+    const r = vendorEditAllowed({ now, job: { startAt: job.startAt, signedUpCount: 0 }, change: "cancel", s: await getSettings(tx) });
+    if (!r.allowed) throw violation("vendor.cancel", r.reason ?? "This detail cannot be canceled.");
   }
-  return cancelJobUnchecked(actor, tx, jobId, why, { cause: "vendor", now });
+  return cancelJobUnchecked(actor, tx, jobId, why, { byVendor: true, now });
 }
 
-/** Coordinators and admins. Unbilled late cancellations become plain cancellations; the people are told. */
+/** Whether the detail was canceled once it had started: its pay is waived by an admin only (owner decision 2026-11-29). */
+const canceledAfterStart = (job: Job) => !!job.canceledAt && job.canceledAt.getTime() >= job.startAt.getTime();
+
+/**
+ * Coordinators and admins. Unbilled late cancellations become plain cancellations; the people are told. On a detail
+ * canceled after it started, only an admin can, for a cancellation made in time that reached the system late.
+ */
 export async function waiveLateCancelPay(actor: Actor, tx: Tx, jobId: string, reason: string): Promise<Array<typeof assignments.$inferSelect>> {
   assertCan(actor, "lateCancel.waive");
   const why = reason?.trim();
   if (!why) throw new ValidationError("A reason is required to waive late cancellation pay.");
   const job = await getJobRow(tx, jobId);
   if (job.state !== "canceled") throw new ValidationError("Only a canceled detail has late cancellation pay.");
+  if (canceledAfterStart(job) && actor.role !== "admin") throw new ForbiddenError("Only an admin can waive the pay for a detail canceled after it started.");
   const waived = await tx
     .update(assignments)
     .set({ status: "canceled", removalReason: "Late cancellation pay waived" })
