@@ -166,7 +166,7 @@ The server can then encrypt backups but not read them. The secret key is needed 
 **Every night.** This script dumps the database and packs the files into a private temporary folder, encrypts both
 into one dated file, and removes the unencrypted copies. Each step must succeed before the next runs, and the dated
 file is replaced only once encryption has finished, so a failed run never leaves a partial backup in place of a good
-one:
+one. A run started while another is going waits for it, so the newest backup is always the one kept:
 
     #!/bin/sh
     set -eu
@@ -174,6 +174,8 @@ one:
     out=/var/backups/extra-duty
     day=$(date +%Y-%m-%d)
     mkdir -p "$out"
+    exec 9>"$out/.lock"
+    flock 9
     tmp=$(mktemp "$out/.$day.tar.age.XXXXXX")
     work=$(mktemp -d)
     trap 'rm -rf "$work"; rm -f "$tmp"' EXIT
