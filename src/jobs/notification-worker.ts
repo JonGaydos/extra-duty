@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { PgBoss } from "pg-boss";
 import { db, runInMode, type DataMode } from "@/db/client";
 import { pushSubscriptions, users } from "@/db/schema";
@@ -32,16 +32,15 @@ export async function handlePushJob(job: QueuedJob<NotifyJob> & { id?: string })
   if (outboxActive() || !pushConfigured()) return;
   const c = decodeNotifyJob(job.data);
   const done = new Set(c.sent ?? []);
-  const subs = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, c.userId));
+  const stored = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, c.userId));
+  const blocked = stored.filter((s) => !pushEndpointAllowed(s.endpoint));
+  if (blocked.length) await db.delete(pushSubscriptions).where(inArray(pushSubscriptions.id, blocked.map((s) => s.id)));
+  const subs = stored.filter((s) => pushEndpointAllowed(s.endpoint));
   const payload = { title: c.title, body: c.body, url: c.link };
   let failure: unknown;
   // Sequential: one endpoint at a time; the ones sent are recorded so a retry skips them.
   for (const s of subs) {
     if (done.has(s.endpoint)) continue;
-    if (!pushEndpointAllowed(s.endpoint)) {
-      await db.delete(pushSubscriptions).where(eq(pushSubscriptions.id, s.id));
-      continue;
-    }
     try {
       await sendPush({ endpoint: s.endpoint, keys: s.keys as { p256dh: string; auth: string } }, payload);
       done.add(s.endpoint);
