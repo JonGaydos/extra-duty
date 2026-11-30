@@ -4,9 +4,11 @@ import {
   agencyDayKey,
   agencyInstant,
   agencyMonthKey,
+  agencyTimeAmbiguous,
   agencyWeekKey,
   minutesBetween,
 } from "@/domain/time/agency-time";
+import { localInputAmbiguous } from "@/app/(app)/_personnel/format";
 
 describe("agency time", () => {
   it("fall-back overnight detail is 11 hours", () => {
@@ -53,5 +55,19 @@ describe("agency time", () => {
   it("ambiguous local time resolves to the first (daylight) occurrence", () => {
     const at = agencyInstant(2026, 11, 1, 1, 30);
     expect(at.toISOString()).toBe("2026-11-01T06:30:00.000Z");
+  });
+
+  it("only the repeated fall-back hour is ambiguous, which billing refuses", () => {
+    expect(agencyTimeAmbiguous(2026, 11, 1, 1, 0)).toBe(true);
+    expect(agencyTimeAmbiguous(2026, 11, 1, 1, 30)).toBe(true);
+    expect(agencyTimeAmbiguous(2026, 11, 1, 1, 59)).toBe(true);
+    expect(agencyTimeAmbiguous(2026, 11, 1, 0, 59)).toBe(false);
+    expect(agencyTimeAmbiguous(2026, 11, 1, 2, 0)).toBe(false);
+    expect(agencyTimeAmbiguous(2026, 11, 2, 1, 30)).toBe(false);
+    // The spring-forward gap is not ambiguous (it is moved forward instead).
+    expect(agencyTimeAmbiguous(2027, 3, 14, 2, 30)).toBe(false);
+    expect(localInputAmbiguous("2026-11-01T01:30")).toBe(true);
+    expect(localInputAmbiguous("2026-11-01T02:30")).toBe(false);
+    expect(localInputAmbiguous("not a time")).toBe(false);
   });
 });

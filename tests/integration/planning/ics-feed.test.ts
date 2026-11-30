@@ -92,6 +92,22 @@ describe("personal calendar feed", () => {
     expect(othersJob).toBe(backupJob);
   });
 
+  test("a bare CR, LF or CRLF in a title is escaped, so it can never start a new line in the feed", async () => {
+    const [{ title }] = await get().db.select({ title: jobs.title }).from(jobs).where(eq(jobs.id, signedJob));
+    await get().db.update(jobs).set({ title: "Gate\rX-INJECTED:1\r\nTwo\nThree" }).where(eq(jobs.id, signedJob));
+    try {
+      const token = await f.run((tx) => rotateCalendarToken(me, tx, NOW));
+      const text = (await f.run((tx) => calendarFeedFor(tx, token, NOW)))!;
+      // Every CR in the feed is part of a CRLF line ending, and no line starts with the injected property.
+      expect(text.replaceAll("\r\n", "")).not.toMatch(/[\r\n]/);
+      const lines = text.replace(/\r\n /g, "").split("\r\n");
+      expect(lines.some((l) => l.startsWith("X-INJECTED"))).toBe(false);
+      expect(lines).toContain(String.raw`SUMMARY:ics Vendor: Gate\nX-INJECTED:1\nTwo\nThree`);
+    } finally {
+      await get().db.update(jobs).set({ title }).where(eq(jobs.id, signedJob));
+    }
+  });
+
   test("rotating ends the old token and revoking ends the feed", async () => {
     const first = await f.run((tx) => rotateCalendarToken(me, tx, NOW));
     const second = await f.run((tx) => rotateCalendarToken(me, tx, NOW));

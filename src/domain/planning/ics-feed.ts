@@ -58,9 +58,9 @@ export async function revokeCalendarToken(actor: Actor, tx: Tx, now: Date = new 
   await recordAudit(tx, { actor, action: "calendar_token.revoke", entityType: "calendar_token", entityId: live.id });
 }
 
-/** RFC 5545 text escaping. */
+/** RFC 5545 text escaping. A CRLF, a bare CR or a bare LF each becomes \n, so none can start a new line. */
 function esc(v: string): string {
-  return v.replaceAll("\\", String.raw`\\`).replaceAll(";", String.raw`\;`).replaceAll(",", String.raw`\,`).replace(/\r?\n/g, String.raw`\n`);
+  return v.replaceAll("\\", String.raw`\\`).replaceAll(";", String.raw`\;`).replaceAll(",", String.raw`\,`).replace(/\r\n|\r|\n/g, String.raw`\n`);
 }
 
 /** Folds a content line at 75 octets. */

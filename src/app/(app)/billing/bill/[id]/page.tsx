@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { withTx } from "@/ui/shell/request";
-import { assignments, jobs, users, vendors } from "@/db/schema";
+import { assignments, invoices, jobs, users, vendors } from "@/db/schema";
 import { lateCancelMinutes, resolveMinimum } from "@/domain/billing/rules";
 import { activePaymentMethods, toBill, toBillFor } from "@/domain/personnel/views";
 import { getSettings } from "@/domain/settings/settings";
@@ -38,7 +38,16 @@ export default async function BillPage({ params }: Readonly<Props>) {
     }
     if (!item) return null;
     const [row] = await tx
-      .select({ vendorId: vendors.id, jobMin: jobs.minimumBillableMinutes, vendorMin: vendors.minimumBillableMinutes, emails: vendors.billingEmails, jobStart: jobs.startAt, jobEnd: jobs.endAt })
+      .select({
+        vendorId: vendors.id,
+        jobMin: jobs.minimumBillableMinutes,
+        vendorMin: vendors.minimumBillableMinutes,
+        emails: vendors.billingEmails,
+        jobStart: jobs.startAt,
+        jobEnd: jobs.endAt,
+        flexStart: jobs.flexEarliestStartAt,
+        flexEnd: jobs.flexLatestEndAt,
+      })
       .from(assignments)
       .innerJoin(jobs, eq(jobs.id, assignments.jobId))
       .innerJoin(vendors, eq(vendors.id, jobs.vendorId))
@@ -52,6 +61,7 @@ export default async function BillPage({ params }: Readonly<Props>) {
       w9Attachable: row ? await attachableW9(tx, owner, row.vendorId) : null,
       owner,
       methods: await activePaymentMethods(tx),
+      rebill: (await tx.select({ id: invoices.id }).from(invoices).where(and(eq(invoices.assignmentId, id), eq(invoices.status, "returned")))).length > 0,
     };
   });
 
@@ -108,6 +118,8 @@ export default async function BillPage({ params }: Readonly<Props>) {
         mailingAddress={data.contact.mailingAddress}
         methods={data.methods}
         onBehalf={onBehalf}
+        rebill={data.rebill}
+        allowed={{ start: localInput(row.flexStart ?? row.jobStart), end: localInput(row.flexEnd ?? row.jobEnd), minutes: settings.billedHoursAllowanceMinutes }}
       />
     </div>
   );

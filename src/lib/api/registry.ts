@@ -252,6 +252,7 @@ export const routes = define({
   "POST /jobs/{id}/cancel": {
     tag: "Jobs",
     summary: "Cancel a detail",
+    description: "Late cancellation pay is decided by the server from who cancels and when. `cause` \"vendor\" records the vendor's own cancellation (coordinators and admins); a payment hold is read from the detail's lock, so \"vendor_hold\" changes nothing. `applyLateCancelPay` pays the people signed up on a locked detail whose hold came before the late window.",
     body: z.object({ reason: text, cause: z.enum(["vendor_hold", "vendor"]).optional(), applyLateCancelPay: z.boolean().optional() }),
     response: record("The detail."),
   },
@@ -341,7 +342,7 @@ export const routes = define({
   "POST /invoices/{id}/edit": {
     tag: "Billing",
     summary: "Edit an invoice under review",
-    body: z.object({ startAt: text.optional(), endAt: text.optional(), rateCents: z.number().optional(), minimumBillableMinutes: z.number().optional(), reason: text.optional() }),
+    body: z.object({ startAt: text.optional(), endAt: text.optional(), rateCents: z.number().optional(), minimumBillableMinutes: z.number().optional(), reason: text.optional(), rateOverrideReason: text.optional() }),
     response: record("The invoice."),
   },
   "POST /invoices/{id}/send-back": { tag: "Billing", summary: "Send an invoice back to the deputy", body: z.object({ comment: text.optional() }).loose().optional(), response: record("The invoice.") },

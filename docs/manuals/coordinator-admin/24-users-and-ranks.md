@@ -53,7 +53,7 @@ Turning the account off signs the person out everywhere, forgets their trusted d
 
 After that, the person's page reads "Deactivated on (date) by (name): (reason). Last day (date)." and lists what is left:
 
-- **Not billed yet**: choose **Bill for them** to bill the detail on their behalf, or **Write off** with a reason. The same list is on the **To-do** page under **Left the agency: not billed**.
+- **Not billed yet**: choose **Bill for them** to bill the detail on their behalf, or **Write off** with a reason. Billing for someone cannot mark it paid at the detail; only the person paid can say that. The same list is on the **To-do** page under **Left the agency: not billed**.
 - **Unpaid invoices**: open one to follow the payment as usual.
 
 In the personnel activity report, a sign-up removed this way shows under **Left the agency**. It is not a removal by a coordinator and not a cancellation.

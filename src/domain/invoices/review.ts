@@ -1,18 +1,19 @@
 import { asc, eq } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { assignments, invoiceEvents, invoices, jobs, users, vendors } from "@/db/schema";
+import { assignments, invoiceEvents, invoices, jobPositions, jobs, users, vendors } from "@/db/schema";
 import { emit } from "@/domain/notifications/notify";
 import type { Actor } from "@/domain/actor";
-import { recordAudit } from "@/domain/audit/audit";
+import { ownRecord, recordAudit } from "@/domain/audit/audit";
 import { assertCan } from "@/domain/auth/policy";
-import { applyResponsibility, closeUnsentIfPaid, vendorEvent } from "@/domain/billing/payments";
+import { applyResponsibility, closeUnsentIfPaid, NO_VENDOR_PAID, vendorEvent } from "@/domain/billing/payments";
 import { billableMinutes, invoiceTotal, lateCancelMinutes, resolveMinimum } from "@/domain/billing/rules";
 import { NotFoundError, RuleViolation, ValidationError } from "@/domain/errors";
 import { isBatched, queueForBatch, queuePaidSend } from "@/domain/invoices/batch";
 import { queueInvoiceEmail, queueInvoiceResend } from "@/domain/invoices/email";
 import { normalizeEmail } from "@/domain/auth/sign-in-policy";
 import { formatInvoiceNumber, type Invoice } from "@/domain/invoices/invoices";
-import { getSettings } from "@/domain/settings/settings";
+import { outsideRange, rateRangeMessage } from "@/domain/jobs/rate";
+import { getSettings, type AgencySettings } from "@/domain/settings/settings";
 import { minutesBetween } from "@/domain/time/agency-time";
 import { approvedW9 } from "@/domain/w9/w9";
 import type { Cents, Minutes } from "@/domain/types";
@@ -26,6 +27,8 @@ export type EditInvoiceInput = {
   /** Applies to this invoice only; wins over the job, vendor and agency minimums. */
   minimumBillableMinutes?: Minutes;
   reason: string;
+  /** A reason for a new rate outside the agency rate range, for this invoice only (as a detail's rate override). */
+  rateOverrideReason?: string | null;
 };
 
 export type ReviewRow = {
@@ -149,7 +152,7 @@ export async function approveInvoice(actor: Actor, tx: Tx, id: string, now: Date
     entityType: "invoice",
     entityId: id,
     before: snapshot(original),
-    after: { ...snapshot(after), send },
+    after: { ...snapshot(after), send, ...ownRecord(actor, inv.payeeUserId) },
   });
   return after;
 }
@@ -215,6 +218,32 @@ function assertEditable(inv: Invoice, input: EditInvoiceInput): void {
   if (!isWholeNonNegative(input.minimumBillableMinutes)) throw new ValidationError("Minimum must be a non-negative integer number of minutes.");
 }
 
+const MAX_OVERRIDE_REASON = 500;
+
+/**
+ * The reason to record when a changed rate is outside the agency range, or null when it is unchanged or inside. As
+ * with a detail's rate, the range applies to the base rate (the invoice rate less the position's differential), and
+ * out of range is refused unless a reason is given for it. Only coordinators and admins edit invoices.
+ */
+function rateOverride(rate: { next: Cents; before: Cents; differential: Cents }, settings: AgencySettings, reason: string | null | undefined): string | null {
+  if (rate.next === rate.before || !outsideRange(rate.next - rate.differential, settings)) return null;
+  const why = typeof reason === "string" ? reason.trim() : "";
+  if (!why) throw new ValidationError(`${rateRangeMessage(settings)}. Give a reason to use a rate outside the range on this invoice.`);
+  if (why.length > MAX_OVERRIDE_REASON) throw new ValidationError(`Keep the reason to ${MAX_OVERRIDE_REASON} characters.`);
+  return why;
+}
+
+/** A vendor's paid mark was for the amount it saw: a new amount is one the vendor has not paid yet, so the mark goes. */
+function vendorPaidReset(inv: Invoice, totalCents: Cents): { clear: boolean; set: typeof NO_VENDOR_PAID | Record<string, never> } {
+  const clear = inv.vendorPaidAt !== null && totalCents !== inv.totalCents;
+  return { clear, set: clear ? NO_VENDOR_PAID : {} };
+}
+
+/** What an edit adds to its audit entry: a rate override's reason, a cleared vendor paid mark, the own-record mark. */
+function editMarks(actor: Actor, inv: Invoice, rateOverrideReason: string | null, vendorPaidCleared: boolean) {
+  return { ...(rateOverrideReason ? { rateOverrideReason } : {}), ...(vendorPaidCleared ? { vendorPaidCleared } : {}), ...ownRecord(actor, inv.payeeUserId) };
+}
+
 /**
  * Corrects a pending or sent invoice and recomputes it. A pending invoice stays pending (approve it
  * separately). A sent invoice gets the next revision and is emailed again as Revised.
@@ -228,9 +257,10 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
   const lateCancel = inv.kind === "late_cancel";
 
   const [row] = await tx
-    .select({ a: assignments, job: jobs, vendor: vendors })
+    .select({ a: assignments, job: jobs, vendor: vendors, differential: jobPositions.rateDifferentialCents })
     .from(assignments)
     .innerJoin(jobs, eq(jobs.id, assignments.jobId))
+    .innerJoin(jobPositions, eq(jobPositions.id, assignments.jobPositionId))
     .innerJoin(vendors, eq(vendors.id, jobs.vendorId))
     .where(eq(assignments.id, inv.assignmentId))
     .for("update", { of: assignments });
@@ -263,18 +293,23 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
   const rateCents = input.rateCents ?? inv.rateCents;
   const resend = inv.status === "sent";
   if (rateCents === inv.rateCents && !minimumChanged && !timesChanged) throw new ValidationError("Nothing changed");
+  const rateOverrideReason = rateOverride({ next: rateCents, before: inv.rateCents, differential: row.differential }, settings, input.rateOverrideReason);
 
+  const totalCents = invoiceTotal(minutes, rateCents);
+  const paidMark = vendorPaidReset(inv, totalCents);
   const [updated] = await tx
     .update(invoices)
     .set({
       minutes,
       rateCents,
-      totalCents: invoiceTotal(minutes, rateCents),
+      totalCents,
       minimumOverrideMinutes: overrideMinutes,
       revision: resend ? inv.revision + 1 : inv.revision,
+      ...paidMark.set,
     })
     .where(eq(invoices.id, id))
     .returning();
+  if (paidMark.clear) await applyResponsibility(tx, id, new Date(), actor);
   if (!lateCancel && (input.startAt || input.endAt)) {
     await tx
       .update(assignments)
@@ -287,7 +322,7 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
     entityType: "invoice",
     entityId: id,
     before: { ...snapshot(inv), startAt: a.actualStartAt, endAt: a.actualEndAt },
-    after: { ...snapshot(updated), startAt, endAt },
+    after: { ...snapshot(updated), startAt, endAt, ...editMarks(actor, inv, rateOverrideReason, paidMark.clear) },
     reason,
   });
   await tx.insert(invoiceEvents).values({ invoiceId: id, actorUserId: actor.userId, event: "edited", note: reason });
@@ -327,7 +362,8 @@ export async function sendBackInvoice(actor: Actor, tx: Tx, id: string, comment?
   await tx
     .update(invoices)
     // Clearing the batch keeps a later retry of that batch's email from picking this invoice up again.
-    .set({ status: "returned", emailStatus: "not_queued", batchId: null, readyAt: null, paidSendQueued: false })
+    // The vendor's paid mark goes too: the re-bill is a new invoice amount for the vendor to pay.
+    .set({ status: "returned", emailStatus: "not_queued", batchId: null, readyAt: null, paidSendQueued: false, ...NO_VENDOR_PAID })
     .where(eq(invoices.id, id));
   await tx
     .update(assignments)
@@ -341,8 +377,8 @@ export async function sendBackInvoice(actor: Actor, tx: Tx, id: string, comment?
     action: "invoice.send_back",
     entityType: "invoice",
     entityId: id,
-    before: { ...snapshot(inv), assignmentStatus: a.status, startAt: a.actualStartAt, endAt: a.actualEndAt, billedAt: a.billedAt },
-    after: { ...snapshot(updated), assignmentStatus: restored },
+    before: { ...snapshot(inv), assignmentStatus: a.status, startAt: a.actualStartAt, endAt: a.actualEndAt, billedAt: a.billedAt, vendorPaidAt: inv.vendorPaidAt },
+    after: { ...snapshot(updated), assignmentStatus: restored, ...ownRecord(actor, inv.payeeUserId) },
     reason: note ?? undefined,
   });
   const { invoiceNumberPrefix } = await getSettings(tx);

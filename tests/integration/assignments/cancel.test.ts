@@ -121,6 +121,19 @@ describe("cancellation, backup offers and watch alerts", () => {
     expect((await row(s.backups[2].id)).backupPosition).toBe(2);
   });
 
+  test("sequential: a backup whose window has passed cannot claim late, and the next backup gets the turn at claim time", async () => {
+    const s = await withBackups(2);
+    await cancel(s.holder, s.first.id, s.cancelAt);
+    // 31 minutes later the 30 minute window is over, though the backup-window tick has not run yet.
+    const late = new Date(s.cancelAt.getTime() + 31 * MIN);
+    expect(await message(claim(s.backups[0].actor, s.positionId, late))).toContain("It is not your turn for this spot");
+    const won = await claim(s.backups[1].actor, s.positionId, late);
+    expect(won).toMatchObject({ status: "signed_up" });
+    const [first, second] = await offers(s.positionId);
+    expect(first.status).toBe("expired");
+    expect(second).toMatchObject({ status: "accepted", offeredToAssignmentId: s.backups[1].id });
+  });
+
   test("claimablePositionId: only the backup whose turn it is can take the freed spot, and nobody once it is taken", async () => {
     const s = await withBackups(2);
     const can = (id: string, at: Date) => f.run((tx) => claimablePositionId(tx, id, at));

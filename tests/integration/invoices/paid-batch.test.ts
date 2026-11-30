@@ -119,9 +119,12 @@ describe("paid invoices in batches", () => {
     await db.transaction((tx) => sendBackInvoice(fx.coord, tx, queued.id, "Fix the hours", BILL));
     expect((await row(queued.id)).readyAt).toBeNull();
 
-    // Re-billed, paid on the spot, to a vendor that does not get invoices by email: closed as paid, never queued.
+    // Re-billed, paid on the spot, to a vendor that does not get invoices by email: a re-bill always goes to review,
+    // and once approved it closes as paid, never queued.
     await db.update(vendors).set({ emailApprovedInvoices: false }).where(eq(vendors.id, fx.vendorId));
     const rebilled = (await w.bill(true)).invoice;
+    expect(await row(rebilled.id)).toMatchObject({ status: "pending_review", readyAt: null, sentAt: null });
+    await db.transaction((tx) => approveInvoice(fx.coord, tx, rebilled.id, BILL));
     expect(await row(rebilled.id)).toMatchObject({ status: "paid", readyAt: null, sentAt: null });
     expect(await queuedIds()).not.toContain(rebilled.id);
 

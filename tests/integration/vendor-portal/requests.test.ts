@@ -524,12 +524,13 @@ describe("vendor portal", () => {
       expect(r.invoice.minutes).toBe(360);
     });
 
-    test("vendors cannot cancel inside vendorCancelUntilHours, at or after start, or for another vendor", async () => {
+    test("vendors cannot cancel inside vendorCancelUntilHours, at or after start, or for another vendor; a coordinator can after start", async () => {
       const soon = await signedUp(1, 1);
       await expect(run((tx) => vendorCancelJob(vendorUser, tx, soon.job.id, "late"))).rejects.toBeInstanceOf(RuleViolation);
       const started = await mkJob(-1);
       await expect(run((tx) => vendorCancelJob(vendorUser, tx, started.job.id, "too late"))).rejects.toBeInstanceOf(RuleViolation);
-      await expect(run((tx) => vendorCancelJob(fx.coord, tx, started.job.id, "too late"))).rejects.toBeInstanceOf(ValidationError);
+      // Owner decision 2026-11-29: a detail that has started can be canceled by staff.
+      expect((await run((tx) => vendorCancelJob(fx.coord, tx, started.job.id, "The vendor closed early"))).state).toBe("canceled");
       const far = await mkJob(100);
       await expect(run((tx) => vendorCancelJob(otherVendorUser, tx, far.job.id, "x"))).rejects.toBeInstanceOf(NotFoundError);
       await expect(run((tx) => vendorCancelJob(vendorUser, tx, far.job.id, " "))).rejects.toBeInstanceOf(ValidationError);
@@ -759,11 +760,11 @@ describe("vendor portal", () => {
       expect(await snapshot()).toBe(before);
     });
 
-    test("cancel with cause vendor_hold: hold placed 10 hours before start creates late cancellation invoices", async () => {
+    test("cancel of a locked detail: hold placed 10 hours before start creates late cancellation invoices", async () => {
       const v = await holdVendor();
       const { job, people } = await jobFor(v.vendorId, 10, 2);
       await place(v.vendorId);
-      const canceled = await run((tx) => cancelJob(fx.coord, tx, job.id, "Vendor on payment hold", { cause: "vendor_hold" }));
+      const canceled = await run((tx) => cancelJob(fx.coord, tx, job.id, "Vendor on payment hold"));
       expect(canceled.state).toBe("canceled");
       expect(canceled.canceledByVendor).toBe(false);
       const rows = await assignmentRows(job.id);
@@ -777,26 +778,25 @@ describe("vendor portal", () => {
       }
     });
 
-    test("cancel with cause vendor_hold: hold placed 30 hours before start creates nothing unless pay is applied", async () => {
+    test("cancel of a locked detail: hold placed 30 hours before start creates nothing unless pay is applied", async () => {
       const v = await holdVendor();
       const first = await jobFor(v.vendorId, 30, 2);
       const second = await jobFor(v.vendorId, 30, 2);
       await place(v.vendorId);
-      await run((tx) => cancelJob(fx.coord, tx, first.job.id, "Vendor on payment hold", { cause: "vendor_hold" }));
+      await run((tx) => cancelJob(fx.coord, tx, first.job.id, "Vendor on payment hold"));
       const early = await assignmentRows(first.job.id);
       expect(early.map((r) => r.status)).toEqual(["canceled", "canceled"]);
       const person = first.people.find((p) => p.userId === early[0].userId)!;
       await expect(
         get().db.transaction((tx) => billAssignment(person, tx, early[0].id, { startAt: first.job.startAt, endAt: first.job.endAt, attachW9: false }, new Date(first.job.endAt.getTime() + HOUR))),
       ).rejects.toBeInstanceOf(RuleViolation);
-      await run((tx) => cancelJob(fx.coord, tx, second.job.id, "Vendor on payment hold", { cause: "vendor_hold", applyLateCancelPay: true }));
+      await run((tx) => cancelJob(fx.coord, tx, second.job.id, "Vendor on payment hold", { applyLateCancelPay: true }));
       expect((await assignmentRows(second.job.id)).map((r) => r.status)).toEqual(["late_canceled", "late_canceled"]);
     });
 
-    test("vendor_hold cancel needs the explicit cause and a locked job; the reason text alone is only a reason", async () => {
+    test("pay on a hold cancel comes from the detail's lock, never from the request: an unlocked detail pays nothing", async () => {
       const { job } = await signedUp(10, 1);
-      await expect(run((tx) => cancelJob(fx.coord, tx, job.id, "Vendor on payment hold", { cause: "vendor_hold" }))).rejects.toBeInstanceOf(ValidationError);
-      await run((tx) => cancelJob(fx.coord, tx, job.id, "vendor_hold"));
+      await run((tx) => cancelJob(fx.coord, tx, job.id, "Vendor on payment hold", { applyLateCancelPay: true }));
       expect((await assignmentRows(job.id))[0].status).toBe("canceled");
     });
   });

@@ -189,8 +189,9 @@ export async function takeOverOffered(
     .set({ status: "canceled", removalReason: `Taken over by ${takerName}`, updatedAt: now })
     .where(eq(assignments.id, giver.id))
     .returning();
+  // Whoever filled the spot (the taker, staff assigning a replacement, or the system confirming a request) acted here.
   await recordAudit(tx, {
-    actor: "system",
+    actor,
     action: "assignment.taken_over",
     entityType: "assignment",
     entityId: giver.id,

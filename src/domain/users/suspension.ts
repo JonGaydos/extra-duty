@@ -2,7 +2,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { accounts, assignments, jobs, users } from "@/db/schema";
 import type { Actor } from "../actor";
-import { recordAudit } from "../audit/audit";
+import { ownRecord, recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
 import { emit } from "../notifications/notify";
 import { ValidationError } from "../errors";
@@ -94,7 +94,7 @@ export async function liftSuspension(actor: Actor | "system", tx: Tx, id: string
     entityType: "user",
     entityId: id,
     before: { suspendedUntil: before.suspendedUntil, suspensionReason: before.suspensionReason },
-    after: { suspendedUntil: null, suspensionReason: null },
+    after: { suspendedUntil: null, suspensionReason: null, ...ownRecord(actor, id) },
   });
   return after;
 }

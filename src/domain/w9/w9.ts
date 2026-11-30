@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, notExists, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { auditLog, files, invoices, users, vendors, w9s } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
-import { recordAudit } from "@/domain/audit/audit";
+import { ownRecord, recordAudit } from "@/domain/audit/audit";
 import { assertCan } from "@/domain/auth/policy";
 import { NotFoundError, ValidationError } from "@/domain/errors";
 import { storeFile } from "@/domain/files/files";
@@ -162,7 +162,7 @@ export async function reviewW9(actor: Actor, tx: Tx, w9Id: string, input: W9Revi
     entityType: "w9",
     entityId: row.id,
     before: snap(w9),
-    after: { userId: row.userId, ...snap(row) },
+    after: { userId: row.userId, ...snap(row), ...ownRecord(actor, row.userId) },
     reason: row.rejectReason ?? undefined,
   });
   if (row.status === "approved") {

@@ -134,6 +134,12 @@ export function AuditFilters({ q, people, vendors, active }: Readonly<{ q: Audit
                 <option value="0">Leave out system actions</option>
               </Select>
             </FormField>
+            <FormField label="Own records">
+              <Select name="own" defaultValue={q.ownRecord ? "1" : ""}>
+                <option value="">Any entry</option>
+                <option value="1">Only staff acting on their own record</option>
+              </Select>
+            </FormField>
             <FormField label="Order">
               <Select name="order" defaultValue={q.order ?? "newest"}>
                 <option value="newest">Newest first</option>

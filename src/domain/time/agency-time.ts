@@ -29,7 +29,8 @@ export function agencyDateParts(at: Date): AgencyDateParts {
  * Instant for a wall-clock time in agency time. Months are 1-based.
  * Gap (spring-forward, e.g. 02:30 on the change day): resolves forward by the
  * gap length (02:30 becomes 03:30 CDT). Ambiguous (fall-back, e.g. 01:30):
- * resolves to the first occurrence (CDT, the earlier instant).
+ * resolves to the first occurrence (CDT, the earlier instant). Billing refuses an ambiguous time instead
+ * (agencyTimeAmbiguous), since the second occurrence cannot be entered.
  */
 export function agencyInstant(
   year: number,
@@ -40,6 +41,16 @@ export function agencyInstant(
 ): Date {
   const z = new TZDate(year, month - 1, day, hour, minute, 0, 0, AGENCY_TZ);
   return new Date(z);
+}
+
+/**
+ * Whether a wall-clock time happens twice in agency time: the repeated hour when clocks fall back (01:00 to 01:59 on
+ * the first Sunday of November). agencyInstant reads such a time as its first occurrence, so a billed time in that
+ * hour is refused instead of guessed (see billAction).
+ */
+export function agencyTimeAmbiguous(year: number, month: number, day: number, hour: number, minute: number): boolean {
+  const later = agencyDateParts(new Date(agencyInstant(year, month, day, hour, minute).getTime() + 3_600_000));
+  return later.year === year && later.month === month && later.day === day && later.hour === hour && later.minute === minute;
 }
 
 /** Whole minutes from start to end (elapsed time, so DST changes count). */

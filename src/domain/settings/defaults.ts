@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS: AgencySettings = {
   rateMinCents: null,
   rateMaxCents: null,
   invoiceReviewMode: "changed_hours_only",
+  billedHoursAllowanceMinutes: 60,
   invoiceNumberPrefix: "ED-",
   earlierInvoicePrefixes: [],
   invoiceSendSchedule: "immediate",

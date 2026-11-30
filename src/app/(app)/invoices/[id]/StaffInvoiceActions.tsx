@@ -40,7 +40,7 @@ type Mode = "edit" | "back" | "close" | "waiting" | "note" | "closeIssue" | "res
 type Outcome = "paid" | "written_off" | "resolved";
 type Party = "vendor" | "deputy" | "coordinator";
 const CLOSE_LABEL: Record<Outcome, string> = { paid: "Close as paid", written_off: "Write off", resolved: "Resolve issue" };
-type InvoiceEdit = { start: string; end: string; rate: string; minimumHours: string };
+type InvoiceEdit = { start: string; end: string; rate: string; minimumHours: string; rateOverrideReason: string };
 /** What every action form shares: the one text field, the busy flag and the Back button. */
 type FieldProps = { text: string; setText: (v: string) => void; busy: boolean; back: React.ReactNode };
 
@@ -66,6 +66,11 @@ function EditFields({ lateCancel, edit, setEdit, status, text, setText, busy, ba
           <Input inputMode="decimal" value={edit.minimumHours} onChange={(e) => setEdit({ ...edit, minimumHours: e.target.value })} />
         </FormField>
       </div>
+      {edit.rate.trim() ? (
+        <FormField label="Reason for a rate outside the agency range" hint="Needed only when the new rate is outside the range.">
+          <Input value={edit.rateOverrideReason} onChange={(e) => setEdit({ ...edit, rateOverrideReason: e.target.value })} maxLength={500} />
+        </FormField>
+      ) : null}
       <FormField label="Reason for the change" hint={status === "sent" ? "The vendor gets a revised invoice." : undefined}>
         <Input value={text} onChange={(e) => setText(e.target.value)} required maxLength={500} />
       </FormField>
@@ -345,7 +350,7 @@ export function StaffInvoiceActions({
   const [withW9, setWithW9] = useState(false);
   const [mode, setMode] = useState<Mode>(null);
   const [text, setText] = useState("");
-  const [edit, setEdit] = useState({ start, end, rate: "", minimumHours: "" });
+  const [edit, setEdit] = useState<InvoiceEdit>({ start, end, rate: "", minimumHours: "", rateOverrideReason: "" });
   const [outcome, setOutcome] = useState<Outcome>("paid");
   const [party, setParty] = useState<Party>("vendor");
   const [internal, setInternal] = useState(false);

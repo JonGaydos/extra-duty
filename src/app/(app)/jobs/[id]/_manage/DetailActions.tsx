@@ -644,14 +644,18 @@ export function RepeatDetail({ jobId, weekday, dayOfMonth }: Readonly<{ jobId: s
   );
 }
 
-/** Why the detail is canceled, when it is not the agency's own choice. */
-function cancelCause(locked: boolean, forVendor: boolean): "vendor_hold" | "vendor" | undefined {
-  if (locked) return "vendor_hold";
-  return forVendor ? "vendor" : undefined;
-}
-
-/** Cancel, with a required reason. A locked detail cancels as a hold cancellation; otherwise it may be canceled for the vendor. */
-export function CancelDetail({ jobId, locked, latePayDefault }: Readonly<{ jobId: string; locked: boolean; latePayDefault: boolean }>) {
+/**
+ * Cancel, with a required reason. A locked detail cancels as a hold cancellation; otherwise a coordinator may record
+ * it as the vendor's cancellation. Once the detail has started, everyone on it stays billable when `startedPay`.
+ */
+export function CancelDetail({
+  jobId,
+  locked,
+  latePayDefault,
+  started = false,
+  startedPay = false,
+  canRecordVendor = true,
+}: Readonly<{ jobId: string; locked: boolean; latePayDefault: boolean; started?: boolean; startedPay?: boolean; canRecordVendor?: boolean }>) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState(locked ? "Vendor on payment hold" : "");
   const [forVendor, setForVendor] = useState(false);
@@ -660,6 +664,13 @@ export function CancelDetail({ jobId, locked, latePayDefault }: Readonly<{ jobId
   // Late cancellation pay: fixed by a hold inside the window, chosen on a hold outside it, or "the vendor canceled".
   // A render function, so the choice keeps its place in the form.
   const payChoice = () => {
+    if (started) {
+      return (
+        <Notice tone="warning">
+          {startedPay ? "This detail has started, so everyone on it stays billable at the late cancellation hours." : "This detail has started. The agency has no minimum billable time, so nobody on it is paid."}
+        </Notice>
+      );
+    }
     if (locked && latePayDefault) return <Notice tone="warning">The hold came inside the late cancellation window, so the people signed up are paid the minimum.</Notice>;
     if (locked)
       return (
@@ -667,6 +678,7 @@ export function CancelDetail({ jobId, locked, latePayDefault }: Readonly<{ jobId
           <input type="checkbox" checked={applyPay} onChange={(e) => setApplyPay(e.target.checked)} className={check} />Pay the people signed up the late cancellation minimum
         </label>
       );
+    if (!canRecordVendor) return null;
     return (
       <label className="flex min-h-11 items-center gap-2">
         <input type="checkbox" checked={forVendor} onChange={(e) => setForVendor(e.target.checked)} className={check} />The vendor canceled (late cancellation pay applies inside the window)
@@ -684,7 +696,7 @@ export function CancelDetail({ jobId, locked, latePayDefault }: Readonly<{ jobId
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => cancelDetailAction({ jobId, reason, cause: cancelCause(locked, forVendor), applyLateCancelPay: locked ? latePayDefault || applyPay : undefined }), () => {
+        run(() => cancelDetailAction({ jobId, reason, forVendor: !locked && !started && forVendor, applyLateCancelPay: locked ? latePayDefault || applyPay : undefined }), () => {
           setOpen(false);
           setReason(locked ? "Vendor on payment hold" : "");
         });

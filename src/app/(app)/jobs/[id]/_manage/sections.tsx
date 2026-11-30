@@ -51,7 +51,11 @@ export type DetailContext = {
    * exceptions (owner decision 2026-11-27).
    */
   coordinator: boolean;
+  /** Admins only: waiving the pay for a detail canceled after it started (owner decision 2026-11-29). */
+  isAdmin: boolean;
 };
+
+const canceledAfterStart = (job: { canceledAt: Date | null; startAt: Date }) => !!job.canceledAt && job.canceledAt.getTime() >= job.startAt.getTime();
 
 type Job = DetailData["job"];
 type RosterRow = DetailData["admin"]["roster"][number];
@@ -147,14 +151,15 @@ export function ManageCard({ c }: Readonly<{ c: DetailContext }>) {
       ) : null}
       {live && c.coordinator ? <DetailInvoiceHold jobId={job.id} current={job.waitForAllDeputies} agency={c.d.agencyWait} /> : null}
       {c.d.reactivation ? <ReactivateDetail jobId={job.id} preview={c.d.reactivation} /> : null}
-      {c.coordinator && job.state === "canceled" && admin.lateCanceled > 0 && !job.lateCancelWaivedReason ? (
+      {c.coordinator && job.state === "canceled" && admin.lateCanceled > 0 && !job.lateCancelWaivedReason && (c.isAdmin || !canceledAfterStart(job)) ? (
         <>
           <Notice tone="warning">{plural(admin.lateCanceled, "person is", "people are")} paid for this late cancellation.</Notice>
           <WaiveLateCancel jobId={job.id} />
         </>
       ) : null}
-      {!closed && !started ? <CancelDetail jobId={job.id} locked={admin.locked} latePayDefault={admin.latePay} /> : null}
-      {!closed && started && admin.locked ? <CancelDetail jobId={job.id} locked latePayDefault={admin.latePay} /> : null}
+      {closed ? null : (
+        <CancelDetail jobId={job.id} locked={admin.locked} latePayDefault={admin.latePay} started={started} startedPay={c.d.options.minimumBillableMinutes > 0} canRecordVendor={c.coordinator} />
+      )}
     </Card>
   );
 }

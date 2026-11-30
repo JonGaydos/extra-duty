@@ -17,7 +17,7 @@ export function LockedCancel({ jobId, title, reason, latePay, signedUp }: Readon
       className="flex w-full flex-col gap-2.5 md:w-80"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => cancelDetailAction({ jobId, reason: why, cause: "vendor_hold", applyLateCancelPay: latePay || applyPay }));
+        run(() => cancelDetailAction({ jobId, reason: why, applyLateCancelPay: latePay || applyPay }));
       }}
     >
       <FormField label="Reason">

@@ -16,7 +16,7 @@ import { applyResponsibility, markPaid } from "@/domain/billing/payments";
 import { ForbiddenError, ValidationError } from "@/domain/errors";
 import { createInvoice } from "@/domain/invoices/invoices";
 import { sendBackInvoice } from "@/domain/invoices/review";
-import { cancelJob } from "@/domain/jobs/jobs";
+import { vendorCancelJob } from "@/domain/vendor-portal/requests";
 import { updateSettings } from "@/domain/settings/settings";
 import { billingReadyTick, unbilledRemindersTick } from "@/jobs/unbilled-reminders";
 import { setEmailSender } from "@/lib/email/sender";
@@ -109,7 +109,7 @@ describe("billing lock, overrides and reminders", () => {
     await db.update(assignments).set({ status: "billed" }).where(eq(assignments.id, held.a.id));
 
     const late = await put(p.userId);
-    await tx((t) => cancelJob(fx.coord, t, late.job.id, "Vendor canceled", { cause: "vendor", now: new Date(late.job.startAt.getTime() - 2 * HOUR) }));
+    await tx((t) => vendorCancelJob(fx.coord, t, late.job.id, "Vendor canceled", new Date(late.job.startAt.getTime() - 2 * HOUR)));
     const cancelAt = new Date(late.job.startAt.getTime() - 2 * HOUR);
     // Counted from the scheduled end, not the cancel: before the end it is not unbilled, and the grace runs from the end.
     const end = late.job.endAt.getTime();

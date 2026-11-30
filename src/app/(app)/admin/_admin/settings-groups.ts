@@ -96,6 +96,12 @@ export const GROUPS = {
         ],
       },
       {
+        key: "billedHoursAllowanceMinutes",
+        label: "Billed time allowed past the schedule (minutes)",
+        kind: "int",
+        hint: "A bill that starts earlier or ends later than the scheduled or flexible times by more than this, or that overlaps another detail the person billed, goes to review whatever the review setting.",
+      },
+      {
         key: "invoiceSendSchedule",
         label: "Send approved invoices",
         kind: "select",

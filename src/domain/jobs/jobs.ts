@@ -588,6 +588,9 @@ type UpdateOneOptions = {
 async function updateOne(actor: Actor, tx: Tx, before: Job, patch: Partial<JobInput>, o: UpdateOneOptions): Promise<Job> {
   const { settings, positions, scope, collect, onConflicts, collectConflicts = false } = o;
   assertJobEditable(before, patch);
+  // Sign-ups count seats under the job row lock; a position change takes it too, so it reads every held seat even
+  // when nothing else on the job row changes (the row update below would otherwise be the only lock).
+  if (positions) await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, before.id)).for("update");
 
   const vendor = await assertEditRefs(tx, before, patch);
   const startAt = patch.startAt ?? before.startAt;
@@ -667,46 +670,60 @@ export async function updateJobUnchecked(actor: Actor, tx: Tx, id: string, patch
 
 export type CancelOptions = {
   /**
-   * `vendor_hold` cancels a locked detail: sign-ups become late cancellations when the hold was placed inside
-   * the late window (or `applyLateCancelPay` is set). `vendor` is a cancel by the vendor or a coordinator for it.
+   * On a detail locked by a payment hold placed before the late window: a coordinator's or admin's choice to pay the
+   * people signed up anyway. Ignored for anyone else and on any other detail.
    */
-  cause?: "vendor_hold" | "vendor";
   applyLateCancelPay?: boolean;
   now?: Date;
 };
 
+/** Who canceled, as only the server knows it: set by vendorCancelJob (the vendor, or a coordinator for it). */
+type CancelBy = { byVendor?: boolean };
+
 export async function cancelJob(actor: Actor, tx: Tx, id: string, reason: string, opts: CancelOptions = {}): Promise<Job> {
   assertCan(actor, "job.cancel", { vendorId: await jobVendorId(tx, id) });
-  return cancelJobUnchecked(actor, tx, id, reason, opts);
+  return cancelJobUnchecked(actor, tx, id, reason, { applyLateCancelPay: opts.applyLateCancelPay, now: opts.now });
 }
 
 /**
- * cancelJob without the policy check. A late cancellation (cause `vendor` inside `lateVendorCancelHours`
- * of the start, or cause `vendor_hold` per spec 12.7a) turns every signed_up assignment into late_canceled,
- * which bills at once. Any other cancel moves signed_up, pending_short and backup rows to canceled (reason recorded);
- * everyone is alerted of the cancellation.
+ * Whether the people signed up keep late cancellation pay, decided here from who cancels and when, never from a
+ * cause the caller sends:
+ * - the detail has started or ended and the agency's minimum billable time is on (owner decision 2026-11-29);
+ * - it is locked by a payment hold (spec 12.7a): the hold was placed inside the late window, or a coordinator or
+ *   admin chooses to pay;
+ * - the vendor cancels, or a coordinator records the vendor's cancellation (vendorCancelJob): inside the window;
+ * - otherwise (the agency's own cancel before the start): no pay.
  */
-export async function cancelJobUnchecked(actor: Actor, tx: Tx, id: string, reason: string, opts: CancelOptions = {}): Promise<Job> {
+async function keepsLateCancelPay(actor: Actor, tx: Tx, job: Job, opts: CancelOptions & CancelBy, settings: AgencySettings, now: Date): Promise<boolean> {
+  const lateMs = settings.lateVendorCancelHours * 3_600_000;
+  if (now.getTime() >= job.startAt.getTime()) return settings.minimumBillableMinutes > 0;
+  if (await isJobLocked(tx, job.id)) {
+    const staff = actor.role === "coordinator" || actor.role === "admin";
+    const hold = await openHold(tx, job.vendorId);
+    return (staff && opts.applyLateCancelPay === true) || (!!hold && job.startAt.getTime() - hold.placedAt.getTime() <= lateMs);
+  }
+  if (opts.byVendor || actor.role === "vendor") return job.startAt.getTime() - now.getTime() <= lateMs;
+  return false;
+}
+
+/**
+ * cancelJob without the policy check. A late cancellation (see keepsLateCancelPay) turns every signed_up assignment
+ * into late_canceled, which bills after the scheduled end. Any other cancel moves signed_up, pending_short and backup
+ * rows to canceled (reason recorded); everyone is alerted of the cancellation. A detail that has started or ended can
+ * be canceled too (owner decision 2026-11-29).
+ */
+export async function cancelJobUnchecked(actor: Actor, tx: Tx, id: string, reason: string, opts: CancelOptions & CancelBy = {}): Promise<Job> {
   const why = reason?.trim();
   if (!why) throw new ValidationError("A cancellation reason is required.");
-  const cause = opts.cause;
   const now = opts.now ?? new Date();
   const before = await getRow(tx, id);
   if (before.state === "canceled" || before.state === "declined") throw new ValidationError("This job is already closed.");
   const settings = await getSettings(tx);
-  const lateMs = settings.lateVendorCancelHours * 3_600_000;
-  let late = false;
-  if (cause === "vendor") {
-    late = before.startAt.getTime() - now.getTime() <= lateMs;
-  } else if (cause === "vendor_hold") {
-    if (!(await isJobLocked(tx, id))) throw new ValidationError("This detail is not locked by a payment hold.");
-    const hold = await openHold(tx, before.vendorId);
-    late = !!opts.applyLateCancelPay || (!!hold && before.startAt.getTime() - hold.placedAt.getTime() <= lateMs);
-  }
+  const late = await keepsLateCancelPay(actor, tx, before, opts, settings, now);
   const audience = await jobAudience(tx, before);
   const [after] = await tx
     .update(jobs)
-    .set({ state: "canceled", canceledAt: now, cancelReason: why, canceledByVendor: cause === "vendor" })
+    .set({ state: "canceled", canceledAt: now, cancelReason: why, canceledByVendor: Boolean(opts.byVendor) || actor.role === "vendor" })
     .where(eq(jobs.id, id))
     .returning();
   await recordAudit(tx, { actor, action: "job.cancel", entityType: "job", entityId: id, before, after, reason: why });
