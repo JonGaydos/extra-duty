@@ -7,6 +7,8 @@ import { runMigrations } from "../../src/db/migrate";
 
 export interface TestDb {
   url: string;
+  /** The cluster's data directory (deleted by stop). */
+  dir: string;
   stop(): Promise<void>;
 }
 
@@ -63,6 +65,7 @@ export async function startTestDb(opts: { port?: number } = {}): Promise<TestDb>
   }
   return {
     url: urlFor(port, "test"),
+    dir,
     async stop() {
       try {
         await pg.stop();
@@ -107,6 +110,7 @@ export async function startCopiedDb(source: string, opts: { port: number; databa
   }
   return {
     url: urlFor(opts.port, opts.database),
+    dir,
     async stop() {
       try {
         await pg.stop();

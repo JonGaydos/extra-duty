@@ -50,6 +50,11 @@ export const agencySettingsSchema = z.object({
   rateMinCents: int.min(1).nullable(),
   rateMaxCents: int.min(1).nullable(),
   invoiceReviewMode: z.enum(["immediate", "changed_hours_only", "all"]),
+  /**
+   * Minutes a bill may start before or end after the scheduled (or flexible) times. Past it, or when the bill overlaps
+   * another detail the person billed, the invoice goes to review whatever the review mode (owner decision 2026-11-29).
+   */
+  billedHoursAllowanceMinutes: int.min(0).max(24 * 60),
   invoiceNumberPrefix: z.string().max(20),
   /** Prefixes used before the current one, newest first, so invoice addresses made with them still open. Kept by saves. */
   earlierInvoicePrefixes: z.array(z.string().max(20)),
@@ -149,7 +154,26 @@ type SettingKey = keyof AgencySettings;
 /** Keys only admins may change. Every other key is open to coordinators and admins. */
 const MAX_EARLIER_PREFIXES = 20;
 
-const ADMIN_SETTING_KEYS = ["email", "security", "mapProvider"] as const satisfies readonly SettingKey[];
+/**
+ * The tile address and attribution decide what every map loads and shows to everyone, and the inactivity lock is a
+ * security rule, so they are admins' too.
+ */
+const ADMIN_SETTING_KEYS = ["email", "security", "mapProvider", "mapTileUrl", "mapAttribution", "inactivityLockDays"] as const satisfies readonly SettingKey[];
+
+/**
+ * Why a tile address cannot be saved: it must be an https address with {z}, {x} and {y} in it. Checked only when the
+ * address changes, so a value from the server's MAP_TILE_URL or saved before the rule never blocks another save.
+ */
+export function mapTileUrlProblem(url: string): string | null {
+  const message = "Enter an https address with {z}, {x} and {y} in it.";
+  if (!["{z}", "{x}", "{y}"].every((p) => url.includes(p))) return message;
+  try {
+    // Placeholders such as {s} may sit in the host name, which a URL cannot hold as typed.
+    return new URL(url.replaceAll(/\{[a-z]+\}/g, "a")).protocol === "https:" ? null : message;
+  } catch {
+    return message;
+  }
+}
 
 type DeepPartial<T> = T extends readonly unknown[] ? T : T extends object ? { [K in keyof T]?: DeepPartial<T[K]> } : T;
 
@@ -308,8 +332,11 @@ function assertSettingKeys(actor: Actor, patch: SettingsPatch): void {
   }
 }
 
-/** The email patch as stored: a new API key or SMTP password encrypted, an empty one cleared. */
-function storedEmail(patchEmail: NonNullable<SettingsPatch["email"]>): Record<string, unknown> {
+/**
+ * The email patch as stored: a new API key or SMTP password encrypted, an empty one cleared. The saved password
+ * belongs to the server it was entered for: a new host never receives it unless it is typed again.
+ */
+function storedEmail(patchEmail: NonNullable<SettingsPatch["email"]>, savedHost: string): Record<string, unknown> {
   const { apiKey, smtp, ...restEmail } = patchEmail;
   const email: Record<string, unknown> = { ...restEmail };
   if (apiKey !== undefined) email.apiKeyEnc = apiKey ? encryptSecret(apiKey) : "";
@@ -317,9 +344,15 @@ function storedEmail(patchEmail: NonNullable<SettingsPatch["email"]>): Record<st
     const { password, ...restSmtp } = smtp;
     const smtpOut: Record<string, unknown> = { ...restSmtp };
     if (password !== undefined) smtpOut.passwordEnc = password ? encryptSecret(password) : "";
+    else if (restSmtp.host !== undefined && smtpHostChanged(savedHost, restSmtp.host)) smtpOut.passwordEnc = "";
     email.smtp = smtpOut;
   }
   return email;
+}
+
+/** Whether a save moves mail to another SMTP server (host names compare without case or spaces). */
+export function smtpHostChanged(before: string, after: string): boolean {
+  return before.trim().toLowerCase() !== after.trim().toLowerCase();
 }
 
 /** The map provider patch as stored: a new Google key encrypted, an empty one cleared, an absent one kept. */
@@ -343,7 +376,7 @@ export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): 
 
   const toMerge: Record<string, unknown> = { ...patch };
   if (patch.agency?.phone !== undefined) toMerge.agency = { ...patch.agency, phone: cleanChangedPhone(patch.agency.phone, before.agency.phone) ?? "" };
-  if (patch.email) toMerge.email = storedEmail(patch.email);
+  if (patch.email) toMerge.email = storedEmail(patch.email, before.email.smtp.host);
   if (patch.mapProvider) toMerge.mapProvider = storedMapProvider(patch.mapProvider);
 
   const merged = deepMerge(before as unknown as Record<string, unknown>, toMerge);
@@ -364,6 +397,8 @@ export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): 
   const after = parsed.data;
   const rateProblems = await rateRangeProblems(tx, before, after);
   if (rateProblems.length) throw new ValidationError(rateProblems.map((p) => p.message).join(" "));
+  const tileProblem = after.mapTileUrl === before.mapTileUrl ? null : mapTileUrlProblem(after.mapTileUrl);
+  if (tileProblem) throw new ValidationError(tileProblem);
 
   let id = rowId;
   if (id) {

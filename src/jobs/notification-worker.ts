@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import type { PgBoss } from "pg-boss";
 import { db, runInMode, type DataMode } from "@/db/client";
 import { pushSubscriptions, users } from "@/db/schema";
@@ -8,6 +8,7 @@ import { outboxActive } from "@/lib/email/outbox";
 import { getEmailSender } from "@/lib/email/sender";
 import { alertEmail } from "@/lib/email/alert-email";
 import { appLink } from "@/lib/app-link";
+import { pushEndpointAllowed } from "@/lib/push/endpoint";
 import { isGone, pushConfigured, sendPush } from "@/lib/push/push";
 import { NOTIFY_EMAIL_QUEUE, NOTIFY_PUSH_QUEUE } from "./boss";
 import type { QueuedJob } from "./email-worker";
@@ -22,7 +23,8 @@ export async function handleNotificationEmailJob(job: QueuedJob<NotifyJob>): Pro
 
 /**
  * Pushes to every subscription of the user. A 404 or 410 deletes that subscription (a dead endpoint is
- * not a record). Any other failure makes the job throw so the queue retries it; endpoints already sent
+ * not a record). A subscription stored before the push host check (see pushEndpointAllowed) that fails it is
+ * deleted the same way and never sent to. Any other failure makes the job throw so the queue retries it; endpoints already sent
  * are saved in the job's data first, so a retry sends only to the ones that failed.
  */
 export async function handlePushJob(job: QueuedJob<NotifyJob> & { id?: string }): Promise<void> {
@@ -30,7 +32,10 @@ export async function handlePushJob(job: QueuedJob<NotifyJob> & { id?: string })
   if (outboxActive() || !pushConfigured()) return;
   const c = decodeNotifyJob(job.data);
   const done = new Set(c.sent ?? []);
-  const subs = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, c.userId));
+  const stored = await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, c.userId));
+  const blocked = stored.filter((s) => !pushEndpointAllowed(s.endpoint));
+  if (blocked.length) await db.delete(pushSubscriptions).where(inArray(pushSubscriptions.id, blocked.map((s) => s.id)));
+  const subs = stored.filter((s) => pushEndpointAllowed(s.endpoint));
   const payload = { title: c.title, body: c.body, url: c.link };
   let failure: unknown;
   // Sequential: one endpoint at a time; the ones sent are recorded so a retry skips them.

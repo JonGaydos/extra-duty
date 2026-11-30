@@ -1,4 +1,4 @@
-import { AGENCY_TZ, agencyDateParts, agencyDayKey, agencyInstant } from "@/domain/time/agency-time";
+import { AGENCY_TZ, agencyDateParts, agencyDayKey, agencyInstant, agencyTimeAmbiguous } from "@/domain/time/agency-time";
 
 /** Display helpers. Every date and time shows in agency time (America/Chicago). */
 
@@ -79,6 +79,12 @@ export function fromLocalInput(v: unknown): Date | null {
   if (!m) return null;
   const d = agencyInstant(Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5]));
   return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Whether "YYYY-MM-DDTHH:mm" falls in the hour that happens twice when clocks fall back. */
+export function localInputAmbiguous(v: unknown): boolean {
+  const m = typeof v === "string" ? /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(v) : null;
+  return !!m && agencyTimeAmbiguous(Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5]));
 }
 
 /** `before` then the value, or nothing when there is no value: prefixed(", ", "Gym") is ", Gym". */

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { listOutbox, OUTBOX_PAGE_SIZE } from "@/domain/training/outbox";
+import { redirect } from "next/navigation";
+import { canOpenOutbox, listOutbox, OUTBOX_PAGE_SIZE } from "@/domain/training/outbox";
 import { Card } from "@/ui/components/Card";
 import { Disclosure } from "@/ui/components/Disclosure";
 import { EmptyState } from "@/ui/components/EmptyState";
@@ -20,6 +21,7 @@ export default async function OutboxPage() {
   const actor = await coordinatorActor();
   const shell = await loadShell();
   const training = shell?.mode === "training";
+  if (!canOpenOutbox(actor, training ? "training" : "live")) redirect("/");
   const rows = await withTx((tx) => listOutbox(actor, tx));
 
   return (

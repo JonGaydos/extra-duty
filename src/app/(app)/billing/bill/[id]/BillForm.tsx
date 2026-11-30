@@ -9,6 +9,7 @@ import { FormField, Input, Select } from "@/ui/components/FormField";
 import { Notice } from "@/ui/components/Notice";
 import { dollars } from "@/ui/components/PayLabel";
 import { billAction } from "../../../_personnel/actions";
+import { fromLocalInput } from "../../../_personnel/format";
 import { ActionStatus, useAction } from "../../../_personnel/use-action";
 
 const REASONS = ["Vendor asked me to stay", "Started late", "Ended early"];
@@ -33,13 +34,14 @@ type Props = {
   lateCancelMinutes: number;
   /** Set when staff bill for someone else (someone who left the agency): where to go back to afterwards. */
   onBehalf?: { backHref: string; backLabel: string };
+  /** A re-bill after a send back: it always goes to review. */
+  rebill: boolean;
+  /** The scheduled (or flexible) times and the agency allowance past them; beyond it the bill goes to review. */
+  allowed: { start: string; end: string; minutes: number };
 };
 
-/** Parses "YYYY-MM-DDTHH:mm" as a plain wall clock (both sides use the same zone, so only the difference matters). */
-const wall = (v: string) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(v);
-  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]) : Number.NaN;
-};
+/** "YYYY-MM-DDTHH:mm" as an agency-time instant in milliseconds, as the server reads it, so a DST change counts. NaN when malformed. */
+const instant = (v: string) => fromLocalInput(v)?.getTime() ?? Number.NaN;
 const hm = (minutes: number) => {
   const rest = minutes % 60 ? ` ${minutes % 60} m` : "";
   return `${Math.floor(minutes / 60)} h${rest}`;
@@ -115,6 +117,21 @@ function MailingAddressNotice({ p }: Readonly<{ p: Readonly<Props> }>) {
   );
 }
 
+/** Whether the times start earlier or end later than the allowed times by more than the agency allowance. */
+function beyondAllowance(p: Readonly<Props>, start: string, end: string): boolean {
+  const slack = p.allowed.minutes * 60_000;
+  return !p.lateCancel && (instant(start) < instant(p.allowed.start) - slack || instant(end) > instant(p.allowed.end) + slack);
+}
+
+/** Why the bill is held for review, in words, or null when it is sent without one. */
+function reviewHold(p: Readonly<Props>, o: { start: string; end: string; changed: boolean; valid: boolean }): string | null {
+  const pastAllowance = o.valid && beyondAllowance(p, o.start, o.end);
+  if (p.rebill) return "A bill that was sent back goes to a coordinator for review before the invoice is sent.";
+  if (pastAllowance) return `Times more than ${p.allowed.minutes} minutes past the schedule go to a coordinator for review before the invoice is sent.`;
+  if (reviewDecision(p.reviewMode, o.changed) !== "hold") return null;
+  return o.changed ? "Changed hours go to a coordinator for review before the invoice is sent." : "A coordinator reviews every invoice before it is sent.";
+}
+
 /**
  * Hours worked, the invoice preview and how the vendor paid at the detail. Changed hours need a reason and go to
  * a coordinator first when the agency reviews changed hours; the button says which will happen.
@@ -132,11 +149,12 @@ export function BillForm(p: Readonly<Props>) {
   const { run, busy, result } = useAction();
 
   const changed = !p.lateCancel && (start !== p.plannedStart || end !== p.plannedEnd);
-  const worked = p.lateCancel ? p.lateCancelMinutes : Math.round((wall(end) - wall(start)) / 60_000);
+  const worked = p.lateCancel ? p.lateCancelMinutes : Math.round((instant(end) - instant(start)) / 60_000);
   const valid = Number.isFinite(worked) && worked > 0;
   const billed = billedMinutes(p, worked, valid);
   const total = valid ? invoiceTotal(billed, p.rateCents) : 0;
-  const hold = reviewDecision(p.reviewMode, changed) === "hold";
+  const held = reviewHold(p, { start, end, changed, valid });
+  const hold = held !== null;
 
   if (done) {
     return (
@@ -177,7 +195,7 @@ export function BillForm(p: Readonly<Props>) {
         )}
         {changed ? <ChangeReason reason={reason} setReason={setReason} /> : null}
         <BillPreview p={p} worked={worked} billed={billed} valid={valid} total={total} />
-        {hold ? <p className="m-0 text-sm text-muted">{changed ? "Changed hours go to a coordinator for review before the invoice is sent." : "A coordinator reviews every invoice before it is sent."}</p> : null}
+        {held ? <p className="m-0 text-sm text-muted">{held}</p> : null}
       </Card>
 
       <Card>
@@ -196,29 +214,32 @@ export function BillForm(p: Readonly<Props>) {
         <MailingAddressNotice p={p} />
       </Card>
 
-      <Card>
-        <label className="flex min-h-11 items-center justify-between gap-3">
-          <span className="font-semibold">Paid at the detail</span>
-          <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="size-4.5 accent-accent" />
-        </label>
-        {paid ? (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label="Method">
-              <Select value={methodId} onChange={(e) => setMethodId(e.target.value)}>
-                {p.methods.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-            <FormField label="Check or reference number" hint="Optional">
-              <Input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} />
-            </FormField>
-            <p className="m-0 text-sm text-muted sm:col-span-2">The vendor gets the invoice marked Paid as a receipt and confirms it on their side.</p>
-          </div>
-        ) : null}
-      </Card>
+      {/* Only the person paid can say they were paid at the detail; staff billing for them cannot. */}
+      {p.onBehalf ? null : (
+        <Card>
+          <label className="flex min-h-11 items-center justify-between gap-3">
+            <span className="font-semibold">Paid at the detail</span>
+            <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="size-4.5 accent-accent" />
+          </label>
+          {paid ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FormField label="Method">
+                <Select value={methodId} onChange={(e) => setMethodId(e.target.value)}>
+                  {p.methods.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
+              <FormField label="Check or reference number" hint="Optional">
+                <Input value={reference} onChange={(e) => setReference(e.target.value)} maxLength={100} />
+              </FormField>
+              <p className="m-0 text-sm text-muted sm:col-span-2">The vendor gets the invoice marked Paid as a receipt and confirms it on their side.</p>
+            </div>
+          ) : null}
+        </Card>
+      )}
 
       <ActionStatus result={result} />
       <Button type="submit" size="lg" full busy={busy} disabled={!valid}>

@@ -5,6 +5,7 @@ import { assignments, files, invoices, jobs, paymentMethods, users, vendorLocati
 import { recordAudit } from "@/domain/audit/audit";
 import { invoiceTotal, resolveMinimum } from "@/domain/billing/rules";
 import { NotFoundError } from "@/domain/errors";
+import { CONFIDENTIAL_TITLE } from "@/domain/jobs/confidential";
 import { getSettings } from "@/domain/settings/settings";
 import { minutesBetween } from "@/domain/time/agency-time";
 import type { Cents, Minutes } from "@/domain/types";
@@ -86,8 +87,11 @@ export async function loadAgencyHeader(tx: Tx, storage?: Storage): Promise<Invoi
   return { name: agency.name, sheriffName: agency.sheriffName, address: agency.address, phone: agency.phone, website: agency.website, logo };
 }
 
-/** Loads everything the invoice PDF shows. */
-export async function buildInvoicePdfData(tx: Tx, invoiceId: string, storage?: Storage): Promise<InvoicePdfData> {
+/**
+ * Loads everything the invoice PDF shows. A confidential detail reads as Confidential detail with no location unless
+ * the reader is staff (`staff`): the vendor's email and the payee's copy never name it.
+ */
+export async function buildInvoicePdfData(tx: Tx, invoiceId: string, storage?: Storage, opts: { staff?: boolean } = {}): Promise<InvoicePdfData> {
   const [inv] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId));
   if (!inv) throw new NotFoundError("Invoice not found.");
   const [assignment] = await tx.select().from(assignments).where(eq(assignments.id, inv.assignmentId));
@@ -96,8 +100,9 @@ export async function buildInvoicePdfData(tx: Tx, invoiceId: string, storage?: S
   const [payee] = await tx.select().from(users).where(eq(users.id, inv.payeeUserId));
   const settings = await getSettings(tx);
 
+  const hidden = job.confidential && !opts.staff;
   let location = "";
-  if (job.locationId) {
+  if (job.locationId && !hidden) {
     const [loc] = await tx.select().from(vendorLocations).where(eq(vendorLocations.id, job.locationId));
     if (loc) location = [loc.name, loc.address].filter(Boolean).join(", ");
   }
@@ -122,7 +127,7 @@ export async function buildInvoicePdfData(tx: Tx, invoiceId: string, storage?: S
     kind: inv.kind,
     issuedAt: inv.createdAt,
     vendor: { name: vendor.name, billingEmails: vendor.billingEmails },
-    job: { number: job.number, title: job.title, location, startAt: job.startAt, endAt: job.endAt },
+    job: { number: job.number, title: hidden ? CONFIDENTIAL_TITLE : job.title, location, startAt: job.startAt, endAt: job.endAt },
     payee: { name: payee.name, mailingAddress: payee.mailingAddress ?? "", email: payee.email },
     agency: await loadAgencyHeader(tx, storage),
     workedMinutes: inv.kind === "late_cancel" ? 0 : minutesBetween(start, end),

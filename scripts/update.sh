@@ -3,9 +3,11 @@
 # longer has is removed instead of being left behind, while the install's own files stay. Then it rebuilds and
 # restarts with Docker Compose. It never touches Docker volumes and never runs `docker compose down`.
 #
-#   scripts/update.sh [--dry-run] [--yes] [--source <release tarball URL or file>]
+#   scripts/update.sh [--dry-run] [--yes] [--source <release tarball URL or file>] [--no-checksum]
 #
-# In a git clone it takes the branch's upstream (git fetch); otherwise give the release tarball with --source.
+# In a git clone it takes the branch's upstream (git fetch); otherwise give the release tarball with --source. A
+# tarball must match the SHA-256 checksum published beside it (<tarball>.sha256, at the same address or in the same
+# folder) before it is unpacked; --no-checksum skips that, for a source that publishes none.
 # Kept as they are: .env, app.env, docker-compose.override.yml, the files folder (files/, or FILES_PATH when it is
 # inside the install), backups/, backup.sh, var/, .git and any *.local file.
 #
@@ -14,10 +16,12 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: scripts/update.sh [--dry-run] [--yes] [--source <release tarball URL or file>]
-  --dry-run   Show what would change, change nothing.
-  --yes       Do not ask before applying.
-  --source    The release tarball (a https:// address or a file). Needed unless the install is a git clone.
+Usage: scripts/update.sh [--dry-run] [--yes] [--source <release tarball URL or file>] [--no-checksum]
+  --dry-run      Show what would change, change nothing.
+  --yes          Do not ask before applying.
+  --source       The release tarball (a https:// address or a file). Needed unless the install is a git clone.
+                 Its SHA-256 checksum must be published beside it as <tarball>.sha256.
+  --no-checksum  Do not check the tarball's checksum. Only for a source that publishes none.
 EOF
 }
 
@@ -139,19 +143,50 @@ list_files() {
   (cd "$dir" && find . \( -type f -o -type l \) -print | sed 's|^\./||' | LC_ALL=C sort)
 }
 
+# The SHA-256 of a file, in lowercase hex (sha256sum on Linux, shasum on macOS).
+sha256_of() {
+  local file=$1
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum -- "$file" | awk '{ print $1 }'
+  else
+    shasum -a 256 -- "$file" | awk '{ print $1 }'
+  fi
+}
+
+# Checks a tarball against its published checksum file (the hex digest first, as sha256sum writes it), before
+# anything is unpacked. `named` is the tarball's address or path, for the messages.
+verify_checksum() {
+  local tarball=$1 sumfile=$2 named=$3 expected actual
+  [[ -f "$sumfile" ]] || die "no checksum for $named (looked for $named.sha256). Nothing was changed. If this source publishes no checksum, run again with --no-checksum"
+  expected=$(awk 'NR == 1 { print tolower($1) }' "$sumfile")
+  [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || die "$named.sha256 does not hold a SHA-256 checksum. Nothing was changed"
+  actual=$(sha256_of "$tarball")
+  [[ "$actual" == "$expected" ]] || die "$named does not match its checksum (expected $expected, got $actual). Nothing was changed"
+  echo "Checksum matches $named.sha256"
+}
+
 # Puts the release in $tmp/release (from --source, or the git upstream).
 fetch_release() {
-  local dir=$1 source=$2 tmp=$3
+  local dir=$1 source=$2 tmp=$3 no_checksum=$4
   mkdir -p "$tmp/unpacked" "$tmp/release"
   if [[ -n "$source" ]]; then
-    local tarball=$source
+    local tarball=$source sumfile="$source.sha256"
     if [[ "$source" =~ ^https:// ]]; then
       tarball="$tmp/release.tar.gz"
+      sumfile="$tmp/release.tar.gz.sha256"
       echo "Downloading $source"
       # HTTPS only, redirects included, so nobody on the way can swap the release.
       curl --proto '=https' --proto-redir '=https' -fsSL -o "$tarball" "$source" || die "could not download $source"
+      if [[ $no_checksum -ne 1 ]]; then
+        curl --proto '=https' --proto-redir '=https' -fsSL -o "$sumfile" "$source.sha256" || rm -f "$sumfile"
+      fi
     fi
     [[ -f "$tarball" ]] || die "no such file: $tarball"
+    if [[ $no_checksum -eq 1 ]]; then
+      echo "Not checking the tarball's checksum (--no-checksum)."
+    else
+      verify_checksum "$tarball" "$sumfile" "$source"
+    fi
     tar -xzf "$tarball" -C "$tmp/unpacked" || die "could not unpack $tarball"
     # A code host's tarball has one top folder; use what is inside it.
     local entries=("$tmp/unpacked"/* "$tmp/unpacked"/.[!.]*)
@@ -191,11 +226,12 @@ place() {
 }
 
 main() {
-  local dry_run=0 yes=0 source=""
+  local dry_run=0 yes=0 source="" no_checksum=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --dry-run) dry_run=1 ;;
       --yes | -y) yes=1 ;;
+      --no-checksum) no_checksum=1 ;;
       --source)
         [[ $# -ge 2 ]] || die "--source needs a URL or a file"
         source=$2
@@ -241,7 +277,7 @@ main() {
   trap "rm -rf '$tmp'" EXIT
   RELEASE=""
   UPSTREAM=""
-  fetch_release "$dir" "$source" "$tmp"
+  fetch_release "$dir" "$source" "$tmp" "$no_checksum"
 
   local -a added=() changed=() removed=()
   local p

@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useRef } from "react";
 import type { Map as LeafletMap, Marker } from "leaflet";
 import type { MapConfig } from "./MapConfig";
+import { attributionHtml } from "./map-attribution";
 import { guardWheelZoom, markZoom, useWheelHint, WheelHint } from "./wheel-zoom";
 
 type Point = { lat: number; lng: number };
@@ -39,7 +40,7 @@ export function PinPicker({ config, point, onMove, label }: Readonly<{ config: M
       unguard = guardWheelZoom(m, box.current, showHint);
       markZoom(m, box.current);
       m.attributionControl.setPrefix(false);
-      L.tileLayer(config.tileUrl, { attribution: config.attribution, maxZoom: 19 }).addTo(m);
+      L.tileLayer(config.tileUrl, { attribution: attributionHtml(config.attribution), maxZoom: 19 }).addTo(m);
       m.setView([config.center.lat, config.center.lng], config.center.zoom);
       m.on("click", (e) => move.current({ lat: round(e.latlng.lat), lng: round(e.latlng.lng) }));
       const icon = L.divIcon({ className: "ed-pin", html: '<span class="ed-pin-label ed-pin-plain">Pin</span>', iconSize: undefined, iconAnchor: [0, 0] });

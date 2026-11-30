@@ -327,6 +327,8 @@ export async function claimSpot(actor: Actor, tx: Tx, jobPositionId: string, inp
   const now = input.now ?? new Date();
   await lockUser(tx, actor.userId);
   const { position, job } = await loadLocked(tx, jobPositionId, input.jobId, actor);
+  // An offer whose window has passed ends now, as the backup-window tick would end it, so it cannot be claimed late.
+  await processJobOffers(tx, job, now);
   const [mine] = await tx
     .select()
     .from(assignments)

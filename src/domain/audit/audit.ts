@@ -18,6 +18,14 @@ export type AuditEntry = {
   reason?: string;
 };
 
+/**
+ * Owner decision 2026-11-29: a coordinator may act on their own invoice, W-9, billing lock or suspension. Such an entry
+ * carries `ownRecord: true` in its after value, so the audit log can label and filter it. Empty for anyone else.
+ */
+export function ownRecord(actor: Actor | "system", ownerUserId: string | null | undefined): { ownRecord?: true } {
+  return actor !== "system" && !!ownerUserId && actor.userId === ownerUserId ? { ownRecord: true } : {};
+}
+
 export async function recordAudit(tx: Tx, e: AuditEntry): Promise<void> {
   await tx.insert(auditLog).values({
     actorUserId: e.actor === "system" ? null : e.actor.userId,

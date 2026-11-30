@@ -180,8 +180,12 @@ Back up three things, every night, and keep copies off the machine:
 1. **The live database**: `pg_dump --format=custom` of `DATABASE_URL`'s database.
 2. **The live file storage**: the `STORAGE_LOCAL_DIR` folder (under Docker Compose, `live` in the files folder;
    copy it or `tar` it), or every object in the live bucket with S3. W-9s in it are encrypted.
-3. **The `.env` and `app.env` files** (or `.env.local`), kept separately and securely. It holds `FILE_MASTER_KEY` and `SECRETS_KEY`; a backup
-   cannot be read without them.
+3. **The `.env` and `app.env` files** (or `.env.local`), never in the backup folder: keep them in a password manager
+   or a secrets store, apart from the backups. They hold `FILE_MASTER_KEY`, `SECRETS_KEY`, `BETTER_AUTH_SECRET`
+   and the VAPID keys; without them the W-9 files and the saved secrets in a backup cannot be read.
+
+Encrypt the database dump and the files before they leave the machine (self-hosting.md, section 5, uses `age`; `gpg
+--symmetric` works too). Keep the decryption key or passphrase with the keys above, never with the backups.
 
 The training database and files need no backup: the release step and the nightly reset rebuild them.
 
@@ -189,13 +193,14 @@ Test a restore at least twice a year on a spare machine.
 
 ## Restore
 
-1. Stop the web app and the worker.
+1. Stop the web app and the worker. Decrypt the backup into a private temporary folder with the key kept with the
+   settings files.
 2. Restore the database dump into an empty database: `pg_restore --clean --if-exists --no-owner --role=<owner role>`
    (or create a fresh database and restore into it).
 3. Put the files back with the same names: unpack or copy the backed-up folder into `STORAGE_LOCAL_DIR` (owned by
    the app's user), or copy the objects into the live bucket.
-4. Put the `.env` and `app.env` from the same date in place. `FILE_MASTER_KEY` and `SECRETS_KEY` must be the ones the backup was
-   made with.
+4. Put the `.env` and `app.env` from the password manager in place. `FILE_MASTER_KEY` and `SECRETS_KEY` must be the
+   ones the backup was made with. Delete the decrypted copy when the restore is done.
 5. Run the release step (it applies any newer migrations), then start the web app and the worker.
 6. Sign in and open a W-9 to confirm files decrypt.
 
@@ -216,8 +221,8 @@ re-wraps those keys with the new master key, so the files themselves are not re-
    disk a file is replaced in one step (written beside it, then renamed), so an interruption never leaves a
    truncated file; under Docker Compose run it through the `migrate` service, which mounts the files folder. Files it cannot
    read are listed and skipped, and the run ends with an error; restore them from the backup and run it again.
-5. Put the new key in `app.env` as `FILE_MASTER_KEY` and remove the old one from the machine. Keep the old key with the
-   backups made before the rotation; they still need it.
+5. Put the new key in `app.env` as `FILE_MASTER_KEY` and remove the old one from the machine. Keep the old key in the
+   password manager (not with the backups); the backups made before the rotation still need it.
 6. Start the web app and the worker, and open a W-9 to confirm.
 
 `SECRETS_KEY` has no rotation tool. Changing it makes the saved email password and provider key unreadable: an admin
@@ -235,6 +240,11 @@ then maps use OpenStreetMap.
 With Docker Compose, `scripts/update.sh` does steps 3 and 4 on one machine: it makes the install folder match the
 release (removing files the release no longer has, keeping the settings files, the files folder and backups) and
 runs `docker compose up -d --build`. See self-hosting.md, section 6.
+
+Each version tag (`v1.2.0`) runs `.github/workflows/release.yml`, which builds the release tarball from the tagged
+commit and attaches it to the GitHub release with its SHA-256 checksum: `signal-90-<tag>.tar.gz` and
+`signal-90-<tag>.tar.gz.sha256`. `scripts/update.sh --source` checks a tarball against the `.sha256` beside it
+before unpacking and refuses a missing or wrong checksum; `--no-checksum` is only for a source that publishes none.
 
 Rolling back to an older image is safe only when the new version added no migrations; otherwise restore the backup
 taken in step 2.

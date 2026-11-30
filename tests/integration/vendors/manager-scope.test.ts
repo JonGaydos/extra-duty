@@ -114,16 +114,17 @@ describe("a vendor manager's scope (owner decision 2026-11-27)", () => {
     await f.run((tx) => updateSettings(f.coord, tx, { rateMinCents: null, rateMaxCents: null }));
   });
 
-  test("assigns and removes people with the coordinators' conflict and override rules, only on managed vendors", async () => {
+  test("assigns and removes people with the coordinators' conflict rules, never past them, only on managed vendors", async () => {
     const { job, positionId } = await f.mkJob({ count: 2 });
     const a = await f.run((tx) => assignPerson(sergeant, tx, positionId, deputy.userId, { notify: true }));
     expect(await audited("assignment.assign", a.id)).toEqual([{ actor: sergeant.userId }]);
-    // An overlapping detail needs an override reason, as for a coordinator.
+    // An overlapping detail is refused, and only a coordinator or admin may override it (owner decision 2026-11-29).
     const { positionId: overlap } = await f.mkJob({ count: 1 });
     const [o] = await get().db.select({ jobId: jobPositions.jobId }).from(jobPositions).where(eq(jobPositions.id, overlap));
     await get().db.update(jobs).set({ startAt: job.startAt, endAt: job.endAt }).where(eq(jobs.id, o.jobId));
     await expect(f.run((tx) => assignPerson(sergeant, tx, overlap, deputy.userId, { notify: false }))).rejects.toBeInstanceOf(RuleViolation);
-    const forced = await f.run((tx) => assignPerson(sergeant, tx, overlap, deputy.userId, { notify: false, overrideReason: "Same site, back to back" }));
+    await expect(f.run((tx) => assignPerson(sergeant, tx, overlap, deputy.userId, { notify: false, overrideReason: "Same site, back to back" }))).rejects.toBeInstanceOf(RuleViolation);
+    const forced = await f.run((tx) => assignPerson(f.coord, tx, overlap, deputy.userId, { notify: false, overrideReason: "Same site, back to back" }));
     expect(forced.overrideReason).toBe("Same site, back to back");
     await f.run((tx) => removePerson(sergeant, tx, a.id, "Needed at the school"));
     expect(await audited("assignment.remove", a.id)).toEqual([{ actor: sergeant.userId }]);
@@ -208,7 +209,9 @@ describe("a vendor manager's scope (owner decision 2026-11-27)", () => {
     expect(options.vendors.map((v) => v.id)).toEqual([f.vendorId]);
     expect(options.locations.every((l) => l.vendorId === f.vendorId)).toBe(true);
     expect(options.contacts.every((c) => c.vendorId === f.vendorId)).toBe(true);
-    expect((await f.run((tx) => listVendors(sergeant, tx))).map((v) => v.id)).toEqual([f.vendorId]);
+    const listed = await f.run((tx) => listVendors(sergeant, tx));
+    expect(listed.map((v) => v.id)).toEqual([f.vendorId]);
+    for (const key of ["notes", "paymentHoldReason", "minimumBillableMinutes"]) expect(listed[0]).not.toHaveProperty(key);
     await expect(f.run((tx) => detailFormOptions(deputy, tx, NOW))).rejects.toBeInstanceOf(ForbiddenError);
   });
 

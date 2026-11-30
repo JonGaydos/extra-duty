@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { notificationPrefs, notifications, pushSubscriptions, quietHours } from "@/db/schema";
 import type { Actor } from "../actor";
@@ -6,6 +6,7 @@ import { recordAudit } from "../audit/audit";
 import { ValidationError } from "../errors";
 import { agencyDateParts, agencyInstant } from "../time/agency-time";
 import { isNotificationType } from "./types";
+import { pushEndpointAllowed } from "@/lib/push/endpoint";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -60,10 +61,16 @@ export function quietHoursEnd(q: { enabled: boolean; startTime: string; endTime:
   return agencyInstant(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), Math.floor(end / 60), end % 60);
 }
 
-/** Registers a browser push subscription for the actor. A known endpoint is moved to the actor (shared device). */
+/** The most devices one person keeps push on; registering another drops the one used least recently. */
+export const MAX_PUSH_SUBSCRIPTIONS = 10;
+
+/**
+ * Registers a browser push subscription for the actor. A known endpoint is moved to the actor (shared device). Only a
+ * known push service host is accepted (see pushEndpointAllowed), and a person keeps at most MAX_PUSH_SUBSCRIPTIONS.
+ */
 export async function subscribePush(actor: Actor, tx: Tx, subscription: PushSubscriptionJSON, userAgent?: string): Promise<void> {
-  const { endpoint, keys } = subscription;
-  if (!endpoint?.startsWith("https://")) throw new ValidationError("This push subscription is not valid.");
+  const { endpoint, keys } = subscription ?? {};
+  if (!endpoint || !pushEndpointAllowed(endpoint)) throw new ValidationError("This push subscription is not valid.");
   if (!keys?.p256dh || !keys.auth) throw new ValidationError("This push subscription is not valid.");
   const [after] = await tx
     .insert(pushSubscriptions)
@@ -74,6 +81,15 @@ export async function subscribePush(actor: Actor, tx: Tx, subscription: PushSubs
     })
     .returning({ id: pushSubscriptions.id });
   await recordAudit(tx, { actor, action: "notification.subscribePush", entityType: "push_subscription", entityId: after.id, after: { endpointHost: new URL(endpoint).host } });
+  const extra = (
+    await tx
+      .select({ id: pushSubscriptions.id })
+      .from(pushSubscriptions)
+      .where(eq(pushSubscriptions.userId, actor.userId))
+      .orderBy(desc(pushSubscriptions.updatedAt), desc(pushSubscriptions.id))
+  ).slice(MAX_PUSH_SUBSCRIPTIONS);
+  // Still the actor's: another person may have taken over one of these endpoints since the read.
+  if (extra.length) await tx.delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, actor.userId), inArray(pushSubscriptions.id, extra.map((s) => s.id))));
 }
 
 /** Marks the actor's own inbox rows read. Ids that are not theirs are ignored. */

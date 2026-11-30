@@ -55,3 +55,49 @@ describe("saveEmailAction: the write-only API key", () => {
     expect(await savedKey()).toBe("second-key");
   });
 });
+
+describe("saveEmailAction: the SMTP password belongs to its host", () => {
+  const get = useTestDb();
+  let admin: Actor;
+  beforeAll(async () => {
+    admin = (await makeUser(get().db, "admin", "smtp-admin@example.test")).actor;
+  });
+
+  const form = (host: string, password = ""): EmailForm => ({
+    provider: "smtp",
+    from: "Signal 90 <noreply@agency.example>",
+    host,
+    port: "587",
+    secure: false,
+    user: "relay-user",
+    password,
+    clearPassword: false,
+    apiKey: "",
+    clearApiKey: false,
+    region: "",
+  });
+
+  const save = (f: EmailForm) => {
+    const ctx: RequestContext = { sessionId: "test", user: admin, actor: admin, mode: "live", practiceRole: null, run: (fn) => get().db.transaction(fn) };
+    return runInRequest(ctx, () => saveEmailAction(f));
+  };
+  const savedPassword = async () => {
+    const enc = (await get().db.transaction((tx) => getSettings(tx))).email.smtp.passwordEnc;
+    return enc ? decryptSecret(enc) : "";
+  };
+
+  test("a blank password keeps the saved one while the host stays the same", async () => {
+    expect(await save(form("mail.agency.example", "relay-secret"))).toEqual({ ok: true, message: "Email settings saved." });
+    expect(await save(form(" Mail.Agency.example "))).toEqual({ ok: true, message: "Email settings saved." });
+    expect(await savedPassword()).toBe("relay-secret");
+  });
+
+  test("a new host removes the saved password unless a new one is typed, and says so", async () => {
+    expect(await save(form("mail.first.example", "first-secret"))).toMatchObject({ ok: true });
+    expect(await save(form("mail.elsewhere.example"))).toEqual({ ok: true, message: "Email settings saved. The host changed, so the saved password was removed." });
+    expect(await savedPassword()).toBe("");
+    expect(await save(form("mail.agency.example", "relay-secret"))).toMatchObject({ ok: true });
+    expect(await save(form("mail.other.example", "other-secret"))).toEqual({ ok: true, message: "Email settings saved." });
+    expect(await savedPassword()).toBe("other-secret");
+  });
+});

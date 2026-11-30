@@ -90,11 +90,13 @@ test("every response forbids framing and sniffing: pages, the sign-in screen and
   for (const path of ["/sign-in", "/admin", "/api/health"]) {
     const res = await request.get(path, { maxRedirects: 0 });
     const h = res.headers();
-    expect(h["content-security-policy"], path).toBe("frame-ancestors 'none'");
+    // Pages get the full policy with a nonce (src/proxy.ts); the API keeps the framing-only one.
+    if (path.startsWith("/api/")) expect(h["content-security-policy"], path).toBe("frame-ancestors 'none'");
+    else expect(h["content-security-policy"], path).toMatch(/script-src 'self' 'nonce-[^']+'.*frame-ancestors 'none'/);
     expect(h["x-frame-options"], path).toBe("DENY");
     expect(h["x-content-type-options"], path).toBe("nosniff");
     expect(h["referrer-policy"], path).toBe("strict-origin-when-cross-origin");
-    // HSTS belongs to Caddy's HTTPS site, never the app.
+    // HSTS only on a request that came over HTTPS (X-Forwarded-Proto); this one is plain HTTP.
     expect(h["strict-transport-security"], path).toBeUndefined();
   }
 });

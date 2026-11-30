@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import { and, eq, like } from "drizzle-orm";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createElement } from "react";
@@ -376,6 +376,21 @@ describe("authentication", () => {
       }
     });
 
+    test("change-password is not reachable, even signed in: a password changes only through a reset link", async () => {
+      const email = "change-pw@example.test";
+      await makeUser(email);
+      const jar = await fullSignIn(email);
+      const res = await auth.handler(
+        new Request(`${BASE}/api/auth/change-password`, {
+          method: "POST",
+          headers: jar.headers({ "content-type": "application/json", origin: BASE, "x-forwarded-for": "10.9.9.8" }),
+          body: JSON.stringify({ currentPassword: PASSWORD, newPassword: "another long password 1", revokeOtherSessions: true }),
+        }),
+      );
+      expect(res.status).toBe(404);
+      expect((await passwordStep(auth, email, PASSWORD)).response.twoFactorRedirect).toBe(true);
+    });
+
     test("no page mentions an authenticator app, TOTP, QR codes or backup codes", async () => {
       const dir = join(process.cwd(), "src/app/(auth)");
       const files = (await readdir(dir, { recursive: true })).filter((f) => /\.tsx?$/.test(String(f)));
@@ -544,6 +559,45 @@ describe("authentication", () => {
       await auth.api.resetPassword({ body: { newPassword: "a brand new password", token } });
       const jar = await fullSignIn(email, "a brand new password");
       expect(await getActor(jar.headers())).toMatchObject({ userId: id });
+    });
+
+    test("a completed reset ends the account's other reset links and its unused invite", async () => {
+      const email = "reset-others@example.test";
+      const { id, token: inviteToken } = await invite(email);
+      await resetRequest(email);
+      await resetRequest(email);
+      const [older, newer] = await resetLinks(email);
+      expect(older && newer && older !== newer).toBe(true);
+      await auth.api.resetPassword({ body: { newPassword: "a brand new password", token: newer } });
+      expect((await authError(auth.api.resetPassword({ body: { newPassword: "someone else's password", token: older } }))).code).toBe("INVALID_TOKEN");
+      await expect(acceptInvite(inviteToken, "someone else's password")).rejects.toBeInstanceOf(ValidationError);
+      expect(await get().db.select().from(invites).where(eq(invites.userId, id))).toHaveLength(0);
+      const jar = await fullSignIn(email, "a brand new password");
+      expect(await getActor(jar.headers())).toMatchObject({ userId: id });
+    });
+
+    test("an invite never replaces the password of an account that already has one, and none can be sent", async () => {
+      const email = "invite-taken@example.test";
+      const id = await makeUser(email);
+      // A link that is still waiting (sent before the account was set up another way).
+      const token = randomBytes(32).toString("base64url");
+      const { db } = get();
+      await db.insert(invites).values({ userId: id, tokenHash: createHash("sha256").update(token).digest("hex"), expiresAt: new Date(Date.now() + DAY), createdBy: coordinator.userId });
+      await expect(acceptInvite(token, "someone else's password")).rejects.toThrow("already has a password");
+      await expect(db.transaction((tx) => createInvite(coordinator, tx, id))).rejects.toBeInstanceOf(ValidationError);
+      expect((await passwordStep(auth, email, PASSWORD)).response.twoFactorRedirect).toBe(true);
+    });
+
+    test("turning an account off forgets its trusted devices", async () => {
+      const email = "trust-gone@example.test";
+      const id = await makeUser(email);
+      const { jar } = await passwordStep(auth, email, PASSWORD);
+      await auth.api.sendTwoFactorOTP({ headers: jar.headers(), body: {} });
+      await verify(auth, jar, codeFrom(lastMailTo(email)), true);
+      const trusted = () => get().db.select().from(verifications).where(and(eq(verifications.value, id), like(verifications.identifier, "trust-device-%")));
+      expect(await trusted()).toHaveLength(1);
+      await deactivate(id);
+      expect(await trusted()).toHaveLength(0);
     });
 
     test("a deactivated account gets no sign-in code, even from a challenge started before", async () => {
@@ -718,22 +772,50 @@ describe("authentication", () => {
       expect(((await res.json()) as { message: string }).message).toMatch(/^Too many failed sign-in attempts\. Wait (29|30) seconds and try again\.$/);
     });
 
-    test("across addresses one email gets ten tries in 15 minutes", async () => {
+    test("ten wrong passwords from other addresses do not lock the owner out: the right one from a new address reaches the code step", async () => {
       const email = "rl-spread@example.test";
       await makeUser(email);
       for (let i = 1; i <= 10; i++) {
         expect((await http("/sign-in/email", { email, password: "wrong password 123" }, `10.0.6.${i}`)).status, `attempt ${i}`).toBe(401);
       }
-      expect((await http("/sign-in/email", { email, password: PASSWORD }, "10.0.6.11")).status).toBe(429);
+      expect((await http("/sign-in/email", { email, password: "wrong password 123" }, "10.0.6.20")).status).toBe(401);
+      const ok = await http("/sign-in/email", { email, password: PASSWORD }, "10.0.6.11");
+      expect(ok.status).toBe(200);
+      expect(((await ok.json()) as { twoFactorRedirect?: boolean }).twoFactorRedirect).toBe(true);
     });
 
-    test("an attempt refused by the account-wide limit does not use up that address's own allowance", async () => {
+    test("only failed password checks count account-wide, after the check; a refused attempt adds nothing", async () => {
       const email = "rl-order@example.test";
       await makeUser(email);
-      for (let i = 1; i <= 10; i++) expect((await http("/sign-in/email", { email, password: "wrong password 123" }, `10.0.10.${i}`)).status).toBe(401);
-      for (let i = 0; i < 3; i++) expect((await http("/sign-in/email", { email, password: PASSWORD }, "10.0.10.99")).status).toBe(429);
-      const counted = await get().db.select().from(authThrottle).where(and(eq(authThrottle.kind, "password_ip"), eq(authThrottle.key, `${email}|10.0.10.99`)));
-      expect(counted).toHaveLength(0);
+      const wide = async () => (await get().db.select().from(authThrottle).where(and(eq(authThrottle.kind, "password"), eq(authThrottle.key, email)))).length;
+      for (let i = 1; i <= 5; i++) expect((await http("/sign-in/email", { email, password: "wrong password 123" }, "10.0.10.1")).status).toBe(401);
+      expect(await wide()).toBe(5);
+      expect((await http("/sign-in/email", { email, password: "wrong password 123" }, "10.0.10.1")).status).toBe(429);
+      expect(await wide()).toBe(5);
+      expect((await http("/sign-in/email", { email, password: PASSWORD }, "10.0.10.2")).status).toBe(200);
+      // The right password alone keeps the failures while the code is still needed.
+      expect(await wide()).toBe(5);
+      await fullSignIn(email);
+      expect(await wide()).toBe(0);
+    });
+
+    test("past ten failures the right password still needs the emailed code, even for a role that signs in without one", async () => {
+      const email = "rl-force-code@example.test";
+      const id = await makeUser(email);
+      const off = createAuth({ db: get().db, emailSender: mail, security: { ...DEFAULT_SETTINGS.security, signInCodes: { ...DEFAULT_SETTINGS.security.signInCodes, personnel: false } } });
+      for (let i = 1; i <= 10; i++) expect((await http("/sign-in/email", { email, password: "wrong password 123" }, `10.0.11.${i}`, off)).status).toBe(401);
+      const forced = await http("/sign-in/email", { email, password: PASSWORD }, "10.0.11.99", off);
+      expect(((await forced.json()) as { twoFactorRedirect?: boolean }).twoFactorRedirect).toBe(true);
+      expect(await get().db.select().from(sessions).where(eq(sessions.userId, id))).toHaveLength(0);
+      // The right password alone clears nothing, so the code stays required until a sign-in completes.
+      const again = await passwordStep(off, email, PASSWORD);
+      expect(again.response.twoFactorRedirect).toBe(true);
+      await off.api.sendTwoFactorOTP({ headers: again.jar.headers(), body: {} });
+      await verify(off, again.jar, codeFrom(lastMailTo(email)));
+      expect(await getActor(again.jar.headers())).toMatchObject({ userId: id });
+      // That sign-in cleared the failures, so the next one follows the role's switch again.
+      const { response } = await passwordStep(off, email, PASSWORD);
+      expect(response.twoFactorRedirect).toBeUndefined();
     });
 
     test("many accounts sign in from one office IP in quick succession, with the per-IP ceiling on", async () => {
@@ -780,7 +862,7 @@ describe("authentication", () => {
       expect((await http("/sign-in/email", { email, password: "wrong password 123" }, "10.2.0.1")).status).toBe(429);
     });
 
-    test("parallel wrong passwords cannot get past ten password checks for one email", async () => {
+    test("parallel wrong passwords from many addresses are each counted, and the owner still reaches the code step", async () => {
       const email = "rl-parallel@example.test";
       await makeUser(email);
       const results = await Promise.all(
@@ -788,10 +870,12 @@ describe("authentication", () => {
           http("/sign-in/email", { email, password: "wrong password 123" }, `10.3.0.${i + 1}`),
         ),
       );
-      const statuses = results.map((r) => r.status);
-      expect(statuses.filter((s) => s === 401)).toHaveLength(10);
-      expect(statuses.filter((s) => s === 429)).toHaveLength(10);
-      expect((await http("/sign-in/email", { email, password: PASSWORD }, "10.3.0.99")).status).toBe(429);
+      expect(results.map((r) => r.status)).toEqual(Array.from({ length: 20 }, () => 401));
+      const counted = await get().db.select().from(authThrottle).where(and(eq(authThrottle.kind, "password"), eq(authThrottle.key, email)));
+      expect(counted).toHaveLength(10);
+      const ok = await http("/sign-in/email", { email, password: PASSWORD }, "10.3.0.99");
+      expect(ok.status).toBe(200);
+      expect(((await ok.json()) as { twoFactorRedirect?: boolean }).twoFactorRedirect).toBe(true);
     });
 
     test("a sixth code request within 15 minutes for one user is refused", async () => {

@@ -20,6 +20,7 @@ import { buildInvoicePdfData } from "@/domain/invoices/invoices";
 import { createJob, type JobInput } from "@/domain/jobs/jobs";
 import { updateSettings } from "@/domain/settings/settings";
 import { contextForSession, practiceActor, switchMode, type PracticeRole } from "@/domain/training/mode";
+import { canOpenOutbox, listOutbox } from "@/domain/training/outbox";
 import { resetTrainingData } from "@/domain/training/reset";
 import { uploadW9 } from "@/domain/w9/w9";
 import { giveApprovedW9 } from "../w9/helpers";
@@ -328,6 +329,16 @@ describe("training mode", () => {
       process.env.APP_ENV = "production";
     }
     expect(getEmailSender()).toBe(mail);
+  });
+
+  test("only admins open the staging outbox, which holds everyone's sign-in codes; coordinators keep the training outbox", async () => {
+    const admin: Actor = { ...coordinator, role: "admin" };
+    await liveDb.insert(trainingOutbox).values({ to: ["admin@live.test"], subject: "Your sign-in code", text: "Your code is 123456.", html: "<p>Your code is 123456.</p>", attachments: [] });
+    await expect(liveDb.transaction((tx) => listOutbox(coordinator, tx))).rejects.toBeInstanceOf(ForbiddenError);
+    expect((await liveDb.transaction((tx) => listOutbox(admin, tx))).map((m) => m.subject)).toContain("Your sign-in code");
+    expect([canOpenOutbox(coordinator, "live"), canOpenOutbox(admin, "live"), canOpenOutbox(coordinator, "training"), canOpenOutbox(personnel, "training")]).toEqual([false, true, true, false]);
+    const asCoord = await practice("coordinator");
+    expect(Array.isArray(await runInMode("training", () => asCoord.run((tx) => listOutbox(asCoord.actor, tx))))).toBe(true);
   });
 
   test("invoice PDFs made in training carry TRAINING; live ones do not", async () => {

@@ -7,7 +7,7 @@ import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { setupFixture, HOUR } from "../assignments/helpers";
 import { makeUser } from "../users/helpers";
-import { assignments, auditLog, invoices, jobs, paymentMethods, users, vendors } from "@/db/schema";
+import { assignments, auditLog, invoiceEvents, invoices, jobs, paymentMethods, users, vendors } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { billAssignment, type BillInput } from "@/domain/billing/bill";
 import { ForbiddenError, RuleViolation, ValidationError } from "@/domain/errors";
@@ -48,6 +48,7 @@ describe("billing a detail", () => {
       minimumBillableMinutes: 240,
       hourRoundingMinutes: 15,
       lateCancelPayBasis: "minimum",
+      billedHoursAllowanceMinutes: 60,
     });
   });
 
@@ -121,6 +122,76 @@ describe("billing a detail", () => {
     expect(r.delivery).toBe("held_for_review");
   });
 
+  test("an end time in the future is refused", async () => {
+    const { a, job, person } = await mk();
+    const now = new Date(job.endAt.getTime() + 10 * 60_000);
+    const late = input(job, { endAt: new Date(job.endAt.getTime() + 30 * 60_000), changeReason: "Ran long" });
+    await expect(bill(person, a.id, late, now)).rejects.toThrow(new ValidationError("The end time cannot be in the future."));
+    expect(await invoiceCount(a.id)).toBe(0);
+  });
+
+  test("times past the billed hours allowance go to review whatever the review mode, with the reason on the timeline", async () => {
+    const { db } = get();
+    const { a, job, person } = await mk();
+    const r = await bill(person, a.id, input(job, { endAt: new Date(job.endAt.getTime() + 61 * 60_000), changeReason: "Ran long" }));
+    expect(r.delivery).toBe("held_for_review");
+    expect(r.invoice.status).toBe("pending_review");
+    const events = await db.select().from(invoiceEvents).where(eq(invoiceEvents.invoiceId, r.invoice.id));
+    const held = events.find((e) => e.event === "review_required");
+    expect(held?.note).toBe("The billed times run more than 60 minutes past the scheduled times.");
+    expect(held?.vendorVisible).toBe(false);
+    // Inside the allowance the review mode decides as before.
+    const ok = await mk();
+    const sent = await bill(ok.person, ok.a.id, input(ok.job, { startAt: new Date(ok.job.startAt.getTime() - HOUR), changeReason: "Came early" }));
+    expect(sent.delivery).toBe("sent_queued");
+  });
+
+  test("the allowance counts from the flexible times and follows the setting", async () => {
+    const { db } = get();
+    const { a, job, person } = await mk();
+    await db.update(jobs).set({ flexLatestEndAt: new Date(job.endAt.getTime() + 2 * HOUR) }).where(eq(jobs.id, job.id));
+    const r = await bill(person, a.id, input(job, { endAt: new Date(job.endAt.getTime() + 3 * HOUR), changeReason: "Stayed to the flexible end" }));
+    expect(r.delivery).toBe("sent_queued");
+    await setSettings({ billedHoursAllowanceMinutes: 0 });
+    const other = await mk();
+    const held = await bill(other.person, other.a.id, input(other.job, { endAt: new Date(other.job.endAt.getTime() + 15 * 60_000), changeReason: "Ran long" }));
+    expect(held.delivery).toBe("held_for_review");
+    await setSettings({ billedHoursAllowanceMinutes: 60 });
+  });
+
+  test("a bill that overlaps another detail the person billed goes to review, naming the detail", async () => {
+    const { db } = get();
+    const first = await mk();
+    await bill(first.person, first.a.id, input(first.job));
+    const { job, positionId } = await fx.mkJob();
+    await db.update(jobs).set({ startAt: first.job.startAt, endAt: first.job.endAt }).where(eq(jobs.id, job.id));
+    const [a] = await db.insert(assignments).values({ jobId: job.id, jobPositionId: positionId, userId: first.person.userId, status: "signed_up" }).returning();
+    const r = await bill(first.person, a.id, input(first.job));
+    expect(r.delivery).toBe("held_for_review");
+    const events = await db.select().from(invoiceEvents).where(eq(invoiceEvents.invoiceId, r.invoice.id));
+    expect(events.find((e) => e.event === "review_required")?.note).toBe(`The billed times overlap detail #${first.job.number}, also billed by this person.`);
+  });
+
+  test("two overlapping bills of the same person at once: one goes out, the other sees it and goes to review", async () => {
+    const { db } = get();
+    const first = await mk();
+    const { job, positionId } = await fx.mkJob();
+    await db.update(jobs).set({ startAt: first.job.startAt, endAt: first.job.endAt }).where(eq(jobs.id, job.id));
+    const [second] = await db.insert(assignments).values({ jobId: job.id, jobPositionId: positionId, userId: first.person.userId, status: "signed_up" }).returning();
+    const results = await Promise.all([bill(first.person, first.a.id, input(first.job)), bill(first.person, second.id, input(first.job))]);
+    expect(results.map((r) => r.delivery).sort((x, y) => x.localeCompare(y))).toEqual(["held_for_review", "sent_queued"]);
+  });
+
+  test("a time in the repeated fall-back hour is refused for a worked detail; a late cancellation bills its own times", async () => {
+    const { a, job, person } = await mk();
+    const refused = bill(person, a.id, input(job, { ambiguousTime: true }));
+    await expect(refused).rejects.toThrow(/happen twice on the night clocks fall back/);
+    expect(await invoiceCount(a.id)).toBe(0);
+    const late = await mk({ status: "late_canceled" });
+    const r = await bill(late.person, late.a.id, input(late.job, { ambiguousTime: true }));
+    expect(r.invoice.kind).toBe("late_cancel");
+  });
+
   test("end before start throws", async () => {
     const { a, job, person } = await mk();
     await expect(bill(person, a.id, input(job, { endAt: job.startAt }))).rejects.toThrow(new ValidationError("End must be after start"));
@@ -190,6 +261,20 @@ describe("billing a detail", () => {
     expect(r.delivery).toBe("sent_queued");
     const [asg] = await db.select().from(assignments).where(eq(assignments.id, a.id));
     expect(asg.status).toBe("paid");
+  });
+
+  test("only the person paid can bill as paid on the spot; staff billing for them are refused and nothing is billed", async () => {
+    const [method] = await get().db.select().from(paymentMethods).where(eq(paymentMethods.name, "Cash"));
+    const { a, job } = await mk();
+    for (const staff of [fx.coord, admin]) {
+      const err = await bill(staff, a.id, input(job, { paidOnSpot: { methodId: method.id } })).catch((e) => e);
+      expect(err).toBeInstanceOf(RuleViolation);
+      expect((err as RuleViolation).checks[0].check).toBe("billing.paid_on_spot_payee");
+    }
+    expect(await invoiceCount(a.id)).toBe(0);
+    const r = await bill(fx.coord, a.id, input(job));
+    expect(r.invoice.status).toBe("sent");
+    expect(r.invoice.deputyPaidAt).toBeNull();
   });
 
   test("paid on spot follows the review decision", async () => {

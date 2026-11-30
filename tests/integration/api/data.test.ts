@@ -1,11 +1,11 @@
 import { inflateRawSync } from "node:zlib";
 import { beforeAll, describe, expect, test } from "vitest";
-import { getTableName, is } from "drizzle-orm";
+import { and, eq, getTableName, is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { useApiDb, bearer, call, sessionToken } from "./helpers";
 import { makeUser } from "../users/helpers";
 import * as schema from "@/db/schema";
-import { accounts, vendors } from "@/db/schema";
+import { accounts, auditLog, vendors } from "@/db/schema";
 import { seed } from "@/db/seed";
 import type { Actor } from "@/domain/actor";
 import { createApiKey } from "@/domain/api-keys/api-keys";
@@ -121,6 +121,61 @@ describe("full data access", () => {
       expect(zip.get("files.txt")).toMatch(/W-9 and other files are not included/);
     }
     expect((await call(exportGet, "/api/v1/export?format=xml", { headers: bearer(readKey) })).status).toBe(400);
+  });
+
+  test("a signed-in admin's export and data reads are audited; an API key's are audited once, as key requests", async () => {
+    const { db } = get();
+    const entries = (action: string) => db.select().from(auditLog).where(eq(auditLog.action, action));
+    const session = bearer(adminSecretMarker);
+    expect((await call(exportGet, "/api/v1/export?format=csv", { headers: session })).status).toBe(200);
+    expect((await call(dataGet, "/api/v1/data/vendors?name=Paged%20Vendor%200", { headers: session, params: { entity: "vendors" } })).status).toBe(200);
+    const [exported] = await entries("data.export");
+    expect(exported).toMatchObject({ actorUserId: admin.userId, entityType: "data", entityId: "export", after: { format: "csv" } });
+    const [read] = await entries("data.read");
+    // The filter column is kept, its value (possibly personal data) is not.
+    expect(read).toMatchObject({ actorUserId: admin.userId, entityType: "data", entityId: "vendors", after: { filters: ["name"], rows: 1 } });
+    expect(JSON.stringify(read.after)).not.toContain("Paged Vendor");
+
+    await call(exportGet, "/api/v1/export?format=json", { headers: bearer(readKey) });
+    await call(dataGet, "/api/v1/data/vendors", { headers: bearer(readKey), params: { entity: "vendors" } });
+    expect(await entries("data.export")).toHaveLength(1);
+    expect(await entries("data.read")).toHaveLength(1);
+  });
+
+  test("paging audit_log one row at a time ends, though each read adds an audit row", async () => {
+    const { db } = get();
+    const readsOfAudit = async () => (await db.select().from(auditLog).where(and(eq(auditLog.action, "data.read"), eq(auditLog.entityId, "audit_log")))).length;
+    /** Follows nextCursor through data.read rows, one per page; returns the request count and the rows seen. */
+    const pageThrough = async (headers: HeadersInit, cap: number, action = "data.read") => {
+      let cursor: string | null = "";
+      let requests = 0;
+      let seen = 0;
+      while (cursor !== null && requests < cap) {
+        const after = cursor ? `&cursor=${cursor}` : "";
+        const path = `/api/v1/data/audit_log?action=${action}&limit=1${after}`;
+        const body = (await (await call(dataGet, path, { headers, params: { entity: "audit_log" } })).json()) as { data: unknown[]; nextCursor: string | null };
+        seen += body.data.length;
+        cursor = body.nextCursor;
+        requests++;
+      }
+      return { ended: cursor === null, requests, seen };
+    };
+    for (const { headers, session } of [{ headers: bearer(adminSecretMarker), session: true }, { headers: bearer(readKey), session: false }]) {
+      const before = (await db.select().from(auditLog).where(eq(auditLog.action, "data.read"))).length;
+      const auditedBefore = await readsOfAudit();
+      const r = await pageThrough(headers, before + 5);
+      // Only the rows that existed when the first page was read: one page each, then an empty last page.
+      expect(r).toEqual({ ended: true, requests: before + 1, seen: before });
+      // A signed-in read is still audited, once per page; an API key's reads are audited as key requests.
+      expect(await readsOfAudit()).toBe(auditedBefore + (session ? r.requests : 0));
+    }
+    // An API key's own request rows (written and committed before each read) are the rows being paged here.
+    const keyRequests = async () => (await db.select().from(auditLog).where(eq(auditLog.action, "api_key.request"))).length;
+    const before = await keyRequests();
+    const r = await pageThrough(bearer(readKey), before + 10, "api_key.request");
+    // The first request's own row is written before the bound is taken, so it is on the list; later ones are not.
+    expect(r).toEqual({ ended: true, requests: before + 2, seen: before + 1 });
+    expect(await keyRequests()).toBe(before + r.requests);
   });
 
   test("personnel cannot read the data API or the export", async () => {

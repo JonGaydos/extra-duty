@@ -11,7 +11,7 @@
 
    ![Users](../images/coordinator-admin/24-users-and-ranks-1-desktop.webp)
 
-3. Choose **Invite user**. Enter the name, email, phone, **Role** (Personnel, Coordinator or Admin), **Rank** and **Badge number**. Choose **Send invite**. The link to set a password works for 7 days.
+3. Choose **Invite user**. Enter the name, email, phone, **Role** (Personnel, Coordinator or Admin), **Rank** and **Badge number**. Choose **Send invite**. The link to set a password works for 7 days, and stops working once they set a password another way, such as with a reset link. Someone who already has a password gets no invite; send a password reset instead.
 4. Open a person to edit them, add or fix their **Mailing address** (the same address field as their own Profile), grant **Special flags** (such as Incident Commander), choose the vendors a deputy manages (see [Vendor managers](34-vendor-managers.md)), review or upload their **W-9** (see [W-9 review and requests](32-w9-review-and-requests.md)), **Resend invite**, suspend them, or **Deactivate user**. Only admins can change admin accounts. Nothing is deleted; history stays.
 5. Under **Access**, **Reset password** emails them the usual link to choose a new password. You never see or set their password. It is not sent to a turned-off account, and only admins can send it to an admin. **Sign them out everywhere** ends their sessions on every device. Both ask first and go in the audit log.
 
@@ -49,11 +49,11 @@ The review report lists every account with its role, rank and flags as confirmed
 
 4. Choose **Turn off account**. An admin with API keys sees the keys that will stop working and must tick the box first. You cannot turn off your own account or the last active admin.
 
-Turning the account off signs the person out everywhere, ends their calendar feeds and API keys, and cancels any password reset link already emailed. **Forgot password** sends them nothing while the account is off.
+Turning the account off signs the person out everywhere, forgets their trusted devices, ends their calendar feeds and API keys, and cancels any password reset link already emailed. **Forgot password** sends them nothing while the account is off.
 
 After that, the person's page reads "Deactivated on (date) by (name): (reason). Last day (date)." and lists what is left:
 
-- **Not billed yet**: choose **Bill for them** to bill the detail on their behalf, or **Write off** with a reason. The same list is on the **To-do** page under **Left the agency: not billed**.
+- **Not billed yet**: choose **Bill for them** to bill the detail on their behalf, or **Write off** with a reason. Billing for someone cannot mark it paid at the detail; only the person paid can say that. The same list is on the **To-do** page under **Left the agency: not billed**.
 - **Unpaid invoices**: open one to follow the payment as usual.
 
 In the personnel activity report, a sign-up removed this way shows under **Left the agency**. It is not a removal by a coordinator and not a cancellation.

@@ -88,6 +88,8 @@ const RULES = {
   "training.reset": { min: "coordinator" },
   /** The outbox (training mode and staging) holds every unsent email, so staff only. */
   "training.outbox": { min: "coordinator" },
+  /** On staging the outbox also holds everyone's sign-in codes, reset links and invites, so admins only. */
+  "staging.outbox": { min: "admin" },
 } as const satisfies Record<string, Rule>;
 
 export type Action = keyof typeof RULES;

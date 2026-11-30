@@ -43,6 +43,8 @@ const EXACT: Record<string, string> = {
   "message.acknowledge": "Message acknowledged",
   "message.ack_remind": "Acknowledgement reminder sent",
   "message.ack_export": "Acknowledgements exported",
+  "data.export": "Full data export downloaded",
+  "data.read": "Data read through the API",
 };
 
 const VERBS: Record<string, string> = {
@@ -123,6 +125,7 @@ const EXACT_GROUP: Record<string, AuditGroup> = {
   "job.watch_alerted": "signups",
   "job.watch_end": "signups",
   "data.export": "exports",
+  "data.read": "exports",
 };
 
 /** Groups by the action's first part, the record kind ("invoice.send" is billing). */
@@ -209,6 +212,8 @@ export type AuditQuery = {
   text?: string;
   /** Include actions the system took (no person). Default on. */
   system?: boolean;
+  /** Only entries where staff acted on their own record (owner decision 2026-11-29). */
+  ownRecord?: boolean;
   order?: "newest" | "oldest";
   /** A record's own history (the entity links in the log). */
   entityType?: string;

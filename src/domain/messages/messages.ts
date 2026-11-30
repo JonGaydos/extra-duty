@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, exists, gt, ilike, inArray, isNull, ne, notInArray, or, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, gt, ilike, inArray, isNotNull, isNull, ne, notInArray, or, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { assignments, jobs, messageRecipients, messages, spotOffers, users, vendors } from "@/db/schema";
 import type { Actor } from "../actor";
@@ -8,7 +8,8 @@ import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { coordinatorAudience, jobAudience } from "../notifications/audiences";
 import { emit } from "../notifications/notify";
 import { getSettings } from "../settings/settings";
-import { confidentialVisible, maySeeJobId } from "../jobs/confidential";
+import { confidentialVisible } from "../jobs/confidential";
+import { maySeeDetail } from "../jobs/visibility";
 import { ackColumns, type AckOptions } from "./acknowledgements";
 import { containsPattern } from "@/lib/like";
 
@@ -61,6 +62,13 @@ async function namedUsers(tx: Tx, userIds: unknown): Promise<string[]> {
   return named;
 }
 
+/** True when the ranks reach every rank an active person holds: the same reach as "all". */
+async function coversEveryRank(tx: Tx, rankIds: string[]): Promise<boolean> {
+  const held = await tx.selectDistinct({ id: users.rankId }).from(users).where(and(eq(users.active, true), isNotNull(users.rankId)));
+  const chosen = new Set(rankIds);
+  return held.length > 0 && held.every((r) => r.id !== null && chosen.has(r.id));
+}
+
 async function rankUsers(tx: Tx, ids: unknown): Promise<string[]> {
   const rankIds = checkIds(ids, "A rank");
   const rows = rankIds.length ? await tx.select({ id: users.id }).from(users).where(inArray(users.rankId, rankIds)) : [];
@@ -107,6 +115,9 @@ async function resolve(actor: Actor, tx: Tx, audiences: Audience[], now: Date): 
     if (found === "everyone") everyone = true;
     else for (const id of found) ids.add(id);
   }
+  // Every rank at once (across the audiences) reaches everyone, so it follows the rule for "all".
+  const rankIds = audiences.flatMap((a) => (a.kind === "rank" ? a.rankIds : []));
+  if (!everyone && rankIds.length && !isCoordinator(actor) && (await coversEveryRank(tx, rankIds))) await assertMayMessageAll(actor, tx);
   return { ids: [...ids], everyone };
 }
 
@@ -262,7 +273,7 @@ export async function messageCoordinators(actor: Actor, tx: Tx, input: { jobId: 
     typeof input.jobId === "string" && UUID.test(input.jobId)
       ? await tx.select({ id: jobs.id, number: jobs.number, title: jobs.title }).from(jobs).where(eq(jobs.id, input.jobId))
       : [];
-  if (!job || !(await maySeeJobId(tx, actor, job.id))) throw new NotFoundError("Job not found.");
+  if (!job || !(await maySeeDetail(tx, actor, job.id))) throw new NotFoundError("Job not found.");
   const prefix = `Question about Detail #${job.number}: `;
   // A question from the detail's own page: any detail the person can open, so the link is not the compose page's rule.
   return deliver(actor, tx, {

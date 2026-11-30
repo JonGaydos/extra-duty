@@ -11,7 +11,7 @@
 
 1. Open **Management**, **Users**, and the person.
 2. Under **Suspension**, give the **Reason** and, if it has an end, **Suspended until**. Tick **Remove them from details they signed up for** to open their spots.
-3. Save. A suspended person cannot sign up. **Lift suspension** ends it early.
+3. Save. A suspended person cannot sign up, join the backups, claim a spot or take over a spot given away. With no end date they see "Suspended until lifted", and the suspension lasts until you lift it. **Lift suspension** ends it early.
 
    ![A suspended user](../images/coordinator-admin/15-no-shows-and-suspensions-2-desktop.webp)
 

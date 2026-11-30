@@ -189,8 +189,9 @@ export async function takeOverOffered(
     .set({ status: "canceled", removalReason: `Taken over by ${takerName}`, updatedAt: now })
     .where(eq(assignments.id, giver.id))
     .returning();
+  // Whoever filled the spot (the taker, staff assigning a replacement, or the system confirming a request) acted here.
   await recordAudit(tx, {
-    actor: "system",
+    actor,
     action: "assignment.taken_over",
     entityType: "assignment",
     entityId: giver.id,
@@ -305,6 +306,7 @@ export async function buildContext(tx: Tx, a: ContextArgs): Promise<EligibilityC
     person: {
       active: user.active,
       suspendedUntil: user.suspendedUntil,
+      suspensionReason: user.suspensionReason,
       rankId: user.rankId ?? "",
       qualificationIds: quals.map((q) => q.id),
     },
@@ -602,11 +604,13 @@ export async function changePlannedTimes(
     if (position.count - taken <= 0) throw new RuleViolation([FULL_CHECK]);
     status = "signed_up";
   }
-  // Only the time checks are used below, so fullness does not matter here.
+  // Only the time checks are used below, so fullness does not matter here. A request that becomes a full sign-up is
+  // also refused while the person is suspended, as a new sign-up would be.
   const result = evaluateSignup(
     await buildContext(tx, { userId: before.userId, job, position, free: 1, planned, now, settings, excludeAssignmentId: before.id, includePending: true }),
   );
-  const problems = failing(result).filter((c) => TIME_CHECKS.has(c.check));
+  const promoted = status !== before.status;
+  const problems = failing(result).filter((c) => TIME_CHECKS.has(c.check) || (promoted && c.check === "suspended"));
   if (problems.length > 0) throw new RuleViolation(problems);
 
   const [after] = await tx
@@ -630,19 +634,24 @@ export async function settlePending(tx: Tx, job: Job, settings: AgencySettings, 
   if (any) await confirmJob(tx, job, settings, now);
 }
 
-/** Why the overlap and cap checks refuse a pending_short row at its planned times, or null when they pass. */
-async function shortTimeProblems(
+/**
+ * For a pending_short row at its planned times: whether the person is suspended now, and why the overlap and cap
+ * checks refuse it (null when they pass).
+ */
+async function shortCheck(
   tx: Tx,
   a: typeof assignments.$inferSelect,
   ctx: { job: Job; position: Awaited<ReturnType<typeof loadPosition>>; free: number; settings: AgencySettings; now: Date },
-): Promise<string | null> {
+): Promise<{ suspended: boolean; problems: string | null }> {
   const { job, position, free, settings, now } = ctx;
   const planned = { startAt: a.plannedStartAt ?? job.startAt, endAt: a.plannedEndAt ?? job.endAt };
-  const result = evaluateSignup(
-    await buildContext(tx, { userId: a.userId, job, position, free, planned, now, settings, excludeAssignmentId: a.id, includePending: false }),
+  const failed = failing(
+    evaluateSignup(
+      await buildContext(tx, { userId: a.userId, job, position, free, planned, now, settings, excludeAssignmentId: a.id, includePending: false }),
+    ),
   );
-  const problems = failing(result).filter((c) => TIME_CHECKS.has(c.check));
-  return problems.length > 0 ? problems.map((c) => c.message).join(" ") : null;
+  const problems = failed.filter((c) => TIME_CHECKS.has(c.check));
+  return { suspended: failed.some((c) => c.check === "suspended"), problems: problems.length > 0 ? problems.map((c) => c.message).join(" ") : null };
 }
 
 async function declineShort(tx: Tx, job: Job, a: typeof assignments.$inferSelect, reason: string, now: Date): Promise<void> {
@@ -663,10 +672,30 @@ async function confirmShort(tx: Tx, job: Job, position: PositionInfo, a: typeof 
   });
 }
 
+/** For one pending_short row: skip it until the next tick, or decline it for `reason`, or confirm it (reason null). */
+async function shortDecision(
+  tx: Tx,
+  job: Job,
+  a: typeof assignments.$inferSelect,
+  position: PositionInfo,
+  settings: AgencySettings,
+  now: Date,
+): Promise<{ skip: true } | { skip: false; reason: string | null }> {
+  const free = position.count - (await signedUpCount(tx, position.id));
+  if (job.startAt.getTime() <= now.getTime()) return { skip: false, reason: "This detail has started" };
+  if (free <= 0) return { skip: false, reason: SHORT_DECLINED };
+  // Backups have first chance; retried by the tick.
+  if (free - (await heldByOffers(tx, position.id, a.userId)) <= 0) return { skip: true };
+  const check = await shortCheck(tx, a, { job, position, free, settings, now });
+  // Held while the person is suspended, not declined: the tick confirms it if the suspension is lifted in time.
+  if (check.suspended) return { skip: true };
+  return { skip: false, reason: check.problems };
+}
+
 /**
  * Confirms pending_short sign-ups on a locked job in request order while spots are free and overlap and caps
  * still pass; the rest are canceled. Rows on a started job are declined. A row whose person is busy in another
- * transaction is skipped and retried by the next tick.
+ * transaction, or suspended, is skipped and retried by the next tick.
  */
 async function confirmJob(tx: Tx, job: Job, settings: AgencySettings, now: Date): Promise<{ confirmed: number; declined: number }> {
   let confirmed = 0;
@@ -680,14 +709,10 @@ async function confirmJob(tx: Tx, job: Job, settings: AgencySettings, now: Date)
   for (const a of pending) {
     if (!(await tryLockUser(tx, a.userId))) continue;
     const position = await loadPosition(tx, a.jobPositionId);
-    const free = position.count - (await signedUpCount(tx, position.id));
-    let reason: string | null = null;
-    if (job.startAt.getTime() <= now.getTime()) reason = "This detail has started";
-    else if (free <= 0) reason = SHORT_DECLINED;
-    if (!reason && free - (await heldByOffers(tx, position.id, a.userId)) <= 0) continue; // backups have first chance; retried by the tick
-    reason ??= await shortTimeProblems(tx, a, { job, position, free, settings, now });
-    if (reason) {
-      await declineShort(tx, job, a, reason, now);
+    const decision = await shortDecision(tx, job, a, position, settings, now);
+    if (decision.skip) continue;
+    if (decision.reason) {
+      await declineShort(tx, job, a, decision.reason, now);
       declined++;
     } else {
       await confirmShort(tx, job, position, a, now);

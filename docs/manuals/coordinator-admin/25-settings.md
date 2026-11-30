@@ -29,6 +29,8 @@ If Google cannot be used (no browser key, a key Google refuses, or a key saved b
 
 With Google, the addresses people check and the maps they open go to Google.
 
+Under **Map tiles**, admins set the **Tile address** OpenStreetMap maps load (an https address with {z}, {x} and {y} in it) and the **Attribution**, the credit shown on every map. The attribution always shows as plain text. Coordinators see both but cannot change them.
+
 ## Detail reminders
 
 **Management**, **Reminders and locks**, **Remind assigned people before a detail starts** sets when the people on a detail are reminded: any of 72, 48, 24 and 2 hours before the start (72 and 24 by default). Clear every box for no reminders. Each reminder goes by email and push, following the agency's switches for **Detail reminder** under **Notifications** and each person's own choices, and always to the in-app inbox.
@@ -49,6 +51,14 @@ A detail can use its own times or none, and add a note. See [Creating a detail](
 - **Send every invoice right away**: no invoice waits for review.
 - **Review invoices whose hours changed** (the default): only invoices where the deputy changed the worked hours wait. The deputy's button reads **Submit for review** instead of **Send invoice**.
 - **Review every invoice**: every invoice waits on To-do under **Invoices to review**.
+
+Whatever this setting says, an invoice always waits for review when:
+
+- it is billed again after a coordinator sent it back;
+- its times start earlier or end later than the detail's scheduled times (or its flexible times, when it has them) by more than **Billed time allowed past the schedule (minutes)**, on the same page (60 minutes by default);
+- its times overlap another detail the same person has billed as worked.
+
+The reason shows on the invoice's timeline as **Held for review** and in the alert to coordinators.
 
 An invoice that does not wait for review still follows the vendor's settings:
 

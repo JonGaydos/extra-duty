@@ -213,7 +213,7 @@ describe("detail reminders before the start", () => {
     await f.run((tx) => setConfidential(f.coord, tx, job.id, true, "Dignitary visit"));
     const person = await f.person();
     await f.run((tx) => assignPerson(f.coord, tx, positionId, person.userId, { notify: false, now: at(job, 100) }));
-    await get().db.insert(pushSubscriptions).values({ userId: person.userId, endpoint: `https://push.example.test/${person.userId}`, keys: { p256dh: "k", auth: "a" } });
+    await get().db.insert(pushSubscriptions).values({ userId: person.userId, endpoint: `https://fcm.googleapis.com/fcm/send/${person.userId}`, keys: { p256dh: "k", auth: "a" } });
     expect(await detailRemindersTick(at(job, 72))).toBe(1);
     const [m] = await mailTo(await emailOf(person));
     expect(m.text).toMatch(/^Reminder: you are assigned to a confidential detail on [A-Z][a-z]{2} \d{1,2}, 2035 at 5:00 PM\. Open Signal 90 for the details\./);

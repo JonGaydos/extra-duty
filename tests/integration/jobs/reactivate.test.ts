@@ -16,7 +16,7 @@ import { jobActivity, myDetails } from "@/domain/personnel/views";
 import { isReleased, releaseAt } from "@/domain/release/release";
 import { getSettings } from "@/domain/settings/settings";
 import { AGENCY_TZ } from "@/domain/time/agency-time";
-import { vendorViewJob } from "@/domain/vendor-portal/requests";
+import { vendorCancelJob, vendorViewJob } from "@/domain/vendor-portal/requests";
 import { makeUser } from "../users/helpers";
 import { HOUR, setupFixture } from "../assignments/helpers";
 import { byText } from "@/lib/sort";
@@ -241,7 +241,7 @@ describe("reactivate a canceled detail", () => {
     const t0 = new Date(job.startAt.getTime() - 72 * HOUR);
     for (const d of people) await f.run((tx) => signUp(d, tx, positionId, { warningVersion: 1, now: t0 }));
     const lateAt = new Date(job.startAt.getTime() - 2 * HOUR);
-    await f.run((tx) => cancelJob(f.coord, tx, job.id, REASON, { cause: "vendor", now: lateAt }));
+    await f.run((tx) => vendorCancelJob(f.coord, tx, job.id, REASON, lateAt));
     return { f, job, positionId, people, now: new Date(lateAt.getTime() + 10 * 60_000) };
   }
 

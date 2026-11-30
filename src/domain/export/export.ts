@@ -1,9 +1,11 @@
-import { and, asc, getTableColumns, getTableName, gt, gte, is, sql, type SQL } from "drizzle-orm";
+import { and, asc, getTableColumns, getTableName, gt, gte, is, lt, sql, type SQL } from "drizzle-orm";
+import { uuidv7 } from "uuidv7";
 import { PgTable, type PgColumn } from "drizzle-orm/pg-core";
 import type { Tx } from "@/db/client";
 import * as schema from "@/db/schema";
 import { csvCell } from "@/lib/csv";
 import type { Actor } from "../actor";
+import { recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
 import { NotFoundError, ValidationError } from "../errors";
 import { byText } from "@/lib/sort";
@@ -160,6 +162,11 @@ const ENTITY_PAGE_DEFAULT = 100;
 /**
  * Admins (and their API keys) only. One page of a table's rows in id order, without secret columns. `filters` are
  * equality tests on columns by property name, compared as text. `nextCursor` is the last id, or null at the end.
+ * Every read adds to the audit log (data.read, api_key.request), so audit_log pages stop at an id bound taken when the
+ * first page was read, before that read is audited, and carried in the cursor after a dot (a cursor without one starts
+ * a new bound). Ids are time-ordered, so rows written after the bound, the reads' own rows among them, are left out
+ * and the paging ends. It is not a database snapshot: as with any paging by id, a row whose transaction commits late
+ * with an id below the bound can appear on a later page, or be missed if its id is before the cursor.
  */
 export async function readEntity(actor: Actor, tx: Tx, name: string, q: EntityQuery = {}): Promise<{ rows: Record<string, unknown>[]; nextCursor: string | null }> {
   assertCan(actor, "data.readAll");
@@ -176,8 +183,31 @@ export async function readEntity(actor: Actor, tx: Tx, name: string, q: EntityQu
     if (!col) throw new ValidationError(`${key} is not a column of ${name}.`);
     conds.push(sql`${col}::text = ${value}`);
   }
-  const rows = await page(tx, e, conds, q.cursor, limit);
-  return { rows, nextCursor: rows.length === limit ? String(rows.at(-1)!.id) : null };
+  let after = q.cursor;
+  let bound: string | undefined;
+  if (e.name === "audit_log") {
+    const [last, carried] = (q.cursor ?? "").split(".");
+    after = last || undefined;
+    bound = carried || uuidv7();
+    conds.push(lt(e.columns.id, bound));
+  }
+  const rows = await page(tx, e, conds, after, limit);
+  const last = rows.length === limit ? String(rows.at(-1)!.id) : null;
+  return { rows, nextCursor: last && bound ? `${last}.${bound}` : last };
+}
+
+/**
+ * Audits a full export ("data.export") or a data API page ("data.read") taken by a signed-in admin. Every API key
+ * request is audited already (api_key.request), so the routes call this for sessions only. Filter values are left
+ * out (they can be personal data); the column names are kept.
+ */
+export async function auditDataAccess(actor: Actor, tx: Tx, access: { format: "json" | "csv" } | { entity: string; filters: string[]; updatedSince?: Date; rows: number }): Promise<void> {
+  if ("format" in access) {
+    await recordAudit(tx, { actor, action: "data.export", entityType: "data", entityId: "export", after: { format: access.format } });
+    return;
+  }
+  const { entity: name, ...after } = access;
+  await recordAudit(tx, { actor, action: "data.read", entityType: "data", entityId: name, after });
 }
 
 const EXPORT_PAGE = 1000;

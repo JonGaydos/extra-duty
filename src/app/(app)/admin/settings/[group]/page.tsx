@@ -5,7 +5,7 @@ import { withTx } from "@/ui/shell/request";
 import { reviewerOptions } from "@/domain/admin/views";
 import { listPositionTypes } from "@/domain/jobs/job-types";
 import { getSettings } from "@/domain/settings/settings";
-import { Card } from "@/ui/components/Card";
+import { Card, CardTitle } from "@/ui/components/Card";
 import { PageTitle } from "../../../_personnel/TabLinks";
 import { saveSettingsAction } from "../../_admin/actions";
 import { SettingsForm } from "../../_admin/forms";
@@ -17,6 +17,7 @@ import { listMessages } from "@/domain/email-messages/store";
 import { resolveMapProvider } from "@/domain/settings/map-provider";
 import { googleKeyProblem } from "@/domain/vendors/geocode";
 import { Notice } from "@/ui/components/Notice";
+import { saveMapTilesAction } from "../../system/_system/actions";
 import { MapProviderForm } from "./MapProviderForm";
 
 type Props = { params: Promise<{ group: string }> };
@@ -40,6 +41,25 @@ function MapProviderCard({ settings, admin }: Readonly<{ settings: Awaited<Retur
           <h2 className="m-0 text-title font-semibold md:text-base">Map provider</h2>
           <p className="m-0">{m.provider === "google" ? "Google, for maps and address checks." : "OpenStreetMap, for maps and address checks."}</p>
           <p className="m-0 text-sm text-muted">Only admins can change the map provider and its keys.</p>
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** The tile address and attribution: admins change them; coordinators see them. */
+function MapTilesCard({ settings, admin }: Readonly<{ settings: Awaited<ReturnType<typeof getSettings>>; admin: boolean }>) {
+  const group = GROUPS["map-tiles"];
+  return (
+    <Card className="max-w-240">
+      <CardTitle>{group.title}</CardTitle>
+      {admin ? (
+        <SettingsForm slug={group.slug} fields={group.fields} initial={groupValues(group, settings)} save={saveMapTilesAction} saveLabel={group.save} />
+      ) : (
+        <>
+          <p className="m-0 break-all">Tile address: {settings.mapTileUrl}</p>
+          <p className="m-0">Attribution: {settings.mapAttribution}</p>
+          <p className="m-0 text-sm text-muted">Only admins can change the map tiles.</p>
         </>
       )}
     </Card>
@@ -84,6 +104,7 @@ export default async function SettingsGroupPage({ params }: Readonly<Props>) {
           }}
         />
       </Card>
+      {group.slug === "map" ? <MapTilesCard settings={settings} admin={actor.role === "admin"} /> : null}
       {messages ? <EmailMessages groups={messages} admin={actor.role === "admin"} /> : null}
     </div>
   );

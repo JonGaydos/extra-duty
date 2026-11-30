@@ -16,6 +16,8 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT CONNECT, TEMPORARY ON DATABASE :"db" TO extra_duty_app;
 GRANT USAGE ON SCHEMA public TO extra_duty_app;
 -- Everything the owner creates later (tables, sequences, the pg-boss schema and its functions) is usable, not alterable.
+-- The audit tables do not exist yet: migration 0052 takes UPDATE, DELETE and TRUNCATE on them back from the app role,
+-- so the audit log stays append-only (the release step gives TRUNCATE back on the training database, for its reset).
 ALTER DEFAULT PRIVILEGES FOR ROLE extra_duty_owner GRANT USAGE ON SCHEMAS TO extra_duty_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE extra_duty_owner GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON TABLES TO extra_duty_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE extra_duty_owner GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO extra_duty_app;

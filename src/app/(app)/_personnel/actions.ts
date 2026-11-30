@@ -20,7 +20,7 @@ import { addScheduleException, removeScheduleException, setWorkSchedule, type Ex
 import { agencyDateOnly } from "@/domain/time/agency-time";
 import { updateOwnContact } from "@/domain/users/contact";
 import { billMessage } from "./bill-message";
-import { dateTime, fromLocalInput } from "./format";
+import { dateTime, fromLocalInput, localInputAmbiguous } from "./format";
 import { act, actOutsideTx, type ActionResult } from "./result";
 
 /** Server actions for the personnel screens: each one checks the person, calls one service and reports back. */
@@ -131,6 +131,8 @@ export async function billAction(input: {
       changeReason: input.reason,
       attachW9: input.attachW9,
       paidOnSpot: input.paidOnSpot ?? undefined,
+      // Refused for a worked detail only: a late cancellation bills the job's own times, which the form cannot change.
+      ambiguousTime: localInputAmbiguous(input.start) || localInputAmbiguous(input.end),
     });
     return { ok: true, message: billMessage(delivery, invoice.status) };
   });

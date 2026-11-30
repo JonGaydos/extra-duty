@@ -133,6 +133,48 @@ describe("invoice review", () => {
     expect(audit.reason).toBe("Ran long");
   });
 
+  test("an edited rate stays inside the agency range unless a reason is given for it, as a detail's rate", async () => {
+    const { db } = get();
+    const { inv } = await held();
+    await db.transaction((tx) => updateSettings(admin, tx, { rateMinCents: 100, rateMaxCents: 9000 }));
+    try {
+      const edit = (rateCents: number, rateOverrideReason?: string) =>
+        db.transaction((tx) => editInvoice(fx.coord, tx, inv.id, { rateCents, reason: "Rate fix", rateOverrideReason }));
+      await expect(edit(9500)).rejects.toThrow(new ValidationError("Rate must be between $1 and $90 an hour. Give a reason to use a rate outside the range on this invoice."));
+      await expect(edit(9500, "   ")).rejects.toThrow(ValidationError);
+      expect((await row(inv.id)).rateCents).toBe(inv.rateCents);
+      const out = await edit(9500, "Holiday rate agreed with the vendor");
+      expect(out.rateCents).toBe(9500);
+      const [audit] = await audits(inv.id, "invoice.edit");
+      expect((audit.after as Record<string, unknown>).rateOverrideReason).toBe("Holiday rate agreed with the vendor");
+      // Inside the range, no reason is needed and none is recorded.
+      await edit(8000);
+      const inside = (await audits(inv.id, "invoice.edit")).find((x) => (x.after as Record<string, unknown>).rateCents === 8000);
+      expect((inside?.after as Record<string, unknown>).rateOverrideReason).toBeUndefined();
+    } finally {
+      await db.transaction((tx) => updateSettings(admin, tx, { rateMinCents: null, rateMaxCents: null }));
+    }
+  });
+
+  test("a vendor's paid mark is cleared when an edit changes the amount, and when the invoice is sent back", async () => {
+    const { db } = get();
+    const vendor: Actor = { ...(await makeUser(db, "vendor", "rev-paidmark@example.test")).actor, vendorId: fx.vendorId };
+    const [{ id: methodId }] = await db.select({ id: paymentMethods.id }).from(paymentMethods).limit(1);
+    const pay = { paymentMethodId: methodId, reference: "CHK 7", paidAt: new Date("2035-12-01T00:00:00Z") };
+    const cleared = { vendorPaidAt: null, vendorPaidMethodId: null, vendorPaidReference: null };
+
+    const edited = await held({ mode: "immediate" });
+    await db.transaction((tx) => vendorMarkPaid(vendor, tx, edited.inv.id, pay, AFTER));
+    expect((await row(edited.inv.id)).responsibleParty).toBe("deputy");
+    await db.transaction((tx) => editInvoice(fx.coord, tx, edited.inv.id, { rateCents: 8000, reason: "Agreed rate" }));
+    expect(await row(edited.inv.id)).toMatchObject({ ...cleared, status: "sent", responsibleParty: "vendor" });
+
+    const returned = await held({ mode: "immediate" });
+    await db.transaction((tx) => vendorMarkPaid(vendor, tx, returned.inv.id, pay, AFTER));
+    await db.transaction((tx) => sendBackInvoice(fx.coord, tx, returned.inv.id, "Check the hours"));
+    expect(await row(returned.inv.id)).toMatchObject({ ...cleared, status: "returned" });
+  });
+
   test("a rate-only edit keeps the billed minutes even after the agency minimum changed", async () => {
     const { inv } = await held();
     expect(inv.minutes).toBe(360);
@@ -304,16 +346,23 @@ describe("invoice review", () => {
     expect(all).toHaveLength(1);
   });
 
-  test("sending back a sent invoice then re-billing increments the revision", async () => {
+  test("sending back a sent invoice then re-billing increments the revision and always goes to review", async () => {
     const { inv, a, job, person } = await held({ mode: "immediate" });
+    expect(inv.status).toBe("sent");
     await get().db.transaction((tx) => sendBackInvoice(fx.coord, tx, inv.id));
     const r = await get().db.transaction((tx) =>
       billAssignment(person, tx, a.id, { startAt: job.startAt, endAt: job.endAt, attachW9: false }, AFTER),
     );
     expect(r.invoice.number).toBe(inv.number);
-    expect(r.invoice.status).toBe("sent");
+    expect(r.delivery).toBe("held_for_review");
+    expect(r.invoice.status).toBe("pending_review");
     expect(r.invoice.revision).toBe(1);
-    expect(r.invoice.emailStatus).toBe("queued");
+    expect(r.invoice.emailStatus).toBe("not_queued");
+    const events = await get().db.select().from(invoiceEvents).where(eq(invoiceEvents.invoiceId, inv.id));
+    expect(events.find((e) => e.event === "review_required")?.note).toBe("Billed again after it was sent back.");
+    const out = await get().db.transaction((tx) => approveInvoice(fx.coord, tx, inv.id, AFTER));
+    expect(out.status).toBe("sent");
+    expect(out.emailStatus).toBe("queued");
   });
 
   test("only pending or sent invoices can be sent back", async () => {
@@ -356,7 +405,7 @@ describe("invoice review", () => {
 
     const staff = await tx((t) => invoiceTimeline(fx.coord, t, inv.id));
     expect(staff.map((e) => e.event).sort(byText)).toEqual(
-      ["edited", "edited", "rebilled", "returned", "revised", "sent", "sent", "vendor_paid", "deputy_paid"].concat(new Array(7).fill("responsibility")).sort(byText),
+      ["edited", "edited", "rebilled", "review_required", "returned", "revised", "sent", "sent", "vendor_paid", "deputy_paid"].concat(new Array(7).fill("responsibility")).sort(byText),
     );
     expect(staff.find((e) => e.event === "returned")?.note).toBe(NOTES[1]);
     expect(staff.find((e) => e.event === "returned")?.vendorVisible).toBe(false);

@@ -143,7 +143,7 @@ describe("coordinator views", () => {
       const [a] = await get().db.select().from(assignments).where(eq(assignments.id, inv.assignmentId));
       await get().db.update(jobs).set({ rateCents: 9000, rateOverrideReason: reason, rateOverrideBy: f.coord.userId, rateOverrideAt: NOW }).where(eq(jobs.id, a.jobId));
       // An out-of-range invoice edit stays allowed: it needs its own reason and is audited.
-      await f.run((tx) => editInvoice(f.coord, tx, inv.id, { rateCents: 9500, reason: "Rate per the signed agreement" }));
+      await f.run((tx) => editInvoice(f.coord, tx, inv.id, { rateCents: 9500, reason: "Rate per the signed agreement", rateOverrideReason: "Holiday rate agreed with the vendor" }));
       const banned = /agency range|outside the|approved outside|Holiday rate agreed/i;
 
       const staff = await f.run((tx) => staffInvoice(f.coord, tx, inv.id, NOW));

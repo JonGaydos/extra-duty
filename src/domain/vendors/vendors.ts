@@ -188,15 +188,32 @@ export async function setVendorActive(actor: Actor, tx: Tx, id: string, active: 
 
 export type VendorFilter = { active?: boolean; typeId?: string };
 
-/** Coordinators and admins see every vendor; a vendor user sees only their own. Personnel are refused. */
-export async function listVendors(actor: Actor, tx: Tx, filter: VendorFilter = {}): Promise<Vendor[]> {
+/** The vendor fields a vendor login or vendor manager gets: never the agency's notes, the hold reason or its billing settings. */
+const PORTAL_FIELDS = {
+  id: vendors.id,
+  name: vendors.name,
+  typeId: vendors.typeId,
+  contactName: vendors.contactName,
+  phone: vendors.phone,
+  billingEmails: vendors.billingEmails,
+  defaultRateCents: vendors.defaultRateCents,
+  active: vendors.active,
+  paymentHold: vendors.paymentHold,
+};
+export type PortalVendor = Pick<Vendor, keyof typeof PORTAL_FIELDS>;
+
+/**
+ * Coordinators and admins see every vendor in full; a vendor user sees only their own and a vendor manager their
+ * vendors, with the portal's fields only. Personnel are refused.
+ */
+export async function listVendors(actor: Actor, tx: Tx, filter: VendorFilter = {}): Promise<Vendor[] | PortalVendor[]> {
   if (actor.role === "vendor") {
     if (!actor.vendorId) return [];
-    const own = await tx.select().from(vendors).where(eq(vendors.id, actor.vendorId));
+    const own = await tx.select(PORTAL_FIELDS).from(vendors).where(eq(vendors.id, actor.vendorId));
     return own;
   }
   if (isVendorManager(actor)) {
-    const managed = await tx.select().from(vendors).where(inArray(vendors.id, [...(actor.managedVendorIds ?? [])])).orderBy(asc(vendors.name));
+    const managed = await tx.select(PORTAL_FIELDS).from(vendors).where(inArray(vendors.id, [...(actor.managedVendorIds ?? [])])).orderBy(asc(vendors.name));
     return managed;
   }
   assertCan(actor, "vendor.read");

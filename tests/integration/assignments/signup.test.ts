@@ -17,6 +17,7 @@ import {
   watchJob,
 } from "@/domain/assignments/signup";
 import { ForbiddenError, RuleViolation, ValidationError } from "@/domain/errors";
+import { liftSuspension, suspendUser } from "@/domain/users/suspension";
 import { createJob, type JobInput } from "@/domain/jobs/jobs";
 import { jobTypes } from "@/db/schema";
 import { agencyInstant } from "@/domain/time/agency-time";
@@ -220,6 +221,37 @@ describe("sign-up", () => {
       expect((await get().db.select().from(assignments).where(eq(assignments.id, pending.id)))[0].status).toBe("signed_up");
       const [note] = await get().db.select().from(notifications).where(eq(notifications.userId, me.userId));
       expect(note.type).toBe("signup.short_confirmed");
+    });
+
+    test("a suspended person's pending request is held by the tick and confirmed once the suspension is lifted", async () => {
+      const { job, positionId, at } = await mkJob({ flex: { ...flex, allowShorter: true } });
+      const me = await person();
+      const pending = await sign(me, positionId, { now: new Date(job.startAt.getTime() - 72 * HOUR), plannedStartAt: at(18, 0), plannedEndAt: at(23, 0) });
+      await run((tx) => suspendUser(coord, tx, me.userId, { reason: "Pending review", until: null, removeFutureAssignments: false }));
+      const status = async () => (await get().db.select().from(assignments).where(eq(assignments.id, pending.id)))[0].status;
+      expect(await run((tx) => confirmPendingShortTick(new Date(job.startAt.getTime() - 23 * HOUR), tx))).toEqual({ confirmed: 0, declined: 0 });
+      expect(await status()).toBe("pending_short");
+      await run((tx) => liftSuspension(coord, tx, me.userId));
+      await run((tx) => confirmPendingShortTick(new Date(job.startAt.getTime() - 22 * HOUR), tx));
+      expect(await status()).toBe("signed_up");
+    });
+
+    test("a suspended person cannot turn their pending request into a full sign-up by changing its times", async () => {
+      const { job, positionId, at } = await mkJob({ flex: { ...flex, allowShorter: true } });
+      const me = await person();
+      const now = new Date(job.startAt.getTime() - 72 * HOUR);
+      const pending = await sign(me, positionId, { now, plannedStartAt: at(18, 0), plannedEndAt: at(23, 0) });
+      await run((tx) => suspendUser(coord, tx, me.userId, { reason: "Pending review", until: null, removeFutureAssignments: false }));
+      const refused = await run((tx) => changePlannedTimes(me, tx, pending.id, { startAt: at(18, 0), endAt: at(24, 0, 0) }, now)).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(refused).toBeInstanceOf(RuleViolation);
+      expect((refused as RuleViolation).checks.map((c) => c.check)).toContain("suspended");
+      expect((await get().db.select().from(assignments).where(eq(assignments.id, pending.id)))[0].status).toBe("pending_short");
+      await run((tx) => liftSuspension(coord, tx, me.userId));
+      const full = await run((tx) => changePlannedTimes(me, tx, pending.id, { startAt: at(18, 0), endAt: at(24, 0, 0) }, now));
+      expect(full.status).toBe("signed_up");
     });
 
     test("a pending request the person has since double-booked is declined with the overlap reason", async () => {

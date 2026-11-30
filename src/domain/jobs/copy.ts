@@ -47,6 +47,8 @@ async function createOne(actor: Actor, tx: Tx, date: string, input: JobInput, se
  */
 export async function createJobsOnDates(actor: Actor, tx: Tx, input: JobInput, dates: string[], overrides?: TimeOverrides, opts: BulkOptions = {}): Promise<Job[]> {
   if (!opts.create?.authorized) assertCan(actor, "job.create", { vendorId: input.vendorId });
+  // Copying attachments reads the source detail: it must be the actor's too (never a confidential one for a manager).
+  if (opts.attachmentsFromJobId) assertCan(actor, "job.create", { vendorId: await jobVendorId(tx, opts.attachmentsFromJobId) });
   const unique = [...new Set(dates)].sort(byText);
   if (unique.length === 0) throw new ValidationError("Choose at least one date.");
   if (unique.length > MAX_BULK_DATES) throw new ValidationError(`At most ${MAX_BULK_DATES} dates can be created at once.`);

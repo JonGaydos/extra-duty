@@ -12,6 +12,7 @@ The audit log keeps every action as it happens: who did it, when, what changed a
    - **Detail number**, **Invoice number** and **Vendor**.
    - **Dates**: today, the last 7 days, the last 30 days, this year, or a custom range, in agency time.
    - **System actions**: include or leave out what the system did on its own.
+   - **Own records**: only the entries where a coordinator or admin acted on their own invoice, W-9, billing lock or suspension. Staff may do this, and each such entry is labeled "on their own record".
    - **Order**: newest or oldest first.
 
    Choose **Apply**. The filters are in the page address, so a copied link shares them. **Reset** clears them.

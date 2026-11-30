@@ -24,7 +24,7 @@ import type { Party } from "@/domain/billing/payments";
 import { runReport, type ReportSpec } from "@/domain/reports/engine";
 import { deleteSavedReport, saveReport } from "@/domain/reports/saved";
 import { agencyDateOnly, agencyDayKey } from "@/domain/time/agency-time";
-import { approveJobChange, approveRequest, declineJobChange, declineRequest, waiveLateCancelPay } from "@/domain/vendor-portal/requests";
+import { approveJobChange, approveRequest, declineJobChange, declineRequest, vendorCancelJob, waiveLateCancelPay } from "@/domain/vendor-portal/requests";
 import { addLocation, addVendorDocument, createVendor, createVendorLogin, placePaymentHold, resolvePaymentHold, setLocationActive, updateVendor, type LocationInput, type VendorInput } from "@/domain/vendors/vendors";
 import { addVendorContact, addVendorContactForJob } from "@/domain/vendors/contacts";
 import { assertCan, isVendorManager } from "@/domain/auth/policy";
@@ -63,7 +63,7 @@ export async function suggestPlanAction(input: { vendorId: string; title: string
   return act(async (actor, tx) => {
     assertCan(actor, "job.create", { vendorId: input.vendorId || undefined });
     if (!input.vendorId || !input.title.trim() || !DATE.test(input.date)) return { ok: true };
-    const s = await suggestPriorPlan(tx, { vendorId: input.vendorId, title: input.title, startAt: onDay(input.date, "12:00", "Date") });
+    const s = await suggestPriorPlan(actor, tx, { vendorId: input.vendorId, title: input.title, startAt: onDay(input.date, "12:00", "Date") });
     return { ok: true, value: s ? JSON.stringify({ year: s.year, title: s.jobTitle, versionId: s.versionId, filename: s.filename }) : undefined };
   });
 }
@@ -186,10 +186,15 @@ export async function saveSafetyAction(input: { jobId: string; notes: string; ad
   });
 }
 
-/** `vendor_hold` cancels a locked detail; late cancellation pay follows the hold time unless `applyLateCancelPay`. */
-export async function cancelDetailAction(input: { jobId: string; reason: string; cause?: "vendor_hold" | "vendor"; applyLateCancelPay?: boolean }): Promise<ActionResult> {
+/**
+ * Cancels a detail. `forVendor` records the vendor's own cancellation (coordinators and admins, vendorCancelJob); the
+ * server decides late cancellation pay from who cancels and when. `applyLateCancelPay` is the staff choice on a
+ * detail locked by a payment hold placed before the late window.
+ */
+export async function cancelDetailAction(input: { jobId: string; reason: string; forVendor?: boolean; applyLateCancelPay?: boolean }): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    await cancelJob(actor, tx, input.jobId, input.reason, { cause: input.cause, applyLateCancelPay: input.applyLateCancelPay });
+    if (input.forVendor === true) await vendorCancelJob(actor, tx, input.jobId, input.reason);
+    else await cancelJob(actor, tx, input.jobId, input.reason, { applyLateCancelPay: input.applyLateCancelPay === true });
     return { ok: true, message: "Detail canceled." };
   });
 }
@@ -459,7 +464,7 @@ export async function sendBackInvoiceAction(input: { invoiceId: string; comment:
 }
 
 /** Start and end are agency date and time ("YYYY-MM-DDTHH:mm"); rate in dollars; minimum in hours. Blank leaves a field as it is. */
-export async function editInvoiceAction(input: { invoiceId: string; start: string; end: string; rate: string; minimumHours: string; reason: string }): Promise<ActionResult> {
+export async function editInvoiceAction(input: { invoiceId: string; start: string; end: string; rate: string; minimumHours: string; reason: string; rateOverrideReason?: string }): Promise<ActionResult> {
   return act(async (actor, tx) => {
     const when = (v: string, label: string) => {
       if (!v) return undefined;
@@ -475,6 +480,7 @@ export async function editInvoiceAction(input: { invoiceId: string; start: strin
       rateCents: rate ?? undefined,
       minimumBillableMinutes: hours ? Math.round(Number(hours) * 60) : undefined,
       reason: input.reason,
+      rateOverrideReason: input.rateOverrideReason,
     });
     return { ok: true, message: "Invoice corrected." };
   });
