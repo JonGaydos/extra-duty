@@ -2,9 +2,9 @@
  * Windows only: cleaning up after an e2e server that did not stop. Windows has no SIGTERM, so when Playwright stops
  * the server there it ends the process outright and none of the server's stop handlers run; the embedded Postgres
  * (and sometimes Next) is left running, holding its port, and the next run fails with "webServer exited early".
- * So the server, before it starts, stops what an earlier run left on its ports (a postgres.exe or node.exe started from
- * this checkout or on the data folder that run recorded; any other process is left running and reported) and deletes
- * that data folder; and while it runs it also stops on 'exit',
+ * So each server records its data folder and the ids of the processes it runs, and before it starts it stops what the
+ * earlier run recorded on its ports (the Postgres on that data folder, those Node processes or their children; any
+ * other process is left running and reported) and deletes that data folder. While it runs it also stops on 'exit',
  * SIGBREAK and when its parent process is gone (see tests/e2e/server.ts). Linux and macOS never call this.
  */
 import { spawnSync } from "node:child_process";
@@ -35,25 +35,38 @@ function listeners(port: number): number[] {
   return [...pids];
 }
 
-/** A process's command line, with forward slashes and in lower case, or "" when it cannot be read. */
-function commandLine(pid: number): string {
-  const out = spawnSync("powershell", ["-NoProfile", "-Command", `(Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}').CommandLine`], {
-    encoding: "utf8",
-  }).stdout;
-  return (out ?? "").trim().replaceAll("\\", "/").toLowerCase();
+/** A process's parent id and command line (forward slashes, lower case), from Windows; empty when it cannot be read. */
+function processInfo(pid: number): { parent: number; cmd: string } {
+  const script = `$p = Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}'; if ($p) { "$($p.ParentProcessId)"; $p.CommandLine }`;
+  const [parent = "", ...rest] = (spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).stdout ?? "").trim().split(/\r?\n/);
+  return { parent: Number(parent) || 0, cmd: rest.join(" ").replaceAll("\\", "/").toLowerCase() };
 }
 
-const slashed = (path: string) => path.replaceAll("\\", "/").toLowerCase();
+/** Whether a command line names `path` itself (followed by a quote, a space or the end), not a longer path that starts with it. */
+function names(cmd: string, path: string): boolean {
+  let p = path.replaceAll("\\", "/").toLowerCase();
+  while (p.endsWith("/")) p = p.slice(0, -1);
+  // Every place the path appears, so a longer path earlier on the line does not hide the exact one.
+  for (let i = cmd.indexOf(p); i >= 0; i = cmd.indexOf(p, i + 1)) {
+    if (["", '"', "'", " "].includes(cmd.charAt(i + p.length))) return true;
+  }
+  return false;
+}
+
+/** What an earlier server recorded about itself: its Postgres data folder and the ids of the processes it started. */
+type RunRecord = { dir?: string; pids?: number[] };
 
 /**
- * Stops a leftover `image` (postgres.exe, node.exe) listening on `port`: one whose command line names this checkout or
- * one of `marks` (the data folder an earlier run recorded). Any other process on the port is left running and reported.
+ * Stops a leftover `image` (postgres.exe, node.exe) listening on `port`, only when the earlier run's record proves it is
+ * that run's: a Postgres whose command line names the recorded data folder, or a Node process the run recorded (or a
+ * child of one). Any other process on the port is left running and reported.
  */
-function freePort(port: number, image: string, marks: string[] = []): void {
+function freePort(port: number, image: string, run: RunRecord): void {
   for (const pid of listeners(port)) {
     const name = imageName(pid);
-    const cmd = commandLine(pid);
-    if (name === image && [ROOT, ...marks].some((m) => cmd.includes(slashed(m)))) {
+    const { parent, cmd } = processInfo(pid);
+    const ours = image === "postgres.exe" ? Boolean(run.dir && names(cmd, run.dir)) : (run.pids ?? []).some((p) => p === pid || p === parent);
+    if (name === image && ours) {
       console.error(`e2e server: stopping a leftover ${image} (pid ${pid}) on port ${port}`);
       killTree(pid);
     } else {
@@ -62,21 +75,22 @@ function freePort(port: number, image: string, marks: string[] = []): void {
   }
 }
 
-/** Where a running server records its Postgres data folder, one file per database port. */
+/** Where a running server records its data folder and process ids, one file per database port. */
 const stateFile = (dbPort: number) => join(ROOT, ".local-preview", `e2e-server-${dbPort}.json`);
 
 /** Stops what an earlier server left on these ports, and deletes the data folder it recorded. */
 export function stopLeftovers(ports: { db: number; app: number; nominatim: number }): void {
   const file = stateFile(ports.db);
-  let dir: string | undefined;
+  let run: RunRecord = {};
   try {
-    if (existsSync(file)) dir = (JSON.parse(readFileSync(file, "utf8")) as { dir?: string }).dir;
+    if (existsSync(file)) run = JSON.parse(readFileSync(file, "utf8")) as RunRecord;
   } catch (err) {
     console.error(`e2e server: could not read the earlier run's record: ${String(err)}`);
   }
-  freePort(ports.db, "postgres.exe", dir ? [dir] : []);
-  freePort(ports.app, "node.exe");
-  freePort(ports.nominatim, "node.exe");
+  const { dir } = run;
+  freePort(ports.db, "postgres.exe", run);
+  freePort(ports.app, "node.exe", run);
+  freePort(ports.nominatim, "node.exe", run);
   if (!existsSync(file)) return;
   try {
     // Retries: Windows keeps the files locked for a moment after the process ends.
@@ -87,10 +101,13 @@ export function stopLeftovers(ports: { db: number; app: number; nominatim: numbe
   rmSync(file, { force: true });
 }
 
-/** Records this server's Postgres data folder, for the next run to delete if this one is left running. */
-export function recordDataDir(dbPort: number, dir: string): void {
+/**
+ * Records this server's Postgres data folder and the ids of the processes it runs (itself, which serves the fake map
+ * service, and Next), for the next run to stop and delete if this one is left running. Called again as each starts.
+ */
+export function recordRun(dbPort: number, dir: string, pids: number[]): void {
   mkdirSync(dirname(stateFile(dbPort)), { recursive: true });
-  writeFileSync(stateFile(dbPort), JSON.stringify({ dir }));
+  writeFileSync(stateFile(dbPort), JSON.stringify({ dir, pids } satisfies RunRecord));
 }
 
 /** Synchronous, for the 'exit' handler: ends the Postgres running on `dir`, from its postmaster.pid. */

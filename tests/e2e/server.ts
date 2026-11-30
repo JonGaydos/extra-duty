@@ -25,7 +25,7 @@ import { startFakeNominatim } from "./fake-nominatim";
 import { seedApprovedW9 } from "./w9-seed";
 import { DIST_DIR, NEXT_CLI, ensureBuild } from "./build-cache";
 import { startSpecDb } from "./template-db";
-import { killPostgres, killTree, recordDataDir, stopLeftovers } from "./leftovers";
+import { killPostgres, killTree, recordRun, stopLeftovers } from "./leftovers";
 
 // E2E_DEMO=staging runs the site as staging on the demo agency (for scripts/capture-screenshots.ts): the live
 // database holds the demo data instead of the e2e accounts.
@@ -33,7 +33,7 @@ const stagingDemo = process.env.E2E_DEMO === "staging";
 const windows = process.platform === "win32";
 if (windows) stopLeftovers({ db: E2E.dbPort, app: E2E.port, nominatim: E2E.nominatimPort });
 const tdb = await startSpecDb(E2E.dbPort);
-if (windows) recordDataDir(E2E.dbPort, tdb.dir);
+if (windows) recordRun(E2E.dbPort, tdb.dir, [process.pid]);
 const db = createDb(tdb.url);
 // The template already holds the built-in seed (src/db/seed.ts) in both databases.
 async function seedE2E(): Promise<void> {
@@ -100,6 +100,7 @@ if (!dev && !ensureBuild(env, log)) {
   process.exit(1);
 }
 const next = spawn(process.execPath, [NEXT_CLI, dev ? "dev" : "start", "--port", String(E2E.port)], { stdio: ["ignore", log, log], env: dev ? { ...env, NEXT_DIST_DIR: ".next-e2e-dev" } : env });
+if (windows && next.pid) recordRun(E2E.dbPort, tdb.dir, [process.pid, next.pid]);
 
 let stopping = false;
 let stopped = false;
