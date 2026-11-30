@@ -33,7 +33,11 @@ export function canReadManual(role: Role, id: string): id is ManualId {
   return (ACCESS[role] as string[]).includes(id);
 }
 
-/** docs/manuals under the app's folder (the image copies it there; see the Dockerfile). */
+/**
+ * docs/manuals under the app's folder (the image copies it there; see the Dockerfile). The paths below carry
+ * turbopackIgnore in their join calls so the build does not trace them: a path from a parameter would make it trace
+ * the whole project.
+ */
 export function manualsRoot(): string {
   return process.env.MANUALS_DIR ?? join(process.cwd(), "docs", "manuals");
 }
@@ -42,7 +46,7 @@ const CHAPTER_FILE = /^\d{2}-[a-z0-9-]+\.md$/;
 
 /** The chapter files of a manual, in order. */
 export function chapterFiles(root: string, id: ManualId): string[] {
-  const dir = join(root, id);
+  const dir = join(/*turbopackIgnore: true*/ root, id);
   if (!existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((f) => CHAPTER_FILE.test(f))
@@ -64,7 +68,7 @@ export type Chapter = { number: number; slug: string; file: string; title: strin
 export async function loadChapters(id: ManualId, root: string = manualsRoot()): Promise<Chapter[]> {
   return Promise.all(
     chapterFiles(root, id).map(async (file) => {
-      const blocks = parseMarkdown(await readFile(join(root, id, file), "utf8"));
+      const blocks = parseMarkdown(await readFile(join(/*turbopackIgnore: true*/ root, id, file), "utf8"));
       const first = blocks[0];
       return { number: Number(file.slice(0, 2)), slug: chapterSlug(file), file, title: first?.type === "heading" ? first.text : chapterSlug(file), blocks };
     }),
@@ -74,7 +78,7 @@ export async function loadChapters(id: ManualId, root: string = manualsRoot()): 
 /** An image of a manual the role may read, or null (unknown, not allowed, or not a plain image name). */
 export function readManualImage(role: Role, manual: string, name: string, root: string = manualsRoot()): Promise<Buffer | null> {
   if (!canReadManual(role, manual) || !safeImageName(name)) return Promise.resolve(null);
-  const path = join(root, "images", manual, name);
+  const path = join(/*turbopackIgnore: true*/ root, "images", manual, name);
   return existsSync(path) ? readFile(path) : Promise.resolve(null);
 }
 
@@ -97,7 +101,7 @@ export type ShotManifest = { capturedAt: string; source: "staging" | "training";
 
 /** Pixel sizes of the captured screenshots, by "manual/file", from images/manifest.json (empty when there is none). */
 export async function loadImageSizes(root: string = manualsRoot()): Promise<Record<string, { width: number; height: number }>> {
-  const path = join(root, "images", "manifest.json");
+  const path = join(/*turbopackIgnore: true*/ root, "images", "manifest.json");
   if (!existsSync(path)) return {};
   const manifest = JSON.parse(await readFile(path, "utf8")) as ShotManifest;
   return Object.fromEntries(manifest.shots.map((s) => [s.file, { width: s.width, height: s.height }]));
