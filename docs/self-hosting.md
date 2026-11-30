@@ -172,10 +172,10 @@ one. A run started while another is going waits for it, so the newest backup is 
     set -eu
     cd /opt/extra-duty
     out=/var/backups/extra-duty
-    day=$(date +%Y-%m-%d)
     mkdir -p "$out"
     exec 9>"$out/.lock"
     flock 9
+    day=$(date +%Y-%m-%d)
     tmp=$(mktemp "$out/.$day.tar.age.XXXXXX")
     work=$(mktemp -d)
     trap 'rm -rf "$work"; rm -f "$tmp"' EXIT
