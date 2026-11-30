@@ -146,13 +146,13 @@ describe("full data access", () => {
     const { db } = get();
     const readsOfAudit = async () => (await db.select().from(auditLog).where(and(eq(auditLog.action, "data.read"), eq(auditLog.entityId, "audit_log")))).length;
     /** Follows nextCursor through data.read rows, one per page; returns the request count and the rows seen. */
-    const pageThrough = async (headers: HeadersInit, cap: number) => {
+    const pageThrough = async (headers: HeadersInit, cap: number, action = "data.read") => {
       let cursor: string | null = "";
       let requests = 0;
       let seen = 0;
       while (cursor !== null && requests < cap) {
         const after = cursor ? `&cursor=${cursor}` : "";
-        const path = `/api/v1/data/audit_log?action=data.read&limit=1${after}`;
+        const path = `/api/v1/data/audit_log?action=${action}&limit=1${after}`;
         const body = (await (await call(dataGet, path, { headers, params: { entity: "audit_log" } })).json()) as { data: unknown[]; nextCursor: string | null };
         seen += body.data.length;
         cursor = body.nextCursor;
@@ -169,6 +169,13 @@ describe("full data access", () => {
       // A signed-in read is still audited, once per page; an API key's reads are audited as key requests.
       expect(await readsOfAudit()).toBe(auditedBefore + (session ? r.requests : 0));
     }
+    // An API key's own request rows (written and committed before each read) are the rows being paged here.
+    const keyRequests = async () => (await db.select().from(auditLog).where(eq(auditLog.action, "api_key.request"))).length;
+    const before = await keyRequests();
+    const r = await pageThrough(bearer(readKey), before + 10, "api_key.request");
+    // The first request's own row is written before the bound is taken, so it is on the list; later ones are not.
+    expect(r).toEqual({ ended: true, requests: before + 2, seen: before + 1 });
+    expect(await keyRequests()).toBe(before + r.requests);
   });
 
   test("personnel cannot read the data API or the export", async () => {

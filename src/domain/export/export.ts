@@ -162,9 +162,11 @@ const ENTITY_PAGE_DEFAULT = 100;
 /**
  * Admins (and their API keys) only. One page of a table's rows in id order, without secret columns. `filters` are
  * equality tests on columns by property name, compared as text. `nextCursor` is the last id, or null at the end.
- * Every read adds to the audit log (data.read, api_key.request), so audit_log pages stop at the rows that existed
- * when the first page was read: that bound is an id taken before the read is audited, carried in the cursor after
- * a dot. A cursor without one starts a new bound.
+ * Every read adds to the audit log (data.read, api_key.request), so audit_log pages stop at an id bound taken when the
+ * first page was read, before that read is audited, and carried in the cursor after a dot (a cursor without one starts
+ * a new bound). Ids are time-ordered, so rows written after the bound, the reads' own rows among them, are left out
+ * and the paging ends. It is not a database snapshot: as with any paging by id, a row whose transaction commits late
+ * with an id below the bound can appear on a later page, or be missed if its id is before the cursor.
  */
 export async function readEntity(actor: Actor, tx: Tx, name: string, q: EntityQuery = {}): Promise<{ rows: Record<string, unknown>[]; nextCursor: string | null }> {
   assertCan(actor, "data.readAll");
