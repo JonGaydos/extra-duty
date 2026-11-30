@@ -1,0 +1,187 @@
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+
+/**
+ * scripts/backup.sh against a throwaway install, with stand-ins on PATH: `docker` writes a fake database dump and a
+ * fake files tarball (and checks the lock is held during the dump), `age` copies its input to its -o file behind a
+ * marker line, and `tar` is the real one unless told to fail. Each stand-in fails on demand (FAKE_FAIL). flock and
+ * mktemp are the real ones. Nothing touches a real install, Docker or a key.
+ */
+const SCRIPT = resolve("scripts/backup.sh");
+let root: string;
+let install: string;
+let out: string;
+let key: string;
+let tmp: string;
+let fakeBin: string;
+let log: string;
+
+function exe(path: string, body: string): void {
+  writeFileSync(path, body);
+  chmodSync(path, 0o755);
+}
+
+const REAL_TAR = spawnSync("sh", ["-c", "command -v tar"], { encoding: "utf8" }).stdout.trim();
+const today = () => spawnSync("date", ["+%Y-%m-%d"], { encoding: "utf8" }).stdout.trim();
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "ed-backup-"));
+  install = join(root, "install");
+  out = join(root, "backups");
+  key = join(root, "extra-duty-backup.pub");
+  tmp = join(root, "tmp");
+  fakeBin = join(root, "bin");
+  log = join(root, "calls.log");
+  mkdirSync(join(install, "scripts"), { recursive: true });
+  mkdirSync(tmp);
+  mkdirSync(fakeBin);
+  writeFileSync(join(install, "docker-compose.yml"), "services: {}\n");
+  exe(join(install, "scripts/backup.sh"), readFileSync(SCRIPT, "utf8"));
+  writeFileSync(key, "age1testpublickey\n");
+  exe(
+    join(fakeBin, "docker"),
+    [
+      "#!/bin/sh",
+      'echo "docker $*" >> "$FAKE_LOG"',
+      'case "$*" in',
+      '  "compose exec -T postgres pg_dump"*)',
+      '    if flock -n "$FAKE_LOCK" true; then echo "dump without the lock" >> "$FAKE_LOG"; fi',
+      "    printf 'PGDMP fake dump\\n'",
+      '    [ "$FAKE_FAIL" = dump ] && exit 1',
+      "    exit 0 ;;",
+      '  "compose run "*)',
+      '    while [ $# -gt 0 ]; do [ "$1" = -v ] && host=${2%%:*}; shift; done',
+      "    printf 'fake files\\n' > \"$host/files.tar.gz\"",
+      '    [ "$FAKE_FAIL" = files ] && exit 1',
+      "    exit 0 ;;",
+      "esac",
+      "exit 1",
+      "",
+    ].join("\n"),
+  );
+  exe(
+    join(fakeBin, "age"),
+    [
+      "#!/bin/sh",
+      'echo "age $*" >> "$FAKE_LOG"',
+      'while [ $# -gt 0 ]; do case "$1" in -R) key=$2; shift ;; -o) o=$2; shift ;; *) in=$1 ;; esac; shift; done',
+      '[ -s "$key" ] || exit 1',
+      '{ echo "AGE-STUB"; cat "$in"; } > "$o"',
+      '[ "$FAKE_FAIL" = age ] && exit 1',
+      "exit 0",
+      "",
+    ].join("\n"),
+  );
+  // The real tar; when told to fail, it still writes its output first, as a tar stopped part way does.
+  exe(join(fakeBin, "tar"), `#!/bin/sh\n"${REAL_TAR}" "$@"\nstatus=$?\n[ "$FAKE_FAIL" = tar ] && exit 2\nexit $status\n`);
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+function run(fail = "", args: string[] = ["--out", out, "--key", key]) {
+  const r = spawnSync("bash", [join(install, "scripts/backup.sh"), ...args], {
+    cwd: root,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${fakeBin}:${process.env.PATH}`,
+      TMPDIR: tmp,
+      FAKE_LOG: log,
+      FAKE_LOCK: join(out, ".lock"),
+      FAKE_FAIL: fail,
+    },
+  });
+  return { code: r.status, out: `${r.stdout}${r.stderr}` };
+}
+
+const calls = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []);
+const listed = (dir: string) => readdirSync(dir).sort((a, b) => a.localeCompare(b));
+
+/** The tar inside a published backup: the stand-in's marker line, then the archive. */
+function unpack(file: string): string {
+  const body = readFileSync(file);
+  expect(body.subarray(0, 9).toString()).toBe("AGE-STUB\n");
+  const plain = join(root, "plain.tar");
+  writeFileSync(plain, body.subarray(9));
+  return plain;
+}
+
+describe("scripts/backup.sh", () => {
+  test("a good run publishes <date>.tar.age holding the dump and the files, and leaves no temporary files", () => {
+    const r = run();
+    expect(r.code, r.out).toBe(0);
+    const day = today();
+    expect(r.out).toContain(`Backup written: ${out}/${day}.tar.age`);
+    expect(listed(out)).toEqual([".lock", `${day}.tar.age`]);
+    expect(listed(tmp)).toEqual([]);
+
+    const plain = unpack(join(out, `${day}.tar.age`));
+    const names = spawnSync(REAL_TAR, ["-tf", plain], { encoding: "utf8" }).stdout.trim().split("\n").sort((a, b) => a.localeCompare(b));
+    expect(names).toEqual(["extra_duty.dump", "files.tar.gz"]);
+    expect(spawnSync(REAL_TAR, ["-xOf", plain, "extra_duty.dump"], { encoding: "utf8" }).stdout).toBe("PGDMP fake dump\n");
+    expect(spawnSync(REAL_TAR, ["-xOf", plain, "files.tar.gz"], { encoding: "utf8" }).stdout).toBe("fake files\n");
+
+    const [dump, files, age] = calls();
+    expect(dump).toBe("docker compose exec -T postgres pg_dump -U extra_duty_owner -d extra_duty --format=custom");
+    expect(files).toMatch(/^docker compose run --rm --no-deps --user 0 --entrypoint tar -v \S+:\/backup migrate -C \/data -czf \/backup\/files\.tar\.gz live$/);
+    expect(age).toContain(`age -R ${key} -o ${out}/.${day}.tar.age.`);
+  });
+
+  test("holds the lock on <out>/.lock while it dumps the database", () => {
+    const r = run();
+    expect(r.code, r.out).toBe(0);
+    expect(calls()).not.toContain("dump without the lock");
+  });
+
+  test.each([
+    ["dump", "the database dump failed"],
+    ["files", "packing the files failed"],
+    ["tar", "packing the backup failed"],
+    ["age", "encrypting the backup failed"],
+  ])("a failing %s step publishes nothing and keeps the good backup for that date", (fail, message) => {
+    mkdirSync(out);
+    const day = today();
+    writeFileSync(join(out, `${day}.tar.age`), "the good backup\n");
+    const r = run(fail);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain(message);
+    expect(r.out).not.toContain("Backup written");
+    expect(readFileSync(join(out, `${day}.tar.age`), "utf8")).toBe("the good backup\n");
+    expect(listed(out)).toEqual([".lock", `${day}.tar.age`]);
+    expect(listed(tmp)).toEqual([]);
+  });
+
+  test("refuses a missing public key before anything runs", () => {
+    rmSync(key);
+    const r = run();
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain(`no age public key at ${key}`);
+    expect(r.out).toContain("age-keygen -y");
+    expect(calls()).toEqual([]);
+    expect(existsSync(out)).toBe(false);
+  });
+
+  test("leaves the backup folder and everything in it readable by its owner alone", () => {
+    mkdirSync(out, { mode: 0o755 });
+    chmodSync(out, 0o755);
+    writeFileSync(join(out, "2026-11-01.tar.age"), "older\n", { mode: 0o644 });
+    chmodSync(join(out, "2026-11-01.tar.age"), 0o644);
+    const r = run();
+    expect(r.code, r.out).toBe(0);
+    expect(statSync(out).mode & 0o077).toBe(0);
+    for (const name of listed(out)) {
+      expect(statSync(join(out, name)).mode & 0o077, name).toBe(0);
+    }
+  });
+
+  test("--help prints the options and does nothing", () => {
+    const r = run("", ["--help"]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("--install");
+    expect(r.out).toContain("--out");
+    expect(r.out).toContain("--key");
+    expect(calls()).toEqual([]);
+  });
+});

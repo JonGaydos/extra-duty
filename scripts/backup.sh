@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Backs up a Signal 90 install: dumps the database and packs the live files into a private temporary folder, encrypts
+# both into one file with age, and only then publishes it as <out>/<YYYY-MM-DD>.tar.age. Run it as root, nightly from
+# root's crontab.
+#
+#   scripts/backup.sh [--install <folder>] [--out <folder>] [--key <public key file>]
+#
+# Each step must succeed before the next runs. A failed run publishes nothing and leaves an earlier backup for the
+# same date as it was; the unencrypted copies and the unfinished file are removed however the run ends. A run started
+# while another is going waits for it (a lock on <out>/.lock) and takes the date once it has the lock, so the newest
+# backup is the one kept. The archive holds extra_duty.dump (pg_dump, custom format) and files.tar.gz (the live
+# folder of the files mount, with owners).
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/backup.sh [--install <folder>] [--out <folder>] [--key <public key file>]
+  --install  The install folder, where docker compose runs. Default: the folder above scripts/.
+  --out      Where the encrypted backups go. Default: /var/backups/extra-duty
+  --key      The age public key the backups are encrypted to. Default: /root/extra-duty-backup.pub
+EOF
+}
+
+die() {
+  echo "backup: $*" >&2
+  exit 1
+}
+
+# Set once each exists, so the exit trap removes only what this run made.
+WORK=""
+PARTIAL=""
+cleanup() {
+  if [[ -n "$PARTIAL" ]]; then rm -f -- "$PARTIAL"; fi
+  if [[ -n "$WORK" ]]; then rm -rf -- "$WORK"; fi
+}
+
+main() {
+  local dir out=/var/backups/extra-duty key=/root/extra-duty-backup.pub
+  dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --install | --out | --key)
+        [[ $# -ge 2 && -n "$2" ]] || die "$1 needs a value"
+        case "$1" in
+          --install) dir=$2 ;;
+          --out) out=$2 ;;
+          *) key=$2 ;;
+        esac
+        shift
+        ;;
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      *)
+        usage >&2
+        exit 2
+        ;;
+    esac
+    shift
+  done
+
+  # Checked before anything runs: without the public key nothing can be encrypted.
+  [[ -s "$key" ]] || die "no age public key at $key; nothing was backed up. On a new machine, make it from the backup's secret key: age-keygen -y <secret key file> > $key (self-hosting.md, section 7)"
+  [[ -f "$dir/docker-compose.yml" ]] || die "$dir is not a Signal 90 install (no docker-compose.yml); give the install folder with --install"
+  command -v age >/dev/null 2>&1 || die "age is not installed (sudo apt install age); nothing was backed up"
+  # docker compose runs in the install folder, so relative paths are taken from here first.
+  [[ "$key" == /* ]] || key=$PWD/$key
+  [[ "$out" == /* ]] || out=$PWD/$out
+  cd "$dir"
+
+  # Everything this run writes is for root alone.
+  umask 077
+  mkdir -p "$out"
+  trap cleanup EXIT
+  exec 9>"$out/.lock"
+  flock 9
+  local day
+  day=$(date +%Y-%m-%d)
+  WORK=$(mktemp -d)
+  PARTIAL=$(mktemp "$out/.$day.tar.age.XXXXXX")
+
+  docker compose exec -T postgres pg_dump -U extra_duty_owner -d extra_duty --format=custom > "$WORK/extra_duty.dump" ||
+    die "the database dump failed; no backup was published"
+  docker compose run --rm --no-deps --user 0 --entrypoint tar -v "$WORK:/backup" migrate \
+    -C /data -czf /backup/files.tar.gz live ||
+    die "packing the files failed; no backup was published"
+  tar -C "$WORK" -cf "$WORK/backup.tar" extra_duty.dump files.tar.gz ||
+    die "packing the backup failed; no backup was published"
+  age -R "$key" -o "$PARTIAL" "$WORK/backup.tar" || die "encrypting the backup failed; no backup was published"
+  mv -f -- "$PARTIAL" "$out/$day.tar.age"
+  PARTIAL=""
+  chmod -R go-rwx "$out"
+  echo "Backup written: $out/$day.tar.age"
+}
+
+main "$@"
