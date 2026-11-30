@@ -221,16 +221,27 @@ function assertEditable(inv: Invoice, input: EditInvoiceInput): void {
 const MAX_OVERRIDE_REASON = 500;
 
 /**
- * The reason to record when a changed rate is outside the agency range, or null when it is inside. As with a detail's
- * rate, the range applies to the base rate (the invoice rate less the position's differential), and out of range is
- * refused unless a reason is given for it. Only coordinators and admins edit invoices.
+ * The reason to record when a changed rate is outside the agency range, or null when it is unchanged or inside. As
+ * with a detail's rate, the range applies to the base rate (the invoice rate less the position's differential), and
+ * out of range is refused unless a reason is given for it. Only coordinators and admins edit invoices.
  */
-function rateOverride(baseRate: Cents, settings: AgencySettings, reason: string | null | undefined): string | null {
-  if (!outsideRange(baseRate, settings)) return null;
+function rateOverride(rate: { next: Cents; before: Cents; differential: Cents }, settings: AgencySettings, reason: string | null | undefined): string | null {
+  if (rate.next === rate.before || !outsideRange(rate.next - rate.differential, settings)) return null;
   const why = typeof reason === "string" ? reason.trim() : "";
   if (!why) throw new ValidationError(`${rateRangeMessage(settings)}. Give a reason to use a rate outside the range on this invoice.`);
   if (why.length > MAX_OVERRIDE_REASON) throw new ValidationError(`Keep the reason to ${MAX_OVERRIDE_REASON} characters.`);
   return why;
+}
+
+/** A vendor's paid mark was for the amount it saw: a new amount is one the vendor has not paid yet, so the mark goes. */
+function vendorPaidReset(inv: Invoice, totalCents: Cents): { clear: boolean; set: typeof NO_VENDOR_PAID | Record<string, never> } {
+  const clear = inv.vendorPaidAt !== null && totalCents !== inv.totalCents;
+  return { clear, set: clear ? NO_VENDOR_PAID : {} };
+}
+
+/** What an edit adds to its audit entry: a rate override's reason, a cleared vendor paid mark, the own-record mark. */
+function editMarks(actor: Actor, inv: Invoice, rateOverrideReason: string | null, vendorPaidCleared: boolean) {
+  return { ...(rateOverrideReason ? { rateOverrideReason } : {}), ...(vendorPaidCleared ? { vendorPaidCleared } : {}), ...ownRecord(actor, inv.payeeUserId) };
 }
 
 /**
@@ -282,11 +293,10 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
   const rateCents = input.rateCents ?? inv.rateCents;
   const resend = inv.status === "sent";
   if (rateCents === inv.rateCents && !minimumChanged && !timesChanged) throw new ValidationError("Nothing changed");
-  const rateOverrideReason = rateCents === inv.rateCents ? null : rateOverride(rateCents - row.differential, settings, input.rateOverrideReason);
+  const rateOverrideReason = rateOverride({ next: rateCents, before: inv.rateCents, differential: row.differential }, settings, input.rateOverrideReason);
 
   const totalCents = invoiceTotal(minutes, rateCents);
-  // A vendor's paid mark was for the amount it saw; a new amount is one the vendor has not paid yet.
-  const clearVendorPaid = inv.vendorPaidAt !== null && totalCents !== inv.totalCents;
+  const paidMark = vendorPaidReset(inv, totalCents);
   const [updated] = await tx
     .update(invoices)
     .set({
@@ -295,11 +305,11 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
       totalCents,
       minimumOverrideMinutes: overrideMinutes,
       revision: resend ? inv.revision + 1 : inv.revision,
-      ...(clearVendorPaid ? NO_VENDOR_PAID : {}),
+      ...paidMark.set,
     })
     .where(eq(invoices.id, id))
     .returning();
-  if (clearVendorPaid) await applyResponsibility(tx, id, new Date(), actor);
+  if (paidMark.clear) await applyResponsibility(tx, id, new Date(), actor);
   if (!lateCancel && (input.startAt || input.endAt)) {
     await tx
       .update(assignments)
@@ -312,14 +322,7 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
     entityType: "invoice",
     entityId: id,
     before: { ...snapshot(inv), startAt: a.actualStartAt, endAt: a.actualEndAt },
-    after: {
-      ...snapshot(updated),
-      startAt,
-      endAt,
-      ...(rateOverrideReason ? { rateOverrideReason } : {}),
-      ...(clearVendorPaid ? { vendorPaidCleared: true } : {}),
-      ...ownRecord(actor, inv.payeeUserId),
-    },
+    after: { ...snapshot(updated), startAt, endAt, ...editMarks(actor, inv, rateOverrideReason, paidMark.clear) },
     reason,
   });
   await tx.insert(invoiceEvents).values({ invoiceId: id, actorUserId: actor.userId, event: "edited", note: reason });

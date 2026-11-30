@@ -136,7 +136,8 @@ async function forcedReviewReasons(
       ),
     )
     .orderBy(jobs.number);
-  if (overlaps.length) reasons.push(`The billed times overlap ${overlaps.map((o) => `detail #${o.number}`).join(", ")}, also billed by this person.`);
+  const named = overlaps.map((o) => "detail #" + o.number).join(", ");
+  if (named) reasons.push(`The billed times overlap ${named}, also billed by this person.`);
   return reasons;
 }
 

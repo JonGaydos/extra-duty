@@ -119,10 +119,18 @@ function MailingAddressNotice({ p }: Readonly<{ p: Readonly<Props> }>) {
   );
 }
 
-/** Why the bill is held for review, in words. */
-function holdText(o: { rebill: boolean; pastAllowance: boolean; changed: boolean; minutes: number }): string {
-  if (o.rebill) return "A bill sent back to you goes to a coordinator for review before the invoice is sent.";
-  if (o.pastAllowance) return `Times more than ${o.minutes} minutes past the schedule go to a coordinator for review before the invoice is sent.`;
+/** Whether the times start earlier or end later than the allowed times by more than the agency allowance. */
+function beyondAllowance(p: Readonly<Props>, start: string, end: string): boolean {
+  const slack = p.allowed.minutes * 60_000;
+  return !p.lateCancel && (wall(start) < wall(p.allowed.start) - slack || wall(end) > wall(p.allowed.end) + slack);
+}
+
+/** Why the bill is held for review, in words, or null when it is sent without one. */
+function reviewHold(p: Readonly<Props>, o: { start: string; end: string; changed: boolean; valid: boolean }): string | null {
+  const pastAllowance = o.valid && beyondAllowance(p, o.start, o.end);
+  if (p.rebill) return "A bill sent back to you goes to a coordinator for review before the invoice is sent.";
+  if (pastAllowance) return `Times more than ${p.allowed.minutes} minutes past the schedule go to a coordinator for review before the invoice is sent.`;
+  if (reviewDecision(p.reviewMode, o.changed) !== "hold") return null;
   return o.changed ? "Changed hours go to a coordinator for review before the invoice is sent." : "A coordinator reviews every invoice before it is sent.";
 }
 
@@ -147,9 +155,8 @@ export function BillForm(p: Readonly<Props>) {
   const valid = Number.isFinite(worked) && worked > 0;
   const billed = billedMinutes(p, worked, valid);
   const total = valid ? invoiceTotal(billed, p.rateCents) : 0;
-  const slack = p.allowed.minutes * 60_000;
-  const pastAllowance = !p.lateCancel && valid && (wall(start) < wall(p.allowed.start) - slack || wall(end) > wall(p.allowed.end) + slack);
-  const hold = p.rebill || pastAllowance || reviewDecision(p.reviewMode, changed) === "hold";
+  const held = reviewHold(p, { start, end, changed, valid });
+  const hold = held !== null;
 
   if (done) {
     return (
@@ -190,7 +197,7 @@ export function BillForm(p: Readonly<Props>) {
         )}
         {changed ? <ChangeReason reason={reason} setReason={setReason} /> : null}
         <BillPreview p={p} worked={worked} billed={billed} valid={valid} total={total} />
-        {hold ? <p className="m-0 text-sm text-muted">{holdText({ rebill: p.rebill, pastAllowance, changed, minutes: p.allowed.minutes })}</p> : null}
+        {held ? <p className="m-0 text-sm text-muted">{held}</p> : null}
       </Card>
 
       <Card>
