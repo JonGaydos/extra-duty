@@ -42,7 +42,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   // Coordinators and admins switch from the top bar while live; in training the banner takes them back.
   const canSwitch = !training && (userRole === "coordinator" || userRole === "admin") && trainingConfigured();
   const cookieTheme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
-  // The page's script nonce (src/middleware.ts), for the one inline script.
+  // The page's script nonce (src/proxy.ts), for the one inline script.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   const nav = navFor(actor.role, { outbox: (mode === "training" || appEnvFromProcess() === "staging") && canOpenOutbox(actor, mode), manager: isVendorManager(actor) });
   const staff = actor.role === "coordinator" || actor.role === "admin";

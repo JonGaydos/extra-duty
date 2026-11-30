@@ -10,7 +10,7 @@ export { ThemeToggle } from "./theme-toggle";
  * phone, or a change made elsewhere). The inline script runs while the page
  * parses, before the shell paints, and rewrites the cookie so the server
  * renders the right theme from then on. The browser chrome color follows.
- * `nonce` is the page's script nonce (src/middleware.ts): without it the
+ * `nonce` is the page's script nonce (src/proxy.ts): without it the
  * Content-Security-Policy stops the script.
  */
 export function ThemeSync({ theme, nonce }: Readonly<{ theme: ThemePreference; nonce?: string }>) {

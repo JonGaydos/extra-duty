@@ -5,7 +5,7 @@ import { pageCsp } from "@/lib/csp";
  * A fresh nonce and the page Content-Security-Policy (src/lib/csp.ts) for every page. The policy goes on the request
  * too: Next.js reads the nonce from it and puts it on its own scripts, and layouts read it from `x-nonce`.
  */
-export function middleware(request: NextRequest): NextResponse {
+export function proxy(request: NextRequest): NextResponse {
   const nonce = btoa(crypto.randomUUID());
   const csp = pageCsp(nonce);
   const headers = new Headers(request.headers);

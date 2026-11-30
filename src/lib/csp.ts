@@ -1,5 +1,5 @@
 /**
- * The Content-Security-Policy of every app page, with this response's nonce (set by src/middleware.ts).
+ * The Content-Security-Policy of every app page, with this response's nonce (set by src/proxy.ts).
  *
  * Scripts: only those carrying the nonce run ('strict-dynamic' then trusts what they load: the app's chunks, the
  * Google Maps loader, the PDF worker). Next.js puts the nonce on its own scripts; the one inline script of ours

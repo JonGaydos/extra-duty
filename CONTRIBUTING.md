@@ -96,7 +96,7 @@ other images as they are.
   transform. Run scripts with `tsx --tsconfig tsconfig.node.json`.
 - **OpenStreetMap tiles need the origin.** The tile servers refuse requests without a Referer, so the app sends
   `Referrer-Policy: strict-origin-when-cross-origin` (in `next.config.mjs`). A stricter policy breaks the maps.
-- **Inline scripts need the page nonce.** Pages carry a nonce-based Content-Security-Policy (`src/middleware.ts`,
+- **Inline scripts need the page nonce.** Pages carry a nonce-based Content-Security-Policy (`src/proxy.ts`,
   `src/lib/csp.ts`). An inline `<script>` runs only with the `x-nonce` request header as its `nonce`, as `ThemeSync`
   does; scripts loaded from code are trusted through `'strict-dynamic'`. A new outside host for requests, fonts or
   frames goes in `src/lib/csp.ts`.

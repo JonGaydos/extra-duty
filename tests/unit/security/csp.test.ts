@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
 import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { describe, expect, test } from "vitest";
-import { config, middleware } from "@/middleware";
+import { config, proxy } from "@/proxy";
 import { ThemeSync } from "@/ui/theme";
 
 /** One directive's sources, from a policy. */
@@ -11,8 +11,8 @@ const directive = (csp: string, name: string) => csp.split("; ").find((d) => d.s
 
 describe("the page Content-Security-Policy", () => {
   test("every page gets a policy with a fresh nonce, also passed on to the page as x-nonce", () => {
-    const a = middleware(new NextRequest("http://localhost:3000/jobs"));
-    const b = middleware(new NextRequest("http://localhost:3000/jobs"));
+    const a = proxy(new NextRequest("http://localhost:3000/jobs"));
+    const b = proxy(new NextRequest("http://localhost:3000/jobs"));
     const csp = a.headers.get("content-security-policy")!;
     const nonce = a.headers.get("x-middleware-request-x-nonce")!;
     expect(nonce).toMatch(/^[A-Za-z0-9+/=]{16,}$/);
@@ -23,7 +23,7 @@ describe("the page Content-Security-Policy", () => {
   });
 
   test("scripts run only with the nonce: no inline scripts or handlers, no plugins, no framing", () => {
-    const csp = middleware(new NextRequest("http://localhost:3000/sign-in")).headers.get("content-security-policy")!;
+    const csp = proxy(new NextRequest("http://localhost:3000/sign-in")).headers.get("content-security-policy")!;
     const scripts = directive(csp, "script-src");
     expect(scripts).toContain("'strict-dynamic'");
     expect(scripts).not.toContain("'unsafe-inline'");
