@@ -25,3 +25,5 @@ After a detail ends, you bill the vendor from Signal 90. If you bill the schedul
    ![Billing, Waiting](../images/deputy/14-billing-a-detail-4-phone.webp)
 
 > Nothing can be billed before the detail's scheduled end time, and the end time you bill cannot be later than now. Times well past the schedule, or times that overlap another detail you billed, go to a coordinator for review.
+
+> On the night clocks fall back, 1:00 to 1:59 AM happens twice, so a start or end in that hour cannot be billed. Enter 2:00 AM or later (or 12:59 AM or earlier) and say why in the reason.
