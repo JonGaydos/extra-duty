@@ -173,13 +173,13 @@ one:
     cd /opt/extra-duty
     out=/var/backups/extra-duty
     day=$(date +%Y-%m-%d)
-    tmp="$out/.$day.tar.age.part"
+    mkdir -p "$out"
+    tmp=$(mktemp "$out/.$day.tar.age.XXXXXX")
     work=$(mktemp -d)
     trap 'rm -rf "$work"; rm -f "$tmp"' EXIT
     docker compose exec -T postgres pg_dump -U extra_duty_owner -d extra_duty --format=custom > "$work/extra_duty.dump"
     docker compose run --rm --no-deps --user 0 --entrypoint tar -v "$work:/backup" migrate \
       -C /data -czf /backup/files.tar.gz live
-    mkdir -p "$out"
     tar -C "$work" -cf "$work/backup.tar" extra_duty.dump files.tar.gz
     age -R /root/extra-duty-backup.pub -o "$tmp" "$work/backup.tar"
     mv "$tmp" "$out/$day.tar.age"
