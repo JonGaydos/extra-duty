@@ -8,5 +8,6 @@ describe("audit labels", () => {
     expect(auditLabel("position_type.deactivate")).toBe("Position type turned off");
     expect(auditLabel("vendor.payment_hold_place")).toBe("Vendor payment hold place");
     expect(auditLabel("job.rate_override")).toBe("Rate approved outside the agency range");
+    expect(auditLabel("user.sign_out_others")).toBe("Signed out other devices");
   });
 });
