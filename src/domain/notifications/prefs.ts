@@ -107,6 +107,12 @@ export async function unsubscribePush(actor: Actor, tx: Tx, endpoint: string): P
   return true;
 }
 
+/** The actor's own push endpoints, so the switch shows on only for a browser subscription the server holds for them. */
+export async function ownPushEndpoints(actor: Actor, tx: Tx): Promise<string[]> {
+  const rows = await tx.select({ endpoint: pushSubscriptions.endpoint }).from(pushSubscriptions).where(eq(pushSubscriptions.userId, actor.userId));
+  return rows.map((r) => r.endpoint);
+}
+
 /** Marks the actor's own inbox rows read. Ids that are not theirs are ignored. */
 export async function markRead(actor: Actor, tx: Tx, ids: string[]): Promise<void> {
   if (ids.length === 0) return;

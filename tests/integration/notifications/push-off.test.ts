@@ -4,7 +4,7 @@ import { useTestDb } from "../../setup/test-db";
 import { makeUser } from "../users/helpers";
 import { auditLog, pushSubscriptions } from "@/db/schema";
 import { ValidationError } from "@/domain/errors";
-import { subscribePush, unsubscribePush } from "@/domain/notifications/prefs";
+import { ownPushEndpoints, subscribePush, unsubscribePush } from "@/domain/notifications/prefs";
 
 describe("turning push off on one device", () => {
   const get = useTestDb();
@@ -30,5 +30,14 @@ describe("turning push off on one device", () => {
     const audits = await db.select().from(auditLog).where(and(eq(auditLog.action, "notification.unsubscribePush"), eq(auditLog.actorUserId, a.actor.userId)));
     expect(audits).toHaveLength(1);
     expect(audits[0].after).toEqual({ endpointHost: "fcm.googleapis.com" });
+  });
+
+  test("the person's own push endpoints are listed for the switch, no one else's", async () => {
+    const { db } = get();
+    const a = await makeUser(db, "personnel", "push-list-a@example.test");
+    const b = await makeUser(db, "personnel", "push-list-b@example.test");
+    await db.transaction((tx) => subscribePush(a.actor, tx, { endpoint: "https://fcm.googleapis.com/fcm/send/list-a", keys }));
+    await db.transaction((tx) => subscribePush(b.actor, tx, { endpoint: "https://fcm.googleapis.com/fcm/send/list-b", keys }));
+    expect(await db.transaction((tx) => ownPushEndpoints(a.actor, tx))).toEqual(["https://fcm.googleapis.com/fcm/send/list-a"]);
   });
 });
