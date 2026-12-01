@@ -1,3 +1,4 @@
+import type { BackupTurn } from "@/domain/settings/backup-turns";
 import type { AgencySettings } from "@/domain/settings/settings";
 import { scalarText } from "@/lib/text";
 
@@ -7,7 +8,7 @@ import { scalarText } from "@/lib/text";
  * with the agency settings schema, so a field's limits live in one place.
  */
 
-type FieldKind = "int" | "float" | "hours" | "dollars" | "dollarsOptional" | "phone" | "text" | "textarea" | "email" | "time" | "select" | "weekday" | "date" | "switch" | "reviewers" | "positionType" | "hourChoices";
+type FieldKind = "int" | "float" | "hours" | "dollars" | "dollarsOptional" | "phone" | "text" | "textarea" | "email" | "time" | "select" | "weekday" | "date" | "switch" | "reviewers" | "positionType" | "hourChoices" | "backupTurns";
 
 export type Field = {
   key: string;
@@ -66,8 +67,16 @@ export const GROUPS = {
           ["everyone", "Open it to everyone eligible"],
         ],
       },
-      { key: "backupWindowMinutes", label: "Time a backup has to accept (minutes)", kind: "int" },
-      { key: "backupFirstComeHours", label: "First come, first served within (hours)", kind: "int", hint: "Inside this many hours of the start, an open spot goes to the first eligible person." },
+      {
+        key: "giveawayTakeover",
+        label: "When someone signs up while a spot is being given away",
+        kind: "select",
+        options: [
+          ["fill_empty_first", "Fill empty spots first"],
+          ["take_over_first", "Take over the given-away spot first"],
+        ],
+      },
+      { key: "backupTurns", label: "When a spot opens to backups", kind: "backupTurns", hint: "A turn ends early when first come begins or the detail starts." },
       { key: "defaultPositionTypeId", label: "Default position on new details", kind: "positionType" },
       { key: "signupWarningText", label: "Sign-up warning", kind: "textarea", hint: "Shown before someone signs up. Changing it asks everyone to read it again." },
       { key: "personnelCanMessageAll", label: "Deputies can message all personnel", kind: "switch" },
@@ -280,6 +289,11 @@ export const PAGE_GROUPS = ["release", "signup", "billing", "reminders", "vendor
 type FieldValue = string | boolean | string[];
 export type GroupValues = Record<string, FieldValue>;
 
+/** A backup turn range as the form holds it: "hours|minutes", or "hours|first" for first come. */
+export function turnRowText(r: BackupTurn): string {
+  return `${r.fromHours}|${r.minutes ?? "first"}`;
+}
+
 export function getPath(obj: unknown, key: string): unknown {
   return key.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), obj);
 }
@@ -306,6 +320,7 @@ export function groupValues(group: Group, s: AgencySettings): GroupValues {
     if (f.kind === "switch") out[f.key] = v === true;
     else if (f.kind === "reviewers") out[f.key] = Array.isArray(v) ? (v as string[]) : [];
     else if (f.kind === "hourChoices") out[f.key] = Array.isArray(v) ? v.map(String) : [];
+    else if (f.kind === "backupTurns") out[f.key] = Array.isArray(v) ? (v as BackupTurn[]).map(turnRowText) : [];
     else out[f.key] = fieldText(f, v);
   }
   return out;

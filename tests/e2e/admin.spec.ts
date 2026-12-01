@@ -191,6 +191,36 @@ test("a coordinator edits the All year season's week cap", async ({ page, contex
   await expect(season.getByText("44 h")).toBeVisible();
 });
 
+test("a coordinator adds a backup turn range; an impossible turn is refused beside its row", async ({ page, context }) => {
+  const saved = async () => (await one<{ v: Array<{ fromHours: number; minutes: number | null }> }>("select value->'backupTurns' as v from settings limit 1"))?.v ?? null;
+  const before = await saved();
+  try {
+    await signInAs(context, "coordinator");
+    await page.setViewportSize(DESKTOP);
+    await page.goto("/admin/settings/signup");
+    const ranges = page.getByRole("group", { name: "When a spot opens to backups" });
+    await ranges.getByRole("button", { name: "Add a range" }).click();
+    const added = ranges.getByRole("listitem").nth(-2);
+    await added.getByLabel("Spot opens at least (hours before)").fill("336");
+    await added.getByLabel("Backup gets").selectOption({ label: "12 hours" });
+    await page.getByRole("button", { name: "Save sign-up settings" }).click();
+    await expect(page.getByRole("status")).toContainText("Sign-up settings saved.");
+    // Sorted farthest first.
+    expect((await saved())?.[0]).toEqual({ fromHours: 336, minutes: 720 });
+
+    const last = ranges.getByRole("listitem", { name: "Less than that" });
+    await last.getByLabel("Backup gets").selectOption({ label: "Other (minutes)" });
+    await last.getByLabel("Minutes").fill("1500");
+    await page.getByRole("button", { name: "Save sign-up settings" }).click();
+    await expect(last.getByRole("alert")).toContainText("so a turn of 25 hours can't fit. Use 12 hours or less.");
+    expect((await saved())?.at(-1)).toEqual({ fromHours: 0, minutes: null });
+  } finally {
+    // Later specs time their backup turns by the default ranges.
+    if (before) await rows("update settings set value = jsonb_set(value, '{backupTurns}', $1::jsonb)", [JSON.stringify(before)]);
+    else await rows("update settings set value = value - 'backupTurns'");
+  }
+});
+
 test("special flags: approve a request, grant and revoke", async ({ page, context }) => {
   await signInAs(context, "coordinator");
   await page.setViewportSize(DESKTOP);

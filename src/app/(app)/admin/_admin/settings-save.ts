@@ -55,11 +55,19 @@ function convert(f: Field, v: unknown): unknown {
       return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
     case "hourChoices":
       return Array.isArray(v) ? v.map(Number) : [];
+    case "backupTurns":
+      return Array.isArray(v) ? v.map((row) => turnRow(String(row))) : [];
     case "positionType":
       return s || null;
     default:
       return typeof v === "string" ? v : "";
   }
+}
+
+/** One backup turn range from the form's "hours|minutes" ("first" for first come); unreadable numbers are NaN. */
+function turnRow(text: string): { fromHours: number; minutes: number | null } {
+  const [hours = "", minutes = ""] = text.split("|").map((s) => s.trim());
+  return { fromHours: intValue(hours), minutes: minutes === "first" ? null : intValue(minutes) };
 }
 
 /** A schema limit in the unit the field is typed in (hours fields store minutes). */
@@ -71,6 +79,8 @@ const TYPE_HINT: Partial<Record<Field["kind"], string>> = { int: "Enter a whole 
 /** A plain message for one schema issue on one field. */
 function message(f: Field, i: $ZodIssue): string {
   switch (i.code) {
+    case "custom":
+      return i.message;
     case "too_small":
       return i.origin === "string" || i.origin === "array" ? "This is required." : `Enter ${shown(f, i.minimum)} or more.`;
     case "too_big":
@@ -100,12 +110,27 @@ function phoneProblems(group: Group, values: GroupValues, before: unknown): Reco
   return out;
 }
 
+/**
+ * The typed position of each backup turn row in the order the schema checks them (farthest first, as sortTurns
+ * orders them), so a row's message goes beside the row as typed.
+ */
+function typedTurnRows(patch: Record<string, unknown>): number[] {
+  const rows = Array.isArray(patch.backupTurns) ? (patch.backupTurns as Array<{ fromHours: number }>) : [];
+  const at = (h: number) => (Number.isFinite(h) ? h : Number.NEGATIVE_INFINITY);
+  return rows.map((_, i) => i).sort((i, j) => at(rows[j].fromHours) - at(rows[i].fromHours));
+}
+
 /** Adds a message beside each field of the group that a schema issue points at, keeping a field's first message. */
-function addIssueMessages(group: Group, issues: readonly $ZodIssue[], fields: Record<string, string>): void {
+function addIssueMessages(group: Group, issues: readonly $ZodIssue[], fields: Record<string, string>, turnRows: number[] = []): void {
   for (const issue of issues) {
     const key = issue.path.join(".");
     const f = group.fields.find((x) => x.key === key || key.startsWith(`${x.key}.`));
-    if (f && !fields[f.key]) fields[f.key] = message(f, issue);
+    if (f?.kind === "backupTurns" && issue.path.length > 1) {
+      // Beside its row; the field itself says to look below.
+      const row = Number(issue.path[1]);
+      fields[`${f.key}.${turnRows[row] ?? row}`] ??= message(f, issue);
+      fields[f.key] ??= "Check the ranges below.";
+    } else if (f && !fields[f.key]) fields[f.key] = message(f, issue);
   }
 }
 
@@ -141,12 +166,12 @@ export async function saveGroup(actor: Actor, tx: Tx, group: Group, values: Grou
   const parsed = agencySettingsSchema.safeParse(candidate);
   if (Object.keys(phoneErrors).length) {
     const fields: Record<string, string> = { ...phoneErrors };
-    if (!parsed.success) addIssueMessages(group, parsed.error.issues, fields);
+    if (!parsed.success) addIssueMessages(group, parsed.error.issues, fields, typedTurnRows(patch));
     return { ok: false, error: CHECK_FIELDS, fields };
   }
   if (!parsed.success) {
     const fields: Record<string, string> = {};
-    addIssueMessages(group, parsed.error.issues, fields);
+    addIssueMessages(group, parsed.error.issues, fields, typedTurnRows(patch));
     if (Object.keys(fields).length) return { ok: false, error: CHECK_FIELDS, fields };
   } else {
     const fields = await ruleProblems(tx, group, before, parsed.data);
