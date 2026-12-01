@@ -76,7 +76,7 @@ export function PendingSignOut() {
   return (
     <div data-shell="pending-sign-out" className="fixed inset-0 z-50 flex items-center justify-center bg-surface p-6 text-center text-ink">
       <output aria-live="polite" className="block max-w-sm text-base">
-        {offline ? "You are signed out on this device. Signal 90 finishes signing you out when this device is back online." : "Signing you out…"}
+        {offline ? "Signal 90 is hidden on this device and finishes signing you out as soon as the device is back online." : "Signing you out…"}
       </output>
     </div>
   );

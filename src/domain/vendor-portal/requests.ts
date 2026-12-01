@@ -435,6 +435,10 @@ export async function vendorEditJob(actor: Actor, tx: Tx, jobId: string, patch: 
 }
 
 async function pendingChange(tx: Tx, id: string): Promise<JobChangeRequest> {
+  const [ref] = await tx.select({ jobId: jobChangeRequests.jobId }).from(jobChangeRequests).where(eq(jobChangeRequests.id, id));
+  if (!ref) throw new NotFoundError("Change request not found.");
+  // The detail first, as a cancel takes it: deciding a request and canceling its detail never wait on each other.
+  await lockJob(tx, ref.jobId);
   const [row] = await tx.select().from(jobChangeRequests).where(eq(jobChangeRequests.id, id)).for("update");
   if (!row) throw new NotFoundError("Change request not found.");
   if (row.status !== "pending") throw new ValidationError("This change was already decided.");

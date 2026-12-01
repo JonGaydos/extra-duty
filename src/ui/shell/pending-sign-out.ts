@@ -13,18 +13,23 @@ export const PENDING_SIGN_OUT_SCRIPT = `try{if(localStorage.getItem("${PENDING_S
 /** How long one sign-out request may take: a weak signal that never answers counts as no connection. */
 const REQUEST_TIMEOUT_MS = 10_000;
 
-export function signOutPending(): boolean {
+/** The pending sign-out's mark, unique to that sign-out, or null when none is pending. */
+function pendingMark(): string | null {
   try {
-    return localStorage.getItem(PENDING_SIGN_OUT_KEY) !== null;
+    return localStorage.getItem(PENDING_SIGN_OUT_KEY);
   } catch {
-    return false;
+    return null;
   }
+}
+
+export function signOutPending(): boolean {
+  return pendingMark() !== null;
 }
 
 /** False when the browser cannot store it (some private modes): the sign-out then simply failed. */
 export function markSignOutPending(): boolean {
   try {
-    localStorage.setItem(PENDING_SIGN_OUT_KEY, "1");
+    localStorage.setItem(PENDING_SIGN_OUT_KEY, crypto.randomUUID());
   } catch {
     return false;
   }
@@ -32,9 +37,10 @@ export function markSignOutPending(): boolean {
   return true;
 }
 
-export function clearSignOutPending(): void {
+/** Clears the pending mark; with `mark`, only while it is still that sign-out's (not a newer one's). */
+export function clearSignOutPending(mark?: string): void {
   try {
-    localStorage.removeItem(PENDING_SIGN_OUT_KEY);
+    if (mark === undefined || localStorage.getItem(PENDING_SIGN_OUT_KEY) === mark) localStorage.removeItem(PENDING_SIGN_OUT_KEY);
   } catch {
     // Nothing stored.
   }
@@ -73,10 +79,12 @@ export function finishPendingSignOut(): Promise<SignOutOutcome | "idle"> {
 }
 
 async function finishOnce(): Promise<SignOutOutcome | "idle"> {
-  if (!signOutPending()) return "idle";
+  const mark = pendingMark();
+  if (mark === null) return "idle";
   const outcome = await postSignOut();
   if (outcome !== "offline") {
-    clearSignOutPending();
+    // Only this sign-out's mark: a newer one made while the request was on its way stays pending.
+    clearSignOutPending(mark);
     window.dispatchEvent(new Event(PENDING_SIGN_OUT_EVENT));
   }
   return outcome;

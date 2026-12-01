@@ -23,7 +23,7 @@ describe("a sign-out that could not reach the server", () => {
     const map = fakeStorage();
     expect(signOutPending()).toBe(false);
     expect(markSignOutPending()).toBe(true);
-    expect(map.get(PENDING_SIGN_OUT_KEY)).toBe("1");
+    expect(map.get(PENDING_SIGN_OUT_KEY)).toMatch(/\S/);
     expect(signOutPending()).toBe(true);
     clearSignOutPending();
     expect(signOutPending()).toBe(false);
@@ -97,6 +97,21 @@ describe("finishing a pending sign-out", () => {
     expect(await first).toBe("done");
     expect(await second).toBe("done");
     expect(map.has(PENDING_SIGN_OUT_KEY)).toBe(false);
+  });
+
+  test("an answer to an older sign-out never clears a newer one made while it was on its way", async () => {
+    const map = fakeStorage();
+    markSignOutPending();
+    let answer!: (r: { ok: boolean; status: number }) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => (answer = resolve))));
+    const older = finishPendingSignOut();
+    // Meanwhile another tab finished that one, the person signed in again, and a new sign-out is pending.
+    map.delete(PENDING_SIGN_OUT_KEY);
+    markSignOutPending();
+    const newer = map.get(PENDING_SIGN_OUT_KEY);
+    answer({ ok: true, status: 200 });
+    await older;
+    expect(map.get(PENDING_SIGN_OUT_KEY)).toBe(newer);
   });
 
   test("a refusal clears the mark too, so the device is not covered for good", async () => {

@@ -255,7 +255,7 @@ test.describe("signing out", () => {
     await page.goto("/profile");
     await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 500, body: "{}" }));
     await page.getByRole("main").getByRole("button", { name: "Sign out", exact: true }).click();
-    await expect(page.getByText("You are signed out on this device. Signal 90 finishes signing you out when this device is back online.")).toBeVisible();
+    await expect(page.getByText("Signal 90 is hidden on this device and finishes signing you out as soon as the device is back online.")).toBeVisible();
     await expect(page.getByRole("main")).toBeHidden();
     await page.unroute("**/api/auth/sign-out");
     await page.reload();
@@ -451,7 +451,7 @@ test.describe("device controls", () => {
     await page.goto("/home");
     await context.setOffline(true);
     await topNav(page).getByRole("button", { name: "Sign out", exact: true }).click();
-    await expect(page.getByText("You are signed out on this device. Signal 90 finishes signing you out when this device is back online.")).toBeVisible();
+    await expect(page.getByText("Signal 90 is hidden on this device and finishes signing you out as soon as the device is back online.")).toBeVisible();
     await expect(topNav(page)).toBeHidden();
     await context.setOffline(false);
     await expect(page).toHaveURL(/\/sign-in$/);

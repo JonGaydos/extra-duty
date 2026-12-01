@@ -939,14 +939,20 @@ const REQUEST_CLOSED: Record<"canceled" | "reactivated", { reason: string; body:
  */
 async function closeCancelRequests(actor: Actor, tx: Tx, job: Job, now: Date, why: "canceled" | "reactivated"): Promise<void> {
   const { reason, body } = REQUEST_CLOSED[why];
-  const waiting = await tx.select().from(jobChangeRequests).where(and(eq(jobChangeRequests.jobId, job.id), eq(jobChangeRequests.status, "pending")));
+  const waiting = await tx
+    .select()
+    .from(jobChangeRequests)
+    .where(and(eq(jobChangeRequests.jobId, job.id), eq(jobChangeRequests.status, "pending")))
+    .for("update");
   // Sequential: writes and alerts in this transaction.
   for (const row of waiting.filter((r) => cancelRequestReason(r.patch) !== null)) {
+    // Still waiting, or a decision saved meanwhile stands (and its notice is the only one).
     const [done] = await tx
       .update(jobChangeRequests)
       .set({ status: "declined", decidedBy: actor.userId, decidedAt: now, reason })
-      .where(eq(jobChangeRequests.id, row.id))
+      .where(and(eq(jobChangeRequests.id, row.id), eq(jobChangeRequests.status, "pending")))
       .returning();
+    if (!done) continue;
     await recordAudit(tx, { actor, action: "job.change_decline", entityType: "job", entityId: job.id, before: row, after: done, reason });
     await emit(tx, { recipients: [row.requestedBy], type: "vendor.request_decided", title: `Cancellation request closed: #${job.number} ${job.title}`, body, link: jobHref(job) });
   }

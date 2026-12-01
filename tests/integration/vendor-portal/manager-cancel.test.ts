@@ -141,6 +141,32 @@ describe("a vendor-manager deputy's cancel inside the cutoff", () => {
     expect(todo.changes.find((c) => c.jobId === job.id)).toBeUndefined();
   });
 
+  test("a decline saving while the detail is canceled stands: the cancel does not overwrite it or tell the deputy twice", async () => {
+    const { db } = get();
+    const { job } = await f.mkJob();
+    await f.run((tx) => cancelOrRequest(manager, tx, job.id, "Game moved", { now: late(job) }));
+    const [req] = await pending(job.id);
+    let reached!: () => void;
+    const holding = new Promise<void>((resolve) => (reached = resolve));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const decline = db.transaction(async (tx) => {
+      await declineJobChange(f.coord, tx, req.id, "The vendor still needs it", late(job));
+      reached();
+      await gate;
+    });
+    await holding;
+    const cancel = db.transaction((tx) => cancelJob(f.coord, tx, job.id, "Rained out", { now: late(job) }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    release();
+    await decline;
+    await cancel;
+    const [row] = await db.select().from(jobChangeRequests).where(eq(jobChangeRequests.id, req.id));
+    expect(row.reason).toBe("The vendor still needs it");
+    const told = await db.select().from(notifications).where(eq(notifications.userId, manager.userId));
+    expect(told.filter((n) => n.title.includes(`#${job.number} `)).map((n) => n.title)).toEqual([`Cancellation declined: #${job.number} ${job.title}`]);
+  });
+
   test("a request still waiting from before this rule is closed when the detail is reactivated", async () => {
     const { job } = await f.mkJob();
     await f.run((tx) => cancelJob(f.coord, tx, job.id, "Rained out", { now: late(job) }));
