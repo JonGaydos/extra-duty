@@ -1,0 +1,80 @@
+import { describe, expect, test } from "vitest";
+import { backupTurnProblems, DEFAULT_BACKUP_TURNS, firstComeHours, sortTurns, turnAt, turnLabel, type BackupTurn } from "@/domain/settings/backup-turns";
+
+const t = (fromHours: number, minutes: number | null): BackupTurn => ({ fromHours, minutes });
+
+/** Owner decisions 2026-12-01: backup turns are timed by how far away the detail is; impossible lists are refused. */
+describe("backup turn ranges", () => {
+  test("the default list has no problems", () => {
+    expect(backupTurnProblems(DEFAULT_BACKUP_TURNS)).toEqual([]);
+    expect(DEFAULT_BACKUP_TURNS).toEqual([t(168, 480), t(72, 180), t(24, 120), t(12, 60), t(0, null)]);
+  });
+
+  test("refuses a turn longer than its range", () => {
+    expect(backupTurnProblems([t(24, 120), t(0, 1500)])).toEqual([
+      { row: 1, field: "minutes", message: "A spot in this range opens less than 24 hours before the start, so a turn of 25 hours can't fit. Use 24 hours or less." },
+    ]);
+  });
+
+  test("the first-come point shortens the limit", () => {
+    // First come from 24 hours: the 24 to 48 hour range leaves at most 24 hours.
+    expect(backupTurnProblems([t(48, 60), t(24, 1500), t(12, null), t(0, null)])).toEqual([
+      { row: 1, field: "minutes", message: "A spot in this range opens less than 48 hours before the start, so a turn of 25 hours can't fit. Use 24 hours or less." },
+    ]);
+    expect(backupTurnProblems([t(48, 60), t(24, 1440), t(12, null), t(0, null)])).toEqual([]);
+  });
+
+  test("refuses the same hours twice", () => {
+    expect(backupTurnProblems([t(24, 60), t(24, 120), t(0, null)])).toEqual([
+      { row: 1, field: "fromHours", message: "Two ranges start at 24 hours before. Use different hours." },
+    ]);
+  });
+
+  test("refuses bad numbers", () => {
+    const hours = "Hours before must be a whole number above 0.";
+    expect(backupTurnProblems([t(1.5, 60), t(0, null)])).toEqual([{ row: 0, field: "fromHours", message: hours }]);
+    expect(backupTurnProblems([t(-3, 60), t(0, null)])).toEqual([
+      { row: 1, field: "fromHours", message: hours },
+    ]);
+    expect(backupTurnProblems([t(Number.NaN, 60), t(0, null)])).toEqual([{ row: 1, field: "fromHours", message: hours }]);
+    expect(backupTurnProblems([t(24, 4), t(0, null)])).toEqual([{ row: 0, field: "minutes", message: "A turn must be at least 5 minutes." }]);
+    expect(backupTurnProblems([t(24, 10081), t(0, null)])).toEqual([{ row: 0, field: "minutes", message: "A turn must be 7 days or less." }]);
+    expect(backupTurnProblems([t(24, Number.NaN), t(0, null)])).toEqual([{ row: 0, field: "minutes", message: "Enter how long a backup has, or choose first come." }]);
+    expect(backupTurnProblems([t(24, 1.5), t(0, null)])).toEqual([{ row: 0, field: "minutes", message: "Enter how long a backup has, or choose first come." }]);
+  });
+
+  test("needs the last row", () => {
+    expect(backupTurnProblems([t(24, 60), t(12, null)])).toEqual([{ row: 1, field: "fromHours", message: "The list must end with a 'Less than that' range." }]);
+  });
+
+  test("refuses turns after first come", () => {
+    expect(backupTurnProblems([t(72, 180), t(24, null), t(0, 60)])).toEqual([
+      { row: 2, field: "minutes", message: "Ranges closer to the start than a first-come range must be first come too." },
+    ]);
+  });
+
+  test("refuses more than 10 rows", () => {
+    const rows = [...Array.from({ length: 10 }, (_, i) => t(200 - i * 10, 60)), t(0, null)];
+    expect(backupTurnProblems(rows)).toEqual([{ row: 10, field: null, message: "Use 10 ranges or fewer." }]);
+  });
+
+  test("turnAt picks the range by the hours left", () => {
+    const at = (h: number) => turnAt(DEFAULT_BACKUP_TURNS, h);
+    expect([at(200), at(168), at(100), at(30), at(18), at(12), at(6), at(0)]).toEqual([480, 480, 180, 120, 60, 60, null, null]);
+  });
+
+  test("firstComeHours is the first-come range's start, or 0 without one", () => {
+    expect(firstComeHours(DEFAULT_BACKUP_TURNS)).toBe(12);
+    expect(firstComeHours([t(24, 60), t(0, 30)])).toBe(0);
+    expect(firstComeHours([t(48, 60), t(24, null), t(0, null)])).toBe(48);
+    expect(firstComeHours([t(0, null)])).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  test("sortTurns puts the farthest range first", () => {
+    expect(sortTurns([t(0, null), t(24, 60), t(72, 120)])).toEqual([t(72, 120), t(24, 60), t(0, null)]);
+  });
+
+  test("turnLabel says hours and minutes", () => {
+    expect([turnLabel(30), turnLabel(60), turnLabel(120), turnLabel(90), turnLabel(10080)]).toEqual(["30 minutes", "1 hour", "2 hours", "1 hour 30 minutes", "168 hours"]);
+  });
+});

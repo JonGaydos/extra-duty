@@ -1,0 +1,97 @@
+/**
+ * How long a backup has to claim an opened spot, by how far away the detail is when their turn starts (owner
+ * decisions 2026-12-01). Each range reads "spot opens at least `fromHours` hours before the start: the backup gets
+ * `minutes`"; `minutes: null` opens the spot to everyone (first come, first served). The last range starts at 0.
+ */
+export type BackupTurn = { fromHours: number; minutes: number | null };
+
+export type BackupTurnProblem = { row: number; field: "fromHours" | "minutes" | null; message: string };
+
+export const MIN_TURN_MINUTES = 5;
+export const MAX_TURN_MINUTES = 7 * 24 * 60;
+export const MAX_TURN_ROWS = 10;
+
+export const DEFAULT_BACKUP_TURNS: BackupTurn[] = [
+  { fromHours: 168, minutes: 480 },
+  { fromHours: 72, minutes: 180 },
+  { fromHours: 24, minutes: 120 },
+  { fromHours: 12, minutes: 60 },
+  { fromHours: 0, minutes: null },
+];
+
+const order = (h: number) => (Number.isFinite(h) ? h : Number.NEGATIVE_INFINITY);
+
+/** The farthest range first. */
+export function sortTurns(rows: readonly BackupTurn[]): BackupTurn[] {
+  return [...rows].sort((a, b) => order(b.fromHours) - order(a.fromHours));
+}
+
+/**
+ * Hours before the start where first come begins: the top of the farthest first-come range (the range above it
+ * starts there), 0 (the detail's start) without one, or Infinity when the farthest range is first come.
+ */
+export function firstComeHours(rows: readonly BackupTurn[]): number {
+  const sorted = sortTurns(rows);
+  const i = sorted.findIndex((r) => r.minutes === null);
+  if (i === -1) return 0;
+  return i === 0 ? Number.POSITIVE_INFINITY : sorted[i - 1].fromHours;
+}
+
+/** The turn for a spot opening `hoursLeft` hours before the start, in minutes; null means first come. */
+export function turnAt(rows: readonly BackupTurn[], hoursLeft: number): number | null {
+  return sortTurns(rows).find((r) => r.fromHours <= hoursLeft)?.minutes ?? null;
+}
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/** "30 minutes", "1 hour", "1 hour 30 minutes". */
+export function turnLabel(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return plural(m, "minute");
+  return m === 0 ? plural(h, "hour") : `${plural(h, "hour")} ${plural(m, "minute")}`;
+}
+
+function numberProblems(r: BackupTurn, row: number): BackupTurnProblem[] {
+  const out: BackupTurnProblem[] = [];
+  if (!Number.isInteger(r.fromHours) || r.fromHours < 0) out.push({ row, field: "fromHours", message: "Hours before must be a whole number above 0." });
+  if (r.minutes === null) return out;
+  if (!Number.isInteger(r.minutes)) out.push({ row, field: "minutes", message: "Enter how long a backup has, or choose first come." });
+  else if (r.minutes < MIN_TURN_MINUTES) out.push({ row, field: "minutes", message: `A turn must be at least ${MIN_TURN_MINUTES} minutes.` });
+  else if (r.minutes > MAX_TURN_MINUTES) out.push({ row, field: "minutes", message: "A turn must be 7 days or less." });
+  return out;
+}
+
+/** Why the list cannot work, row by row (rows counted after sorting); empty when it can. */
+export function backupTurnProblems(input: readonly BackupTurn[]): BackupTurnProblem[] {
+  const rows = sortTurns(input);
+  const numbers = rows.flatMap(numberProblems);
+  if (numbers.length) return numbers;
+  const out: BackupTurnProblem[] = [];
+  const last = rows.length - 1;
+  if (rows.length === 0 || rows[last].fromHours !== 0) out.push({ row: Math.max(0, last), field: "fromHours", message: "The list must end with a 'Less than that' range." });
+  const firstCome = firstComeHours(rows);
+  let seenFirstCome = false;
+  rows.forEach((r, i) => {
+    if (i > 0 && rows[i - 1].fromHours === r.fromHours) {
+      out.push({ row: i, field: "fromHours", message: `Two ranges start at ${r.fromHours} hours before. Use different hours.` });
+      return;
+    }
+    if (r.minutes === null) {
+      seenFirstCome = true;
+      return;
+    }
+    if (seenFirstCome) {
+      out.push({ row: i, field: "minutes", message: "Ranges closer to the start than a first-come range must be first come too." });
+      return;
+    }
+    if (i === 0) return;
+    const top = rows[i - 1].fromHours;
+    const max = (top - firstCome) * 60;
+    if (r.minutes > max) {
+      out.push({ row: i, field: "minutes", message: `A spot in this range opens less than ${top} hours before the start, so a turn of ${turnLabel(r.minutes)} can't fit. Use ${turnLabel(max)} or less.` });
+    }
+  });
+  if (rows.length > MAX_TURN_ROWS) out.push({ row: MAX_TURN_ROWS, field: null, message: `Use ${MAX_TURN_ROWS} ranges or fewer.` });
+  return out;
+}
