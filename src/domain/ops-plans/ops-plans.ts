@@ -131,6 +131,8 @@ export async function eligibleReviewers(tx: Tx, jobId: string | null, submitterI
  */
 export async function submitOpsPlan(actor: Actor, tx: Tx, jobId: string, file: OpsPlanFile, storage: Storage = getStorage(), now: Date = new Date()): Promise<OpsPlanVersion> {
   assertCan(actor, "opsPlan.submit");
+  // Checked once before storing, so a refused person stores nothing, and again under the hold.
+  await assertMaySubmit(actor, tx, jobId, false);
   // Stored before the detail is held, so the hold covers only the quick save; removed again if the save fails
   // (owner decision 2026-12-01).
   const obj = await putFile({ kind: "ops_plan", ...file }, { only: UPLOAD_TYPES }, storage);
@@ -142,13 +144,20 @@ export async function submitOpsPlan(actor: Actor, tx: Tx, jobId: string, file: O
   }
 }
 
-/** submitOpsPlan once its file is in storage: holds the detail, checks it and saves the new version. */
-async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredObject, now: Date): Promise<OpsPlanVersion> {
-  const [job] = await tx.select().from(jobs).where(eq(jobs.id, jobId)).for("update");
+/** The detail, when `actor` is its current Incident Commander and it takes a plan; `hold` locks its row. */
+async function assertMaySubmit(actor: Actor, tx: Tx, jobId: string, hold: boolean) {
+  const query = tx.select().from(jobs).where(eq(jobs.id, jobId));
+  const [job] = hold ? await query.for("update") : await query;
   if (!job) throw new NotFoundError("Job not found.");
   if ((await currentIc(tx, jobId)) !== actor.userId) throw new ForbiddenError("Only the Incident Commander can submit the ops plan.");
   if (!job.opsPlanRequired) throw new ValidationError("This detail does not need an ops plan.");
   if (job.state === "canceled" || job.state === "declined") throw new ValidationError("This detail is closed.");
+  return job;
+}
+
+/** submitOpsPlan once its file is in storage: holds the detail, checks it again and saves the new version. */
+async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredObject, now: Date): Promise<OpsPlanVersion> {
+  const job = await assertMaySubmit(actor, tx, jobId, true);
 
   const stored = await recordFile(actor, tx, obj);
 

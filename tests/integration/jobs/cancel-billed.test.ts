@@ -12,6 +12,8 @@ import type { Actor } from "@/domain/actor";
 import { signUp } from "@/domain/assignments/signup";
 import { billAssignment } from "@/domain/billing/bill";
 import { cancelJob } from "@/domain/jobs/jobs";
+import { billedInvoicesOf } from "@/domain/invoices/review";
+import { vendorCancelJob } from "@/domain/vendor-portal/requests";
 import { updateSettings } from "@/domain/settings/settings";
 import { setEmailSender } from "@/lib/email/sender";
 import { createMemorySender } from "@/lib/email/types";
@@ -107,6 +109,24 @@ describe("canceling the invoices of a billed detail", () => {
     expect((await b.inv(b.waiting)).status).toBe("pending_review");
     expect((await b.inv(b.sent)).status).toBe("sent");
     expect((await b.inv(b.paid)).status).toBe("paid");
+  });
+
+  test("recording the vendor's cancellation cancels the invoices too when ticked", async () => {
+    const b = await billedThree();
+    await f.run((tx) => vendorCancelJob(f.coord, tx, b.job.id, "Event moved", b.after, { cancelInvoices: true }));
+    expect((await b.inv(b.waiting)).status).toBe("returned");
+    expect((await b.inv(b.sent)).status).toBe("returned");
+  });
+
+  test("an invoice the person already recorded as paid on the spot stays as it is", async () => {
+    const { db } = get();
+    const b = await billedThree();
+    await db.update(invoices).set({ deputyPaidAt: b.after }).where(eq(invoices.id, b.waiting));
+    const listed = await f.run((tx) => billedInvoicesOf(tx, b.job.id));
+    expect(listed.find((i) => i.invoiceId === b.waiting)?.cancellable).toBe(false);
+    await f.run((tx) => cancelJob(f.coord, tx, b.job.id, "Event moved", { now: b.after, cancelInvoices: true }));
+    expect((await b.inv(b.waiting)).status).toBe("pending_review");
+    expect((await b.inv(b.sent)).status).toBe("returned");
   });
 
   test("only coordinators and admins can cancel invoices with the detail", async () => {

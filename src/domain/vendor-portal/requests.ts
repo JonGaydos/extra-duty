@@ -512,8 +512,9 @@ function assertDecidesCancel(actor: Actor): void {
 async function approveCancelRequest(actor: Actor, tx: Tx, row: JobChangeRequest, job: Job, cancel: { reason: string }, now: Date): Promise<Job> {
   assertDecidesCancel(actor);
   const [requester] = await tx.select({ name: users.name }).from(users).where(eq(users.id, row.requestedBy));
-  const after = await cancelJobUnchecked(actor, tx, job.id, `${cancel.reason} (requested by ${requester?.name ?? "a vendor manager"})`, { byVendor: true, requestedAt: row.createdAt, now });
+  // Decided before the cancel, which closes every other cancel request still waiting on the detail.
   const [done] = await tx.update(jobChangeRequests).set({ status: "approved", decidedBy: actor.userId, decidedAt: now }).where(eq(jobChangeRequests.id, row.id)).returning();
+  const after = await cancelJobUnchecked(actor, tx, job.id, `${cancel.reason} (requested by ${requester?.name ?? "a vendor manager"})`, { byVendor: true, requestedAt: row.createdAt, now });
   await recordAudit(tx, { actor, action: "job.change_approve", entityType: "job", entityId: job.id, before: row, after: done });
   await emit(tx, {
     recipients: [row.requestedBy],
@@ -567,7 +568,8 @@ export async function cancelOrRequest(
  * The vendor, or a coordinator for it, cancels a detail. Vendors cancel until `vendorCancelUntilHours` before
  * the start; coordinators any time, after the start too (owner decision 2026-11-29). Inside `lateVendorCancelHours`
  * (or once the detail has started) every signed-up person is paid: their assignment becomes late_canceled.
- * `applyLateCancelPay` is the staff choice on a detail locked by a payment hold (see cancelJob); it counts only from a coordinator or admin.
+ * `applyLateCancelPay` is the staff choice on a detail locked by a payment hold (see cancelJob), and `cancelInvoices`
+ * the choice to send billed invoices back; both count only from a coordinator or admin.
  */
 export async function vendorCancelJob(
   actor: Actor,
@@ -575,7 +577,7 @@ export async function vendorCancelJob(
   jobId: string,
   reason: string,
   now: Date = new Date(),
-  opts: Pick<CancelOptions, "applyLateCancelPay"> = {},
+  opts: Pick<CancelOptions, "applyLateCancelPay" | "cancelInvoices"> = {},
 ): Promise<Job> {
   // The job row lock, so the state and start that admit the cancel are the ones cancelJobUnchecked then reads.
   const job = await lockJob(tx, jobId);
@@ -587,7 +589,7 @@ export async function vendorCancelJob(
     const r = vendorEditAllowed({ now, job: { startAt: job.startAt, signedUpCount: 0 }, change: "cancel", s: await getSettings(tx) });
     if (!r.allowed) throw violation("vendor.cancel", r.reason ?? "This detail cannot be canceled.");
   }
-  return cancelJobUnchecked(actor, tx, jobId, why, { byVendor: true, now, applyLateCancelPay: opts.applyLateCancelPay });
+  return cancelJobUnchecked(actor, tx, jobId, why, { byVendor: true, now, applyLateCancelPay: opts.applyLateCancelPay, cancelInvoices: opts.cancelInvoices });
 }
 
 /** Whether the detail was canceled once it had started: its pay is waived by an admin only (owner decision 2026-11-29). */

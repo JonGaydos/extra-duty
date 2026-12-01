@@ -194,7 +194,7 @@ export async function saveSafetyAction(input: { jobId: string; notes: string; ad
 export async function cancelDetailAction(input: { jobId: string; reason: string; forVendor?: boolean; applyLateCancelPay?: boolean; cancelInvoices?: boolean }): Promise<ActionResult> {
   return act(async (actor, tx) => {
     if (input.forVendor === true) {
-      await vendorCancelJob(actor, tx, input.jobId, input.reason);
+      await vendorCancelJob(actor, tx, input.jobId, input.reason, new Date(), { applyLateCancelPay: input.applyLateCancelPay === true, cancelInvoices: input.cancelInvoices === true });
       return { ok: true, message: "Detail canceled." };
     }
     const r = await cancelOrRequest(actor, tx, input.jobId, input.reason, { applyLateCancelPay: input.applyLateCancelPay === true, cancelInvoices: input.cancelInvoices === true });

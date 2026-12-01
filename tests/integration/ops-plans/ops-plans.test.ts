@@ -117,14 +117,35 @@ describe("ops plans", () => {
     await submit(ic, m.job.id);
   });
 
-  test("the file is stored before the detail is held, and a refused submission removes it", async () => {
+  test("the file is stored before the detail is held; someone who is not the commander stores nothing", async () => {
     const m = await mkOpsJob();
     const { ic } = await mkIc(m);
-    const removed: string[] = [];
+    const puts: string[] = [];
     // Storing checks, from another connection, that nobody holds the detail yet (owner decision 2026-12-01).
     const watching: Storage = {
       put: async (key, body, type) => {
+        puts.push(key);
         await get().db.transaction((tx) => tx.execute(sql`select id from jobs where id = ${m.job.id} for update nowait`));
+        await storage.put(key, body, type);
+      },
+      get: (key) => storage.get(key),
+      remove: (key) => storage.remove(key),
+    };
+    await run((tx) => submitOpsPlan(ic, tx, m.job.id, pdf(), watching));
+    expect(puts).toHaveLength(1);
+
+    const other = await fx.person();
+    await expect(run((tx) => submitOpsPlan(other, tx, m.job.id, pdf(), watching))).rejects.toBeInstanceOf(ForbiddenError);
+    expect(puts).toHaveLength(1);
+  });
+
+  test("a submission whose detail closes while its file is stored removes the file", async () => {
+    const m = await mkOpsJob();
+    const { ic } = await mkIc(m);
+    const removed: string[] = [];
+    const closing: Storage = {
+      put: async (key, body, type) => {
+        await get().db.update(jobs).set({ state: "canceled" }).where(eq(jobs.id, m.job.id));
         await storage.put(key, body, type);
       },
       get: (key) => storage.get(key),
@@ -133,11 +154,7 @@ describe("ops plans", () => {
         await storage.remove(key);
       },
     };
-    await run((tx) => submitOpsPlan(ic, tx, m.job.id, pdf(), watching));
-    expect(removed).toEqual([]);
-
-    const other = await fx.person();
-    await expect(run((tx) => submitOpsPlan(other, tx, m.job.id, pdf(), watching))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(run((tx) => submitOpsPlan(ic, tx, m.job.id, pdf(), closing))).rejects.toBeInstanceOf(ValidationError);
     expect(removed).toHaveLength(1);
     await expect(storage.get(removed[0])).rejects.toThrow();
   });

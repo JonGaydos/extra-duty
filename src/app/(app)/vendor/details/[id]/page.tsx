@@ -61,10 +61,12 @@ function ContractLink({ c, jobId }: Readonly<{ c: Loaded["view"]["contracts"][nu
 /** Waiting for approval (the request or a change), canceled or declined, with the reason. */
 function DetailNotices({ view, job, controls }: Readonly<Loaded>) {
   const reason = job.cancelReason ? `: ${job.cancelReason}` : ".";
+  // A closed detail has nothing waiting on it: canceling or declining closes its requests.
+  const open = view.state !== "canceled" && view.state !== "declined";
   return (
     <>
       {view.state === "requested" ? <Notice tone="info">Waiting for coordinator approval. Deputies can sign up once a coordinator approves it.</Notice> : null}
-      {controls.pendingChange?.cancel ? (
+      {open && controls.pendingChange?.cancel ? (
         <Notice tone="warning">A cancellation of this detail asked for on {dateLabel(controls.pendingChange.requestedAt)} is waiting for the coordinators. The detail stays on until they decide.</Notice>
       ) : null}
       {controls.pendingChange && !controls.pendingChange.cancel ? (

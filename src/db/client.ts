@@ -20,10 +20,19 @@ export function createDb(url: string, opts: { appLimits?: boolean } = {}) {
   // An idle connection the server drops (a restart: 57P01) is re-emitted here; without a listener Node would exit.
   // The pool has already discarded that connection and opens a new one on the next query. Only the code and the
   // message are logged: the error object carries the client, connection settings and password included.
-  pool.on("error", (err: Error & { code?: string }) => {
+  // An idle connection's error reaches both listeners: log it once.
+  const logged = new WeakSet<Error>();
+  const logError = (err: Error & { code?: string }) => {
+    if (logged.has(err)) return;
+    logged.add(err);
     const code = err.code ? ` (${err.code})` : "";
     console.error(`database pool error${code}: ${err.message}`);
-  });
+  };
+  pool.on("error", logError);
+  // A connection in use has no pool listener: one the server ends mid-transaction (the 2-minute idle limit: 25P03)
+  // would emit an unhandled error and stop the process. Its transaction fails on its next query and the pool discards
+  // the connection on release.
+  pool.on("connect", (client) => client.on("error", logError));
   return drizzle(pool, { schema });
 }
 

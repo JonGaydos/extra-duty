@@ -51,6 +51,22 @@ describe("an edit holds the detail while it saves", () => {
 describe("database time limits on the app's connections", () => {
   const get = useTestDb();
 
+  test("a transaction ended for sitting idle fails on its own and the process keeps running", async () => {
+    const app = createDb(get().url, { appLimits: true });
+    try {
+      const stuck = app.transaction(async (tx) => {
+        await tx.execute(sql`set local idle_in_transaction_session_timeout = 300`);
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        await tx.execute(sql`select 1`);
+      });
+      await expect(stuck).rejects.toThrow();
+      // The pool opens a fresh connection for the next query.
+      expect((await app.execute(sql`select 1 as one`)).rows).toEqual([{ one: 1 }]);
+    } finally {
+      await closeDb(app);
+    }
+  });
+
   test("the app's pool gives up on a held row after 10 seconds and ends a stuck transaction after 2 minutes; others keep the defaults", async () => {
     const setting = async (db: ReturnType<typeof createDb>, name: string) => ((await db.execute(sql.raw(`show ${name}`))).rows[0] as Record<string, string>)[name];
     const app = createDb(get().url, { appLimits: true });

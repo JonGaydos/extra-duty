@@ -715,13 +715,15 @@ export async function cancelJob(actor: Actor, tx: Tx, id: string, reason: string
  */
 async function keepsLateCancelPay(actor: Actor, tx: Tx, job: Job, opts: CancelOptions & CancelBy, settings: AgencySettings, now: Date): Promise<boolean> {
   const lateMs = settings.lateVendorCancelHours * 3_600_000;
-  if (now.getTime() >= job.startAt.getTime()) return settings.minimumBillableMinutes > 0;
+  // A manager's approved request counts from when it was made, not when a coordinator decided it.
+  const at = opts.requestedAt ?? now;
+  if (at.getTime() >= job.startAt.getTime()) return settings.minimumBillableMinutes > 0;
   if (await isJobLocked(tx, job.id)) {
     const staff = actor.role === "coordinator" || actor.role === "admin";
     const hold = await openHold(tx, job.vendorId);
     return (staff && opts.applyLateCancelPay === true) || (!!hold && job.startAt.getTime() - hold.placedAt.getTime() <= lateMs);
   }
-  if (opts.byVendor || actor.role === "vendor") return job.startAt.getTime() - (opts.requestedAt ?? now).getTime() <= lateMs;
+  if (opts.byVendor || actor.role === "vendor") return job.startAt.getTime() - at.getTime() <= lateMs;
   return false;
 }
 
@@ -785,6 +787,7 @@ export async function cancelJobUnchecked(actor: Actor, tx: Tx, id: string, reaso
   for (const a of released) {
     await recordAudit(tx, { actor, action: "assignment.job_canceled", entityType: "assignment", entityId: a.id, before: { ...a, status: a.backupPosition === null ? "signed_up" : "backup" }, after: a, reason: why });
   }
+  await closeCancelRequests(actor, tx, after, now, "canceled");
   const paid = new Set(lateRows.map((a) => a.userId));
   await emit(tx, { recipients: audience.filter((u) => !paid.has(u)), type: "job.canceled", title: `Detail canceled: #${after.number} ${after.title}`, body: why, link: await jobHrefById(tx, id) });
   await emit(tx, {
@@ -913,7 +916,7 @@ export async function reactivateJob(actor: Actor, tx: Tx, jobId: string, reason:
     await recordAudit(tx, { actor, action: LATE_CANCEL_VOID_ACTION, entityType: "assignment", entityId: a.id, before: { ...a, status: "late_canceled", removalReason: null }, after: a, reason: REACTIVATED_REASON });
   }
 
-  await closeCancelRequests(actor, tx, after, now);
+  await closeCancelRequests(actor, tx, after, now, "reactivated");
 
   const on = `Detail #${after.number} on ${dayText(after.startAt)}`;
   const people = await peopleAtCancel(tx, jobId, cancel?.at ?? null);
@@ -922,29 +925,30 @@ export async function reactivateJob(actor: Actor, tx: Tx, jobId: string, reason:
   return after;
 }
 
-const REQUEST_CLOSED_REASON = "The detail was reactivated.";
+const REQUEST_CLOSED: Record<"canceled" | "reactivated", { reason: string; body: string }> = {
+  canceled: { reason: "The detail was canceled.", body: "The coordinators canceled the detail, so your cancellation request was closed." },
+  reactivated: {
+    reason: "The detail was reactivated.",
+    body: "The detail was reactivated, so your cancellation request was closed. Send a new one if it still needs canceling.",
+  },
+};
 
 /**
- * A reactivated detail closes the cancel requests still waiting on it, so an old one cannot cancel it again (owner
- * decision 2026-12-01). Each requester is told and can send a new one.
+ * A detail canceled another way, or reactivated, closes the cancel requests still waiting on it, so none sits on a
+ * canceled detail or cancels a reactivated one (owner decision 2026-12-01). Each requester is told.
  */
-async function closeCancelRequests(actor: Actor, tx: Tx, job: Job, now: Date): Promise<void> {
+async function closeCancelRequests(actor: Actor, tx: Tx, job: Job, now: Date, why: "canceled" | "reactivated"): Promise<void> {
+  const { reason, body } = REQUEST_CLOSED[why];
   const waiting = await tx.select().from(jobChangeRequests).where(and(eq(jobChangeRequests.jobId, job.id), eq(jobChangeRequests.status, "pending")));
   // Sequential: writes and alerts in this transaction.
   for (const row of waiting.filter((r) => cancelRequestReason(r.patch) !== null)) {
     const [done] = await tx
       .update(jobChangeRequests)
-      .set({ status: "declined", decidedBy: actor.userId, decidedAt: now, reason: REQUEST_CLOSED_REASON })
+      .set({ status: "declined", decidedBy: actor.userId, decidedAt: now, reason })
       .where(eq(jobChangeRequests.id, row.id))
       .returning();
-    await recordAudit(tx, { actor, action: "job.change_decline", entityType: "job", entityId: job.id, before: row, after: done, reason: REQUEST_CLOSED_REASON });
-    await emit(tx, {
-      recipients: [row.requestedBy],
-      type: "vendor.request_decided",
-      title: `Cancellation request closed: #${job.number} ${job.title}`,
-      body: "The detail was reactivated, so your cancellation request was closed. Send a new one if it still needs canceling.",
-      link: jobHref(job),
-    });
+    await recordAudit(tx, { actor, action: "job.change_decline", entityType: "job", entityId: job.id, before: row, after: done, reason });
+    await emit(tx, { recipients: [row.requestedBy], type: "vendor.request_decided", title: `Cancellation request closed: #${job.number} ${job.title}`, body, link: jobHref(job) });
   }
 }
 

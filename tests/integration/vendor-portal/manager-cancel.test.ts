@@ -125,22 +125,42 @@ describe("a vendor-manager deputy's cancel inside the cutoff", () => {
     expect(told.map((n) => n.body)).toEqual(["The coordinators kept the detail on: The vendor still needs it"]);
   });
 
-  test("a request for a detail canceled another way cannot be approved, and reactivating closes it", async () => {
+  test("cancelling the detail another way closes the request and tells the deputy", async () => {
     const { job } = await f.mkJob();
     await f.run((tx) => cancelOrRequest(manager, tx, job.id, "Game moved", { now: late(job) }));
     const [req] = await pending(job.id);
     await f.run((tx) => cancelJob(f.coord, tx, job.id, "Rained out", { now: late(job) }));
-    await expect(f.run((tx) => approveJobChange(f.coord, tx, req.id, late(job)))).rejects.toThrow(new ValidationError("A canceled or declined detail cannot be changed."));
-    expect(await pending(job.id)).toHaveLength(1);
-
-    // Reactivating closes it (owner decision 2026-12-01), so it cannot cancel the detail again, and the deputy is told.
-    await f.run((tx) => reactivateJob(f.coord, tx, job.id, "Back on", before(job, 9)));
     expect(await pending(job.id)).toEqual([]);
     const [closed] = await get().db.select().from(jobChangeRequests).where(eq(jobChangeRequests.id, req.id));
     expect(closed.status).toBe("declined");
+    expect(closed.reason).toBe("The detail was canceled.");
+    const told = await get().db.select().from(notifications).where(and(eq(notifications.userId, manager.userId), eq(notifications.title, `Cancellation request closed: #${job.number} ${job.title}`)));
+    expect(told.map((n) => n.body)).toEqual(["The coordinators canceled the detail, so your cancellation request was closed."]);
+    // Nothing is waiting, so the deputy's notice and the coordinators' To-do no longer show it.
+    const todo = await f.run((tx) => coordinatorTodo(f.coord, tx, late(job)));
+    expect(todo.changes.find((c) => c.jobId === job.id)).toBeUndefined();
+  });
+
+  test("a request still waiting from before this rule is closed when the detail is reactivated", async () => {
+    const { job } = await f.mkJob();
+    await f.run((tx) => cancelJob(f.coord, tx, job.id, "Rained out", { now: late(job) }));
+    // A request left waiting on a canceled detail by an earlier version.
+    const [req] = await get().db.insert(jobChangeRequests).values({ jobId: job.id, requestedBy: manager.userId, patch: { cancel: { reason: "Game moved" } } }).returning();
+    await f.run((tx) => reactivateJob(f.coord, tx, job.id, "Back on", before(job, 9)));
+    expect(await pending(job.id)).toEqual([]);
+    const [closed] = await get().db.select().from(jobChangeRequests).where(eq(jobChangeRequests.id, req.id));
     expect(closed.reason).toBe("The detail was reactivated.");
     const told = await get().db.select().from(notifications).where(and(eq(notifications.userId, manager.userId), eq(notifications.title, `Cancellation request closed: #${job.number} ${job.title}`)));
     expect(told.map((n) => n.body)).toEqual(["The detail was reactivated, so your cancellation request was closed. Send a new one if it still needs canceling."]);
+  });
+
+  test("approved after the start, a request made before the late window still pays nobody", async () => {
+    await f.run((tx) => updateSettings(admin, tx, { lateVendorCancelHours: 12 }));
+    const { job, status } = await staffed();
+    await f.run((tx) => cancelOrRequest(manager, tx, job.id, "Game moved", { now: before(job, 20) }));
+    const [req] = await pending(job.id);
+    await f.run((tx) => approveJobChange(f.coord, tx, req.id, new Date(job.startAt.getTime() + HOUR)));
+    expect(await status()).toBe("canceled");
   });
 
   test("a confidential detail of the vendor: the manager is refused and no request is filed", async () => {
