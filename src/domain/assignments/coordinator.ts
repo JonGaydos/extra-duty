@@ -77,7 +77,8 @@ export async function assignPerson(
   await endOpenWatches(tx, actor, job.id, now, userId);
   // Offers beyond the remaining free spots end, newest first; their backups are told.
   await endSurplusOffers(tx, job, position, free - 1, `The spot for ${position.name} was filled by a coordinator.`);
-  await takeOverOffered(actor, tx, job, position, row, now, opts.replaceGiveawayId);
+  // A plain assign fills an empty spot whatever the agency rule; staff replace a given-away spot on purpose.
+  await takeOverOffered(actor, tx, job, position, row, now, { giveawayId: opts.replaceGiveawayId, rule: "fill_empty_first" });
   if (opts.notify) {
     await emit(tx, { recipients: [userId],
       type: "assignment.assigned",
