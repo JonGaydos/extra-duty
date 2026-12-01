@@ -39,8 +39,8 @@ export function DesktopSiteNote({ layout }: Readonly<{ layout: LayoutMode }>) {
   };
 
   return (
-    <div role="status" data-shell="desktop-site-note" className="flex flex-wrap items-center gap-3 border-b border-warning-line bg-warning-soft px-5 py-3 text-sm text-warning-ink">
-      <p className="m-0 min-w-0 flex-1">Chrome is showing the desktop site. To get the phone layout, open Chrome&apos;s ⋮ menu and turn off Desktop site.</p>
+    <div data-shell="desktop-site-note" className="flex flex-wrap items-center gap-3 border-b border-warning-line bg-warning-soft px-5 py-3 text-sm text-warning-ink">
+      <output className="m-0 block min-w-0 flex-1">Chrome is showing the desktop site. To get the phone layout, open Chrome&apos;s ⋮ menu and turn off Desktop site.</output>
       <div className="flex gap-2">
         <button type="button" onClick={() => chooseLayout("desktop")} className="h-11 rounded-sm px-3 font-semibold hover:bg-warning-line/40">
           Keep desktop layout

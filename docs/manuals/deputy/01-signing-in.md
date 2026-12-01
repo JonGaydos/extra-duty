@@ -18,4 +18,12 @@ You sign in with a password and, unless your agency has turned codes off for dep
 - Forgot your password: choose **Forgot password?** on the Sign in page and follow the email.
 - An account that has not signed in for a few months must reset its password first. The amber note on the Sign in page says so.
 
-> On a shared computer, leave **Trust this device for 30 days** unticked, and sign out from **Profile** when you are done.
+> On a shared computer, leave **Trust this device for 30 days** unticked, and sign out when you are done: **Sign out** in the top bar on a computer, or under **This device** at the top of **Profile** on a phone. Signing out also turns push alerts off on that device.
+
+## Your other devices
+
+**Profile** lists where you are signed in under **Signed in on**: the browser and system of each, when you signed in there, and **This device** on the one you are using. If a phone is lost or you signed in somewhere you should not have stayed, choose **Sign out other devices**. Every other device is signed out and stops getting your push alerts; this one stays signed in.
+
+## Phone or computer layout
+
+On a phone or tablet, **Profile**, **This device**, **Layout** chooses **Automatic** (fits the screen) or **Desktop** (the full computer layout; zoom out to see it all). It is saved on that device only. If your phone shows the computer layout without you choosing it, Chrome's **Desktop site** setting is on: open Chrome's ⋮ menu and turn it off. Signal 90 shows a note at the top when this happens.

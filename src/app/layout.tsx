@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { cookies } from "next/headers";
 import { ServiceWorker } from "@/ui/shell/ServiceWorker";
+import { LAYOUT_COOKIE, parseLayout, viewportFor } from "@/ui/layout-mode";
 import { THEME_COOKIE, parseTheme, themeColorFor } from "@/ui/theme";
 import "./globals.css";
 
@@ -25,12 +26,15 @@ export const metadata: Metadata = {
 const LIGHT = "(prefers-color-scheme: light)";
 const DARK = "(prefers-color-scheme: dark)";
 
-/** Browser chrome color: the canvas of the theme override, else of each device scheme. */
+/**
+ * Browser chrome color: the canvas of the theme override, else of each device scheme. Page width: the device's, or the
+ * desktop width when this device chose the desktop layout (Profile, This device).
+ */
 export async function generateViewport(): Promise<Viewport> {
-  const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+  const jar = await cookies();
+  const theme = parseTheme(jar.get(THEME_COOKIE)?.value);
   return {
-    width: "device-width",
-    initialScale: 1,
+    ...viewportFor(parseLayout(jar.get(LAYOUT_COOKIE)?.value)),
     viewportFit: "cover",
     themeColor: [
       { media: LIGHT, color: themeColorFor(theme, LIGHT) },

@@ -22,7 +22,16 @@ import { SignOutButton } from "@/ui/shell/SignOutButton";
 import { ThemeToggle } from "@/ui/theme";
 import { dateLabel, dateTime, dayLabel, hhmmText, monthDay } from "../_personnel/format";
 import { HideVendorButton } from "../_personnel/HideVendorButton";
-import { AlertPrefs, CalendarLinkForm, ContactForm, ExceptionForm, GoalForm, PushEnable, QuietHoursForm, RemoveException, ScheduleEditor, W9Upload } from "./forms";
+import { AlertPrefs, CalendarLinkForm, ContactForm, ExceptionForm, GoalForm, QuietHoursForm, RemoveException, ScheduleEditor, W9Upload } from "./forms";
+import { cookies } from "next/headers";
+import { ownPushEndpoints } from "@/domain/notifications/prefs";
+import { LAYOUT_COOKIE, parseLayout } from "@/ui/layout-mode";
+import { LayoutSwitch } from "@/ui/shell/LayoutSwitch";
+import { PushSwitch } from "@/ui/shell/PushSwitch";
+import { SignedInOn } from "@/ui/shell/SignedInOn";
+import { signOutOtherDevicesAction } from "@/ui/shell/device-actions";
+import { loadOwnSessions } from "@/ui/shell/own-sessions";
+import { subscribePushAction, unsubscribePushAction } from "../_personnel/actions";
 
 export const metadata: Metadata = { title: "Profile" };
 
@@ -185,8 +194,15 @@ function W9Card({ w9 }: Readonly<{ w9: { latest: W9Row | null; approved: W9Row |
 export default async function ProfilePage() {
   const shell = await loadShell();
   if (!shell) redirect("/sign-in");
-  const { actor, profile } = shell;
+  const { actor, profile, mode } = shell;
   const vendor = actor.role === "vendor";
+  const training = mode === "training";
+  // This device's push switch: live only (training sends no push), never for vendors, and only with a push key set.
+  const pushKey = !training && !vendor ? (process.env.VAPID_PUBLIC_KEY ?? null) : null;
+  const pushActions = { subscribe: subscribePushAction, unsubscribe: unsubscribePushAction };
+  const layout = parseLayout((await cookies()).get(LAYOUT_COOKIE)?.value);
+  const signIns = (await loadOwnSessions()).map((s) => ({ id: s.id, browser: s.browser, system: s.system, kind: s.kind, signedIn: dateLabel(s.signedInAt), current: s.current }));
+  const pushEndpoints = pushKey ? await withTx((tx) => ownPushEndpoints(actor, tx)) : [];
   const now = new Date();
   const p = agencyDateParts(now);
   const { weekStartsOn } = await withTx((tx) => getSettings(tx));
@@ -232,6 +248,19 @@ export default async function ProfilePage() {
       <div className="flex flex-col gap-1">
         <h1 className="m-0 text-2xl font-bold md:text-3xl">Profile</h1>
         <span className="text-muted">{profile.name}</span>
+      </div>
+      <div className="grid gap-4.5 md:grid-cols-2 md:items-start md:gap-6">
+        <Card id="this-device">
+          <CardTitle>This device</CardTitle>
+          {pushKey ? <PushSwitch vapidKey={pushKey} actions={pushActions} known={pushEndpoints} variant="card" devices={pushEndpoints.length} /> : null}
+          {training && !vendor ? <p className="m-0 text-sm text-muted">Push alerts are not sent in training.</p> : null}
+          <LayoutSwitch initial={layout} />
+          <SignOutButton push={pushActions} />
+        </Card>
+        <Card id="signed-in-on">
+          <CardTitle>Signed in on</CardTitle>
+          <SignedInOn rows={signIns} signOutOthers={signOutOtherDevicesAction} />
+        </Card>
       </div>
       <div className="grid gap-4.5 md:grid-cols-2 md:items-start md:gap-6">
         <div className="flex flex-col gap-4.5">
@@ -305,10 +334,6 @@ export default async function ProfilePage() {
                   <h3 className="m-0 text-sm font-semibold">Quiet hours</h3>
                   <QuietHoursForm enabled={data.alerts.quietHours.enabled} start={data.alerts.quietHours.start} end={data.alerts.quietHours.end} />
                 </div>
-                <div className="flex flex-col gap-2 border-t border-divider pt-3">
-                  <h3 className="m-0 text-sm font-semibold">Push alerts</h3>
-                  <PushEnable vapidKey={process.env.VAPID_PUBLIC_KEY ?? null} devices={data.alerts.pushDevices} />
-                </div>
               </Card>
             </>
           ) : null}
@@ -327,11 +352,6 @@ export default async function ProfilePage() {
             <CardTitle>Help</CardTitle>
             <p className="m-0 text-muted">Step-by-step guides with pictures for everything you do in Signal 90.</p>
             <ActionLink href="/help">Help and user manual</ActionLink>
-          </Card>
-          <Card>
-            <CardTitle>Sign out</CardTitle>
-            <p className="m-0 text-muted">Signing out here does not sign you out on your other devices.</p>
-            <SignOutButton />
           </Card>
         </div>
       </div>

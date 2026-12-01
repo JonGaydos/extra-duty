@@ -254,18 +254,18 @@ test.describe("signing out", () => {
     await signInAs(context, "deputy");
     await page.goto("/profile");
     await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 500, body: "{}" }));
-    await page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("main").getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page.getByRole("main").getByRole("alert")).toHaveText(
       "Could not sign you out. Check your connection and try again.",
     );
     await expect(page).toHaveURL(/\/profile$/);
-    await expect(page.getByRole("main").getByRole("button", { name: "Sign out" })).toBeEnabled();
+    await expect(page.getByRole("main").getByRole("button", { name: "Sign out", exact: true })).toBeEnabled();
   });
 
   test("signing out ends the session", async ({ page, context }) => {
     await signInAs(context, "deputy");
     await page.goto("/profile");
-    await page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("main").getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page).toHaveURL(/\/sign-in$/);
     await page.goto("/home");
     await expect(page).toHaveURL(/\/sign-in$/);
@@ -380,4 +380,68 @@ test("the two-factor code field is one numeric one-time-code input", async ({ pa
   await expect(code).toHaveAttribute("inputmode", "numeric");
   await expect(code).toHaveAttribute("autocomplete", "one-time-code");
   await expect(code).toHaveAttribute("maxlength", "6");
+});
+
+test.describe("device controls", () => {
+  test.use({ viewport: DESKTOP });
+
+  test("the header signs out", async ({ page, context }) => {
+    await signInAs(context, "deputy");
+    await page.goto("/home");
+    await topNav(page).getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/sign-in$/);
+  });
+
+  test("the header shows this device's push switch, and training hides it but still signs out the real person", async ({ page, context }) => {
+    await signInAs(context, "coordinator");
+    await page.goto("/coordinate");
+    await expect(topNav(page).getByRole("switch", { name: "Push alerts on this device" })).toHaveAttribute("aria-checked", "false");
+    await page.getByRole("button", { name: "Switch to training" }).click();
+    await page.getByRole("radio", { name: "Deputy" }).check();
+    await page.getByRole("button", { name: "Start training" }).click();
+    await expect(page.getByRole("region", { name: "Training mode" })).toContainText("TRAINING: practicing as Deputy");
+    await expect(topNav(page).getByRole("switch", { name: "Push alerts on this device" })).toHaveCount(0);
+    await topNav(page).getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+  });
+
+  test("signing out other devices keeps this one", async ({ browser }) => {
+    const here = await browser.newContext({ viewport: DESKTOP });
+    const there = await browser.newContext({ viewport: DESKTOP });
+    await signInAs(here, "devices");
+    await signInAs(there, "devices");
+    const page = await here.newPage();
+    const other = await there.newPage();
+    await page.goto("/profile");
+    const card = page.locator("#signed-in-on");
+    await expect(card.getByText("This device")).toBeVisible();
+    page.once("dialog", (d) => void d.accept());
+    await card.getByRole("button", { name: "Sign out other devices" }).click();
+    await expect(card).toContainText(/Signed out \d+ other devices?\./);
+    await other.goto("/home");
+    await expect(other).toHaveURL(/\/sign-in$/);
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/home$/);
+    await here.close();
+    await there.close();
+  });
+});
+
+test.describe("layout on a phone", () => {
+  test.use({ viewport: PHONE, hasTouch: true, isMobile: true });
+
+  test("desktop layout is saved on the device and automatic clears it", async ({ page, context }) => {
+    await signInAs(context, "deputy");
+    await page.goto("/profile");
+    const layoutCookie = async () => (await context.cookies()).find((c) => c.name === "ed-layout")?.value;
+    const viewport = page.locator('meta[name="viewport"]');
+    await page.getByRole("radiogroup", { name: "Layout" }).getByRole("radio", { name: "Desktop" }).check();
+    await expect.poll(layoutCookie).toBe("desktop");
+    await expect(viewport).toHaveAttribute("content", /width=1280/);
+    await page.getByRole("radiogroup", { name: "Layout" }).getByRole("radio", { name: "Automatic" }).check();
+    await expect.poll(layoutCookie).toBeUndefined();
+    await expect(viewport).toHaveAttribute("content", /width=device-width/);
+  });
 });

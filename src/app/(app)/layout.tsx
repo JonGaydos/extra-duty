@@ -26,6 +26,10 @@ import { AckBar } from "@/ui/shell/AckBar";
 import { pendingAcknowledgements } from "@/domain/messages/acknowledgements";
 import { ackBannerText } from "@/domain/messages/ack-text";
 import { backToLiveAction, switchToTrainingAction } from "@/ui/shell/training-actions";
+import { DesktopSiteNote } from "@/ui/shell/DesktopSiteNote";
+import { LAYOUT_COOKIE, parseLayout } from "@/ui/layout-mode";
+import { ownPushEndpoints } from "@/domain/notifications/prefs";
+import { subscribePushAction, unsubscribePushAction } from "./_personnel/actions";
 
 /**
  * The signed-in shell: top nav from 768 px, a bottom tab bar below it, both
@@ -41,18 +45,23 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   const training = mode === "training";
   // Coordinators and admins switch from the top bar while live; in training the banner takes them back.
   const canSwitch = !training && (userRole === "coordinator" || userRole === "admin") && trainingConfigured();
-  const cookieTheme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+  const jar = await cookies();
+  const cookieTheme = parseTheme(jar.get(THEME_COOKIE)?.value);
+  const layout = parseLayout(jar.get(LAYOUT_COOKIE)?.value);
+  // This device's push switch: live only (training sends no push), never for vendors, and only with a push key set.
+  const pushKey = !training && actor.role !== "vendor" ? (process.env.VAPID_PUBLIC_KEY ?? null) : null;
   // The page's script nonce (src/proxy.ts), for the one inline script.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   const nav = navFor(actor.role, { outbox: (mode === "training" || appEnvFromProcess() === "staging") && canOpenOutbox(actor, mode), manager: isVendorManager(actor) });
   const staff = actor.role === "coordinator" || actor.role === "admin";
-  const { unreadAlerts, settings, logo, acks } = await withTx(async (tx) => ({
+  const { unreadAlerts, settings, logo, acks, pushEndpoints } = await withTx(async (tx) => ({
     unreadAlerts: await unreadAlertCount(actor, tx),
     // Messages waiting for this person's acknowledgement: a thin bar on every page until each is acknowledged.
     acks: await pendingAcknowledgements(actor, tx),
     settings: await getSettings(tx),
     // A logo that cannot be read leaves the header as text.
     logo: await agencyLogoInfo(tx).catch(() => null),
+    pushEndpoints: pushKey ? await ownPushEndpoints(actor, tx) : [],
   }));
   const ack = ackBannerText(acks);
   // The browser key only (a public key, restricted by website); a refused server key shows staff a warning too.
@@ -81,7 +90,10 @@ export default async function AppLayout({ children }: Readonly<{ children: React
             unreadAlerts={unreadAlerts}
             logo={logo}
             switchMode={canSwitch ? switchToTrainingAction : undefined}
+            push={pushKey ? { key: pushKey, known: pushEndpoints } : null}
+            pushActions={{ subscribe: subscribePushAction, unsubscribe: unsubscribePushAction }}
           />
+          <DesktopSiteNote layout={layout} />
           {staff ? <PhoneHeader home={nav.home} unreadAlerts={unreadAlerts} logo={logo} /> : null}
           {ack ? <AckBar text={ack.title} href={ack.href} /> : null}
           <main

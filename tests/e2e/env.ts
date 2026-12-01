@@ -29,6 +29,8 @@ export const E2E = {
     SECRETS_KEY: Buffer.alloc(32, 7).toString("base64"),
     FILE_MASTER_KEY: Buffer.alloc(32, 9).toString("base64"),
     APP_ENV: "production",
+    // A public push key only (the web-push example key), so the push switch shows; nothing is ever sent.
+    VAPID_PUBLIC_KEY: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U",
     STORAGE_DRIVER: "local",
     TRAINING_DATABASE_URL: `postgres://postgres:postgres@127.0.0.1:${dbPort}/training`,
     TRAINING_STORAGE_LOCAL_DIR: laneDir ? `${laneDir}/training-storage` : "test-results/e2e-training-storage",
@@ -47,6 +49,8 @@ export const E2E_USERS = {
   coordinator: { email: "coordinator@e2e.test", name: "Quinn Okafor", role: "coordinator" },
   admin: { email: "admin@e2e.test", name: "Alex Admin", role: "admin" },
   vendor: { email: "vendor@e2e.test", name: "Pat Morgan", role: "vendor" },
+  /** Only the sign-out-other-devices test signs in as them: it ends their other sessions. */
+  devices: { email: "devices@e2e.test", name: "Drew Calloway", role: "personnel" },
 } as const;
 
 /** Extra accounts the personnel fixtures create (signed in by email). */
