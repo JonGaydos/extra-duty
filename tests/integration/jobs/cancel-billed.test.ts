@@ -14,6 +14,7 @@ import { billAssignment } from "@/domain/billing/bill";
 import { cancelJob } from "@/domain/jobs/jobs";
 import { billedInvoicesOf, sendBackInvoice } from "@/domain/invoices/review";
 import { vendorCancelJob } from "@/domain/vendor-portal/requests";
+import { deliverInvoiceEmail } from "@/domain/invoices/email";
 import { updateSettings } from "@/domain/settings/settings";
 import { setEmailSender } from "@/lib/email/sender";
 import { createMemorySender } from "@/lib/email/types";
@@ -175,6 +176,41 @@ describe("canceling the invoices of a billed detail", () => {
     await f.run((tx) => cancelJob(f.coord, tx, b.job.id, "Event moved", { now: b.after, cancelInvoices: true }));
     expect((await b.inv(b.sent)).status).toBe("sent");
     expect((await b.inv(b.waiting)).status).toBe("returned");
+  });
+
+  test("canceling the invoices while one is being emailed waits for that email, then cancels it and tells the vendor", async () => {
+    const { db } = get();
+    const b = await billedThree();
+    await db.update(invoices).set({ emailStatus: "queued" }).where(eq(invoices.id, b.sent));
+    let reached!: () => void;
+    const sending = new Promise<void>((resolve) => (reached = resolve));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const subjects: string[] = [];
+    setEmailSender({
+      send: async (m) => {
+        subjects.push(m.subject);
+        reached();
+        await gate;
+      },
+    });
+    const delivery = deliverInvoiceEmail(b.sent, { finalAttempt: true });
+    await sending;
+    let canceled = false;
+    const cancel = db.transaction((tx) => cancelJob(f.coord, tx, b.job.id, "Event moved", { now: b.after, cancelInvoices: true })).then(() => (canceled = true));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(canceled).toBe(false);
+    release();
+    await delivery;
+    await cancel;
+    setEmailSender(mail);
+    // The invoice went out whole, then the cancel sent it back and the vendor was told (not marked sent afterwards).
+    const after = await b.inv(b.sent);
+    expect(after.status).toBe("returned");
+    expect(after.emailStatus).not.toBe("sent");
+    await drain();
+    expect(mail.sent.filter((m) => m.to.includes("ap@vendor.example")).map((m) => m.subject)).toEqual([expect.stringMatching(/is canceled$/)]);
+    expect(subjects).toHaveLength(1);
   });
 
   test("only coordinators and admins can cancel invoices with the detail", async () => {

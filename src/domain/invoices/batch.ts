@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
 import { recordSent } from "./record-sent";
-import { withTx, type Tx } from "@/db/client";
+import { allowLongTransaction, withTx, type Tx } from "@/db/client";
 import { assignments, invoiceBatches, invoiceEvents, invoices, jobs, users, vendors } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { recordAudit } from "@/domain/audit/audit";
@@ -627,18 +627,24 @@ const SUMMARY_DELIVERY = "The email provider did not accept the invoices after r
  */
 export async function deliverInvoiceBatchEmail(batchId: string, o: { finalAttempt: boolean; storage?: Storage }): Promise<void> {
   try {
-    const skip = await withTx(async (tx) => {
+    const outcome = await withTx(async (tx) => {
+      // The batch's invoices are held (FOR SHARE) through the send: canceling or sending one back waits for this
+      // email, so the message never carries an invoice already returned. The hold may outlast the idle limit.
+      await allowLongTransaction(tx);
       const [b] = await tx.select({ s: invoiceBatches.emailStatus }).from(invoiceBatches).where(eq(invoiceBatches.id, batchId));
       // Only a queued batch is sent: a sent, failed (requeued) or skipped one is finished.
-      return b?.s !== "queued";
+      if (b?.s !== "queued") return "skip";
+      await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.batchId, batchId)).orderBy(asc(invoices.id)).for("share");
+      const msg = await buildBatchMessage(tx, batchId, o.storage);
+      if (!msg) return "empty";
+      await getEmailSender().send(msg);
+      return "sent";
     });
-    if (skip) return;
-    const msg = await withTx((tx) => buildBatchMessage(tx, batchId, o.storage));
-    if (!msg) {
+    if (outcome === "skip") return;
+    if (outcome === "empty") {
       await markBatchSkipped(batchId);
       return;
     }
-    await getEmailSender().send(msg);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     if (err instanceof DomainError) {

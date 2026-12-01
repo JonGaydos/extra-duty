@@ -1,6 +1,6 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { recordSent } from "./record-sent";
-import { withTx, type Tx } from "@/db/client";
+import { allowLongTransaction, withTx, type Tx } from "@/db/client";
 import { invoices, notifications, users, vendors } from "@/db/schema";
 import { coordinatorAudience } from "@/domain/notifications/audiences";
 import { emit } from "@/domain/notifications/notify";
@@ -177,7 +177,13 @@ const SUMMARY_DELIVERY =
 
 async function markSent(invoiceId: string): Promise<void> {
   await withTx(async (tx) => {
-    await tx.update(invoices).set({ emailStatus: "sent" }).where(eq(invoices.id, invoiceId));
+    // One sent back right after this email (canceled with its detail) stays returned: its next bill is a new email.
+    const [done] = await tx
+      .update(invoices)
+      .set({ emailStatus: "sent" })
+      .where(and(eq(invoices.id, invoiceId), ne(invoices.status, "returned")))
+      .returning({ id: invoices.id });
+    if (!done) return;
     await recordAudit(tx, {
       actor: "system",
       action: "invoice.email_sent",
@@ -198,16 +204,19 @@ async function markSent(invoiceId: string): Promise<void> {
  */
 export async function deliverInvoiceEmail(invoiceId: string, o: { finalAttempt: boolean; storage?: Storage; to?: string[]; noW9?: boolean; w9ReadBy?: string }): Promise<void> {
   try {
-    const skip = await withTx(async (tx) => {
-      const [inv] = await tx.select({ s: invoices.emailStatus, status: invoices.status }).from(invoices).where(eq(invoices.id, invoiceId));
+    const sent = await withTx(async (tx) => {
+      // The invoice row is held (FOR SHARE) through the send: canceling or sending it back waits for this email, so
+      // a returned invoice is never emailed. The hold may outlast the 2-minute idle limit while the provider answers.
+      await allowLongTransaction(tx);
+      const [inv] = await tx.select({ s: invoices.emailStatus, status: invoices.status }).from(invoices).where(eq(invoices.id, invoiceId)).for("share");
       // A queued job for an invoice sent back in the meantime must not email it. A resend (`to`) goes even though
       // the invoice was sent before.
-      return !inv || (inv.s === "sent" && !o.to) || inv.status === "returned";
+      if (!inv || (inv.s === "sent" && !o.to) || inv.status === "returned") return false;
+      const built = await buildInvoiceMessage(tx, invoiceId, o.storage, { noW9: o.noW9, w9ReadBy: o.w9ReadBy });
+      await getEmailSender().send(o.to ? { ...built, to: o.to } : built);
+      return true;
     });
-    if (skip) return;
-    const built = await withTx((tx) => buildInvoiceMessage(tx, invoiceId, o.storage, { noW9: o.noW9, w9ReadBy: o.w9ReadBy }));
-    const msg = o.to ? { ...built, to: o.to } : built;
-    await getEmailSender().send(msg);
+    if (!sent) return;
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     if (err instanceof DomainError) {
