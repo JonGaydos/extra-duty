@@ -3,13 +3,16 @@
 import { useState } from "react";
 import { Button } from "../components/Button";
 import { Icon } from "../icons";
+import { markSignOutPending, postSignOut } from "./pending-sign-out";
 import { dropPushHere, type PushActions } from "./push-device";
 
 const FAILED = "Could not sign you out. Check your connection and try again.";
 
 /**
- * Signs out on this device. Push goes off here first (when `push` is given), so a shared or handed-back device stops
- * showing the person's alerts; a failed clean-up never stops the sign-out. `compact` is the header's small button.
+ * Signs out on this device. Push goes off here first, so a shared or handed-back device stops showing the person's
+ * alerts; the server is told only when `push` is given (live mode), and a failed clean-up never stops the sign-out.
+ * A sign-out that cannot reach the server is finished when the device is back online (PendingSignOut). `compact` is
+ * the header's small button.
  */
 export function SignOutButton({ compact = false, push }: Readonly<{ compact?: boolean; push?: PushActions }>) {
   const [busy, setBusy] = useState(false);
@@ -18,17 +21,14 @@ export function SignOutButton({ compact = false, push }: Readonly<{ compact?: bo
   async function signOut() {
     setBusy(true);
     setFailed(false);
-    if (push) await dropPushHere(push);
-    const res = await fetch("/api/auth/sign-out", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: "{}",
-    }).catch(() => null);
-    if (res?.ok) {
+    await dropPushHere(push);
+    if ((await postSignOut()) === "done") {
       window.location.assign("/sign-in");
       return;
     }
-    // The session may still be live: stay here and say so rather than pretend.
+    // The device covers the app and finishes the sign-out once it is back online.
+    if (markSignOutPending()) return;
+    // This browser cannot remember it: the session may still be live, so stay here and say so.
     setBusy(false);
     setFailed(true);
   }

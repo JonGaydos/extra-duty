@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { PendingSignOut } from "@/ui/shell/PendingSignOut";
+import { PENDING_SIGN_OUT_SCRIPT } from "@/ui/shell/pending-sign-out";
 import { ServiceWorker } from "@/ui/shell/ServiceWorker";
 import { LAYOUT_COOKIE, parseLayout, viewportFor } from "@/ui/layout-mode";
 import { THEME_COOKIE, parseTheme, themeColorFor } from "@/ui/theme";
@@ -46,10 +48,14 @@ export async function generateViewport(): Promise<Viewport> {
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   // The override is rendered by the server, so the first paint is already in the right theme.
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+  // The page's script nonce (src/proxy.ts), for the inline check of a pending sign-out before the page paints.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="en" className={inter.variable} data-theme={theme ?? undefined} suppressHydrationWarning>
       <body>
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: PENDING_SIGN_OUT_SCRIPT }} />
         {children}
+        <PendingSignOut />
         <ServiceWorker />
       </body>
     </html>

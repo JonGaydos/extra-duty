@@ -27,6 +27,12 @@ describe("push off before signing out", () => {
     expect(sub.unsubscribe).toHaveBeenCalled();
   });
 
+  test("in training (no actions) only the browser subscription goes; the server is not asked as the demo user", async () => {
+    const sub = fakeBrowser();
+    await expect(dropPushHere()).resolves.toBeUndefined();
+    expect(sub.unsubscribe).toHaveBeenCalled();
+  });
+
   test("a browser without push has nothing to clean up", async () => {
     vi.stubGlobal("navigator", { userAgent: "test" });
     const unsubscribe = vi.fn();

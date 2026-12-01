@@ -250,16 +250,18 @@ test.describe("signing out", () => {
     await expect(page).toHaveURL(/\/vendor$/);
   });
 
-  test("a failed sign-out keeps the person on Profile and says so", async ({ page, context }) => {
+  test("a sign-out the server cannot complete covers the app and finishes on the next load", async ({ page, context }) => {
     await signInAs(context, "deputy");
     await page.goto("/profile");
     await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 500, body: "{}" }));
     await page.getByRole("main").getByRole("button", { name: "Sign out", exact: true }).click();
-    await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-      "Could not sign you out. Check your connection and try again.",
-    );
-    await expect(page).toHaveURL(/\/profile$/);
-    await expect(page.getByRole("main").getByRole("button", { name: "Sign out", exact: true })).toBeEnabled();
+    await expect(page.getByText("You are signed out on this device. Signal 90 finishes signing you out when this device is back online.")).toBeVisible();
+    await expect(page.getByRole("main")).toBeHidden();
+    await page.unroute("**/api/auth/sign-out");
+    await page.reload();
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/sign-in$/);
   });
 
   test("signing out ends the session", async ({ page, context }) => {
@@ -424,8 +426,28 @@ test.describe("device controls", () => {
     await expect(other).toHaveURL(/\/sign-in$/);
     await page.goto("/home");
     await expect(page).toHaveURL(/\/home$/);
+    // With nothing left to sign out, the button stays in place, greyed out.
+    await page.goto("/profile");
+    await expect(card.getByRole("button", { name: "Sign out other devices" })).toBeDisabled();
+    await expect(card).toContainText("No other devices are signed in.");
     await here.close();
     await there.close();
+  });
+
+  test("a sign-out with no connection covers the app and finishes once the device is back online", async ({ browser }) => {
+    const context = await browser.newContext({ viewport: DESKTOP });
+    await signInAs(context, "deputy");
+    const page = await context.newPage();
+    await page.goto("/home");
+    await context.setOffline(true);
+    await topNav(page).getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByText("You are signed out on this device. Signal 90 finishes signing you out when this device is back online.")).toBeVisible();
+    await expect(topNav(page)).toBeHidden();
+    await context.setOffline(false);
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await context.close();
   });
 });
 

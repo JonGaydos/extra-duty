@@ -79,3 +79,8 @@
     }
   }
 }
+
+/* A device with a sign-out waiting to finish shows nothing of the app, only the cover (PendingSignOut). */
+html[data-signing-out] body > :not([data-shell="pending-sign-out"]) {
+  visibility: hidden;
+}

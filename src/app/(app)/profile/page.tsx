@@ -255,7 +255,7 @@ export default async function ProfilePage() {
           {pushKey ? <PushSwitch vapidKey={pushKey} actions={pushActions} known={pushEndpoints} variant="card" devices={pushEndpoints.length} /> : null}
           {training && !vendor ? <p className="m-0 text-sm text-muted">Push alerts are not sent in training.</p> : null}
           <LayoutSwitch initial={layout} />
-          <SignOutButton push={pushActions} />
+          <SignOutButton push={pushKey ? pushActions : undefined} />
         </Card>
         <Card id="signed-in-on">
           <CardTitle>Signed in on</CardTitle>

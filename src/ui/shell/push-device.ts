@@ -73,14 +73,15 @@ export async function turnPushOff(actions: PushActions): Promise<void> {
 /**
  * Before signing out: push goes off on this device, so a shared or handed-back device stops showing the person's
  * alerts. Never throws; the browser subscription goes even when the server could not be told (a dead endpoint is
- * removed at the next send).
+ * removed at the next send). Without `actions` (training, where the server would act as the demo user) only the
+ * browser subscription goes.
  */
-export async function dropPushHere(actions: PushActions): Promise<void> {
+export async function dropPushHere(actions?: PushActions): Promise<void> {
   try {
     const sub = await browserSubscription();
     if (!sub) return;
     // A slow server never holds up signing out: after 3 seconds the browser subscription goes anyway.
-    await Promise.race([actions.unsubscribe(sub.endpoint).catch(() => null), new Promise((resolve) => setTimeout(resolve, CLEANUP_WAIT_MS))]);
+    if (actions) await Promise.race([actions.unsubscribe(sub.endpoint).catch(() => null), new Promise((resolve) => setTimeout(resolve, CLEANUP_WAIT_MS))]);
     await sub.unsubscribe();
   } catch {
     // Signing out matters more than the clean-up.

@@ -18,11 +18,11 @@ You sign in with a password and, unless your agency has turned codes off for dep
 - Forgot your password: choose **Forgot password?** on the Sign in page and follow the email.
 - An account that has not signed in for a few months must reset its password first. The amber note on the Sign in page says so.
 
-> On a shared computer, leave **Trust this device for 30 days** unticked, and sign out when you are done: **Sign out** in the top bar on a computer, or under **This device** at the top of **Profile** on a phone. Signing out also turns push alerts off on that device.
+> On a shared computer, leave **Trust this device for 30 days** unticked, and sign out when you are done: **Sign out** in the top bar on a computer, or under **This device** at the top of **Profile** on a phone. Signing out also turns push alerts off on that device. With no connection, Signal 90 hides your screens at once and finishes signing you out as soon as the device is back online.
 
 ## Your other devices
 
-**Profile** lists where you are signed in under **Signed in on**: the browser and system of each, when you signed in there, and **This device** on the one you are using. If a phone is lost or you signed in somewhere you should not have stayed, choose **Sign out other devices**. Every other device is signed out and stops getting your push alerts; this one stays signed in.
+**Profile** lists where you are signed in under **Signed in on**: the browser and system of each, when you signed in there, and **This device** on the one you are using. If a phone is lost or you signed in somewhere you should not have stayed, choose **Sign out other devices**. Every other device is signed out and stops getting your push alerts, and no device stays trusted, so each one asks for a sign-in code next time; this one stays signed in. The button is greyed out when no other device is signed in.
 
 ## Phone or computer layout
 
