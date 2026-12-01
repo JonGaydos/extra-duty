@@ -155,7 +155,8 @@ Back up every night and keep copies off this machine. A backup has two parts, ke
 
 **Once: the backup key.** The backups are encrypted with [age](https://age-encryption.org). Install it from your
 system's packages (for example `sudo apt install age` or `sudo dnf install age`), or put the `age` and `age-keygen`
-programs from an age release in a folder on the `PATH`.
+programs from an age release in a folder on root's `PATH` (such as `/usr/local/bin`), since the backup runs as root
+from cron.
 Make a key pair, keep the secret key with `.env` and `app.env`, and leave only the public key on the server:
 
     sudo age-keygen -o /root/extra-duty-backup.key
@@ -333,7 +334,8 @@ with the same files; these are the usual differences.
    password manager only), keep the backups in a folder there too, and pass both to the script:
    `<project folder>/scripts/backup.sh --out <backup folder> --key <public key file>`, with `TMPDIR` set to a folder
    on disk when `/tmp` is held in memory (`env TMPDIR=<disk folder> <project folder>/scripts/backup.sh ...`). Schedule that line with the host's own task scheduler instead of the
-   crontab. Install `age` there as in section 5, in a way the host keeps across restarts. In the restore steps
+   crontab. Install `age` there as in section 5, in a way the host keeps across restarts, in a folder on the `PATH` that `sudo` and
+   the scheduler use (or add that folder to `PATH` in the scheduled line). In the restore steps
    (section 7) use the project folder and that key path.
 5. **Update.** As in section 6, from the project folder:
 
