@@ -6,8 +6,16 @@ import * as schema from "./schema";
 /** How long a new connection may take before the attempt fails (a down database answers fast instead of hanging). */
 const CONNECT_TIMEOUT_MS = 10_000;
 
-export function createDb(url: string) {
-  const pool = new Pool({ connectionString: url, connectionTimeoutMillis: CONNECT_TIMEOUT_MS });
+/**
+ * The app's own connections (live and training): a save waiting on a row someone else holds gives up after 10
+ * seconds, and a transaction that stops doing anything for 2 minutes is ended, which releases every hold it had
+ * (owner decision 2026-11-30). No statement limit: exports and reports may run long. Migrations, scripts and the queue
+ * use their own connections without these.
+ */
+const APP_LIMITS = { lock_timeout: 10_000, idle_in_transaction_session_timeout: 120_000 } as const;
+
+export function createDb(url: string, opts: { appLimits?: boolean } = {}) {
+  const pool = new Pool({ connectionString: url, connectionTimeoutMillis: CONNECT_TIMEOUT_MS, ...(opts.appLimits ? APP_LIMITS : {}) });
   // An idle connection the server drops (a restart: 57P01) is re-emitted here; without a listener Node would exit.
   // The pool has already discarded that connection and opens a new one on the next query. Only the code and the
   // message are logged: the error object carries the client, connection settings and password included.
@@ -81,7 +89,7 @@ export function dbFor(mode: DataMode): Db {
   if (cur?.url === url && !cur.db.$client.ended) return cur.db;
   // A replaced pool (its URL changed) is closed, so it holds no idle connections.
   if (cur && !cur.db.$client.ended) cur.db.$client.end().catch(() => {});
-  const next = { url, db: createDb(url) };
+  const next = { url, db: createDb(url, { appLimits: true }) };
   state.dbs[mode] = next;
   return next.db;
 }

@@ -646,22 +646,28 @@ export async function updateJob(actor: Actor, tx: Tx, id: string, patch: Partial
   return updateJobUnchecked(actor, tx, id, patch, scope, opts);
 }
 
-/** The detail and, for `series`, every later open detail of its series; times cannot change that way. */
-async function editTargets(tx: Tx, first: Job, patch: Partial<JobInput>, scope: "one" | "series"): Promise<Job[]> {
+/**
+ * The detail and, for `series`, every later open detail of its series; times cannot change that way. With `lock` each
+ * row is read under its row lock, so an edit decides from the detail as a concurrent cancel or sign-up left it.
+ */
+async function editTargets(tx: Tx, first: Job, patch: Partial<JobInput>, scope: "one" | "series", lock = false): Promise<Job[]> {
   if (scope !== "series" || !first.seriesId) return [first];
   if (patch.startAt !== undefined || patch.endAt !== undefined || patch.flex !== undefined) {
     throw new ValidationError("Change times one detail at a time.");
   }
-  return await tx
+  const q = tx
     .select()
     .from(jobs)
     .where(and(eq(jobs.seriesId, first.seriesId), gte(jobs.startAt, first.startAt), notInArray(jobs.state, ["canceled", "declined"])))
     .orderBy(asc(jobs.startAt), asc(jobs.id));
+  return lock ? await q.for("update") : await q;
 }
 
 /** updateJob without the policy check, for services that have authorized the actor themselves (vendor portal). */
 export async function updateJobUnchecked(actor: Actor, tx: Tx, id: string, patch: Partial<JobInput>, scope: "one" | "series", opts: { alertContent?: boolean } = {}): Promise<Job[]> {
-  const targets = await editTargets(tx, await getRow(tx, id), patch, scope);
+  // Every edit holds the detail (lockJob), not only a position change: an edit and a cancel landing together then
+  // run one after the other, and the edit sees the cancel.
+  const targets = await editTargets(tx, await lockJob(tx, id), patch, scope, true);
   const settings = await getSettings(tx);
   const positions = patch.positions ? await normalizePositions(tx, patch.positions, settings) : null;
   const out: Job[] = [];

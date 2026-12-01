@@ -2,6 +2,7 @@ import type { Tx } from "@/db/client";
 import type { Actor } from "@/domain/actor";
 import { DomainError, RuleViolation, UnauthenticatedError } from "@/domain/errors";
 import { requestContext, runInRequest, withTx } from "@/ui/shell/request";
+import { isLockTimeout, LOCK_BUSY_MESSAGE } from "@/lib/db-errors";
 
 /** What a server action tells the screen: done (with an optional message or value) or why not. */
 export type ActionResult =
@@ -30,6 +31,8 @@ export async function actOutsideTx(fn: (actor: Actor) => Promise<ActionResult | 
       return { ok: false, error: failing.map((c) => c.message).join(". ") || e.message, checks: failing.map((c) => ({ check: c.check, message: c.message })), ...(e.fields ? { fields: e.fields } : {}) };
     }
     if (e instanceof DomainError) return { ok: false, error: e.message };
+    // The database gave up waiting for a row someone else is saving (lock_timeout): the person tries again.
+    if (isLockTimeout(e)) return { ok: false, error: LOCK_BUSY_MESSAGE };
     throw e;
   }
 }
