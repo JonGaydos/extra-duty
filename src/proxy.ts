@@ -18,12 +18,13 @@ export function proxy(request: NextRequest): NextResponse {
 
 /**
  * Pages only: API routes (the W-9 file keeps its own policy from next.config.mjs and its route), Next's static files,
- * any path with a file extension (icons, the service worker, help images) and prefetches carry no page.
+ * static files by their extension (icons, the service worker, help images, the manifest) and prefetches carry no
+ * page. Only those extensions: a page address may hold a dot too, such as an email message key (job.reminder).
  */
 export const config = {
   matcher: [
     {
-      source: "/((?!api/|_next/static|_next/image|.*\\.[^/]+$).*)",
+      source: "/((?!api/|_next/static|_next/image|.*[.](?:js|mjs|css|map|png|jpe?g|gif|svg|webp|avif|ico|webmanifest|json|txt|xml|woff2?)$).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

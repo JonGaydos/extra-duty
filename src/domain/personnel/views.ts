@@ -17,7 +17,6 @@ import {
   paymentIssues,
   paymentMethods,
   positionTypes,
-  pushSubscriptions,
   seasons,
   users,
   vendorLocations,
@@ -708,7 +707,6 @@ export type AlertSettings = {
   types: PersonalAlertType[];
   prefs: Record<string, { email: boolean; push: boolean }>;
   quietHours: { enabled: boolean; start: string; end: string };
-  pushDevices: number;
   /** Channels the agency turned off for the person's group, per type (true = off). Types with nothing off are absent. */
   agencyOff: Partial<Record<NotificationType, { email: boolean; push: boolean }>>;
 };
@@ -718,12 +716,10 @@ export async function alertSettings(actor: Actor, tx: Tx): Promise<AlertSettings
   assertCan(actor, "profile.updateOwn", { ownerUserId: actor.userId });
   const rows = await tx.select().from(notificationPrefs).where(eq(notificationPrefs.userId, actor.userId));
   const [q] = await tx.select().from(quietHours).where(eq(quietHours.userId, actor.userId));
-  const devices = await tx.select({ id: pushSubscriptions.id }).from(pushSubscriptions).where(eq(pushSubscriptions.userId, actor.userId));
   return {
     types: personalAlertTypes(actor),
     prefs: Object.fromEntries(rows.map((r) => [r.type, { email: r.email, push: r.push }])),
     quietHours: { enabled: q?.enabled ?? false, start: q?.startTime ?? "22:00", end: q?.endTime ?? "07:00" },
-    pushDevices: devices.length,
     agencyOff: await agencyTurnedOff(tx, actor.role),
   };
 }

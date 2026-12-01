@@ -499,7 +499,17 @@ export const DATASETS: Record<DatasetName, Dataset> = {
           .innerJoin(jobTypes, eq(jobTypes.id, jobs.typeId))
           .leftJoin(vendorLocations, eq(vendorLocations.id, jobs.locationId))
           .innerJoin(users, eq(users.id, jobChangeRequests.requestedBy))
-          .where(and(gte(jobChangeRequests.createdAt, spec.from), lte(jobChangeRequests.createdAt, spec.to), list(jobChangeRequests.requestedBy, spec.filters.userIds), ...jobFilters(spec), changeStatuses.length > 0 ? inArray(jobChangeRequests.status, changeStatuses) : undefined))
+          .where(
+            and(
+              gte(jobChangeRequests.createdAt, spec.from),
+              lte(jobChangeRequests.createdAt, spec.to),
+              // A deputy's cancel request is not a vendor change.
+              sql`not jsonb_exists(${jobChangeRequests.patch}, 'cancel')`,
+              list(jobChangeRequests.requestedBy, spec.filters.userIds),
+              ...jobFilters(spec),
+              changeStatuses.length > 0 ? inArray(jobChangeRequests.status, changeStatuses) : undefined,
+            ),
+          )
           .orderBy(asc(jobChangeRequests.createdAt), asc(jobChangeRequests.id))
           .limit(MAX_ROWS + 1);
         for (const { req, job, userName, vendorName, typeName, locationName } of rows) {

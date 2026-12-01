@@ -141,6 +141,29 @@ function SummaryCard({ releaseText, summary, n, overrides, chosen, busy }: Reado
   );
 }
 
+type PlanHint = { year: number; title: string; versionId: string; filename: string };
+
+/** Last time's agreed ops plan, looked up once a plan is required and the vendor, title and first date are set. */
+function useSuggestedPlan(d: Pick<DetailWire, "opsPlanRequired" | "vendorId" | "title">, chosen: string[]): PlanHint | null {
+  const [plan, setPlan] = useState<PlanHint | null>(null);
+  const wanted = Boolean(d.opsPlanRequired && d.vendorId && d.title.trim() && chosen[0]);
+  // A plan found earlier goes as soon as one is no longer wanted.
+  if (!wanted && plan) setPlan(null);
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    const t = setTimeout(async () => {
+      const r = await suggestPlanAction({ vendorId: d.vendorId, title: d.title, date: chosen[0] }).catch(() => null);
+      if (live) setPlan(r?.ok && r.value ? JSON.parse(r.value) : null);
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [wanted, d.vendorId, d.title, chosen]);
+  return plan;
+}
+
 /**
  * New detail: vendor and place, when (times plus the Dates step and a preview of every date), positions, pay,
  * officer safety, ops plan and release. One save creates every date as a single series, or nothing.
@@ -155,7 +178,6 @@ export function DetailForm({ coordinator = false, options, initial, today, fromJ
   const [overrides, setOverrides] = useState<Record<string, Override>>({});
   const [dateErrors, setDateErrors] = useState<Record<string, string>>({});
   const [copyAttachments, setCopyAttachments] = useState(true);
-  const [plan, setPlan] = useState<{ year: number; title: string; versionId: string; filename: string } | null>(null);
   const { run, busy } = useCoordAction();
   const set = <K extends keyof DetailWire>(k: K, v: DetailWire[K]) => setD((x) => ({ ...x, [k]: v }));
 
@@ -164,21 +186,7 @@ export function DetailForm({ coordinator = false, options, initial, today, fromJ
   const locations = options.locations.filter((l) => l.vendorId === d.vendorId);
   const contacts = options.contacts.filter((c) => c.vendorId === d.vendorId);
 
-  useEffect(() => {
-    if (!d.opsPlanRequired || !d.vendorId || !d.title.trim() || !chosen[0]) {
-      setPlan(null);
-      return;
-    }
-    let live = true;
-    const t = setTimeout(async () => {
-      const r = await suggestPlanAction({ vendorId: d.vendorId, title: d.title, date: chosen[0] }).catch(() => null);
-      if (live) setPlan(r?.ok && r.value ? JSON.parse(r.value) : null);
-    }, 400);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [d.opsPlanRequired, d.vendorId, d.title, chosen]);
+  const plan = useSuggestedPlan(d, chosen);
 
   const rateCents = typedRate(d.rate, vendor?.defaultRateCents ?? options.agencyDefaultRateCents);
   const minutes = spanMinutes(d.startTime, d.endTime);

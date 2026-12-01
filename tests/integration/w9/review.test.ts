@@ -36,6 +36,7 @@ describe("W-9 review", () => {
         await local.put(k, b, c);
       },
       get: (k) => local.get(k),
+      remove: (k) => local.remove(k),
     };
     deputy = (await makeUser(db, "personnel", "rev-deputy@example.test", {}, { w9: false })).actor;
     other = (await makeUser(db, "personnel", "rev-other@example.test", {}, { w9: false })).actor;

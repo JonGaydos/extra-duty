@@ -4,7 +4,7 @@ import { forbidden } from "next/navigation";
 import type { Actor } from "@/domain/actor";
 import { requestContext, runInRequest, withTx } from "@/ui/shell/request";
 import { createApiKey, revokeApiKey, type ApiKeyScope } from "@/domain/api-keys/api-keys";
-import { DomainError, ValidationError } from "@/domain/errors";
+import { shownMessage, ValidationError } from "@/domain/errors";
 import { agencyDateOnly } from "@/domain/time/agency-time";
 import type { ActionResult } from "../../_personnel/result";
 
@@ -17,7 +17,9 @@ async function adminAct(fn: (actor: Actor) => Promise<ActionResult>): Promise<Ac
   try {
     return await runInRequest(ctx, () => fn(ctx.actor));
   } catch (e) {
-    if (e instanceof DomainError) return { ok: false, error: e.message };
+    // A domain error's message, or the busy message for a row someone else is saving.
+    const shown = shownMessage(e);
+    if (shown) return { ok: false, error: shown };
     throw e;
   }
 }

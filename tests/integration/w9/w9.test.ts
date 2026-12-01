@@ -34,6 +34,7 @@ describe("files and W-9", () => {
         await local.put(k, b, c);
       },
       get: (k) => local.get(k),
+      remove: (k) => local.remove(k),
     };
     owner = (await makeUser(db, "personnel", "owner@example.test", {}, { w9: false })).actor;
     other = (await makeUser(db, "personnel", "other@example.test", {}, { w9: false })).actor;
@@ -136,6 +137,7 @@ describe("files and W-9", () => {
         await storage.put(k, b, c);
       },
       get: (k) => storage.get(k),
+      remove: (k) => storage.remove(k),
     };
     const upload = db.transaction((tx) => uploadW9(owner, tx, PDF2, "w9.pdf", slow));
     await putStarted;
@@ -150,6 +152,21 @@ describe("files and W-9", () => {
       release();
       await upload;
     }
+  });
+
+  test("a W-9 upload stores the file before it holds the person's record, so other saves to it never wait on storage", async () => {
+    const { db } = get();
+    const slow: Storage = {
+      put: async (k, b, c) => {
+        // Saving the person (sign-in, a filter, a profile edit) right now would wait if the record were held.
+        await db.transaction((tx) => tx.execute(sql`select id from users where id = ${owner.userId} for update nowait`));
+        await storage.put(k, b, c);
+      },
+      get: (k) => storage.get(k),
+      remove: (k) => storage.remove(k),
+    };
+    const row = await db.transaction((tx) => uploadW9(owner, tx, PDF2, "w9.pdf", slow));
+    expect(row).toMatchObject({ userId: owner.userId, current: true, status: "pending" });
   });
 
   test("W-9 filenames are never stored or audited; other names are capped", async () => {

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, lte, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { assignments, invoices, jobChangeRequests, jobPositions, jobTypes, jobs, paymentMethods, positionTypes, users, vendorContacts, vendorLocations, vendors } from "@/db/schema";
 import type { Actor } from "../actor";
@@ -9,7 +9,7 @@ import { CONFIDENTIAL_TITLE } from "../jobs/confidential";
 import { vendorNotConfirmed } from "../billing/payments";
 import { getSettings } from "../settings/settings";
 import type { Cents, Minutes } from "../types";
-import { VENDOR_FILLED, vendorEditAllowed, type EditDecision } from "./rules";
+import { cancelRequestReason, VENDOR_FILLED, vendorEditAllowed, type EditDecision } from "./rules";
 
 /** Read models for the vendor portal screens. Vendor users only, and only their own vendor's rows. */
 
@@ -57,6 +57,8 @@ export type VendorDetailRow = {
   filled: number;
   /** A date, time or headcount change is waiting for a coordinator. */
   pendingChange: boolean;
+  /** A cancellation a deputy who manages the vendor asked for is waiting for a coordinator. */
+  pendingCancel: boolean;
 };
 
 export function vendorStatus(job: { state: (typeof jobs.$inferSelect)["state"]; endAt: Date }, needed: number, filled: number, now: Date): VendorDetailStatus {
@@ -78,9 +80,12 @@ export async function vendorDetails(actor: Actor, tx: Tx, range: { from: Date; t
   const ids = rows.map((r) => r.job.id);
   const positions = await tx.select({ jobId: jobPositions.jobId, count: jobPositions.count }).from(jobPositions).where(inArray(jobPositions.jobId, ids));
   const people = await tx.select({ jobId: assignments.jobId }).from(assignments).where(and(inArray(assignments.jobId, ids), inArray(assignments.status, [...VENDOR_FILLED])));
-  const waiting = new Set(
-    (await tx.select({ jobId: jobChangeRequests.jobId }).from(jobChangeRequests).where(and(inArray(jobChangeRequests.jobId, ids), eq(jobChangeRequests.status, "pending")))).map((r) => r.jobId),
-  );
+  const waitingRows = await tx
+    .select({ jobId: jobChangeRequests.jobId, cancel: sql<boolean>`jsonb_exists(${jobChangeRequests.patch}, 'cancel')` })
+    .from(jobChangeRequests)
+    .where(and(inArray(jobChangeRequests.jobId, ids), eq(jobChangeRequests.status, "pending")));
+  const waiting = new Set(waitingRows.filter((r) => !r.cancel).map((r) => r.jobId));
+  const cancelWaiting = new Set(waitingRows.filter((r) => r.cancel).map((r) => r.jobId));
   return rows.map(({ job, locationName }) => {
     const needed = positions.filter((p) => p.jobId === job.id).reduce((n, p) => n + p.count, 0);
     const filled = people.filter((p) => p.jobId === job.id).length;
@@ -95,6 +100,7 @@ export async function vendorDetails(actor: Actor, tx: Tx, range: { from: Date; t
       needed,
       filled,
       pendingChange: waiting.has(job.id),
+      pendingCancel: cancelWaiting.has(job.id),
     };
   });
 }
@@ -109,7 +115,8 @@ export type VendorJobControls = {
   /** Date, time and headcount. `positionsOnly`: once someone is signed up, the setting may allow adding positions only. */
   schedule: { allowed: boolean; needsApproval: boolean; reason: string | null; positionsOnly: boolean };
   cancel: { allowed: boolean; reason: string | null; latePay: boolean; lateHours: number };
-  pendingChange: { id: string; requestedAt: Date } | null;
+  /** A change (or, from a vendor-manager deputy, a cancellation: `cancel`) waiting for the coordinators. */
+  pendingChange: { id: string; requestedAt: Date; cancel: boolean } | null;
   signedUp: number;
 };
 
@@ -147,14 +154,14 @@ export async function vendorJobControls(actor: Actor, tx: Tx, jobId: string, now
   const held = await tx.select({ id: assignments.id }).from(assignments).where(and(eq(assignments.jobId, jobId), inArray(assignments.status, [...HOLDING])));
   const signedUp = held.length;
   const [pending] = await tx
-    .select({ id: jobChangeRequests.id, requestedAt: jobChangeRequests.createdAt })
+    .select({ id: jobChangeRequests.id, requestedAt: jobChangeRequests.createdAt, patch: jobChangeRequests.patch })
     .from(jobChangeRequests)
     .where(and(eq(jobChangeRequests.jobId, jobId), eq(jobChangeRequests.status, "pending")))
     .orderBy(desc(jobChangeRequests.createdAt))
     .limit(1);
   const [v] = await tx.select({ hold: vendors.paymentHold }).from(vendors).where(eq(vendors.id, vendorId));
   const lateHours = s.lateVendorCancelHours;
-  const base = { positions, signedUp, pendingChange: pending ?? null };
+  const base = { positions, signedUp, pendingChange: pending ? { id: pending.id, requestedAt: pending.requestedAt, cancel: cancelRequestReason(pending.patch) !== null } : null };
 
   const closedReason = closedToVendor(job, v?.hold ?? false, now);
   if (closedReason) {

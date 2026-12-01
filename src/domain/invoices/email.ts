@@ -1,12 +1,14 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
-import { withTx, type Tx } from "@/db/client";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
+import { recordSent, recordW9Reads } from "./record-sent";
+import { errorForLog } from "@/lib/log-error";
+import { allowLongTransaction, withTx, type Tx } from "@/db/client";
 import { invoices, notifications, users, vendors } from "@/db/schema";
 import { coordinatorAudience } from "@/domain/notifications/audiences";
 import { emit } from "@/domain/notifications/notify";
 import { recordAudit } from "@/domain/audit/audit";
 import { DomainError, NotFoundError, ValidationError } from "@/domain/errors";
 import { getSettings } from "@/domain/settings/settings";
-import { readW9ForInvoiceEmail } from "@/domain/w9/w9";
+import { readW9ForInvoiceEmail, type W9ReadAudit } from "@/domain/w9/w9";
 import { queueInvoiceJob } from "@/jobs/boss";
 import { emailConfigProblem, REPLY_TO_PROBLEM, settingsProblemMessage, type SettingsProblem } from "@/lib/email/provider";
 import { outboxActive } from "@/lib/email/outbox";
@@ -14,7 +16,6 @@ import { getEmailSender } from "@/lib/email/sender";
 import { invoiceEmailValues } from "@/lib/email/templates/invoice";
 import { buildEmail } from "@/domain/email-messages/store";
 import type { OutgoingEmail } from "@/lib/email/types";
-import { errorForLog } from "@/lib/log-error";
 import { formatMoney, renderInvoicePdf } from "@/lib/pdf/invoice-pdf";
 import type { Storage } from "@/lib/storage";
 import { buildInvoicePdfData, formatInvoiceNumber } from "./invoices";
@@ -116,7 +117,8 @@ export async function assertInvoiceEmailReady(tx: Tx, row: { vendorName: string;
  * none to attach (not approved, or not signed this year for a vendor that needs it) the invoice goes without one.
  * Exported for tests.
  */
-export async function buildInvoiceMessage(tx: Tx, invoiceId: string, storage?: Storage, opts: { noW9?: boolean; w9ReadBy?: string } = {}): Promise<OutgoingEmail> {
+/** `reads` collects the W-9 read audit entries, for a send to write again if its transaction cannot commit. */
+export async function buildInvoiceMessage(tx: Tx, invoiceId: string, storage?: Storage, opts: { noW9?: boolean; w9ReadBy?: string; reads?: W9ReadAudit[] } = {}): Promise<OutgoingEmail> {
   const [inv] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId));
   if (!inv) throw new NotFoundError("Invoice not found.");
   const settings = await getSettings(tx);
@@ -129,7 +131,7 @@ export async function buildInvoiceMessage(tx: Tx, invoiceId: string, storage?: S
   const attachments: NonNullable<OutgoingEmail["attachments"]> = [
     { filename: `${data.number}.pdf`, content: pdf, contentType: "application/pdf" },
   ];
-  const w9 = inv.attachW9 && !opts.noW9 ? await readW9ForInvoiceEmail(tx, invoiceId, storage, opts.w9ReadBy ?? inv.w9RequestedBy ?? undefined) : null;
+  const w9 = inv.attachW9 && !opts.noW9 ? await readW9ForInvoiceEmail(tx, invoiceId, storage, opts.w9ReadBy ?? inv.w9RequestedBy ?? undefined, undefined, opts.reads) : null;
   if (w9) attachments.push({ filename: `W-9 ${data.payee.name}.pdf`, content: w9.body, contentType: "application/pdf" });
   const withW9 = w9 !== null;
   const { key, values } = invoiceEmailValues({
@@ -177,7 +179,13 @@ const SUMMARY_DELIVERY =
 
 async function markSent(invoiceId: string): Promise<void> {
   await withTx(async (tx) => {
-    await tx.update(invoices).set({ emailStatus: "sent" }).where(eq(invoices.id, invoiceId));
+    // One sent back right after this email (canceled with its detail) stays returned: its next bill is a new email.
+    const [done] = await tx
+      .update(invoices)
+      .set({ emailStatus: "sent" })
+      .where(and(eq(invoices.id, invoiceId), ne(invoices.status, "returned")))
+      .returning({ id: invoices.id });
+    if (!done) return;
     await recordAudit(tx, {
       actor: "system",
       action: "invoice.email_sent",
@@ -197,33 +205,59 @@ async function markSent(invoiceId: string): Promise<void> {
  * cannot repeat it.
  */
 export async function deliverInvoiceEmail(invoiceId: string, o: { finalAttempt: boolean; storage?: Storage; to?: string[]; noW9?: boolean; w9ReadBy?: string }): Promise<void> {
+  // Set once the provider accepted the email: a failure after that (the hold's transaction not closing) is not a
+  // failed send, and must not make the queue send it again.
+  let delivered = false;
+  const reads: W9ReadAudit[] = [];
   try {
-    const skip = await withTx(async (tx) => {
-      const [inv] = await tx.select({ s: invoices.emailStatus, status: invoices.status }).from(invoices).where(eq(invoices.id, invoiceId));
+    const sent = await withTx(async (tx) => {
+      // The invoice row is held (FOR SHARE) through the send: canceling or sending it back waits for this email, so
+      // a returned invoice is never emailed. The hold may outlast the 2-minute idle limit while the provider answers.
+      await allowLongTransaction(tx);
+      const [inv] = await tx.select({ s: invoices.emailStatus, status: invoices.status }).from(invoices).where(eq(invoices.id, invoiceId)).for("share");
       // A queued job for an invoice sent back in the meantime must not email it. A resend (`to`) goes even though
       // the invoice was sent before.
-      return !inv || (inv.s === "sent" && !o.to) || inv.status === "returned";
+      if (!inv || (inv.s === "sent" && !o.to) || inv.status === "returned") return false;
+      const built = await buildInvoiceMessage(tx, invoiceId, o.storage, { noW9: o.noW9, w9ReadBy: o.w9ReadBy, reads });
+      await recordW9Reads(reads);
+      await getEmailSender().send(o.to ? { ...built, to: o.to } : built);
+      delivered = true;
+      return true;
     });
-    if (skip) return;
-    const built = await withTx((tx) => buildInvoiceMessage(tx, invoiceId, o.storage, { noW9: o.noW9, w9ReadBy: o.w9ReadBy }));
-    const msg = o.to ? { ...built, to: o.to } : built;
-    await getEmailSender().send(msg);
+    if (!sent) return;
   } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    if (err instanceof DomainError) {
-      await markFailed(invoiceId, reason, `The invoice could not be emailed. ${reason}`);
+    if (!delivered) {
+      // Never reached the vendor: failed (or retried), and never recorded as sent.
+      await failDelivery(invoiceId, o.finalAttempt, err);
       return;
     }
-    if (o.finalAttempt) await markFailed(invoiceId, reason, SUMMARY_DELIVERY);
-    throw err;
+    console.error(`Invoice ${invoiceId} was emailed; closing its hold failed afterwards:`, errorForLog(err));
   }
-  // Sequential: each attempt runs only after the previous one failed.
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      await markSent(invoiceId);
-      return;
-    } catch (err) {
-      console.error(`Invoice ${invoiceId} was emailed but marking it sent failed (attempt ${attempt}):`, errorForLog(err));
-    }
+  await recordSent(`Invoice ${invoiceId}`, () => markSent(invoiceId), () => alertNotMarked(invoiceId));
+}
+
+/** A send that did not reach the vendor: a DomainError fails at once; anything else retries until the final attempt. */
+async function failDelivery(invoiceId: string, finalAttempt: boolean, err: unknown): Promise<void> {
+  const reason = err instanceof Error ? err.message : String(err);
+  if (err instanceof DomainError) {
+    await markFailed(invoiceId, reason, `The invoice could not be emailed. ${reason}`);
+    return;
   }
+  if (finalAttempt) await markFailed(invoiceId, reason, SUMMARY_DELIVERY);
+  throw err;
+}
+
+/** The invoice went to the vendor but could not be recorded: coordinators are told not to send it again. */
+async function alertNotMarked(invoiceId: string): Promise<void> {
+  await withTx(async (tx) => {
+    const [inv] = await tx.select({ number: invoices.number }).from(invoices).where(eq(invoices.id, invoiceId));
+    const { invoiceNumberPrefix } = await getSettings(tx);
+    await emit(tx, {
+      recipients: await coordinatorAudience(tx),
+      type: "invoice.email_failed",
+      title: `Invoice ${inv ? formatInvoiceNumber(invoiceNumberPrefix, inv.number) : ""} was emailed but is not marked sent`,
+      body: "The vendor got the email, but it could not be recorded, so the invoice still shows as being sent. Do not send it again.",
+      link: await invoiceHrefById(tx, invoiceId),
+    });
+  });
 }

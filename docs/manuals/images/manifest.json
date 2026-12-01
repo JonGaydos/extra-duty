@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-11-30",
+  "capturedAt": "2026-12-01",
   "source": "staging",
   "shots": [
     {
@@ -87,7 +87,7 @@
       "file": "coordinator-admin/02-creating-details-7-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/jobs/186",
+      "path": "/jobs/182",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -132,7 +132,7 @@
       "file": "coordinator-admin/05-address-field-1-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/coordinate/vendors/01a228c9-9585-7026-8d20-7b4b107ee0ff",
+      "path": "/coordinate/vendors/01a232c2-d010-7de4-aec6-3ba8bbae447e",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -141,7 +141,7 @@
       "file": "coordinator-admin/06-site-contacts-1-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/coordinate/vendors/01a2244c-28e4-769c-8210-4cbc4c90c2e4",
+      "path": "/coordinate/vendors/01a232c2-d010-7de4-aec6-3ba8bbae447e",
       "size": "desktop",
       "width": 808,
       "height": 241
@@ -159,16 +159,16 @@
       "file": "coordinator-admin/07-attach-contract-1-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/jobs/186",
+      "path": "/jobs/182",
       "size": "desktop",
       "width": 782,
-      "height": 269
+      "height": 270
     },
     {
       "file": "coordinator-admin/08-quick-and-bulk-edit-1-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/jobs/186",
+      "path": "/jobs/182",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -186,7 +186,7 @@
       "file": "coordinator-admin/08-quick-and-bulk-edit-3-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/jobs/186",
+      "path": "/jobs/182",
       "size": "desktop",
       "width": 1192,
       "height": 910
@@ -195,7 +195,7 @@
       "file": "coordinator-admin/10-hold-and-release-1-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/jobs/191",
+      "path": "/jobs/188",
       "size": "desktop",
       "width": 340,
       "height": 486
@@ -213,7 +213,7 @@
       "file": "coordinator-admin/11-canceling-and-reactivating-2-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/jobs/204",
+      "path": "/jobs/190",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -222,7 +222,7 @@
       "file": "coordinator-admin/11-canceling-and-reactivating-3-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/jobs/219",
+      "path": "/jobs/204",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -240,7 +240,7 @@
       "file": "coordinator-admin/12-vendor-requests-2-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/jobs/192",
+      "path": "/jobs/189",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -249,10 +249,10 @@
       "file": "coordinator-admin/13-assigning-and-removing-1-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/jobs/194",
+      "path": "/jobs/182",
       "size": "desktop",
       "width": 828,
-      "height": 288
+      "height": 355
     },
     {
       "file": "coordinator-admin/14-sign-up-history-1-desktop.webp",
@@ -267,7 +267,7 @@
       "file": "coordinator-admin/15-no-shows-and-suspensions-1-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/jobs/180",
+      "path": "/jobs/179",
       "size": "desktop",
       "width": 828,
       "height": 288
@@ -276,7 +276,7 @@
       "file": "coordinator-admin/15-no-shows-and-suspensions-2-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/admin/users/01a22a17-c3a1-7158-9031-7065967ea726",
+      "path": "/admin/users/01a232c2-d00f-701e-9a65-75fd183e4f62",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -294,7 +294,7 @@
       "file": "coordinator-admin/16-vendors-and-payment-holds-2-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/coordinate/vendors/01a22a17-c3a2-7bb2-9e69-e6a6e0a92d1a",
+      "path": "/coordinate/vendors/01a232c2-d010-7de4-aec6-3ba8bbae447e",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -303,7 +303,7 @@
       "file": "coordinator-admin/17-locations-and-pins-1-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/coordinate/vendors/01a2244c-28e4-769c-8210-4cbc4c90c2e4",
+      "path": "/coordinate/vendors/01a232c2-d010-7de4-aec6-3ba8bbae447e",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -321,7 +321,7 @@
       "file": "coordinator-admin/18-invoice-review-2-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/invoices/ED-000203",
+      "path": "/invoices/ED-000202",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -348,7 +348,7 @@
       "file": "coordinator-admin/19-sending-invoices-2-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/coordinate/vendors/01a2244c-28e4-769c-8210-4cbc4c90c2e4",
+      "path": "/coordinate/vendors/01a232c2-d010-7de4-aec6-3ba8bbae447e",
       "size": "desktop",
       "width": 1192,
       "height": 723
@@ -420,7 +420,7 @@
       "file": "coordinator-admin/24-users-and-ranks-3-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/admin/users/01a22a17-c3a0-7b80-a3c2-f490fe7168b7",
+      "path": "/admin/users/01a232c2-d00f-701e-9a65-75e365a34503",
       "size": "desktop",
       "width": 511,
       "height": 1009
@@ -585,13 +585,13 @@
       "path": "/coordinate",
       "size": "desktop",
       "width": 1192,
-      "height": 176
+      "height": 177
     },
     {
       "file": "coordinator-admin/32-w9-review-and-requests-2-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/admin/users/01a2244c-28e3-79a6-8502-6fc4ea85d803",
+      "path": "/admin/users/01a232c2-d00f-701e-9a65-75e5a31a2fec",
       "size": "desktop",
       "width": 1192,
       "height": 1103
@@ -627,7 +627,7 @@
       "file": "coordinator-admin/33-messages-3-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/messages/0494dad8-98bb-4e4c-9dad-99eb74268b19",
+      "path": "/messages/e95b8dc2-fb9c-40db-bee8-ac884c5b7557",
       "size": "desktop",
       "width": 800,
       "height": 323
@@ -636,7 +636,7 @@
       "file": "coordinator-admin/34-vendor-managers-1-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/admin/users/01a22a17-c3a0-7b80-a3c2-f48bad38c2b8",
+      "path": "/admin/users/01a232c2-d00f-701e-9a65-75deef2d1bc8",
       "size": "desktop",
       "width": 664,
       "height": 669
@@ -645,7 +645,7 @@
       "file": "coordinator-admin/35-confidential-details-1-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/jobs/185",
+      "path": "/jobs/193",
       "size": "desktop",
       "width": 340,
       "height": 363
@@ -654,10 +654,10 @@
       "file": "coordinator-admin/35-confidential-details-2-desktop.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/jobs/185",
+      "path": "/jobs/193",
       "size": "desktop",
       "width": 828,
-      "height": 219
+      "height": 255
     },
     {
       "file": "coordinator-admin/36-email-messages-1-desktop.webp",
@@ -699,7 +699,7 @@
       "file": "coordinator-admin/37-audit-log-2-phone.webp",
       "source": "staging",
       "role": "coordinator",
-      "path": "/admin/audit/entries/01a22a19-bda9-7275-8cbb-fba457c296ba",
+      "path": "/admin/audit/entries/01a232c6-f7eb-7f4f-b0ab-e0baec5f5978",
       "size": "phone",
       "width": 780,
       "height": 1688
@@ -792,7 +792,7 @@
       "path": "/profile",
       "size": "phone",
       "width": 700,
-      "height": 724
+      "height": 722
     },
     {
       "file": "deputy/04-mailing-address-1-desktop.webp",
@@ -900,7 +900,7 @@
       "path": "/profile",
       "size": "phone",
       "width": 700,
-      "height": 600
+      "height": 602
     },
     {
       "file": "deputy/07-finding-and-sorting-details-1-desktop.webp",
@@ -936,7 +936,7 @@
       "path": "/home",
       "size": "desktop",
       "width": 487,
-      "height": 655
+      "height": 511
     },
     {
       "file": "deputy/07-finding-and-sorting-details-3-phone.webp",
@@ -945,7 +945,7 @@
       "path": "/home",
       "size": "phone",
       "width": 700,
-      "height": 1748
+      "height": 1366
     },
     {
       "file": "deputy/08-calendar-1-desktop.webp",
@@ -972,7 +972,7 @@
       "path": "/calendar",
       "size": "desktop",
       "width": 896,
-      "height": 18
+      "height": 17
     },
     {
       "file": "deputy/08-calendar-2-phone.webp",
@@ -1041,25 +1041,25 @@
       "file": "deputy/11-signing-up-1-desktop.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/jobs/189",
+      "path": "/jobs/184",
       "size": "desktop",
       "width": 468,
-      "height": 330
+      "height": 454
     },
     {
       "file": "deputy/11-signing-up-1-phone.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/jobs/189",
+      "path": "/jobs/184",
       "size": "phone",
-      "width": 700,
-      "height": 656
+      "width": 740,
+      "height": 938
     },
     {
       "file": "deputy/11-signing-up-2-desktop.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/jobs/188",
+      "path": "/jobs/184",
       "size": "desktop",
       "width": 468,
       "height": 454
@@ -1068,7 +1068,7 @@
       "file": "deputy/11-signing-up-2-phone.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/jobs/188",
+      "path": "/jobs/184",
       "size": "phone",
       "width": 740,
       "height": 938
@@ -1077,7 +1077,7 @@
       "file": "deputy/11-signing-up-3-desktop.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/jobs/186",
+      "path": "/jobs/182",
       "size": "desktop",
       "width": 468,
       "height": 330
@@ -1086,7 +1086,7 @@
       "file": "deputy/11-signing-up-3-phone.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/jobs/186",
+      "path": "/jobs/182",
       "size": "phone",
       "width": 700,
       "height": 656
@@ -1107,13 +1107,13 @@
       "path": "/jobs/181",
       "size": "phone",
       "width": 700,
-      "height": 916
+      "height": 918
     },
     {
       "file": "deputy/13-reactivated-details-1-desktop.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/jobs/189",
+      "path": "/jobs/190",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -1122,7 +1122,7 @@
       "file": "deputy/13-reactivated-details-1-phone.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/jobs/189",
+      "path": "/jobs/190",
       "size": "phone",
       "width": 780,
       "height": 1688
@@ -1149,7 +1149,7 @@
       "file": "deputy/14-billing-a-detail-2-desktop.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/billing/bill/01a22a17-c3ab-743e-8574-62dbb4255465",
+      "path": "/billing/bill/01a232c2-d01a-740a-b13f-13948efa2897",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -1158,7 +1158,7 @@
       "file": "deputy/14-billing-a-detail-2-phone.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/billing/bill/01a22a17-c3ab-743e-8574-62dbb4255465",
+      "path": "/billing/bill/01a232c2-d01a-740a-b13f-13948efa2897",
       "size": "phone",
       "width": 780,
       "height": 1688
@@ -1167,7 +1167,7 @@
       "file": "deputy/14-billing-a-detail-3-desktop.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/billing/bill/01a22a17-c3ab-743e-8574-62dbb4255465",
+      "path": "/billing/bill/01a232c2-d01a-740a-b13f-13948efa2897",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -1176,7 +1176,7 @@
       "file": "deputy/14-billing-a-detail-3-phone.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/billing/bill/01a22a17-c3ab-743e-8574-62dbb4255465",
+      "path": "/billing/bill/01a232c2-d01a-740a-b13f-13948efa2897",
       "size": "phone",
       "width": 780,
       "height": 1688
@@ -1203,7 +1203,7 @@
       "file": "deputy/15-late-cancel-pay-1-desktop.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/invoices/ED-000195",
+      "path": "/invoices/ED-000189",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -1212,7 +1212,7 @@
       "file": "deputy/15-late-cancel-pay-1-phone.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/invoices/ED-000195",
+      "path": "/invoices/ED-000189",
       "size": "phone",
       "width": 780,
       "height": 1688
@@ -1296,7 +1296,7 @@
       "path": "/jobs/184",
       "size": "desktop",
       "width": 468,
-      "height": 390
+      "height": 484
     },
     {
       "file": "deputy/18-locks-2-phone.webp",
@@ -1304,8 +1304,8 @@
       "role": "deputy",
       "path": "/jobs/184",
       "size": "phone",
-      "width": 700,
-      "height": 776
+      "width": 740,
+      "height": 998
     },
     {
       "file": "deputy/19-earnings-and-tax-summary-1-desktop.webp",
@@ -1332,7 +1332,7 @@
       "path": "/billing/earnings",
       "size": "desktop",
       "width": 584,
-      "height": 514
+      "height": 543
     },
     {
       "file": "deputy/19-earnings-and-tax-summary-2-phone.webp",
@@ -1341,7 +1341,7 @@
       "path": "/billing/earnings",
       "size": "phone",
       "width": 700,
-      "height": 1140
+      "height": 1198
     },
     {
       "file": "deputy/19-earnings-and-tax-summary-3-desktop.webp",
@@ -1422,7 +1422,7 @@
       "path": "/profile",
       "size": "desktop",
       "width": 584,
-      "height": 1263
+      "height": 1192
     },
     {
       "file": "deputy/22-theme-1-desktop.webp",
@@ -1482,7 +1482,7 @@
       "file": "deputy/23-messages-3-phone.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/messages/fbe8b67e-e0dc-483e-a76e-6623675f5269",
+      "path": "/messages/a09b5e99-fdca-4b77-a491-0dd44a8f3f3c",
       "size": "phone",
       "width": 780,
       "height": 1688
@@ -1509,7 +1509,7 @@
       "file": "deputy/25-confidential-details-1-phone.webp",
       "source": "staging",
       "role": "deputy",
-      "path": "/jobs/183",
+      "path": "/jobs/193",
       "size": "phone",
       "width": 780,
       "height": 1688
@@ -1698,7 +1698,7 @@
       "file": "vendor/05-your-details-2-desktop.webp",
       "source": "staging",
       "role": "vendor",
-      "path": "/vendor/details/01a2244c-28f3-7de7-b2e1-5819eacefdb8",
+      "path": "/vendor/details/181",
       "size": "desktop",
       "width": 1280,
       "height": 800
@@ -1707,7 +1707,7 @@
       "file": "vendor/05-your-details-2-phone.webp",
       "source": "staging",
       "role": "vendor",
-      "path": "/vendor/details/01a2244c-28f3-7de7-b2e1-5819eacefdb8",
+      "path": "/vendor/details/181",
       "size": "phone",
       "width": 780,
       "height": 1688
@@ -1716,7 +1716,7 @@
       "file": "vendor/06-editing-and-canceling-1-desktop.webp",
       "source": "staging",
       "role": "vendor",
-      "path": "/vendor/details/01a2244c-28f3-7de7-b2e1-5819eacefdb8",
+      "path": "/vendor/details/181",
       "size": "desktop",
       "width": 468,
       "height": 268
@@ -1725,7 +1725,7 @@
       "file": "vendor/06-editing-and-canceling-1-phone.webp",
       "source": "staging",
       "role": "vendor",
-      "path": "/vendor/details/01a2244c-28f3-7de7-b2e1-5819eacefdb8",
+      "path": "/vendor/details/181",
       "size": "phone",
       "width": 700,
       "height": 510
@@ -1734,7 +1734,7 @@
       "file": "vendor/06-editing-and-canceling-2-desktop.webp",
       "source": "staging",
       "role": "vendor",
-      "path": "/vendor/details/01a2244c-28f5-729f-bf5b-3677dbb6dac7",
+      "path": "/vendor/details/201",
       "size": "desktop",
       "width": 468,
       "height": 597
@@ -1743,7 +1743,7 @@
       "file": "vendor/06-editing-and-canceling-2-phone.webp",
       "source": "staging",
       "role": "vendor",
-      "path": "/vendor/details/01a2244c-28f5-729f-bf5b-3677dbb6dac7",
+      "path": "/vendor/details/201",
       "size": "phone",
       "width": 700,
       "height": 1526

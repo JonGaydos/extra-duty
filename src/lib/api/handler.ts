@@ -8,6 +8,7 @@ import { DomainError, ForbiddenError, NotFoundError, RuleViolation, Unauthentica
 import { sessions } from "@/db/schema";
 import { and, eq, gt } from "drizzle-orm";
 import type { RouteDef } from "./registry";
+import { LOCK_BUSY_MESSAGE, pgCode } from "@/lib/db-errors";
 
 export type { TxRunner } from "@/db/client";
 
@@ -74,15 +75,6 @@ const STATUS: Record<string, number> = {
   too_large: 413,
 };
 
-/** The Postgres error code behind a query error, if any (Drizzle wraps the driver's error in `cause`). */
-function pgCode(e: unknown): string | null {
-  for (let cur = e, i = 0; cur && i < 4; cur = (cur as { cause?: unknown }).cause, i++) {
-    const code = (cur as { code?: unknown }).code;
-    if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)) return code;
-  }
-  return null;
-}
-
 /** A database refusal the caller caused, as a domain error; anything else is left alone (a 500). */
 function fromDatabase(e: unknown): DomainError | null {
   switch (pgCode(e)) {
@@ -98,6 +90,10 @@ function fromDatabase(e: unknown): DomainError | null {
     case "22008":
     case "22003":
       return new ValidationError("A value is not in the right format.");
+    // A save that waited too long on a row someone else is saving (lock timeout), or a deadlock: try again.
+    case "55P03":
+    case "40P01":
+      return new RuleViolation([{ check: "db.busy", ok: false, message: LOCK_BUSY_MESSAGE }], LOCK_BUSY_MESSAGE);
     default:
       return null;
   }

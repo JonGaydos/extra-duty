@@ -1,27 +1,24 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { MapConfig } from "./MapConfig";
 import { baseOptions, googleFailed, guardGoogleWheel, htmlPin, loadGoogleMaps, MAP_TYPES, markGoogle, onGoogleFailure, type GMap, type GoogleMaps, type HtmlPin, type MapTypeId } from "./google-maps";
 import { useWheelHint, WheelHint } from "./wheel-zoom";
 
+type GoogleState = { state: "off" | "loading" | "ready" | "failed"; maps: GoogleMaps | null };
+const OFF: GoogleState = { state: "off", maps: null };
+
 /** Whether the agency uses Google and, once loaded, its API: "off" for OpenStreetMap, "failed" to fall back to it. */
-export function useGoogleMaps(config: MapConfig | null): { state: "off" | "loading" | "ready" | "failed"; maps: GoogleMaps | null } {
+export function useGoogleMaps(config: MapConfig | null): GoogleState {
   const google = config?.provider === "google" ? config.google : null;
-  const [s, setS] = useState<{ state: "off" | "loading" | "ready" | "failed"; maps: GoogleMaps | null }>({ state: google ? "loading" : "off", maps: null });
+  const [s, setS] = useState<GoogleState>(google ? { state: "loading", maps: null } : OFF);
   const key = google?.browserKey;
   const url = google?.scriptUrl;
   useEffect(() => {
-    if (!key || !url) {
-      setS({ state: "off", maps: null });
-      return;
-    }
-    if (googleFailed()) {
-      setS({ state: "failed", maps: null });
-      return;
-    }
+    if (!key || !url) return;
     let alive = true;
     const stop = onGoogleFailure(() => alive && setS({ state: "failed", maps: null }));
+    // After an earlier failure on the page this rejects at once.
     loadGoogleMaps({ browserKey: key, scriptUrl: url }).then(
       (maps) => alive && !googleFailed() && setS({ state: "ready", maps }),
       () => alive && setS({ state: "failed", maps: null }),
@@ -31,7 +28,7 @@ export function useGoogleMaps(config: MapConfig | null): { state: "off" | "loadi
       stop();
     };
   }, [key, url]);
-  return s;
+  return key && url ? s : OFF;
 }
 
 /** Street, Satellite or Hybrid, as a segmented control of native radios above a Google map. */
@@ -95,11 +92,13 @@ export function GooglePinsMap({
   const box = useRef<HTMLElement>(null);
   const map = useRef<GMap | null>(null);
   const select = useRef(onSelect);
-  select.current = onSelect;
   const [type, setType] = useState<MapTypeId>("roadmap");
   // A map drawn again (new pins) starts on the type chosen, not Street.
   const typeNow = useRef(type);
-  typeNow.current = type;
+  useLayoutEffect(() => {
+    select.current = onSelect;
+    typeNow.current = type;
+  });
   const hint = useWheelHint();
   const showHint = hint.show;
 
@@ -172,10 +171,12 @@ export function GooglePinPicker({ maps, config, point, onMove, label }: Readonly
   const map = useRef<GMap | null>(null);
   const pin = useRef<HtmlPin | null>(null);
   const move = useRef(onMove);
-  move.current = onMove;
   const [type, setType] = useState<MapTypeId>("roadmap");
   const typeNow = useRef(type);
-  typeNow.current = type;
+  useLayoutEffect(() => {
+    move.current = onMove;
+    typeNow.current = type;
+  });
   const hint = useWheelHint();
   const showHint = hint.show;
   const lat = point?.lat ?? null;

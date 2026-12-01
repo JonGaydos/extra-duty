@@ -13,13 +13,14 @@ import {
 } from "@/db/schema";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
-import { changeRequestVendorId, jobVendorId } from "../auth/scope";
+import { changeRequestVendorId, jobVendorId, rowVendorId } from "../auth/scope";
 import { assertCan, type Action } from "../auth/policy";
 import { ForbiddenError, NotFoundError, RuleViolation, ValidationError, type CheckResult } from "../errors";
 import { uploadFile } from "../files/files";
 import { createJobsOnDates } from "../jobs/copy";
 import {
   jobFieldsFor,
+  cancelJob,
   cancelJobUnchecked,
   createJobInSeries,
   updateJobUnchecked,
@@ -30,7 +31,7 @@ import {
 } from "../jobs/jobs";
 import { expandDates, previewBulk, type DateSelection, type TimeOverrides } from "../jobs/recurrence";
 import type { SafetyInput } from "../jobs/safety";
-import { jobAudience, vendorAudience, vendorStaffAudience } from "../notifications/audiences";
+import { coordinatorAudience, jobAudience, vendorAudience, vendorStaffAudience } from "../notifications/audiences";
 import { emit } from "../notifications/notify";
 import { getSettings, type AgencySettings } from "../settings/settings";
 import type { ConflictOverride } from "../jobs/schedule-conflicts";
@@ -38,8 +39,9 @@ import { AGENCY_TZ, agencyDayKey } from "../time/agency-time";
 import type { Cents } from "../types";
 import { addVendorContact, type VendorContactInput } from "../vendors/contacts";
 import { addLocation, cleanUrl, type LocationInput } from "../vendors/vendors";
+import { lockJob } from "../assignments/signup";
 import { isJobLocked } from "./holds";
-import { VENDOR_FILLED, vendorEditAllowed, type VendorChange } from "./rules";
+import { cancelRequestReason, VENDOR_FILLED, vendorEditAllowed, type VendorChange } from "./rules";
 import { jobHref } from "@/domain/links";
 import { jobHrefById } from "@/domain/link-lookup";
 
@@ -433,6 +435,10 @@ export async function vendorEditJob(actor: Actor, tx: Tx, jobId: string, patch: 
 }
 
 async function pendingChange(tx: Tx, id: string): Promise<JobChangeRequest> {
+  const [ref] = await tx.select({ jobId: jobChangeRequests.jobId }).from(jobChangeRequests).where(eq(jobChangeRequests.id, id));
+  if (!ref) throw new NotFoundError("Change request not found.");
+  // The detail first, as a cancel takes it: deciding a request and canceling its detail never wait on each other.
+  await lockJob(tx, ref.jobId);
   const [row] = await tx.select().from(jobChangeRequests).where(eq(jobChangeRequests.id, id)).for("update");
   if (!row) throw new NotFoundError("Change request not found.");
   if (row.status !== "pending") throw new ValidationError("This change was already decided.");
@@ -441,11 +447,23 @@ async function pendingChange(tx: Tx, id: string): Promise<JobChangeRequest> {
 
 /** Applies the vendor's pending change and alerts the people on the job. */
 /** `conflictOverride`: a coordinator's override of the deputy conflicts the change was shown to cause. */
-export async function approveJobChange(actor: Actor, tx: Tx, requestId: string, now: Date = new Date(), opts: { conflictOverride?: ConflictOverride | null } = {}): Promise<Job> {
+/**
+ * `cancelInvoices`: for a cancel request on a detail people already billed, the coordinator's choice to send their
+ * unpaid invoices back too, as when canceling the detail directly.
+ */
+export async function approveJobChange(
+  actor: Actor,
+  tx: Tx,
+  requestId: string,
+  now: Date = new Date(),
+  opts: { conflictOverride?: ConflictOverride | null; cancelInvoices?: boolean } = {},
+): Promise<Job> {
   assertCan(actor, "vendorRequest.decide", { vendorId: await changeRequestVendorId(tx, requestId) });
   const row = await pendingChange(tx, requestId);
   const job = await getJobRow(tx, row.jobId);
   if (job.state === "canceled" || job.state === "declined") throw new ValidationError("A canceled or declined detail cannot be changed.");
+  const cancel = cancelOf(row);
+  if (cancel) return approveCancelRequest(actor, tx, row, job, { reason: cancel.reason, cancelInvoices: opts.cancelInvoices === true }, now);
   const stored = row.patch as StoredPatch;
   const patch = fromStored(stored);
   const changes = await classify(tx, job, { ...patch, positions: stored.positions });
@@ -468,8 +486,20 @@ export async function declineJobChange(actor: Actor, tx: Tx, requestId: string, 
   if (!why) throw new ValidationError("A reason is required to decline a change.");
   const row = await pendingChange(tx, requestId);
   const job = await getJobRow(tx, row.jobId);
+  const cancel = cancelOf(row);
+  if (cancel) assertDecidesCancel(actor);
   const [done] = await tx.update(jobChangeRequests).set({ status: "declined", decidedBy: actor.userId, decidedAt: now, reason: why }).where(eq(jobChangeRequests.id, row.id)).returning();
   await recordAudit(tx, { actor, action: "job.change_decline", entityType: "job", entityId: job.id, before: row, after: done, reason: why });
+  if (cancel) {
+    await emit(tx, {
+      recipients: [row.requestedBy],
+      type: "job.cancel_request_decided",
+      title: `Cancellation declined: #${job.number} ${job.title}`,
+      body: `The coordinators kept the detail on: ${why}`,
+      link: jobHref(job),
+    });
+    return done;
+  }
   await emit(tx, {
     recipients: await vendorAudience(tx, job.vendorId),
     type: "vendor.request_decided",
@@ -482,11 +512,78 @@ export async function declineJobChange(actor: Actor, tx: Tx, requestId: string, 
 
 // Cancellation and late cancellation pay
 
+/** A stored cancel request (a vendor-manager deputy's cancel inside the vendor cutoff), or null for a vendor change. */
+function cancelOf(row: JobChangeRequest): { reason: string } | null {
+  const reason = cancelRequestReason(row.patch);
+  return reason === null ? null : { reason };
+}
+
+/** A cancel request is a coordinator's or admin's call; a vendor manager, the requester or not, never decides it. */
+function assertDecidesCancel(actor: Actor): void {
+  if (actor.role !== "coordinator" && actor.role !== "admin") throw new ForbiddenError("Only coordinators and admins decide a cancellation request.");
+}
+
+async function approveCancelRequest(actor: Actor, tx: Tx, row: JobChangeRequest, job: Job, cancel: { reason: string; cancelInvoices: boolean }, now: Date): Promise<Job> {
+  assertDecidesCancel(actor);
+  const [requester] = await tx.select({ name: users.name }).from(users).where(eq(users.id, row.requestedBy));
+  // Decided before the cancel, which closes every other cancel request still waiting on the detail.
+  const [done] = await tx.update(jobChangeRequests).set({ status: "approved", decidedBy: actor.userId, decidedAt: now }).where(eq(jobChangeRequests.id, row.id)).returning();
+  const after = await cancelJobUnchecked(actor, tx, job.id, `${cancel.reason} (requested by ${requester?.name ?? "a vendor manager"})`, { byVendor: true, requestedAt: row.createdAt, cancelInvoices: cancel.cancelInvoices, now });
+  await recordAudit(tx, { actor, action: "job.change_approve", entityType: "job", entityId: job.id, before: row, after: done });
+  await emit(tx, {
+    recipients: [row.requestedBy],
+    type: "job.cancel_request_decided",
+    title: `Cancellation approved: #${job.number} ${job.title}`,
+    body: "The coordinators approved your cancellation.",
+    link: jobHref(job),
+  });
+  return after;
+}
+
+/**
+ * Cancel from the detail page or the API. A deputy who manages the vendor (not a coordinator or admin) cancelling a
+ * detail that starts within `vendorCancelUntilHours` sends a cancel request for the coordinators instead (owner
+ * decision 2026-11-30); the detail stays as it is. Everyone else cancels as cancelJob.
+ */
+export async function cancelOrRequest(
+  actor: Actor,
+  tx: Tx,
+  jobId: string,
+  reason: string,
+  opts: CancelOptions = {},
+): Promise<{ canceled: Job } | { requested: JobChangeRequest }> {
+  if (actor.role === "coordinator" || actor.role === "admin") return { canceled: await cancelJob(actor, tx, jobId, reason, opts) };
+  // The row lock, so the cutoff and the one-request check are decided once against the current detail.
+  const job = await lockJob(tx, jobId);
+  // A confidential detail has no vendor scope: a vendor manager never acts on one (owner decision 2026-11-27).
+  assertCan(actor, "job.cancel", { vendorId: rowVendorId(job) });
+  const now = opts.now ?? new Date();
+  const { vendorCancelUntilHours } = await getSettings(tx);
+  // The manager cancels for the vendor, so late cancellation pay follows the vendor's rule (owner decision 2026-12-01).
+  if (job.startAt.getTime() - now.getTime() >= vendorCancelUntilHours * 3_600_000) return { canceled: await cancelJobUnchecked(actor, tx, jobId, reason, { byVendor: true, now }) };
+  const why = reason?.trim();
+  if (!why) throw new ValidationError("A cancellation reason is required.");
+  if (job.state === "canceled" || job.state === "declined") throw new ValidationError("This job is already closed.");
+  const waiting = await tx.select().from(jobChangeRequests).where(and(eq(jobChangeRequests.jobId, jobId), eq(jobChangeRequests.status, "pending")));
+  if (waiting.some((r) => cancelOf(r))) throw new ValidationError("A cancellation is already waiting for the coordinators.");
+  const [request] = await tx.insert(jobChangeRequests).values({ jobId, requestedBy: actor.userId, patch: { cancel: { reason: why } }, createdAt: now }).returning();
+  await recordAudit(tx, { actor, action: "job.cancel_request", entityType: "job", entityId: jobId, before: null, after: request, reason: why });
+  await emit(tx, {
+    recipients: await coordinatorAudience(tx),
+    type: "vendor.request_edited",
+    title: `Cancellation requested: #${job.number} ${job.title}`,
+    body: why,
+    link: jobHref(job),
+  });
+  return { requested: request };
+}
+
 /**
  * The vendor, or a coordinator for it, cancels a detail. Vendors cancel until `vendorCancelUntilHours` before
  * the start; coordinators any time, after the start too (owner decision 2026-11-29). Inside `lateVendorCancelHours`
  * (or once the detail has started) every signed-up person is paid: their assignment becomes late_canceled.
- * `applyLateCancelPay` is the staff choice on a detail locked by a payment hold (see cancelJob); it counts only from a coordinator or admin.
+ * `applyLateCancelPay` is the staff choice on a detail locked by a payment hold (see cancelJob), and `cancelInvoices`
+ * the choice to send billed invoices back; both count only from a coordinator or admin.
  */
 export async function vendorCancelJob(
   actor: Actor,
@@ -494,9 +591,10 @@ export async function vendorCancelJob(
   jobId: string,
   reason: string,
   now: Date = new Date(),
-  opts: Pick<CancelOptions, "applyLateCancelPay"> = {},
+  opts: Pick<CancelOptions, "applyLateCancelPay" | "cancelInvoices"> = {},
 ): Promise<Job> {
-  const job = await getJobRow(tx, jobId);
+  // The job row lock, so the state and start that admit the cancel are the ones cancelJobUnchecked then reads.
+  const job = await lockJob(tx, jobId);
   authorizeJob(actor, job, "vendorJob.cancel");
   const why = reason?.trim();
   if (!why) throw new ValidationError("A cancellation reason is required.");
@@ -505,7 +603,7 @@ export async function vendorCancelJob(
     const r = vendorEditAllowed({ now, job: { startAt: job.startAt, signedUpCount: 0 }, change: "cancel", s: await getSettings(tx) });
     if (!r.allowed) throw violation("vendor.cancel", r.reason ?? "This detail cannot be canceled.");
   }
-  return cancelJobUnchecked(actor, tx, jobId, why, { byVendor: true, now, applyLateCancelPay: opts.applyLateCancelPay });
+  return cancelJobUnchecked(actor, tx, jobId, why, { byVendor: true, now, applyLateCancelPay: opts.applyLateCancelPay, cancelInvoices: opts.cancelInvoices });
 }
 
 /** Whether the detail was canceled once it had started: its pay is waived by an admin only (owner decision 2026-11-29). */
@@ -519,7 +617,8 @@ export async function waiveLateCancelPay(actor: Actor, tx: Tx, jobId: string, re
   assertCan(actor, "lateCancel.waive");
   const why = reason?.trim();
   if (!why) throw new ValidationError("A reason is required to waive late cancellation pay.");
-  const job = await getJobRow(tx, jobId);
+  // The job row lock: the cancel time that decides who may waive cannot change under a reactivation and a new cancel.
+  const job = await lockJob(tx, jobId);
   if (job.state !== "canceled") throw new ValidationError("Only a canceled detail has late cancellation pay.");
   if (canceledAfterStart(job) && actor.role !== "admin") throw new ForbiddenError("Only an admin can waive the pay for a detail canceled after it started.");
   const waived = await tx

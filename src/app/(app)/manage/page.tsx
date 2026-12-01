@@ -22,6 +22,7 @@ function DetailChips({ d, now }: Readonly<{ d: ManagedDetailRow; now: Date }>) {
       {d.state !== "requested" && open <= 0 ? <Chip>Filled</Chip> : null}
       {d.held ? <Chip tone="warning">Held</Chip> : null}
       {d.pendingChanges > 0 ? <Chip tone="warning">Change requested</Chip> : null}
+      {d.pendingCancel > 0 ? <Chip tone="warning">Cancellation requested</Chip> : null}
       {d.startAt.getTime() <= now.getTime() ? <Chip>Started</Chip> : null}
     </span>
   );

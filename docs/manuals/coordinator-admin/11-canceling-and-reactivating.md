@@ -5,8 +5,9 @@
 1. Open the detail, choose **Manage this detail**, then **Cancel detail**.
 2. Type the **Reason**. Everyone on the detail is told. The vendor gets an email too, unless that alert is switched off.
 3. If you are canceling for the vendor, tick **The vendor canceled (late cancellation pay applies inside the window)**. Inside the window (24 hours by default) the people on it are then paid the minimum. Coordinators and admins see this choice; a vendor manager does not.
-4. Choose **Cancel detail** again to confirm.
-5. To waive late cancellation pay afterwards, open the canceled detail, type a **Reason to waive late cancellation pay** and choose **Waive late cancellation pay**. The people are told.
+4. If people already billed the detail, their invoices are listed. Tick **Cancel these invoices. Each person bills again at the late cancellation hours.** to send them back: each person bills again as a late cancellation, at the minimum, on the same invoice number, and the vendor is emailed about any invoice it was already sent. Paid and written-off invoices cannot be canceled this way. Leave it unticked to keep the invoices as billed.
+5. Choose **Cancel detail** again to confirm.
+6. To waive late cancellation pay afterwards, open the canceled detail, type a **Reason to waive late cancellation pay** and choose **Waive late cancellation pay**. The people are told.
 
 Signal 90 decides late cancellation pay itself, from who cancels and when:
 
@@ -16,6 +17,8 @@ Signal 90 decides late cancellation pay itself, from who cancels and when:
 - **The agency cancels before the start**: no pay.
 
    ![Canceling a detail](../images/coordinator-admin/11-canceling-and-reactivating-2-desktop.webp)
+
+A deputy who manages a vendor and cancels one of its details inside the vendor cutoff (24 hours before the start by default) sends you a cancellation request instead. It is on your **To-do** and on the detail with the reason: choose **Approve cancellation** to cancel it, or **Keep the detail** with a reason for the deputy. An approved request counts as the vendor's cancellation at the time the deputy asked: inside the late window the people on it are paid the minimum. Reactivating a detail closes any cancellation request still waiting on it, and the deputy is told.
 
 Canceled details are under **Details**, **Canceled**.
 

@@ -153,7 +153,10 @@ Back up every night and keep copies off this machine. A backup has two parts, ke
   backup is only as good as the keys kept for it. When a key changes (for example after rotating
   `FILE_MASTER_KEY`, section 8), save the new one too, and keep the old one for the backups made before.
 
-**Once: the backup key.** The backups are encrypted with [age](https://age-encryption.org) (`sudo apt install age`).
+**Once: the backup key.** The backups are encrypted with [age](https://age-encryption.org). Install it from your
+system's packages (for example `sudo apt install age` or `sudo dnf install age`), or put the `age` and `age-keygen`
+programs from an age release in a folder on root's `PATH` (such as `/usr/local/bin`), since the backup runs as root
+from cron.
 Make a key pair, keep the secret key with `.env` and `app.env`, and leave only the public key on the server:
 
     sudo age-keygen -o /root/extra-duty-backup.key
@@ -163,41 +166,42 @@ Make a key pair, keep the secret key with `.env` and `app.env`, and leave only t
 
 The server can then encrypt backups but not read them. The secret key is needed only to restore.
 
-**Every night.** This script dumps the database and packs the files into a private temporary folder, encrypts both
-into one dated file, and removes the unencrypted copies. Each step must succeed before the next runs, and the dated
-file is replaced only once encryption has finished, so a failed run never leaves a partial backup in place of a good
-one. A run started while another is going waits for it, so the newest backup is always the one kept:
+**Every night.** `scripts/backup.sh` dumps the database and packs the live files into a private temporary folder,
+encrypts both with the public key into one dated file, `/var/backups/extra-duty/<YYYY-MM-DD>.tar.age`, and removes
+the unencrypted copies. Each step must succeed before the next runs, and the dated file is replaced only once
+encryption has finished, so a failed run prints why, exits with an error and leaves the backup already there as it
+was. A run started while another is going waits for it, so the newest backup is always the one kept. It refuses to
+run while `/root/extra-duty-backup.pub` is missing (on a new machine, see section 7, step 2).
 
-    #!/bin/sh
-    set -eu
+Run it once by hand to check it:
+
     cd /opt/extra-duty
-    out=/var/backups/extra-duty
-    mkdir -p "$out"
-    exec 9>"$out/.lock"
-    flock 9
-    day=$(date +%Y-%m-%d)
-    tmp=$(mktemp "$out/.$day.tar.age.XXXXXX")
-    work=$(mktemp -d)
-    trap 'rm -rf "$work"; rm -f "$tmp"' EXIT
-    docker compose exec -T postgres pg_dump -U extra_duty_owner -d extra_duty --format=custom > "$work/extra_duty.dump"
-    docker compose run --rm --no-deps --user 0 --entrypoint tar -v "$work:/backup" migrate \
-      -C /data -czf /backup/files.tar.gz live
-    tar -C "$work" -cf "$work/backup.tar" extra_duty.dump files.tar.gz
-    age -R /root/extra-duty-backup.pub -o "$tmp" "$work/backup.tar"
-    mv "$tmp" "$out/$day.tar.age"
-    chmod -R go-rwx "$out"
+    sudo scripts/backup.sh
 
-Save it as `/opt/extra-duty/backup.sh`, make it executable (`chmod 700`), and run it nightly from root's crontab
-(`sudo crontab -e`, then `30 1 * * * /opt/extra-duty/backup.sh`). Copy `/var/backups/extra-duty` to another
-machine or offsite storage, and delete old files on a schedule your records policy allows. If you would rather use
-a passphrase than a key pair, `gpg --symmetric` works too; keep the passphrase with the keys, never with the
-backups.
+Then run it nightly from root's crontab (`sudo crontab -e`) with this line:
 
-The `tar` line packs the live files from the files folder, whether it is the `files` volume or a `FILES_PATH`
-folder, and keeps each file's owner. With `FILES_PATH` you can instead pack that folder directly:
-`tar -czf "$work/files.tar.gz" -C <FILES_PATH> live`. Each file is written whole (beside the old one, then renamed
-over it), so a copy taken while the site runs never holds a half-written file; a W-9 uploaded during the copy is in
-the next night's backup.
+    30 1 * * * /opt/extra-duty/scripts/backup.sh
+
+`scripts/backup.sh --help` lists its options: `--out <folder>` for another backup folder (one used only for backups), `--key <file>` for another
+public key file and `--install <folder>` for another install folder (by default, the folder above `scripts/`). Put
+them in the crontab line rather than editing the script: the updater (section 6) replaces `scripts/backup.sh` with
+each release's copy, so it stays current. An install set up with an earlier version of this guide may have its own
+`/opt/extra-duty/backup.sh`; point the crontab line at `scripts/backup.sh` instead and delete the old file.
+
+Copy `/var/backups/extra-duty` to another machine or offsite storage, and delete old files on a schedule your records
+policy allows.
+
+While it runs, the script needs free space for about twice the data: the database dump and the packed files sit in a
+temporary folder until they are encrypted. It uses the system's temporary folder (`/tmp`), or the folder in `TMPDIR`
+when that is set. Where `/tmp` is held in memory, set `TMPDIR` to a folder on disk in the crontab line, for example
+`TMPDIR=/var/tmp /opt/extra-duty/scripts/backup.sh`.
+
+Each backup is an encrypted tar archive holding `extra_duty.dump` (the database, in `pg_dump`'s custom format) and
+`files.tar.gz` (the `live` folder of the files folder). The files are packed by `tar` inside the `migrate`
+container, which mounts the files folder at `/data`, so it works the same whether that is the `files` volume or a
+`FILES_PATH` folder, and keeps each file's owner. Each file is written whole (beside the old one, then renamed over
+it), so a copy taken while the site runs never holds a half-written file; a W-9 uploaded during the copy is in the
+next night's backup.
 
 The training database and files are not backed up; they are rebuilt automatically.
 
@@ -208,7 +212,7 @@ changed are copied in, and files it no longer has are removed, so a page taken o
 and break the build. Then it runs `docker compose up -d --build`.
 
     cd /opt/extra-duty
-    ./backup.sh
+    sudo scripts/backup.sh
     scripts/update.sh --dry-run
     scripts/update.sh
 
@@ -248,7 +252,8 @@ you need the backup file and, from the password manager, `.env`, `app.env` and t
    `FILE_MASTER_KEY` and `SECRETS_KEY` must be the ones in use when the backup was made.
 2. Put the backup's secret key back in `/root/extra-duty-backup.key` (`chmod 600`). On a new machine, make the
    public key the nightly backups need from it:
-   `sudo sh -c 'age-keygen -y /root/extra-duty-backup.key > /root/extra-duty-backup.pub'`.
+   `sudo sh -c 'age-keygen -y /root/extra-duty-backup.key > /root/extra-duty-backup.pub'`. Until it is there,
+   `scripts/backup.sh` refuses to run.
 3. Decrypt the backup into a private temporary folder and restore from it:
 
        cd /opt/extra-duty
@@ -275,7 +280,7 @@ in use when the backup was made.
 
 When someone who knew `FILE_MASTER_KEY` leaves, or if it may have leaked:
 
-    ./backup.sh
+    sudo scripts/backup.sh
     docker compose stop web worker
     docker compose run --rm -e ROLE=rotate-file-key \
       -e FILE_MASTER_KEY_OLD='the current key' -e FILE_MASTER_KEY='the new key' migrate
@@ -297,55 +302,49 @@ go out to the addresses in `STAGING_EMAIL_ALLOWLIST` (comma-separated, in `app.e
 testers' own addresses there, including `SEED_ADMIN_EMAIL`. Invoices and every other email never leave staging, even
 to an address on the list.
 
-## Unraid
+## Other kinds of host
 
-Signal 90 runs on an Unraid server with the same files. The differences:
+The steps above assume a Linux machine of your own. A storage server, a NAS or another host that runs Docker works
+with the same files; these are the usual differences.
 
-1. **Compose.** Use the Docker Compose Manager plugin (Apps tab) or the terminal (`docker compose`, from the
-   project folder). The steps below use the terminal; in the plugin, point the stack at the same folder.
-2. **Folder.** Put the project in `/mnt/user/appdata/extra-duty`:
+1. **Folder.** Put the project in a folder on persistent storage instead of `/opt/extra-duty`, and use that folder
+   wherever this guide says `/opt/extra-duty`.
+2. **Files on a bind mount.** To keep the uploaded files in a folder of your choice, create it, give it to the app's
+   user (1000), and set it in `.env`:
 
-       git clone <the Signal 90 repository> /mnt/user/appdata/extra-duty
-       cd /mnt/user/appdata/extra-duty
-       cp .env.example .env
-       cp app.env.example app.env
-       chmod 600 .env app.env
+       sudo mkdir -p <project folder>/files
+       sudo chown -R 1000:1000 <project folder>/files
 
-3. **Files on a bind mount.** Keep the uploaded files under appdata. Create the folder, give it to the app's user
-   (1000), and set it in `.env`:
-
-       mkdir -p /mnt/user/appdata/extra-duty/files
-       chown -R 1000:1000 /mnt/user/appdata/extra-duty/files
-
-   In `.env`: `FILES_PATH=/mnt/user/appdata/extra-duty/files`.
-4. **Caddy ports.** Unraid's own web interface uses ports 80 and 443, so publish Caddy on another port. Create
-   `docker-compose.override.yml` next to `docker-compose.yml` (Compose reads it automatically):
+   In `.env`: `FILES_PATH=<project folder>/files`.
+3. **Ports 80 and 443 taken.** When the host's own web interface uses ports 80 and 443, publish Caddy on another
+   port. Create `docker-compose.override.yml` next to `docker-compose.yml` (Compose reads it automatically):
 
        services:
          caddy:
            ports: !override
              - "8380:80"
 
-   `!override` needs Docker Compose 2.24 or newer (`docker compose version`), and so does this setup: update Unraid
-   (or its Compose plugin) first if the version is older. Do not change the `ports` lines in `docker-compose.yml`
-   itself; the updater puts the release's `docker-compose.yml` back and starts Compose at once, which then tries
-   ports 80 and 443.
-5. **Address.** Leave `SITE_DOMAIN` empty (plain HTTP on the local network; see "HTTPS or plain HTTP" above) and set
-   `BETTER_AUTH_URL=http://<server IP>:8380` in `app.env`, where `<server IP>` is the Unraid server's address.
-   Automatic HTTPS with a domain needs ports 80 and 443 from the internet to reach Caddy, which this port change
-   does not give.
-6. **Start and back up.** `docker compose up -d --build`, then sections 3 and 4. In the backup and restore scripts,
-   use `cd /mnt/user/appdata/extra-duty` and a backup folder on the array, such as
-   `/mnt/user/backups/extra-duty`.
-7. **Update.** From the Unraid terminal, as in section 6:
+   `!override` needs Docker Compose 2.24.4 or newer (`docker compose version`). Do not change the `ports` lines in
+   `docker-compose.yml` itself; the updater puts the release's `docker-compose.yml` back and starts Compose at once,
+   which then tries ports 80 and 443. Leave `SITE_DOMAIN` empty (plain HTTP on the local network; see "HTTPS or plain
+   HTTP" above) and set `BETTER_AUTH_URL=http://<server address>:8380` in `app.env`. Automatic HTTPS with a domain
+   needs ports 80 and 443 from the internet to reach Caddy, which this port change does not give.
+4. **Backups where `/root` or the crontab do not last.** Some hosts empty `/root`, `/tmp` or root's crontab when they
+   restart. Keep the backup's public key on persistent storage (it is not a secret; the secret key still goes to the
+   password manager only), keep the backups in a folder there too, and pass both to the script:
+   `<project folder>/scripts/backup.sh --out <backup folder> --key <public key file>`, with `TMPDIR` set to a folder
+   on disk when `/tmp` is held in memory (`env TMPDIR=<disk folder> <project folder>/scripts/backup.sh ...`). Schedule that line with the host's own task scheduler instead of the
+   crontab. Install `age` there as in section 5, in a way the host keeps across restarts, in a folder on the `PATH` that `sudo` and
+   the scheduler use (or add that folder to `PATH` in the scheduled line). In the restore steps
+   (section 7) use the project folder and that key path.
+5. **Update.** As in section 6, from the project folder:
 
-       cd /mnt/user/appdata/extra-duty
-       ./backup.sh
+       sudo env TMPDIR=<disk folder> scripts/backup.sh --out <backup folder> --key <public key file>
        scripts/update.sh --dry-run
        scripts/update.sh
 
-   The `files` folder from step 3 and `docker-compose.override.yml` from step 4 are kept. If you use the Compose
-   Manager plugin, run the update from the terminal anyway; the plugin's own update does not remove old files.
+   Leave out `env TMPDIR=<disk folder>` when `/tmp` is on disk; `sudo` drops a `TMPDIR` set before it, so it is
+   passed through `env`. The `files` folder from step 2 and `docker-compose.override.yml` from step 3 are kept.
 
 ## Troubleshooting
 

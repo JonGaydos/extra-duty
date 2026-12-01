@@ -1,6 +1,7 @@
 import { decryptSecret } from "@/lib/crypto/secrets";
 import type { GeocodeProvider } from "../vendors/geocode";
-import type { AgencySettings } from "./settings";
+import { DEFAULT_SETTINGS } from "./defaults";
+import { mapTileUrlProblem, type AgencySettings } from "./settings";
 
 /**
  * Which maps and address lookups the agency uses: OpenStreetMap (the default) or Google. Google's terms tie its maps
@@ -60,12 +61,16 @@ export function mapConfigFor(
   o: { staff: boolean; extraWarning?: string | null },
 ): MapConfig {
   const r = resolveMapProvider(s);
+  // Tiles are https only (owner decision 2026-12-01): an http address, from MAP_TILE_URL or saved before that rule,
+  // would be blocked by the page's security policy, so maps fall back to OpenStreetMap's tiles.
+  const httpsTiles = mapTileUrlProblem(s.mapTileUrl) === null;
+  const tileWarning = httpsTiles ? null : "The map tile address is not an https address, so maps use OpenStreetMap. Set an https address in Admin, Settings, Map or MAP_TILE_URL.";
   // A refused server key matters only while Google is in use.
-  const warning = r.provider === "google" ? (o.extraWarning ?? null) : r.warning;
+  const warning = r.provider === "google" ? (o.extraWarning ?? null) : (r.warning ?? tileWarning);
   return {
     provider: r.provider,
-    tileUrl: s.mapTileUrl,
-    attribution: s.mapAttribution,
+    tileUrl: httpsTiles ? s.mapTileUrl : DEFAULT_SETTINGS.mapTileUrl,
+    attribution: httpsTiles ? s.mapAttribution : DEFAULT_SETTINGS.mapAttribution,
     center: s.mapDefaultCenter,
     google: r.provider === "google" ? { browserKey: r.browserKey, scriptUrl: process.env.GOOGLE_MAPS_JS_URL || GOOGLE_SCRIPT_URL } : null,
     warning: o.staff ? warning : null,

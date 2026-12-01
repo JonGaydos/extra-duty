@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Tx } from "@/db/client";
+import { allowLongTransaction, type Tx } from "@/db/client";
 import type { Actor } from "@/domain/actor";
 import { recordAudit } from "@/domain/audit/audit";
 import { assertCan } from "@/domain/auth/policy";
@@ -283,6 +283,8 @@ export async function exportReport(actor: Actor, tx: Tx, rawSpec: ReportSpec, fo
     const lines = result.rows.map((r) => r.map((v, i) => cellText(v, isMoney(result.columns[i]), centsText)));
     return Buffer.from(toCsv(header, lines), "utf8");
   }
+  // Up to MAX_ROWS rows drawn into a PDF can outlast the app connection's 2-minute idle limit (allowLongTransaction).
+  await allowLongTransaction(tx);
   const fmt = (v: string | number | null, i: number) => cellText(v, isMoney(result.columns[i]), formatMoney);
   const title = opts.name ?? `${DATASETS[spec.dataset].title} report`;
   return renderReportPdf({

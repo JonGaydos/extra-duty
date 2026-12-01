@@ -1,3 +1,5 @@
+import { isBusy, LOCK_BUSY_MESSAGE } from "@/lib/db-errors";
+
 export type CheckName =
   | "state"
   | "vendor_hold"
@@ -59,4 +61,13 @@ export class RuleViolation extends DomainError {
     super("rule_violation", message);
     this.checks = checks;
   }
+}
+
+/**
+ * What a screen shows for an error: a domain error's own message, or the busy message for a row someone else is
+ * saving. Null for anything else, which is a real failure for the caller to rethrow.
+ */
+export function shownMessage(e: unknown): string | null {
+  if (e instanceof DomainError) return e.message;
+  return isBusy(e) ? LOCK_BUSY_MESSAGE : null;
 }

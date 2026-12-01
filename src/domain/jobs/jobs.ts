@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, getTableColumns, gt, gte, ilike, inArray, isNull, lt, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { assignments, auditLog, hiddenVendors, invoices, jobAttachments, jobPositions, jobs, jobTypes, positionTypes, qualifications, ranks, spotGiveaways, vendorLocations, users, vendorRestrictions, vendors } from "@/db/schema";
+import { assignments, auditLog, hiddenVendors, invoices, jobAttachments, jobChangeRequests, jobPositions, jobs, jobTypes, positionTypes, qualifications, ranks, spotGiveaways, vendorLocations, users, vendorRestrictions, vendors } from "@/db/schema";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { jobAudience, vendorAudience } from "../notifications/audiences";
@@ -20,7 +20,10 @@ import type { Cents } from "../types";
 import { type ContractStatus, jobContractStatus } from "./contract-status";
 import { outsideRange, rateRangeMessage, resolveRate } from "./rate";
 import { isJobLocked, openHold } from "../vendor-portal/holds";
+import { cancelRequestReason } from "../vendor-portal/rules";
 import { LATE_CANCEL_VOID_ACTION } from "../assignments/history";
+import { lockJob } from "../assignments/signup";
+import { cancelInvoicesWithDetail } from "../invoices/review";
 import { cleanReminderHours, cleanReminderNote } from "./reminder-choices";
 import { applySafety, loadSafety, type JobSafetyView, type SafetyInput } from "./safety";
 import { conflictsAt, overrideReason, ScheduleConflictError, type ConflictOverride, type ScheduleConflict } from "./schedule-conflicts";
@@ -644,22 +647,28 @@ export async function updateJob(actor: Actor, tx: Tx, id: string, patch: Partial
   return updateJobUnchecked(actor, tx, id, patch, scope, opts);
 }
 
-/** The detail and, for `series`, every later open detail of its series; times cannot change that way. */
-async function editTargets(tx: Tx, first: Job, patch: Partial<JobInput>, scope: "one" | "series"): Promise<Job[]> {
+/**
+ * The detail and, for `series`, every later open detail of its series; times cannot change that way. With `lock` each
+ * row is read under its row lock, so an edit decides from the detail as a concurrent cancel or sign-up left it.
+ */
+async function editTargets(tx: Tx, first: Job, patch: Partial<JobInput>, scope: "one" | "series", lock = false): Promise<Job[]> {
   if (scope !== "series" || !first.seriesId) return [first];
   if (patch.startAt !== undefined || patch.endAt !== undefined || patch.flex !== undefined) {
     throw new ValidationError("Change times one detail at a time.");
   }
-  return await tx
+  const q = tx
     .select()
     .from(jobs)
     .where(and(eq(jobs.seriesId, first.seriesId), gte(jobs.startAt, first.startAt), notInArray(jobs.state, ["canceled", "declined"])))
     .orderBy(asc(jobs.startAt), asc(jobs.id));
+  return lock ? await q.for("update") : await q;
 }
 
 /** updateJob without the policy check, for services that have authorized the actor themselves (vendor portal). */
 export async function updateJobUnchecked(actor: Actor, tx: Tx, id: string, patch: Partial<JobInput>, scope: "one" | "series", opts: { alertContent?: boolean } = {}): Promise<Job[]> {
-  const targets = await editTargets(tx, await getRow(tx, id), patch, scope);
+  // Every edit holds the detail (lockJob), not only a position change: an edit and a cancel landing together then
+  // run one after the other, and the edit sees the cancel.
+  const targets = await editTargets(tx, await lockJob(tx, id), patch, scope, true);
   const settings = await getSettings(tx);
   const positions = patch.positions ? await normalizePositions(tx, patch.positions, settings) : null;
   const out: Job[] = [];
@@ -674,15 +683,24 @@ export type CancelOptions = {
    * people signed up anyway. Ignored for anyone else and on any other detail.
    */
   applyLateCancelPay?: boolean;
+  /**
+   * A coordinator's or admin's choice when people already billed the detail: their invoices not yet paid go back to
+   * be billed again at the late cancellation hours (cancelInvoicesWithDetail). Ignored for anyone else.
+   */
+  cancelInvoices?: boolean;
   now?: Date;
 };
 
-/** Who canceled, as only the server knows it: set by vendorCancelJob (the vendor, or a coordinator for it). */
-type CancelBy = { byVendor?: boolean };
+/**
+ * Who canceled, as only the server knows it: set by vendorCancelJob (the vendor, or a coordinator for it) and for a
+ * deputy who manages the vendor (cancelOrRequest). `requestedAt` is when a manager's cancel request was made: its
+ * late cancellation pay is judged from then, not from the coordinator's approval (owner decision 2026-12-01).
+ */
+type CancelBy = { byVendor?: boolean; requestedAt?: Date };
 
 export async function cancelJob(actor: Actor, tx: Tx, id: string, reason: string, opts: CancelOptions = {}): Promise<Job> {
   assertCan(actor, "job.cancel", { vendorId: await jobVendorId(tx, id) });
-  return cancelJobUnchecked(actor, tx, id, reason, { applyLateCancelPay: opts.applyLateCancelPay, now: opts.now });
+  return cancelJobUnchecked(actor, tx, id, reason, { applyLateCancelPay: opts.applyLateCancelPay, cancelInvoices: opts.cancelInvoices, now: opts.now });
 }
 
 /**
@@ -691,18 +709,21 @@ export async function cancelJob(actor: Actor, tx: Tx, id: string, reason: string
  * - the detail has started or ended and the agency's minimum billable time is on (owner decision 2026-11-29);
  * - it is locked by a payment hold (spec 12.7a): the hold was placed inside the late window, or a coordinator or
  *   admin chooses to pay;
- * - the vendor cancels, or a coordinator records the vendor's cancellation (vendorCancelJob): inside the window;
+ * - the vendor cancels, a coordinator records the vendor's cancellation (vendorCancelJob), or a deputy who manages
+ *   the vendor cancels or has a cancel request approved (owner decision 2026-12-01): inside the window;
  * - otherwise (the agency's own cancel before the start): no pay.
  */
 async function keepsLateCancelPay(actor: Actor, tx: Tx, job: Job, opts: CancelOptions & CancelBy, settings: AgencySettings, now: Date): Promise<boolean> {
   const lateMs = settings.lateVendorCancelHours * 3_600_000;
-  if (now.getTime() >= job.startAt.getTime()) return settings.minimumBillableMinutes > 0;
+  // A manager's approved request counts from when it was made, not when a coordinator decided it.
+  const at = opts.requestedAt ?? now;
+  if (at.getTime() >= job.startAt.getTime()) return settings.minimumBillableMinutes > 0;
   if (await isJobLocked(tx, job.id)) {
     const staff = actor.role === "coordinator" || actor.role === "admin";
     const hold = await openHold(tx, job.vendorId);
     return (staff && opts.applyLateCancelPay === true) || (!!hold && job.startAt.getTime() - hold.placedAt.getTime() <= lateMs);
   }
-  if (opts.byVendor || actor.role === "vendor") return job.startAt.getTime() - now.getTime() <= lateMs;
+  if (opts.byVendor || actor.role === "vendor") return job.startAt.getTime() - at.getTime() <= lateMs;
   return false;
 }
 
@@ -716,7 +737,8 @@ export async function cancelJobUnchecked(actor: Actor, tx: Tx, id: string, reaso
   const why = reason?.trim();
   if (!why) throw new ValidationError("A cancellation reason is required.");
   const now = opts.now ?? new Date();
-  const before = await getRow(tx, id);
+  // Decided from the locked row: a concurrent cancel or reactivation waits here, then sees this one's result.
+  const before = await lockJob(tx, id);
   if (before.state === "canceled" || before.state === "declined") throw new ValidationError("This job is already closed.");
   const settings = await getSettings(tx);
   const late = await keepsLateCancelPay(actor, tx, before, opts, settings, now);
@@ -753,6 +775,8 @@ export async function cancelJobUnchecked(actor: Actor, tx: Tx, id: string, reaso
     .update(spotGiveaways)
     .set({ status: "ended", endedAt: now })
     .where(and(eq(spotGiveaways.status, "open"), inArray(spotGiveaways.assignmentId, tx.select({ id: assignments.id }).from(assignments).where(eq(assignments.jobId, id)))));
+  // Billed people: only a coordinator's or admin's choice sends their invoices back (owner decision 2026-11-30).
+  if (opts.cancelInvoices === true && (actor.role === "coordinator" || actor.role === "admin")) await cancelInvoicesWithDetail(actor, tx, id, why, now);
   // Everyone else holding a spot or a place in line is released: no pay without a late cancellation.
   const released = await tx
     .update(assignments)
@@ -763,6 +787,7 @@ export async function cancelJobUnchecked(actor: Actor, tx: Tx, id: string, reaso
   for (const a of released) {
     await recordAudit(tx, { actor, action: "assignment.job_canceled", entityType: "assignment", entityId: a.id, before: { ...a, status: a.backupPosition === null ? "signed_up" : "backup" }, after: a, reason: why });
   }
+  await closeCancelRequests(actor, tx, after, now, "canceled");
   const paid = new Set(lateRows.map((a) => a.userId));
   await emit(tx, { recipients: audience.filter((u) => !paid.has(u)), type: "job.canceled", title: `Detail canceled: #${after.number} ${after.title}`, body: why, link: await jobHrefById(tx, id) });
   await emit(tx, {
@@ -891,11 +916,46 @@ export async function reactivateJob(actor: Actor, tx: Tx, jobId: string, reason:
     await recordAudit(tx, { actor, action: LATE_CANCEL_VOID_ACTION, entityType: "assignment", entityId: a.id, before: { ...a, status: "late_canceled", removalReason: null }, after: a, reason: REACTIVATED_REASON });
   }
 
+  await closeCancelRequests(actor, tx, after, now, "reactivated");
+
   const on = `Detail #${after.number} on ${dayText(after.startAt)}`;
   const people = await peopleAtCancel(tx, jobId, cancel?.at ?? null);
   await emit(tx, { recipients: people.map((p) => p.userId), type: "job.reactivated", title: `Detail back on: #${after.number} ${after.title}`, body: `${on} is back on. Sign up again if you still want it.`, link: await jobHrefById(tx, jobId) });
   await emit(tx, { recipients: await vendorAudience(tx, after.vendorId), type: "job.reactivated", title: `Detail reactivated: #${after.number} ${after.title}`, body: `${on} has been reactivated.`, link: await jobHrefById(tx, jobId) });
   return after;
+}
+
+const REQUEST_CLOSED: Record<"canceled" | "reactivated", { reason: string; body: string }> = {
+  canceled: { reason: "The detail was canceled.", body: "The coordinators canceled the detail, so your cancellation request was closed." },
+  reactivated: {
+    reason: "The detail was reactivated.",
+    body: "The detail was reactivated, so your cancellation request was closed. Send a new one if it still needs canceling.",
+  },
+};
+
+/**
+ * A detail canceled another way, or reactivated, closes the cancel requests still waiting on it, so none sits on a
+ * canceled detail or cancels a reactivated one (owner decision 2026-12-01). Each requester is told.
+ */
+async function closeCancelRequests(actor: Actor, tx: Tx, job: Job, now: Date, why: "canceled" | "reactivated"): Promise<void> {
+  const { reason, body } = REQUEST_CLOSED[why];
+  const waiting = await tx
+    .select()
+    .from(jobChangeRequests)
+    .where(and(eq(jobChangeRequests.jobId, job.id), eq(jobChangeRequests.status, "pending")))
+    .for("update");
+  // Sequential: writes and alerts in this transaction.
+  for (const row of waiting.filter((r) => cancelRequestReason(r.patch) !== null)) {
+    // Still waiting, or a decision saved meanwhile stands (and its notice is the only one).
+    const [done] = await tx
+      .update(jobChangeRequests)
+      .set({ status: "declined", decidedBy: actor.userId, decidedAt: now, reason })
+      .where(and(eq(jobChangeRequests.id, row.id), eq(jobChangeRequests.status, "pending")))
+      .returning();
+    if (!done) continue;
+    await recordAudit(tx, { actor, action: "job.change_decline", entityType: "job", entityId: job.id, before: row, after: done, reason });
+    await emit(tx, { recipients: [row.requestedBy], type: "job.cancel_request_decided", title: `Cancellation request closed: #${job.number} ${job.title}`, body, link: jobHref(job) });
+  }
 }
 
 /** This job, or with `series` this and every later open job in its series, locked in start order. */

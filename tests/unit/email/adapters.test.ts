@@ -56,6 +56,17 @@ describe("email adapters", () => {
     for (const host of ["127.0.0.1.example.test", "10.0.0.5", "localhost.example.test"]) expect(smtpTransportOptions({ ...cfg, host }).requireTLS, host).toBe(true);
   });
 
+  test("every provider gives up on a send that hangs, so a held invoice is never held for good", async () => {
+    // SMTP: connecting and each read or write have limits (nodemailer's socket default is 10 minutes).
+    expect(smtpTransportOptions({ host: "mail.example.test", port: 587, secure: false, user: "", password: "" })).toMatchObject({ connectionTimeout: 30_000, greetingTimeout: 30_000, socketTimeout: 60_000 });
+    // HTTP providers: the request carries an abort signal.
+    for (const send of [(f: FetchLike) => postmarkSender(FROM, "k", f), (f: FetchLike) => sendgridSender(FROM, "k", f), (f: FetchLike) => mailgunSender(FROM, "k", "mg.example.test", f)]) {
+      const f = mockFetch();
+      await send(f.impl).send(msg);
+      expect(f.calls[0].init.signal).toBeInstanceOf(AbortSignal);
+    }
+  });
+
   test("postmark posts JSON with the server token", async () => {
     const f = mockFetch();
     await postmarkSender(FROM, "pm-key", f.impl).send(msg);

@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { allowLongTransaction } from "@/db/client";
 import { assertCan } from "@/domain/auth/policy";
 import { auditDataAccess, exportTables } from "@/domain/export/export";
 import { apiHandler } from "@/lib/api/handler";
@@ -19,6 +20,8 @@ export const GET = apiHandler(routes["GET /export"], async ({ actor, principal, 
   const body = streamFrom((emit) =>
     run(async (tx) => {
       await tx.execute(sql`set transaction isolation level repeatable read read only`);
+      // The download sets the pace: a slow or paused one must not end the export at the 2-minute idle limit.
+      await allowLongTransaction(tx);
       await writeZip(exportTables(actor, tx, query.format), emit);
     }),
   );

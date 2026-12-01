@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
+import { closeDb, createDb } from "@/db/client";
 import { assignments, invoices, jobs, qualifications, userQualifications, users } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { offerSpot } from "@/domain/assignments/giveaway";
@@ -120,6 +121,19 @@ describe("personnel activity report", () => {
     expect(r.rows.some((row) => row[0] === "act-vendor")).toBe(false);
     await expect(fx.run((tx) => runReport(a, tx, spec()))).rejects.toBeInstanceOf(ForbiddenError);
     await expect(fx.run((tx) => runReport({ ...vendorUser, vendorId: fx.vendorId }, tx, spec()))).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  test("a PDF export may take longer than the 2-minute idle limit of the app's connections", async () => {
+    const app = createDb(get().url, { appLimits: true });
+    try {
+      const limit = await app.transaction(async (tx) => {
+        await exportReport(fx.coord, tx, spec(), "pdf");
+        return ((await tx.execute(sql`show idle_in_transaction_session_timeout`)).rows[0] as Record<string, string>).idle_in_transaction_session_timeout;
+      });
+      expect(limit).toBe("0");
+    } finally {
+      await closeDb(app);
+    }
   });
 
   test("CSV export and saved reports use the same engine", async () => {

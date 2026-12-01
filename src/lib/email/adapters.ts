@@ -42,8 +42,18 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
  * before the password or any mail is sent, so a server or network that skips it is refused instead of read in the
  * clear. Only a server on this machine may go without.
  */
+/**
+ * How long one send may wait on the mail service. An invoice email holds its invoice while it sends, so a service
+ * that stops answering must not hold it for long (nodemailer's own socket limit is 10 minutes).
+ */
+const SEND_TIMEOUT_MS = 60_000;
+const CONNECT_TIMEOUT_MS = 30_000;
+
 export function smtpTransportOptions(cfg: SmtpConfig): SMTPTransport.Options {
   return {
+    connectionTimeout: CONNECT_TIMEOUT_MS,
+    greetingTimeout: CONNECT_TIMEOUT_MS,
+    socketTimeout: SEND_TIMEOUT_MS,
     host: cfg.host,
     port: cfg.port,
     secure: cfg.secure,
@@ -63,7 +73,7 @@ export function smtpSender(from: string, cfg: SmtpConfig, transport?: MailTransp
 }
 
 async function postJson(fetchImpl: FetchLike, provider: string, url: string, init: RequestInit): Promise<void> {
-  const res = await fetchImpl(url, init);
+  const res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
   if (!res.ok) {
     const body = (await res.text().catch(() => "")).slice(0, 300);
     throw new Error(`${provider} rejected the message (HTTP ${res.status}): ${body}`);
@@ -150,6 +160,7 @@ export function sesSender(from: string, credentials: string, region: string, cli
     client ??
     new SESv2Client({
       region,
+      requestHandler: { connectionTimeout: CONNECT_TIMEOUT_MS, requestTimeout: SEND_TIMEOUT_MS },
       credentials: { accessKeyId: credentials.slice(0, sep), secretAccessKey: credentials.slice(sep + 1) },
     });
   const transport = createTransport({ SES: { sesClient: sesClient as never, SendEmailCommand } });

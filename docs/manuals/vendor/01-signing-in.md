@@ -15,6 +15,10 @@ The agency sends you an invite email. Use its link to set your password. After t
 - Forgot your password: choose **Forgot password?** and follow the email.
 - Your invite link expired: ask the coordinators to send a new invite.
 
+## Signing out
+
+On a computer, choose **Sign out** in the top bar. On a phone, open **Profile** and choose **Sign out** under **This device**. **Profile** also lists where you are signed in under **Signed in on**; **Sign out other devices** signs out everywhere except the device you are using. With no connection, Signal 90 hides your screens at once and finishes signing you out as soon as the device is back online.
+
 ## Help
 
 This manual is in the app. On a computer, choose the question mark in the top bar. On a phone, open **More** and choose **Help**.

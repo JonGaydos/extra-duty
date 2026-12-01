@@ -1,5 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
-import { withTx, type Tx } from "@/db/client";
+import { recordSent, recordW9Reads } from "./record-sent";
+import { errorForLog } from "@/lib/log-error";
+import { allowLongTransaction, withTx, type Tx } from "@/db/client";
 import { assignments, invoiceBatches, invoiceEvents, invoices, jobs, users, vendors } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { recordAudit } from "@/domain/audit/audit";
@@ -10,9 +12,8 @@ import { coordinatorAudience } from "@/domain/notifications/audiences";
 import { emit } from "@/domain/notifications/notify";
 import { getSettings, type AgencySettings } from "@/domain/settings/settings";
 import { agencyDayKey } from "@/domain/time/agency-time";
-import { approvedW9s, attachableFrom, readW9ForInvoiceEmail } from "@/domain/w9/w9";
+import { approvedW9s, attachableFrom, readW9ForInvoiceEmail, type W9ReadAudit } from "@/domain/w9/w9";
 import { queueInvoiceBatchJob } from "@/jobs/boss";
-import { errorForLog } from "@/lib/log-error";
 import { settingsProblemMessage } from "@/lib/email/provider";
 import { getEmailSender } from "@/lib/email/sender";
 import { invoiceBatchValues } from "@/lib/email/templates/invoice-batch";
@@ -419,7 +420,7 @@ export async function setWaitForAllDeputies(actor: Actor, tx: Tx, jobId: string,
 const PURPOSE = "sending invoices";
 
 /** Builds the batch email at send time: cover summary, every invoice PDF and each W-9 asked for (reads audited as the sender). */
-async function buildBatchMessage(tx: Tx, batchId: string, storage?: Storage): Promise<OutgoingEmail | null> {
+async function buildBatchMessage(tx: Tx, batchId: string, storage?: Storage, reads?: W9ReadAudit[]): Promise<OutgoingEmail | null> {
   const [batch] = await tx.select().from(invoiceBatches).where(eq(invoiceBatches.id, batchId));
   if (!batch) throw new NotFoundError("Invoice batch not found.");
   const settings = await getSettings(tx);
@@ -443,7 +444,7 @@ async function buildBatchMessage(tx: Tx, batchId: string, storage?: Storage): Pr
     const data = await buildInvoicePdfData(tx, inv.id, storage);
     attachments.push({ filename: `${data.number}.pdf`, content: await renderInvoicePdf(data), contentType: "application/pdf" });
     rows.push({ number: data.number, jobNumber: data.job.number, jobTitle: data.job.title, jobStartAt: data.job.startAt, payeeName: data.payee.name, totalCents: data.totalCents, paid: inv.status === "paid" });
-    const w9 = inv.attachW9 ? await readW9ForInvoiceEmail(tx, inv.id, storage, inv.w9RequestedBy ?? batch.sentBy) : null;
+    const w9 = inv.attachW9 ? await readW9ForInvoiceEmail(tx, inv.id, storage, inv.w9RequestedBy ?? batch.sentBy, undefined, reads) : null;
     if (w9) {
       attachments.push({ filename: `W-9 ${data.payee.name}.pdf`, content: w9.body, contentType: "application/pdf" });
       w9Names.push(data.payee.name);
@@ -496,7 +497,9 @@ async function markBatchSent(batchId: string): Promise<void> {
     const [batch] = await tx.select().from(invoiceBatches).where(eq(invoiceBatches.id, batchId));
     if (!batch || batch.emailStatus === "sent") return;
     await tx.update(invoiceBatches).set({ emailStatus: "sent" }).where(eq(invoiceBatches.id, batchId));
-    const members = await tx.select({ id: invoices.id }).from(invoices).where(and(eq(invoices.batchId, batchId), IN_SENT_BATCH));
+    // Locked, so an invoice sent back or canceled with its detail meanwhile is either still a member here or already
+    // out of the batch: one returned is never marked sent, and the audit lists exactly the invoices marked.
+    const members = await tx.select({ id: invoices.id }).from(invoices).where(and(eq(invoices.batchId, batchId), IN_SENT_BATCH)).orderBy(asc(invoices.id)).for("update");
     if (members.length) await tx.update(invoices).set({ emailStatus: "sent", paidSendQueued: false }).where(inArray(invoices.id, members.map((m) => m.id)));
     await recordAudit(tx, {
       actor: "system",
@@ -626,37 +629,64 @@ const SUMMARY_DELIVERY = "The email provider did not accept the invoices after r
  * final attempt; a DomainError fails at once. Once sent, the batch and its invoices are marked sent.
  */
 export async function deliverInvoiceBatchEmail(batchId: string, o: { finalAttempt: boolean; storage?: Storage }): Promise<void> {
+  // Set once the provider accepted the email: a failure after that is not a failed send (see deliverInvoiceEmail).
+  let delivered = false;
+  const reads: W9ReadAudit[] = [];
   try {
-    const skip = await withTx(async (tx) => {
+    const outcome = await withTx(async (tx) => {
+      // The batch's invoices are held (FOR SHARE) through the send: canceling or sending one back waits for this
+      // email, so the message never carries an invoice already returned. The hold may outlast the idle limit.
+      await allowLongTransaction(tx);
       const [b] = await tx.select({ s: invoiceBatches.emailStatus }).from(invoiceBatches).where(eq(invoiceBatches.id, batchId));
       // Only a queued batch is sent: a sent, failed (requeued) or skipped one is finished.
-      return b?.s !== "queued";
+      if (b?.s !== "queued") return "skip";
+      await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.batchId, batchId)).orderBy(asc(invoices.id)).for("share");
+      const msg = await buildBatchMessage(tx, batchId, o.storage, reads);
+      if (!msg) return "empty";
+      await recordW9Reads(reads);
+      await getEmailSender().send(msg);
+      delivered = true;
+      return "sent";
     });
-    if (skip) return;
-    const msg = await withTx((tx) => buildBatchMessage(tx, batchId, o.storage));
-    if (!msg) {
+    if (outcome === "skip") return;
+    if (outcome === "empty") {
       await markBatchSkipped(batchId);
       return;
     }
-    await getEmailSender().send(msg);
   } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    if (err instanceof DomainError) {
-      await markBatchFailed(batchId, reason, `The invoices could not be emailed. ${reason}`);
+    if (!delivered) {
+      // Never reached the vendor: failed (or retried), and never recorded as sent.
+      await failBatchDelivery(batchId, o.finalAttempt, err);
       return;
     }
-    if (o.finalAttempt) await markBatchFailed(batchId, reason, SUMMARY_DELIVERY);
-    throw err;
+    console.error(`Invoice batch ${batchId} was emailed; closing its hold failed afterwards:`, errorForLog(err));
   }
-  // Sequential: each attempt runs only after the previous one failed.
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      await markBatchSent(batchId);
-      return;
-    } catch (err) {
-      console.error(`Invoice batch ${batchId} was emailed but marking it sent failed (attempt ${attempt}):`, errorForLog(err));
-    }
+  await recordSent(`Invoice batch ${batchId}`, () => markBatchSent(batchId), () => alertBatchNotMarked(batchId));
+}
+
+/** A batch send that did not reach the vendor: a DomainError fails at once; anything else retries until the last try. */
+async function failBatchDelivery(batchId: string, finalAttempt: boolean, err: unknown): Promise<void> {
+  const reason = err instanceof Error ? err.message : String(err);
+  if (err instanceof DomainError) {
+    await markBatchFailed(batchId, reason, `The invoices could not be emailed. ${reason}`);
+    return;
   }
+  if (finalAttempt) await markBatchFailed(batchId, reason, SUMMARY_DELIVERY);
+  throw err;
+}
+
+/** The batch went to the vendor but could not be recorded: coordinators are told not to send it again. */
+async function alertBatchNotMarked(batchId: string): Promise<void> {
+  await withTx(async (tx) => {
+    const [row] = await tx.select({ vendorId: vendors.id, vendorName: vendors.name }).from(invoiceBatches).innerJoin(vendors, eq(vendors.id, invoiceBatches.vendorId)).where(eq(invoiceBatches.id, batchId));
+    await emit(tx, {
+      recipients: await coordinatorAudience(tx),
+      type: "invoice.email_failed",
+      title: `Invoices to ${row?.vendorName ?? "a vendor"} were emailed but are not marked sent`,
+      body: "The vendor got the email, but it could not be recorded, so these invoices still show as being sent. Do not send them again.",
+      link: row ? `/coordinate/send-invoices#vendor-${row.vendorId}` : "/coordinate/send-invoices",
+    });
+  });
 }
 
 /**

@@ -37,25 +37,45 @@ export function normalizeEmail(value: unknown): string | null {
   return email || null;
 }
 
+/** The per-key advisory lock, held to the end of the transaction: everything counted or decided for the key runs one at a time. */
+async function lockThrottleKey(tx: Tx, kind: ThrottleKind, key: string): Promise<void> {
+  const lockKey = `${kind}:${key}`;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
+}
+
+async function takeAttemptIn(tx: Tx, kind: ThrottleKind, key: string, now: Date): Promise<ThrottleResult> {
+  const cutoff = new Date(now.getTime() - THROTTLE_WINDOW_MS);
+  await lockThrottleKey(tx, kind, key);
+  const where = and(eq(authThrottle.kind, kind), eq(authThrottle.key, key));
+  await tx.delete(authThrottle).where(and(where, lte(authThrottle.at, cutoff)));
+  const [row] = await tx.select({ n: count(), oldest: min(authThrottle.at) }).from(authThrottle).where(where);
+  if (row.n >= THROTTLE_LIMITS[kind]) {
+    const oldest = row.oldest ? new Date(row.oldest).getTime() : now.getTime();
+    return { ok: false, retryAfterMs: oldest + THROTTLE_WINDOW_MS - now.getTime() };
+  }
+  await tx.insert(authThrottle).values({ kind, key, at: now });
+  return { ok: true };
+}
+
 /**
  * Counts an attempt before it is made. Refuses it, recording nothing, when the key already has its limit of
  * attempts in the window, and says when the oldest of them leaves the window. A per-key advisory lock serializes
  * concurrent callers, so parallel requests cannot all pass.
  */
 export function takeAttempt(db: Db, kind: ThrottleKind, key: string, now = new Date()): Promise<ThrottleResult> {
-  const cutoff = new Date(now.getTime() - THROTTLE_WINDOW_MS);
+  return db.transaction((tx) => takeAttemptIn(tx, kind, key, now));
+}
+
+/**
+ * Counts a failed password check against the account, after the check. The failure that reaches the limit turns the
+ * account's code step on in the same locked transaction, so a right password whose own check reads the account after
+ * it needs the code, even when its sign-in decided the code step just before (see applySignInCodeRule).
+ */
+export function countPasswordFailure(db: Db, email: string, now = new Date()): Promise<void> {
   return db.transaction(async (tx) => {
-    const lockKey = `${kind}:${key}`;
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
-    const where = and(eq(authThrottle.kind, kind), eq(authThrottle.key, key));
-    await tx.delete(authThrottle).where(and(where, lte(authThrottle.at, cutoff)));
-    const [row] = await tx.select({ n: count(), oldest: min(authThrottle.at) }).from(authThrottle).where(where);
-    if (row.n >= THROTTLE_LIMITS[kind]) {
-      const oldest = row.oldest ? new Date(row.oldest).getTime() : now.getTime();
-      return { ok: false, retryAfterMs: oldest + THROTTLE_WINDOW_MS - now.getTime() };
-    }
-    await tx.insert(authThrottle).values({ kind, key, at: now });
-    return { ok: true };
+    await takeAttemptIn(tx, "password", email, now);
+    if (!(await limitReached(tx, "password", email, now))) return;
+    await tx.update(users).set({ twoFactorEnabled: true }).where(and(eq(users.email, email), eq(users.twoFactorEnabled, false)));
   });
 }
 
@@ -68,7 +88,7 @@ export async function pruneThrottle(db: Db, now = new Date()): Promise<void> {
 }
 
 /** Whether the key already has its limit of counted attempts in the window. Reads only; records nothing. */
-export async function limitReached(db: Db, kind: ThrottleKind, key: string, now = new Date()): Promise<boolean> {
+async function limitReached(db: Db | Tx, kind: ThrottleKind, key: string, now = new Date()): Promise<boolean> {
   const cutoff = new Date(now.getTime() - THROTTLE_WINDOW_MS);
   const [row] = await db
     .select({ n: count() })
@@ -261,12 +281,17 @@ export function signInCodeRequired(role: string, codes: AgencySettings["security
 
 /**
  * Sets the account's two-factor flag from its role's switch, before the password check reads the user, so the code
- * step follows the current setting at every sign-in. `force` (many failed passwords for the account) asks for the
- * code whatever the switch says. Sessions already open are not touched.
+ * step follows the current setting at every sign-in. Many failed passwords for the account (the `password` limit)
+ * ask for the code whatever the switch says. The count is read and the flag written under the account's `password`
+ * lock, the one countPasswordFailure takes, so a decision read from an older count never overwrites the flag a
+ * concurrent failure set. Sessions already open are not touched.
  */
-export async function applySignInCodeRule(db: Db, email: string, codes: AgencySettings["security"]["signInCodes"], force = false): Promise<void> {
-  const [u] = await db.select({ id: users.id, role: users.role, on: users.twoFactorEnabled }).from(users).where(eq(users.email, email)).limit(1);
-  if (!u) return;
-  const required = force || signInCodeRequired(u.role, codes);
-  if (u.on !== required) await db.update(users).set({ twoFactorEnabled: required }).where(eq(users.id, u.id));
+export function applySignInCodeRule(db: Db, email: string, codes: AgencySettings["security"]["signInCodes"]): Promise<void> {
+  return db.transaction(async (tx) => {
+    await lockThrottleKey(tx, "password", email);
+    const [u] = await tx.select({ id: users.id, role: users.role, on: users.twoFactorEnabled }).from(users).where(eq(users.email, email)).limit(1);
+    if (!u) return;
+    const required = signInCodeRequired(u.role, codes) || (await limitReached(tx, "password", email));
+    if (u.on !== required) await tx.update(users).set({ twoFactorEnabled: required }).where(eq(users.id, u.id));
+  });
 }

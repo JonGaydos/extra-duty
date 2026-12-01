@@ -1,7 +1,7 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Map as LeafletMapType } from "leaflet";
 import { attributionHtml } from "@/ui/components/map-attribution";
 import { guardWheelZoom, markZoom, useWheelHint, WheelHint } from "@/ui/components/wheel-zoom";
@@ -42,7 +42,9 @@ export function LeafletMap({
   const box = useRef<HTMLElement>(null);
   const map = useRef<LeafletMapType | null>(null);
   const select = useRef(onSelect);
-  select.current = onSelect;
+  useLayoutEffect(() => {
+    select.current = onSelect;
+  });
   const hint = useWheelHint();
   const showHint = hint.show;
 

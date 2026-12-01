@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Map as LeafletMap } from "leaflet";
 
 /**
@@ -63,12 +63,13 @@ export function useWheelHint(): { visible: boolean; show: () => void } {
   return { visible, show };
 }
 
+const noSubscribe = () => () => {};
+const zoomKey = () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "Cmd" : "Ctrl");
+
 /** The hint over the map. Pointer guidance only, so screen readers skip it; it never takes a click. */
 export function WheelHint({ visible }: Readonly<{ visible: boolean }>) {
-  const [key, setKey] = useState("Ctrl");
-  useEffect(() => {
-    if (/Mac|iPhone|iPad/.test(navigator.userAgent)) setKey("Cmd");
-  }, []);
+  // "Ctrl" on the server and while the page hydrates; the browser's own key after that.
+  const key = useSyncExternalStore(noSubscribe, zoomKey, () => "Ctrl");
   return (
     <div
       aria-hidden="true"

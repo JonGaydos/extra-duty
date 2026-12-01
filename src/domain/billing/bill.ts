@@ -304,10 +304,12 @@ export async function billAssignment(
   input: BillInput,
   now: Date = new Date(),
 ): Promise<BillResult> {
-  const [first] = await tx.select({ userId: assignments.userId }).from(assignments).where(eq(assignments.id, assignmentId));
+  const [first] = await tx.select({ userId: assignments.userId, jobId: assignments.jobId }).from(assignments).where(eq(assignments.id, assignmentId));
   if (!first) throw new NotFoundError("Assignment not found.");
-  // Person lock before the assignment row (the usual lock order), so one person's bills run one at a time and the overlap check sees the other.
+  // Lock order, as in sign-ups: person lock, then the job row, then the assignment row. One person's bills run one at a time and the overlap check sees the other.
   await lockUser(tx, first.userId);
+  // A share lock: a cancel, reactivation or edit of the job in progress commits first, and the bill reads the job as it left it.
+  await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, first.jobId)).for("share");
   const [row] = await tx
     .select({ a: assignments, job: jobs, vendor: vendors, differential: jobPositions.rateDifferentialCents })
     .from(assignments)

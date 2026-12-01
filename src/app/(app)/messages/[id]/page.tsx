@@ -47,9 +47,14 @@ function People({ title, rows }: Readonly<{ title: string; rows: Array<{ userId:
   );
 }
 
+/** Past due with someone still to acknowledge, as of now. A server page, built once per request. */
+function isOverdue(t: AckTracking): boolean {
+  return t.dueAt !== null && t.dueAt.getTime() < Date.now() && t.pending.length > 0;
+}
+
 /** Staff: acknowledged N of M, who has and who has not, Remind those who haven't, and the CSV. */
 function AckTrackingCard({ t }: Readonly<{ t: AckTracking }>) {
-  const overdue = t.dueAt !== null && t.dueAt.getTime() < Date.now() && t.pending.length > 0;
+  const overdue = isOverdue(t);
   return (
     <Card id="acknowledgements" aria-labelledby="ack-title" className="scroll-mt-24" data-testid="ack-tracking">
       <div className="flex flex-wrap items-baseline justify-between gap-2">

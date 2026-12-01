@@ -12,7 +12,7 @@ import { approveInvoice, editInvoice, resendInvoice, sendApprovedInvoice, sendBa
 import type { SendSchedule } from "@/domain/invoices/send-schedule";
 import { copyJob, createJobsOnDates, createRecurringJobs } from "@/domain/jobs/copy";
 import { setConfidential } from "@/domain/jobs/confidential";
-import { cancelJob, createJob, holdJob, reactivateJob, releaseJob, updateJob, type JobInput } from "@/domain/jobs/jobs";
+import { createJob, holdJob, reactivateJob, releaseJob, updateJob, type JobInput } from "@/domain/jobs/jobs";
 import { applyEdit, previewEdit, seriesIds, type EditPatch } from "@/domain/jobs/bulk-edit";
 import { decideQualificationRequest } from "@/domain/jobs/qualifications";
 import { addDays, expandSelection, type DateSelection, type Recurrence } from "@/domain/jobs/recurrence";
@@ -24,7 +24,7 @@ import type { Party } from "@/domain/billing/payments";
 import { runReport, type ReportSpec } from "@/domain/reports/engine";
 import { deleteSavedReport, saveReport } from "@/domain/reports/saved";
 import { agencyDateOnly, agencyDayKey } from "@/domain/time/agency-time";
-import { approveJobChange, approveRequest, declineJobChange, declineRequest, vendorCancelJob, waiveLateCancelPay } from "@/domain/vendor-portal/requests";
+import { approveJobChange, approveRequest, cancelOrRequest, declineJobChange, declineRequest, vendorCancelJob, waiveLateCancelPay } from "@/domain/vendor-portal/requests";
 import { addLocation, addVendorDocument, createVendor, createVendorLogin, placePaymentHold, resolvePaymentHold, setLocationActive, updateVendor, type LocationInput, type VendorInput } from "@/domain/vendors/vendors";
 import { addVendorContact, addVendorContactForJob } from "@/domain/vendors/contacts";
 import { assertCan, isVendorManager } from "@/domain/auth/policy";
@@ -191,11 +191,14 @@ export async function saveSafetyAction(input: { jobId: string; notes: string; ad
  * server decides late cancellation pay from who cancels and when. `applyLateCancelPay` is the staff choice on a
  * detail locked by a payment hold placed before the late window.
  */
-export async function cancelDetailAction(input: { jobId: string; reason: string; forVendor?: boolean; applyLateCancelPay?: boolean }): Promise<ActionResult> {
+export async function cancelDetailAction(input: { jobId: string; reason: string; forVendor?: boolean; applyLateCancelPay?: boolean; cancelInvoices?: boolean }): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    if (input.forVendor === true) await vendorCancelJob(actor, tx, input.jobId, input.reason);
-    else await cancelJob(actor, tx, input.jobId, input.reason, { applyLateCancelPay: input.applyLateCancelPay === true });
-    return { ok: true, message: "Detail canceled." };
+    if (input.forVendor === true) {
+      await vendorCancelJob(actor, tx, input.jobId, input.reason, new Date(), { applyLateCancelPay: input.applyLateCancelPay === true, cancelInvoices: input.cancelInvoices === true });
+      return { ok: true, message: "Detail canceled." };
+    }
+    const r = await cancelOrRequest(actor, tx, input.jobId, input.reason, { applyLateCancelPay: input.applyLateCancelPay === true, cancelInvoices: input.cancelInvoices === true });
+    return { ok: true, message: "requested" in r ? "Sent to the coordinators. The detail stays on until they approve the cancellation." : "Detail canceled." };
   });
 }
 
@@ -255,11 +258,18 @@ export async function declineRequestAction(input: { jobId: string; reason: strin
   });
 }
 
-export async function decideChangeAction(input: { requestId: string; approve: boolean; reason: string; jobId?: string; conflictOverride?: { reason: string; fingerprints: Record<string, string> } }): Promise<ActionResult> {
+export async function decideChangeAction(input: {
+  requestId: string;
+  approve: boolean;
+  reason: string;
+  jobId?: string;
+  conflictOverride?: { reason: string; fingerprints: Record<string, string> };
+  cancelInvoices?: boolean;
+}): Promise<ActionResult> {
   return act(async (actor, tx) => {
     const fingerprint = input.jobId ? input.conflictOverride?.fingerprints[input.jobId] : undefined;
     const conflictOverride = input.conflictOverride?.reason.trim() && fingerprint ? { reason: input.conflictOverride.reason, fingerprint } : null;
-    if (input.approve) await approveJobChange(actor, tx, input.requestId, new Date(), { conflictOverride });
+    if (input.approve) await approveJobChange(actor, tx, input.requestId, new Date(), { conflictOverride, cancelInvoices: input.cancelInvoices === true });
     else await declineJobChange(actor, tx, input.requestId, input.reason);
     return { ok: true, message: input.approve ? "Change approved. People on the detail were alerted." : "Change declined." };
   });

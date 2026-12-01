@@ -16,7 +16,6 @@ import {
   saveQuietHoursAction,
   saveScheduleAction,
   setCalendarLinkAction,
-  subscribePushAction,
   syncCalendarAction,
 } from "../_personnel/actions";
 import type { ActionResult } from "../_personnel/result";
@@ -493,47 +492,3 @@ export function QuietHoursForm({ enabled, start, end }: Readonly<{ enabled: bool
   );
 }
 
-function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
-  const padded = (base64 + "=".repeat((4 - (base64.length % 4)) % 4)).replaceAll("-", "+").replaceAll("_", "/");
-  const raw = atob(padded);
-  const out = new Uint8Array(new ArrayBuffer(raw.length));
-  for (let i = 0; i < raw.length; i++) out[i] = raw.codePointAt(i)!;
-  return out;
-}
-
-function pushState(devices: number): string {
-  if (devices > 0) return `Push is on for ${devices} ${devices === 1 ? "device" : "devices"}.`;
-  return "Push is off on all your devices.";
-}
-
-export function PushEnable({ vapidKey, devices }: Readonly<{ vapidKey: string | null; devices: number }>) {
-  const { run, busy, result } = useAction();
-  const [error, setError] = useState<string | null>(null);
-  if (!vapidKey) return <p className="m-0 text-sm text-muted">Push alerts are not set up for this agency yet. You still get email and in-app alerts.</p>;
-  return (
-    <div className="flex flex-col gap-2.5">
-      <p className="m-0 text-sm text-muted">{pushState(devices)} Turn it on for each phone or computer you use.</p>
-      <Button
-        variant="secondary"
-        busy={busy}
-        className="w-fit"
-        onClick={async () => {
-          setError(null);
-          try {
-            if (!("serviceWorker" in navigator) || !("PushManager" in window)) throw new Error("This browser does not support push alerts. On iPhone, add Signal 90 to your Home Screen first.");
-            const permission = await Notification.requestPermission();
-            if (permission !== "granted") throw new Error("Notifications are blocked for this site. Allow them in your browser settings.");
-            const reg = await navigator.serviceWorker.ready;
-            const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(vapidKey) }));
-            run(() => subscribePushAction(sub.toJSON()));
-          } catch (e) {
-            setError(e instanceof Error ? e.message : "Push alerts could not be turned on.");
-          }
-        }}
-      >
-        Turn on push for this device
-      </Button>
-      <ActionStatus result={error ? { ok: false, error } : result} />
-    </div>
-  );
-}

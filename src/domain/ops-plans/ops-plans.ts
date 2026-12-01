@@ -17,13 +17,13 @@ import type { Actor } from "@/domain/actor";
 import { recordAudit } from "@/domain/audit/audit";
 import { assertCan } from "@/domain/auth/policy";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/domain/errors";
-import { readStoredFile, storeFile, type FileRow } from "@/domain/files/files";
+import { putFile, readStoredFile, recordFile, type FileRow, type StoredObject } from "@/domain/files/files";
 import { coordinatorAudience } from "@/domain/notifications/audiences";
 import { emit } from "@/domain/notifications/notify";
 import { HIDDEN_FROM_PERSONNEL } from "@/domain/jobs/jobs";
 import { getSettings } from "@/domain/settings/settings";
 import { agencyDateParts } from "@/domain/time/agency-time";
-import type { Storage } from "@/lib/storage";
+import { getStorage, type Storage } from "@/lib/storage";
 import { jobHrefById } from "@/domain/link-lookup";
 
 export type OpsPlanVersion = typeof opsPlanVersions.$inferSelect;
@@ -129,15 +129,37 @@ export async function eligibleReviewers(tx: Tx, jobId: string | null, submitterI
  * submission and a new version each time; the plan becomes `submitted` and needs review again, also after
  * an earlier agreement. Reviewers are alerted; with none set, coordinators are told instead.
  */
-export async function submitOpsPlan(actor: Actor, tx: Tx, jobId: string, file: OpsPlanFile, storage?: Storage, now: Date = new Date()): Promise<OpsPlanVersion> {
+export async function submitOpsPlan(actor: Actor, tx: Tx, jobId: string, file: OpsPlanFile, storage: Storage = getStorage(), now: Date = new Date()): Promise<OpsPlanVersion> {
   assertCan(actor, "opsPlan.submit");
-  const [job] = await tx.select().from(jobs).where(eq(jobs.id, jobId)).for("update");
+  // Checked once before storing, so a refused person stores nothing, and again under the hold.
+  await assertMaySubmit(actor, tx, jobId, false);
+  // Stored before the detail is held, so the hold covers only the quick save; removed again if the save fails
+  // (owner decision 2026-12-01).
+  const obj = await putFile({ kind: "ops_plan", ...file }, { only: UPLOAD_TYPES }, storage);
+  try {
+    return await saveSubmission(actor, tx, jobId, obj, now);
+  } catch (err) {
+    await storage.remove(obj.storageKey).catch(() => undefined);
+    throw err;
+  }
+}
+
+/** The detail, when `actor` is its current Incident Commander and it takes a plan; `hold` locks its row. */
+async function assertMaySubmit(actor: Actor, tx: Tx, jobId: string, hold: boolean) {
+  const query = tx.select().from(jobs).where(eq(jobs.id, jobId));
+  const [job] = hold ? await query.for("update") : await query;
   if (!job) throw new NotFoundError("Job not found.");
   if ((await currentIc(tx, jobId)) !== actor.userId) throw new ForbiddenError("Only the Incident Commander can submit the ops plan.");
   if (!job.opsPlanRequired) throw new ValidationError("This detail does not need an ops plan.");
   if (job.state === "canceled" || job.state === "declined") throw new ValidationError("This detail is closed.");
+  return job;
+}
 
-  const stored = await storeFile(actor, tx, { kind: "ops_plan", ...file }, { only: UPLOAD_TYPES }, storage);
+/** submitOpsPlan once its file is in storage: holds the detail, checks it again and saves the new version. */
+async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredObject, now: Date): Promise<OpsPlanVersion> {
+  const job = await assertMaySubmit(actor, tx, jobId, true);
+
+  const stored = await recordFile(actor, tx, obj);
 
   let [plan] = await tx.select().from(opsPlans).where(eq(opsPlans.jobId, jobId)).for("update");
   const before = plan ? { status: plan.status } : null;

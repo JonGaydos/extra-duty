@@ -138,7 +138,7 @@ function RequestsSection({ t, now }: Readonly<{ t: Todo; now: Date }>) {
         {t.changes.map((c) => (
           <Row
             key={c.requestId}
-            title={`#${c.number} ${c.vendorName}: change to ${c.title}`}
+            title={c.cancelReason === null ? `#${c.number} ${c.vendorName}: change to ${c.title}` : `#${c.number} ${c.vendorName}: cancellation of ${c.title} requested (${c.cancelReason})`}
             href={manageHref(c.number)}
             meta={`Asked ${dateTime(c.requestedAt)}`}
             actions={

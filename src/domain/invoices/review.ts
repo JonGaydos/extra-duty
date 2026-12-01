@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { assignments, invoiceEvents, invoices, jobPositions, jobs, users, vendors } from "@/db/schema";
 import { emit } from "@/domain/notifications/notify";
@@ -19,6 +19,7 @@ import { approvedW9 } from "@/domain/w9/w9";
 import type { Cents, Minutes } from "@/domain/types";
 import { isEmail } from "@/lib/is-email";
 import { jobHrefById } from "@/domain/link-lookup";
+import { vendorEmail } from "@/domain/payment-issues/issues";
 
 export type EditInvoiceInput = {
   startAt?: Date;
@@ -344,11 +345,101 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
 }
 
 /**
+ * The send-back step shared with cancelling a billed detail: the invoice goes to `returned` (out of any batch, the
+ * vendor's paid mark cleared) and its assignment back to `restored` with its actual times cleared, so the person bills
+ * again on the same invoice number. Records `event` on the invoice. The caller has locked the invoice and audits.
+ */
+type Rebill = { assignmentId: string; restored: "signed_up" | "late_canceled"; event: string; note: string | null };
+
+async function returnForRebill(actor: Actor, tx: Tx, inv: Invoice, { assignmentId, restored, event, note }: Rebill, now: Date): Promise<Invoice> {
+  await tx
+    .update(invoices)
+    // Clearing the batch keeps a later retry of that batch's email from picking this invoice up again.
+    // The vendor's paid mark goes too: the re-bill is a new invoice amount for the vendor to pay.
+    .set({ status: "returned", emailStatus: "not_queued", batchId: null, readyAt: null, paidSendQueued: false, ...NO_VENDOR_PAID })
+    .where(eq(invoices.id, inv.id));
+  await tx
+    .update(assignments)
+    .set({ status: restored, actualStartAt: null, actualEndAt: null, billedAt: null })
+    .where(eq(assignments.id, assignmentId));
+  await applyResponsibility(tx, inv.id, now, actor);
+  await tx.insert(invoiceEvents).values({ invoiceId: inv.id, actorUserId: actor.userId, event, note, at: now });
+  return (await tx.select().from(invoices).where(eq(invoices.id, inv.id)))[0];
+}
+
+/** Invoices that can be cancelled with their detail: not yet paid, written off or already back with the person. */
+const CANCELLABLE: ReadonlySet<Invoice["status"]> = new Set(["pending_review", "ready_to_send", "approved_unsent", "sent"]);
+/** A payment the person recorded on the spot, or one the vendor reported, stays with its invoice: a re-bill would clear it. */
+const cancellable = (inv: { status: Invoice["status"]; deputyPaidAt: Date | null; vendorPaidAt: Date | null }) =>
+  CANCELLABLE.has(inv.status) && inv.deputyPaidAt === null && inv.vendorPaidAt === null;
+
+/** The billed invoices of a detail, for the coordinator's Cancel detail dialog. */
+export async function billedInvoicesOf(tx: Tx, jobId: string): Promise<Array<{ invoiceId: string; number: string; payee: string; status: Invoice["status"]; cancellable: boolean }>> {
+  const rows = await tx
+    .select({ id: invoices.id, number: invoices.number, status: invoices.status, deputyPaidAt: invoices.deputyPaidAt, vendorPaidAt: invoices.vendorPaidAt, payee: users.name })
+    .from(invoices)
+    .innerJoin(assignments, eq(assignments.id, invoices.assignmentId))
+    .innerJoin(users, eq(users.id, invoices.payeeUserId))
+    .where(and(eq(assignments.jobId, jobId), ne(invoices.status, "returned")))
+    .orderBy(asc(invoices.number));
+  const { invoiceNumberPrefix } = await getSettings(tx);
+  return rows.map((r) => ({ invoiceId: r.id, number: formatInvoiceNumber(invoiceNumberPrefix, r.number), payee: r.payee, status: r.status, cancellable: cancellable(r) }));
+}
+
+/**
+ * Cancelling a billed detail (owner decision 2026-11-30): each invoice not yet paid (by the vendor, reported paid by
+ * the vendor, or recorded by the person as paid on the spot), written off or returned goes back
+ * to its person to bill again as a late cancellation, at the minimum, on the same number. The person is told; the
+ * vendor's billing addresses are emailed for an invoice they were sent. Coordinators and admins only (the caller
+ * checks); the detail row is locked by the caller.
+ */
+export async function cancelInvoicesWithDetail(actor: Actor, tx: Tx, jobId: string, reason: string, now: Date): Promise<number> {
+  const billed = await tx
+    .select({ id: invoices.id })
+    .from(invoices)
+    .innerJoin(assignments, eq(assignments.id, invoices.assignmentId))
+    .where(and(eq(assignments.jobId, jobId), inArray(invoices.status, [...CANCELLABLE]), isNull(invoices.deputyPaidAt), isNull(invoices.vendorPaidAt)))
+    .orderBy(asc(invoices.number));
+  const { invoiceNumberPrefix } = await getSettings(tx);
+  let canceled = 0;
+  // Sequential: each invoice is locked, returned and announced in this transaction.
+  for (const { id } of billed) {
+    const inv = await lockInvoice(tx, id);
+    if (!cancellable(inv)) continue;
+    canceled++;
+    const [a] = await tx.select().from(assignments).where(eq(assignments.id, inv.assignmentId)).for("update");
+    const updated = await returnForRebill(actor, tx, inv, { assignmentId: a.id, restored: "late_canceled", event: "canceled_with_detail", note: reason }, now);
+    await recordAudit(tx, {
+      actor,
+      action: "invoice.cancel_with_detail",
+      entityType: "invoice",
+      entityId: id,
+      before: { ...snapshot(inv), assignmentStatus: a.status },
+      after: { ...snapshot(updated), assignmentStatus: "late_canceled" },
+      reason,
+    });
+    await emit(tx, {
+      recipients: [inv.payeeUserId],
+      type: "invoice.returned",
+      title: `Invoice ${formatInvoiceNumber(invoiceNumberPrefix, inv.number)} was sent back`,
+      body: "The detail was canceled. Bill it again at the late cancellation hours.",
+      link: await jobHrefById(tx, jobId),
+    });
+    if (inv.status === "sent") await vendorEmail(tx, inv, "invoice.vendor_canceled");
+  }
+  return canceled;
+}
+
+/**
  * Returns an invoice to the person who billed it. The assignment goes back to signed up with its actual
  * times cleared (the audit row keeps them), and the person re-bills on the same invoice number.
  */
 export async function sendBackInvoice(actor: Actor, tx: Tx, id: string, comment?: string, now: Date = new Date()): Promise<Invoice> {
   assertCan(actor, "invoice.review");
+  // The detail first, as cancels and bills take it: a cancel saving at the same time waits for this send-back and
+  // then decides pay from the assignment as it left it, not from the billed row it saw before.
+  const [owner] = await tx.select({ jobId: assignments.jobId }).from(invoices).innerJoin(assignments, eq(assignments.id, invoices.assignmentId)).where(eq(invoices.id, id));
+  if (owner) await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, owner.jobId)).for("update");
   const inv = await lockInvoice(tx, id);
   if (inv.status !== "pending_review" && inv.status !== "ready_to_send" && inv.status !== "approved_unsent" && inv.status !== "sent") {
     throw violation("not_returnable", "Only an invoice waiting for review, approved, ready to send or already sent can be sent back.");
@@ -358,20 +449,7 @@ export async function sendBackInvoice(actor: Actor, tx: Tx, id: string, comment?
   const note = comment?.trim() || null;
   // A late cancellation re-bills as one: it goes back to late_canceled, a worked detail to signed_up.
   const restored = inv.kind === "late_cancel" ? "late_canceled" : "signed_up";
-
-  await tx
-    .update(invoices)
-    // Clearing the batch keeps a later retry of that batch's email from picking this invoice up again.
-    // The vendor's paid mark goes too: the re-bill is a new invoice amount for the vendor to pay.
-    .set({ status: "returned", emailStatus: "not_queued", batchId: null, readyAt: null, paidSendQueued: false, ...NO_VENDOR_PAID })
-    .where(eq(invoices.id, id));
-  await tx
-    .update(assignments)
-    .set({ status: restored, actualStartAt: null, actualEndAt: null, billedAt: null })
-    .where(eq(assignments.id, a.id));
-  await applyResponsibility(tx, id, now, actor);
-  await tx.insert(invoiceEvents).values({ invoiceId: id, actorUserId: actor.userId, event: "returned", note, at: now });
-  const [updated] = await tx.select().from(invoices).where(eq(invoices.id, id));
+  const updated = await returnForRebill(actor, tx, inv, { assignmentId: a.id, restored, event: "returned", note }, now);
   await recordAudit(tx, {
     actor,
     action: "invoice.send_back",

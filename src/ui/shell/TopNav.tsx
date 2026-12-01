@@ -9,6 +9,9 @@ import { ThemeToggle } from "../theme-toggle";
 import { AlertsBell } from "./AlertsBell";
 import { activeHref, type NavItem } from "./nav";
 import { TrainingSwitch, type TrainingRole } from "./TrainingSwitch";
+import { PushSwitch } from "./PushSwitch";
+import type { PushActions } from "./push-device";
+import { SignOutButton } from "./SignOutButton";
 
 const ITEM =
   "block rounded-sm px-3 py-2 text-body font-medium text-muted no-underline transition-colors duration-150 hover:text-ink pointer-coarse:py-3 aria-[current=page]:bg-accent-soft aria-[current=page]:font-semibold aria-[current=page]:text-link";
@@ -28,6 +31,8 @@ export function TopNav({
   unreadAlerts,
   switchMode,
   logo = null,
+  push = null,
+  pushActions,
 }: Readonly<{
   home: string;
   items: NavItem[];
@@ -42,6 +47,10 @@ export function TopNav({
   unreadAlerts: number;
   /** Training mode's switch: passed only for coordinators and admins, in live mode, where training is set up. */
   switchMode?: (role: TrainingRole) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** This device's push switch: the public key and the person's endpoints; null hides it (training, vendors, no key). */
+  push?: { key: string; known: readonly string[] } | null;
+  /** The push actions behind the switch and the sign-out clean-up. */
+  pushActions: PushActions;
   /** The agency logo, shown before the brand in its square or wide slot. */
   logo?: AgencyLogoData | null;
 }>) {
@@ -92,6 +101,7 @@ export function TopNav({
             <Icon name="help" size={20} />
           </Link>
           <AlertsBell unread={unreadAlerts} />
+          {push ? <PushSwitch vapidKey={push.key} actions={pushActions} known={push.known} variant="header" /> : null}
           <Link
             href="/profile"
             data-nav-item
@@ -102,6 +112,7 @@ export function TopNav({
             <span aria-hidden="true">{initials}</span>
             <span className="sr-only">Profile, {name}</span>
           </Link>
+          <SignOutButton compact />
         </div>
       </div>
     </header>

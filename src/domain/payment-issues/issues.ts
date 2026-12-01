@@ -14,6 +14,7 @@ import {
 } from "@/domain/billing/payments";
 import { ForbiddenError, NotFoundError, RuleViolation, ValidationError } from "@/domain/errors";
 import { formatInvoiceNumber, type Invoice } from "@/domain/invoices/invoices";
+import { CONFIDENTIAL_TITLE } from "@/domain/jobs/confidential";
 import { coordinatorAudience } from "@/domain/notifications/audiences";
 import { agencyAllows, emit } from "@/domain/notifications/notify";
 import { getSettings } from "@/domain/settings/settings";
@@ -145,24 +146,29 @@ export async function addIssueNote(
   await recordAudit(tx, { actor, action: "paymentIssue.note", entityType: "payment_issue", entityId: issueId, before: null, after: { ...row, note: visibility === "internal" ? "(internal)" : text } });
 }
 
-/** Everything an alert or email to the vendor lists about the invoice. */
+/** Everything an alert or email to the vendor lists about the invoice. A confidential detail's title never leaves the app. */
 async function invoiceSummary(tx: Tx, inv: Invoice, prefix: string) {
   const [row] = await tx
-    .select({ jobNumber: jobs.number, jobTitle: jobs.title, payeeName: users.name })
+    .select({ jobNumber: jobs.number, jobTitle: jobs.title, confidential: jobs.confidential, payeeName: users.name })
     .from(assignments)
     .innerJoin(jobs, eq(jobs.id, assignments.jobId))
     .innerJoin(users, eq(users.id, inv.payeeUserId))
     .where(eq(assignments.id, inv.assignmentId));
+  const title = row?.confidential ? CONFIDENTIAL_TITLE : row?.jobTitle;
   return {
     number: formatInvoiceNumber(prefix, inv.number),
-    job: row ? `#${row.jobNumber}, ${row.jobTitle}` : "",
+    job: row ? `#${row.jobNumber}, ${title}` : "",
     amount: formatMoney(inv.totalCents),
     payee: row?.payeeName ?? "",
   };
 }
 
 /** The email message each vendor email uses. */
-const VENDOR_MESSAGE = { "payment_issue.waiting_on": "payment_issue.vendor", "invoice.vendor_payment_reminder": "invoice.vendor_payment_reminder" } as const;
+const VENDOR_MESSAGE = {
+  "payment_issue.waiting_on": "payment_issue.vendor",
+  "invoice.vendor_payment_reminder": "invoice.vendor_payment_reminder",
+  "invoice.vendor_canceled": "invoice.vendor_canceled",
+} as const;
 
 /**
  * Plain email to a vendor's billing addresses, from the agency (sender settings) with the billing reply-to, built from

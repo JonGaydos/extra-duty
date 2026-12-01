@@ -49,7 +49,11 @@ export function firstTodoItems(t: CoordinatorTodo, limit = 3): TodoItem[] {
     ...t.lockedStarted.map((j) => ({ key: `ls-${j.jobId}`, text: `Locked detail started: #${j.number} ${j.title}, ${j.vendorName}`, href: manageHref(j.number) })),
     ...t.lockedSoon.map((j) => ({ key: `lsoon-${j.jobId}`, text: `Locked, starting soon: #${j.number} ${j.vendorName}`, href: manageHref(j.number) })),
     ...t.requests.map((r) => ({ key: `req-${r.jobId}`, text: `Vendor request: #${r.number} ${r.title}, ${r.vendorName}`, href: manageHref(r.number) })),
-    ...t.changes.map((c) => ({ key: `chg-${c.requestId}`, text: `Change requested: #${c.number} ${c.title}, ${c.vendorName}`, href: manageHref(c.number) })),
+    ...t.changes.map((c) => ({
+      key: `chg-${c.requestId}`,
+      text: c.cancelReason === null ? `Change requested: #${c.number} ${c.title}, ${c.vendorName}` : `Cancellation requested: #${c.number} ${c.title}, ${c.vendorName} (${c.cancelReason})`,
+      href: manageHref(c.number),
+    })),
     ...t.notes.map((n) => ({ key: `note-${n.id}`, text: `Deputy note to review: ${n.vendorName}, by ${n.authorName}`, href: TODO })),
     ...t.flagRequests.map((f) => ({ key: `flag-${f.id}`, text: `Flag request: ${f.userName}, ${f.qualificationName}`, href: TODO })),
     ...t.missingContract.map((m) => ({ key: `mc-${m.jobId}`, text: `Missing a contract: #${m.number} ${m.title}, ${m.vendorName}`, href: manageHref(m.number) })),

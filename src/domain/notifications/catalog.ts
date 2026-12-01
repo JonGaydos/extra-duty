@@ -23,7 +23,8 @@ type EmailOnlyKey =
   | "auth.password_reset"
   | "settings.test_email"
   | "invoice.delivery"
-  | "invoice.vendor_payment_reminder";
+  | "invoice.vendor_payment_reminder"
+  | "invoice.vendor_canceled";
 export type CatalogKey = NotificationType | EmailOnlyKey;
 
 export type CatalogEntry = {
@@ -138,12 +139,25 @@ export const CATALOG: Record<CatalogKey, CatalogEntry> = {
     emailOnly: true,
     note: "Also needs vendor payment reminders on under Reminders and locks.",
   },
+  "invoice.vendor_canceled": {
+    category: "Payments",
+    label: "Canceled invoice to the vendor",
+    description: "A coordinator cancels a detail and its invoices after an invoice was sent to the vendor.",
+    groups: ["vendor"],
+    emailOnly: true,
+  },
   "payment.issue_opened": { category: "Payments", label: "Payment issue opened", description: "Not sent at present.", groups: S, unused: true },
 
   // Vendor requests
   "vendor.request_submitted": { category: "Vendor requests", label: "Vendor request submitted", description: "A vendor submits a new detail request.", groups: S },
   "vendor.request_edited": { category: "Vendor requests", label: "Vendor request edited", description: "A vendor edits a request or a scheduled detail.", groups: S },
   "vendor.request_decided": { category: "Vendor requests", label: "Request decided", description: "A coordinator approves or declines the vendor's request or change.", groups: ["vendor"] },
+  "job.cancel_request_decided": {
+    category: "Vendor requests",
+    label: "Cancellation request decided",
+    description: "A coordinator approves or declines the cancellation a deputy who manages the vendor asked for, or it is closed because the detail was canceled or reactivated.",
+    groups: P,
+  },
   "vendor.contract_expiring": { category: "Vendor requests", label: "Vendor contract expiring", description: "A vendor's contract expires soon.", groups: S },
 
   // Ops plans

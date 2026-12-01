@@ -5,7 +5,7 @@ import type { Actor } from "@/domain/actor";
 import { ownRecord, recordAudit } from "@/domain/audit/audit";
 import { assertCan } from "@/domain/auth/policy";
 import { NotFoundError, ValidationError } from "@/domain/errors";
-import { storeFile } from "@/domain/files/files";
+import { putFile, recordFile, type StoredObject } from "@/domain/files/files";
 import { emit } from "@/domain/notifications/notify";
 import { agencyDateParts, agencyDayKey } from "@/domain/time/agency-time";
 import { decryptFile, masterKeyFromEnv } from "@/lib/crypto/envelope";
@@ -79,13 +79,34 @@ export function currentYearNotice(a: AttachableW9, who: string, now: Date): stri
   return `This vendor needs a W-9 signed in ${year}. ${whose} approved W-9 ${signed}, so it will not be attached. Upload a new W-9 to fix this.`;
 }
 
-/** Stores a W-9 for `userId` as their latest upload, pending review. Earlier W-9s stay as history. */
-async function storeW9(actor: Actor, tx: Tx, userId: string, body: Buffer, storage: Storage | undefined): Promise<W9Row> {
-  // Serialize uploads per user so exactly one W-9 is current. FOR NO KEY UPDATE, not FOR UPDATE: it is held across
-  // the storage put, and must not block the foreign key checks of rows that refer to this user meanwhile.
-  const [person] = await tx.select({ id: users.id, role: users.role }).from(users).where(eq(users.id, userId)).for("no key update");
+/** The person a W-9 is for: never a vendor login. With `hold`, their row is locked so uploads go one at a time. */
+async function w9Person(tx: Tx, userId: string, hold: boolean): Promise<void> {
+  const query = tx.select({ id: users.id, role: users.role }).from(users).where(eq(users.id, userId));
+  // FOR NO KEY UPDATE, not FOR UPDATE: it must not block the foreign key checks of rows that refer to this user.
+  const [person] = hold ? await query.for("no key update") : await query;
   if (!person || person.role === "vendor") throw new NotFoundError("Person not found.");
-  const file = await storeFile(actor, tx, { kind: "w9", filename: "W-9.pdf", contentType: "application/pdf", body, ownerUserId: userId }, { only: "pdf" }, storage);
+}
+
+/**
+ * Stores a W-9 for `userId` as their latest upload, pending review. Earlier W-9s stay as history. The file is
+ * encrypted and stored before the person's record is held, so a slow storage service never holds up other saves to
+ * it; it is removed again if the save then fails.
+ */
+async function storeW9(actor: Actor, tx: Tx, userId: string, body: Buffer, storage: Storage = getStorage()): Promise<W9Row> {
+  await w9Person(tx, userId, false);
+  const obj = await putFile({ kind: "w9", filename: "W-9.pdf", contentType: "application/pdf", body, ownerUserId: userId }, { only: "pdf" }, storage);
+  try {
+    return await saveW9(actor, tx, userId, obj);
+  } catch (err) {
+    await storage.remove(obj.storageKey).catch(() => undefined);
+    throw err;
+  }
+}
+
+/** storeW9 once its file is stored: one upload at a time per person, so exactly one W-9 is current. */
+async function saveW9(actor: Actor, tx: Tx, userId: string, obj: StoredObject): Promise<W9Row> {
+  await w9Person(tx, userId, true);
+  const file = await recordFile(actor, tx, obj);
   const previous = await currentW9(tx, userId);
   if (previous) await tx.update(w9s).set({ current: false }).where(eq(w9s.id, previous.id));
   const uploadedBy = actor.userId === userId ? null : actor.userId;
@@ -257,12 +278,19 @@ async function historyW9(tx: Tx, userId: string, w9Id: string): Promise<W9Row | 
  * Audited as `requesterUserId` (the coordinator who asked for it) when given, else the system actor. Not an
  * authorization path for anything else.
  */
+/**
+ * A W-9 read audit entry. An email send passes `reads` to readW9ForInvoiceEmail and writes them itself, committed
+ * before the email goes out, so a W-9 that left the app is in the audit log whatever happens to the send's transaction.
+ */
+export type W9ReadAudit = Parameters<typeof recordAudit>[1];
+
 export async function readW9ForInvoiceEmail(
   tx: Tx,
   invoiceId: string,
   storage?: Storage,
   requesterUserId?: string,
   now: Date = new Date(),
+  reads?: W9ReadAudit[],
 ): Promise<{ filename: string; body: Buffer } | null> {
   const [inv] = await tx
     .select({ payeeUserId: invoices.payeeUserId, vendorId: invoices.vendorId, attachW9: invoices.attachW9 })
@@ -279,13 +307,9 @@ export async function readW9ForInvoiceEmail(
     const [u] = await tx.select({ role: users.role, rankId: users.rankId }).from(users).where(eq(users.id, requesterUserId));
     if (u) actor = { userId: requesterUserId, role: u.role, rankId: u.rankId, vendorId: null };
   }
-  await recordAudit(tx, {
-    actor,
-    action: "w9.read",
-    entityType: "w9",
-    entityId: w9.id,
-    after: { userId: inv.payeeUserId, fileId: w9.fileId, invoiceId },
-  });
+  const entry: W9ReadAudit = { actor, action: "w9.read", entityType: "w9", entityId: w9.id, after: { userId: inv.payeeUserId, fileId: w9.fileId, invoiceId } };
+  if (reads) reads.push(entry);
+  else await recordAudit(tx, entry);
   return { filename: row.filename, body };
 }
 

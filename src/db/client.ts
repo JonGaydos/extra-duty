@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
@@ -6,19 +7,44 @@ import * as schema from "./schema";
 /** How long a new connection may take before the attempt fails (a down database answers fast instead of hanging). */
 const CONNECT_TIMEOUT_MS = 10_000;
 
-export function createDb(url: string) {
-  const pool = new Pool({ connectionString: url, connectionTimeoutMillis: CONNECT_TIMEOUT_MS });
+/**
+ * The app's own connections (live and training): a save waiting on a row someone else holds gives up after 10
+ * seconds, and a transaction that stops doing anything for 2 minutes is ended, which releases every hold it had
+ * (owner decision 2026-11-30). No statement limit: exports and reports may run long. Migrations, scripts and the queue
+ * use their own connections without these.
+ */
+const APP_LIMITS = { lock_timeout: 10_000, idle_in_transaction_session_timeout: 120_000 } as const;
+
+export function createDb(url: string, opts: { appLimits?: boolean } = {}) {
+  const pool = new Pool({ connectionString: url, connectionTimeoutMillis: CONNECT_TIMEOUT_MS, ...(opts.appLimits ? APP_LIMITS : {}) });
   // An idle connection the server drops (a restart: 57P01) is re-emitted here; without a listener Node would exit.
   // The pool has already discarded that connection and opens a new one on the next query. Only the code and the
   // message are logged: the error object carries the client, connection settings and password included.
-  pool.on("error", (err: Error & { code?: string }) => {
+  // An idle connection's error reaches both listeners: log it once.
+  const logged = new WeakSet<Error>();
+  const logError = (err: Error & { code?: string }) => {
+    if (logged.has(err)) return;
+    logged.add(err);
     const code = err.code ? ` (${err.code})` : "";
     console.error(`database pool error${code}: ${err.message}`);
-  });
+  };
+  pool.on("error", logError);
+  // A connection in use has no pool listener: one the server ends mid-transaction (the 2-minute idle limit: 25P03)
+  // would emit an unhandled error and stop the process. Its transaction fails on its next query and the pool discards
+  // the connection on release.
+  pool.on("connect", (client) => client.on("error", logError));
   return drizzle(pool, { schema });
 }
 
 export type Db = ReturnType<typeof createDb>;
+
+/**
+ * Lifts the 2-minute idle limit (APP_LIMITS) for this transaction only: for a print that renders a long PDF, or an
+ * export that waits on a slow download between pages, while holding its transaction. Reverts at commit.
+ */
+export async function allowLongTransaction(tx: Tx): Promise<void> {
+  await tx.execute(sql`set local idle_in_transaction_session_timeout = 0`);
+}
 
 /**
  * Ends the pool and waits until every connection is closed. `pool.end()` alone resolves as soon as the pool lets
@@ -81,7 +107,7 @@ export function dbFor(mode: DataMode): Db {
   if (cur?.url === url && !cur.db.$client.ended) return cur.db;
   // A replaced pool (its URL changed) is closed, so it holds no idle connections.
   if (cur && !cur.db.$client.ended) cur.db.$client.end().catch(() => {});
-  const next = { url, db: createDb(url) };
+  const next = { url, db: createDb(url, { appLimits: true }) };
   state.dbs[mode] = next;
   return next.db;
 }

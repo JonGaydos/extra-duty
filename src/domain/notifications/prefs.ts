@@ -92,6 +92,27 @@ export async function subscribePush(actor: Actor, tx: Tx, subscription: PushSubs
   if (extra.length) await tx.delete(pushSubscriptions).where(and(eq(pushSubscriptions.userId, actor.userId), inArray(pushSubscriptions.id, extra.map((s) => s.id))));
 }
 
+/**
+ * Turns push off on one device: deletes the actor's own subscription for `endpoint`. True when one was deleted. An
+ * endpoint that is not the actor's deletes nothing and says nothing about whose it is.
+ */
+export async function unsubscribePush(actor: Actor, tx: Tx, endpoint: string): Promise<boolean> {
+  if (typeof endpoint !== "string" || !endpoint) throw new ValidationError("This push subscription is not valid.");
+  const gone = await tx
+    .delete(pushSubscriptions)
+    .where(and(eq(pushSubscriptions.userId, actor.userId), eq(pushSubscriptions.endpoint, endpoint)))
+    .returning({ id: pushSubscriptions.id });
+  if (gone.length === 0) return false;
+  await recordAudit(tx, { actor, action: "notification.unsubscribePush", entityType: "push_subscription", entityId: gone[0].id, after: { endpointHost: new URL(endpoint).host } });
+  return true;
+}
+
+/** The actor's own push endpoints, so the switch shows on only for a browser subscription the server holds for them. */
+export async function ownPushEndpoints(actor: Actor, tx: Tx): Promise<string[]> {
+  const rows = await tx.select({ endpoint: pushSubscriptions.endpoint }).from(pushSubscriptions).where(eq(pushSubscriptions.userId, actor.userId));
+  return rows.map((r) => r.endpoint);
+}
+
 /** Marks the actor's own inbox rows read. Ids that are not theirs are ignored. */
 export async function markRead(actor: Actor, tx: Tx, ids: string[]): Promise<void> {
   if (ids.length === 0) return;

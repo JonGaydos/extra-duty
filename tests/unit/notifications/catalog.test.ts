@@ -32,6 +32,8 @@ const SEND_SITES: Array<{ file: string; call: string; key: CatalogKey | "notify"
   // A staff resend of an invoice already sent: the same invoice email.
   { file: "src/domain/invoices/email.ts", call: "queueInvoiceJob(", key: "invoice.delivery" },
   { file: "src/domain/invoices/email.ts", call: "getEmailSender().send(", key: "invoice.delivery" },
+  // Cancelling a billed detail and its invoices: the vendor of an invoice already sent is told it is canceled.
+  { file: "src/domain/invoices/review.ts", call: "vendorEmail(", key: "invoice.vendor_canceled" },
   { file: "src/domain/payment-issues/issues.ts", call: "queueEmail(", key: "payment_issue.waiting_on" },
   { file: "src/domain/payment-issues/issues.ts", call: "vendorEmail(", key: "payment_issue.waiting_on" },
   { file: "src/domain/settings/test-email.ts", call: "makeSender(s.email).send(", key: "settings.test_email" },

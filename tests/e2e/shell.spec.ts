@@ -250,22 +250,34 @@ test.describe("signing out", () => {
     await expect(page).toHaveURL(/\/vendor$/);
   });
 
-  test("a failed sign-out keeps the person on Profile and says so", async ({ page, context }) => {
+  test("a sign-out the server cannot complete covers the app and finishes on the next load", async ({ page, context }) => {
     await signInAs(context, "deputy");
     await page.goto("/profile");
     await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 500, body: "{}" }));
-    await page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
-    await expect(page.getByRole("main").getByRole("alert")).toHaveText(
-      "Could not sign you out. Check your connection and try again.",
-    );
+    await page.getByRole("main").getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByText("Signal 90 is hidden on this device and finishes signing you out as soon as the device is back online.")).toBeVisible();
+    await expect(page.getByRole("main")).toBeHidden();
+    await page.unroute("**/api/auth/sign-out");
+    await page.reload();
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/sign-in$/);
+  });
+
+  test("a sign-out the server refuses keeps the person on Profile and says so", async ({ page, context }) => {
+    await signInAs(context, "deputy");
+    await page.goto("/profile");
+    await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 403, body: "{}" }));
+    await page.getByRole("main").getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText("Could not sign you out. Check your connection and try again.");
     await expect(page).toHaveURL(/\/profile$/);
-    await expect(page.getByRole("main").getByRole("button", { name: "Sign out" })).toBeEnabled();
+    await expect(page.getByRole("main").getByRole("button", { name: "Sign out", exact: true })).toBeEnabled();
   });
 
   test("signing out ends the session", async ({ page, context }) => {
     await signInAs(context, "deputy");
     await page.goto("/profile");
-    await page.getByRole("main").getByRole("button", { name: "Sign out" }).click();
+    await page.getByRole("main").getByRole("button", { name: "Sign out", exact: true }).click();
     await expect(page).toHaveURL(/\/sign-in$/);
     await page.goto("/home");
     await expect(page).toHaveURL(/\/sign-in$/);
@@ -380,4 +392,89 @@ test("the two-factor code field is one numeric one-time-code input", async ({ pa
   await expect(code).toHaveAttribute("inputmode", "numeric");
   await expect(code).toHaveAttribute("autocomplete", "one-time-code");
   await expect(code).toHaveAttribute("maxlength", "6");
+});
+
+test.describe("device controls", () => {
+  test.use({ viewport: DESKTOP });
+
+  test("the header signs out", async ({ page, context }) => {
+    await signInAs(context, "deputy");
+    await page.goto("/home");
+    await topNav(page).getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/sign-in$/);
+  });
+
+  test("the header shows this device's push switch, and training hides it but still signs out the real person", async ({ page, context }) => {
+    await signInAs(context, "coordinator");
+    await page.goto("/coordinate");
+    await expect(topNav(page).getByRole("switch", { name: "Push alerts on this device" })).toHaveAttribute("aria-checked", "false");
+    await page.getByRole("button", { name: "Switch to training" }).click();
+    await page.getByRole("radio", { name: "Deputy" }).check();
+    await page.getByRole("button", { name: "Start training" }).click();
+    await expect(page.getByRole("region", { name: "Training mode" })).toContainText("TRAINING: practicing as Deputy");
+    await expect(topNav(page).getByRole("switch", { name: "Push alerts on this device" })).toHaveCount(0);
+    await topNav(page).getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+  });
+
+  test("signing out other devices keeps this one", async ({ browser }) => {
+    const here = await browser.newContext({ viewport: DESKTOP });
+    const there = await browser.newContext({ viewport: DESKTOP });
+    await signInAs(here, "devices");
+    await signInAs(there, "devices");
+    const page = await here.newPage();
+    const other = await there.newPage();
+    await page.goto("/profile");
+    const card = page.locator("#signed-in-on");
+    await expect(card.getByText("This device")).toBeVisible();
+    page.once("dialog", (d) => void d.accept());
+    await card.getByRole("button", { name: "Sign out other devices" }).click();
+    await expect(card).toContainText(/Signed out \d+ other devices?\./);
+    await other.goto("/home");
+    await expect(other).toHaveURL(/\/sign-in$/);
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/home$/);
+    // With nothing left to sign out, the button stays in place, greyed out.
+    await page.goto("/profile");
+    await expect(card.getByRole("button", { name: "Sign out other devices" })).toBeDisabled();
+    await expect(card).toContainText("No other devices are signed in.");
+    await here.close();
+    await there.close();
+  });
+
+  test("a sign-out with no connection covers the app and finishes once the device is back online", async ({ browser }) => {
+    const context = await browser.newContext({ viewport: DESKTOP });
+    await signInAs(context, "deputy");
+    const page = await context.newPage();
+    await page.goto("/home");
+    await context.setOffline(true);
+    await topNav(page).getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByText("Signal 90 is hidden on this device and finishes signing you out as soon as the device is back online.")).toBeVisible();
+    await expect(topNav(page)).toBeHidden();
+    await context.setOffline(false);
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await context.close();
+  });
+});
+
+test.describe("layout on a phone", () => {
+  test.use({ viewport: PHONE, hasTouch: true, isMobile: true });
+
+  test("desktop layout is saved on the device and automatic clears it", async ({ page, context }) => {
+    await signInAs(context, "deputy");
+    await page.goto("/profile");
+    const layoutCookie = async () => (await context.cookies()).find((c) => c.name === "ed-layout")?.value;
+    const viewport = page.locator('meta[name="viewport"]');
+    await page.getByRole("radiogroup", { name: "Layout" }).getByRole("radio", { name: "Desktop" }).check();
+    await expect.poll(layoutCookie).toBe("desktop");
+    await expect(viewport).toHaveAttribute("content", /width=1280/);
+    await expect(viewport).not.toHaveAttribute("content", /initial-scale/);
+    await page.getByRole("radiogroup", { name: "Layout" }).getByRole("radio", { name: "Automatic" }).check();
+    await expect.poll(layoutCookie).toBeUndefined();
+    await expect(viewport).toHaveAttribute("content", /width=device-width/);
+  });
 });
