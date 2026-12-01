@@ -497,7 +497,9 @@ async function markBatchSent(batchId: string): Promise<void> {
     const [batch] = await tx.select().from(invoiceBatches).where(eq(invoiceBatches.id, batchId));
     if (!batch || batch.emailStatus === "sent") return;
     await tx.update(invoiceBatches).set({ emailStatus: "sent" }).where(eq(invoiceBatches.id, batchId));
-    const members = await tx.select({ id: invoices.id }).from(invoices).where(and(eq(invoices.batchId, batchId), IN_SENT_BATCH));
+    // Locked, so an invoice sent back or canceled with its detail meanwhile is either still a member here or already
+    // out of the batch: one returned is never marked sent, and the audit lists exactly the invoices marked.
+    const members = await tx.select({ id: invoices.id }).from(invoices).where(and(eq(invoices.batchId, batchId), IN_SENT_BATCH)).orderBy(asc(invoices.id)).for("update");
     if (members.length) await tx.update(invoices).set({ emailStatus: "sent", paidSendQueued: false }).where(inArray(invoices.id, members.map((m) => m.id)));
     await recordAudit(tx, {
       actor: "system",
