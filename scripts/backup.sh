@@ -40,11 +40,12 @@ main() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --install | --out | --key)
-        [[ $# -ge 2 && -n "$2" ]] || die "$1 needs a value"
-        case "$1" in
-          --install) dir=$2 ;;
-          --out) out=$2 ;;
-          *) key=$2 ;;
+        local flag=$1 value=${2:-}
+        [[ -n "$value" ]] || die "$flag needs a value"
+        case "$flag" in
+          --install) dir=$value ;;
+          --out) out=$value ;;
+          *) key=$value ;;
         esac
         shift
         ;;

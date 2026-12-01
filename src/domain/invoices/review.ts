@@ -349,7 +349,9 @@ export async function editInvoice(actor: Actor, tx: Tx, id: string, input: EditI
  * vendor's paid mark cleared) and its assignment back to `restored` with its actual times cleared, so the person bills
  * again on the same invoice number. Records `event` on the invoice. The caller has locked the invoice and audits.
  */
-async function returnForRebill(actor: Actor, tx: Tx, inv: Invoice, assignmentId: string, restored: "signed_up" | "late_canceled", event: string, note: string | null, now: Date): Promise<Invoice> {
+type Rebill = { assignmentId: string; restored: "signed_up" | "late_canceled"; event: string; note: string | null };
+
+async function returnForRebill(actor: Actor, tx: Tx, inv: Invoice, { assignmentId, restored, event, note }: Rebill, now: Date): Promise<Invoice> {
   await tx
     .update(invoices)
     // Clearing the batch keeps a later retry of that batch's email from picking this invoice up again.
@@ -402,7 +404,7 @@ export async function cancelInvoicesWithDetail(actor: Actor, tx: Tx, jobId: stri
     if (!CANCELLABLE.has(inv.status)) continue;
     canceled++;
     const [a] = await tx.select().from(assignments).where(eq(assignments.id, inv.assignmentId)).for("update");
-    const updated = await returnForRebill(actor, tx, inv, a.id, "late_canceled", "canceled_with_detail", reason, now);
+    const updated = await returnForRebill(actor, tx, inv, { assignmentId: a.id, restored: "late_canceled", event: "canceled_with_detail", note: reason }, now);
     await recordAudit(tx, {
       actor,
       action: "invoice.cancel_with_detail",
@@ -439,7 +441,7 @@ export async function sendBackInvoice(actor: Actor, tx: Tx, id: string, comment?
   const note = comment?.trim() || null;
   // A late cancellation re-bills as one: it goes back to late_canceled, a worked detail to signed_up.
   const restored = inv.kind === "late_cancel" ? "late_canceled" : "signed_up";
-  const updated = await returnForRebill(actor, tx, inv, a.id, restored, "returned", note, now);
+  const updated = await returnForRebill(actor, tx, inv, { assignmentId: a.id, restored, event: "returned", note }, now);
   await recordAudit(tx, {
     actor,
     action: "invoice.send_back",

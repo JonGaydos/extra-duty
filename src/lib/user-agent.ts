@@ -2,8 +2,8 @@ export type DeviceKind = "phone" | "tablet" | "computer";
 
 /** The browser, system and kind of device a stored user agent names, for the person's own list of sign-ins. */
 export function describeUserAgent(ua: string | null | undefined): { browser: string; system: string; kind: DeviceKind } {
-  const s = ua ?? "";
-  return { browser: browserOf(s), system: systemOf(s), kind: kindOf(s) };
+  if (!ua) return { browser: "Unknown browser", system: "Unknown system", kind: "computer" };
+  return { browser: browserOf(ua), system: systemOf(ua), kind: kindOf(ua) };
 }
 
 function browserOf(s: string): string {
