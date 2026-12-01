@@ -311,8 +311,8 @@ with the same files; these are the usual differences.
 2. **Files on a bind mount.** To keep the uploaded files in a folder of your choice, create it, give it to the app's
    user (1000), and set it in `.env`:
 
-       mkdir -p <project folder>/files
-       chown -R 1000:1000 <project folder>/files
+       sudo mkdir -p <project folder>/files
+       sudo chown -R 1000:1000 <project folder>/files
 
    In `.env`: `FILES_PATH=<project folder>/files`.
 3. **Ports 80 and 443 taken.** When the host's own web interface uses ports 80 and 443, publish Caddy on another
@@ -323,7 +323,7 @@ with the same files; these are the usual differences.
            ports: !override
              - "8380:80"
 
-   `!override` needs Docker Compose 2.24 or newer (`docker compose version`). Do not change the `ports` lines in
+   `!override` needs Docker Compose 2.24.4 or newer (`docker compose version`). Do not change the `ports` lines in
    `docker-compose.yml` itself; the updater puts the release's `docker-compose.yml` back and starts Compose at once,
    which then tries ports 80 and 443. Leave `SITE_DOMAIN` empty (plain HTTP on the local network; see "HTTPS or plain
    HTTP" above) and set `BETTER_AUTH_URL=http://<server address>:8380` in `app.env`. Automatic HTTPS with a domain
@@ -337,7 +337,7 @@ with the same files; these are the usual differences.
    (section 7) use the project folder and that key path.
 5. **Update.** As in section 6, from the project folder:
 
-       scripts/backup.sh --out <backup folder> --key <public key file>
+       sudo scripts/backup.sh --out <backup folder> --key <public key file>
        scripts/update.sh --dry-run
        scripts/update.sh
 
