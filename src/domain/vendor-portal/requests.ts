@@ -20,6 +20,7 @@ import { uploadFile } from "../files/files";
 import { createJobsOnDates } from "../jobs/copy";
 import {
   jobFieldsFor,
+  cancelJob,
   cancelJobUnchecked,
   createJobInSeries,
   updateJobUnchecked,
@@ -30,7 +31,7 @@ import {
 } from "../jobs/jobs";
 import { expandDates, previewBulk, type DateSelection, type TimeOverrides } from "../jobs/recurrence";
 import type { SafetyInput } from "../jobs/safety";
-import { jobAudience, vendorAudience, vendorStaffAudience } from "../notifications/audiences";
+import { coordinatorAudience, jobAudience, vendorAudience, vendorStaffAudience } from "../notifications/audiences";
 import { emit } from "../notifications/notify";
 import { getSettings, type AgencySettings } from "../settings/settings";
 import type { ConflictOverride } from "../jobs/schedule-conflicts";
@@ -447,6 +448,8 @@ export async function approveJobChange(actor: Actor, tx: Tx, requestId: string, 
   const row = await pendingChange(tx, requestId);
   const job = await getJobRow(tx, row.jobId);
   if (job.state === "canceled" || job.state === "declined") throw new ValidationError("A canceled or declined detail cannot be changed.");
+  const cancel = cancelOf(row);
+  if (cancel) return approveCancelRequest(actor, tx, row, job, cancel, now);
   const stored = row.patch as StoredPatch;
   const patch = fromStored(stored);
   const changes = await classify(tx, job, { ...patch, positions: stored.positions });
@@ -469,8 +472,20 @@ export async function declineJobChange(actor: Actor, tx: Tx, requestId: string, 
   if (!why) throw new ValidationError("A reason is required to decline a change.");
   const row = await pendingChange(tx, requestId);
   const job = await getJobRow(tx, row.jobId);
+  const cancel = cancelOf(row);
+  if (cancel) assertDecidesCancel(actor);
   const [done] = await tx.update(jobChangeRequests).set({ status: "declined", decidedBy: actor.userId, decidedAt: now, reason: why }).where(eq(jobChangeRequests.id, row.id)).returning();
   await recordAudit(tx, { actor, action: "job.change_decline", entityType: "job", entityId: job.id, before: row, after: done, reason: why });
+  if (cancel) {
+    await emit(tx, {
+      recipients: [row.requestedBy],
+      type: "vendor.request_decided",
+      title: `Cancellation declined: #${job.number} ${job.title}`,
+      body: `The coordinators kept the detail on: ${why}`,
+      link: jobHref(job),
+    });
+    return done;
+  }
   await emit(tx, {
     recipients: await vendorAudience(tx, job.vendorId),
     type: "vendor.request_decided",
@@ -482,6 +497,69 @@ export async function declineJobChange(actor: Actor, tx: Tx, requestId: string, 
 }
 
 // Cancellation and late cancellation pay
+
+/** A stored cancel request (a vendor-manager deputy's cancel inside the vendor cutoff), or null for a vendor change. */
+function cancelOf(row: JobChangeRequest): { reason: string } | null {
+  const cancel = (row.patch as { cancel?: { reason?: unknown } } | null)?.cancel;
+  return cancel && typeof cancel.reason === "string" ? { reason: cancel.reason } : null;
+}
+
+/** A cancel request is a coordinator's or admin's call; a vendor manager, the requester or not, never decides it. */
+function assertDecidesCancel(actor: Actor): void {
+  if (actor.role !== "coordinator" && actor.role !== "admin") throw new ForbiddenError("Only coordinators and admins decide a cancellation request.");
+}
+
+async function approveCancelRequest(actor: Actor, tx: Tx, row: JobChangeRequest, job: Job, cancel: { reason: string }, now: Date): Promise<Job> {
+  assertDecidesCancel(actor);
+  const [requester] = await tx.select({ name: users.name }).from(users).where(eq(users.id, row.requestedBy));
+  const after = await cancelJobUnchecked(actor, tx, job.id, `${cancel.reason} (requested by ${requester?.name ?? "a vendor manager"})`, { now });
+  const [done] = await tx.update(jobChangeRequests).set({ status: "approved", decidedBy: actor.userId, decidedAt: now }).where(eq(jobChangeRequests.id, row.id)).returning();
+  await recordAudit(tx, { actor, action: "job.change_approve", entityType: "job", entityId: job.id, before: row, after: done });
+  await emit(tx, {
+    recipients: [row.requestedBy],
+    type: "vendor.request_decided",
+    title: `Cancellation approved: #${job.number} ${job.title}`,
+    body: "The coordinators approved your cancellation.",
+    link: jobHref(job),
+  });
+  return after;
+}
+
+/**
+ * Cancel from the detail page or the API. A deputy who manages the vendor (not a coordinator or admin) cancelling a
+ * detail that starts within `vendorCancelUntilHours` sends a cancel request for the coordinators instead (owner
+ * decision 2026-11-30); the detail stays as it is. Everyone else cancels as cancelJob.
+ */
+export async function cancelOrRequest(
+  actor: Actor,
+  tx: Tx,
+  jobId: string,
+  reason: string,
+  opts: CancelOptions = {},
+): Promise<{ canceled: Job } | { requested: JobChangeRequest }> {
+  if (actor.role === "coordinator" || actor.role === "admin") return { canceled: await cancelJob(actor, tx, jobId, reason, opts) };
+  // The row lock, so the cutoff and the one-request check are decided once against the current detail.
+  const job = await lockJob(tx, jobId);
+  assertCan(actor, "job.cancel", { vendorId: job.vendorId });
+  const now = opts.now ?? new Date();
+  const { vendorCancelUntilHours } = await getSettings(tx);
+  if (job.startAt.getTime() - now.getTime() >= vendorCancelUntilHours * 3_600_000) return { canceled: await cancelJob(actor, tx, jobId, reason, opts) };
+  const why = reason?.trim();
+  if (!why) throw new ValidationError("A cancellation reason is required.");
+  if (job.state === "canceled" || job.state === "declined") throw new ValidationError("This job is already closed.");
+  const waiting = await tx.select().from(jobChangeRequests).where(and(eq(jobChangeRequests.jobId, jobId), eq(jobChangeRequests.status, "pending")));
+  if (waiting.some((r) => cancelOf(r))) throw new ValidationError("A cancellation is already waiting for the coordinators.");
+  const [request] = await tx.insert(jobChangeRequests).values({ jobId, requestedBy: actor.userId, patch: { cancel: { reason: why } } }).returning();
+  await recordAudit(tx, { actor, action: "job.cancel_request", entityType: "job", entityId: jobId, before: null, after: request, reason: why });
+  await emit(tx, {
+    recipients: await coordinatorAudience(tx),
+    type: "vendor.request_edited",
+    title: `Cancellation requested: #${job.number} ${job.title}`,
+    body: why,
+    link: jobHref(job),
+  });
+  return { requested: request };
+}
 
 /**
  * The vendor, or a coordinator for it, cancels a detail. Vendors cancel until `vendorCancelUntilHours` before

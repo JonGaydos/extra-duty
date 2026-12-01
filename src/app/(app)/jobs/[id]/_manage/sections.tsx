@@ -175,6 +175,8 @@ export function ManageCard({ c }: Readonly<{ c: DetailContext }>) {
 /** A vendor's stored change, in words. */
 function describePatch(patch: unknown): string {
   if (!patch || typeof patch !== "object") return "a change";
+  const cancel = (patch as { cancel?: { reason?: unknown } }).cancel;
+  if (cancel && typeof cancel.reason === "string") return `cancel this detail: ${cancel.reason}`;
   const keys = Object.keys(patch as Record<string, unknown>);
   const words: Record<string, string> = { startAt: "start time", endAt: "end time", positions: "headcount", description: "description", title: "title", locationId: "location" };
   const named = keys.map((k) => words[k]).filter(Boolean);

@@ -12,7 +12,7 @@ import { approveInvoice, editInvoice, resendInvoice, sendApprovedInvoice, sendBa
 import type { SendSchedule } from "@/domain/invoices/send-schedule";
 import { copyJob, createJobsOnDates, createRecurringJobs } from "@/domain/jobs/copy";
 import { setConfidential } from "@/domain/jobs/confidential";
-import { cancelJob, createJob, holdJob, reactivateJob, releaseJob, updateJob, type JobInput } from "@/domain/jobs/jobs";
+import { createJob, holdJob, reactivateJob, releaseJob, updateJob, type JobInput } from "@/domain/jobs/jobs";
 import { applyEdit, previewEdit, seriesIds, type EditPatch } from "@/domain/jobs/bulk-edit";
 import { decideQualificationRequest } from "@/domain/jobs/qualifications";
 import { addDays, expandSelection, type DateSelection, type Recurrence } from "@/domain/jobs/recurrence";
@@ -24,7 +24,7 @@ import type { Party } from "@/domain/billing/payments";
 import { runReport, type ReportSpec } from "@/domain/reports/engine";
 import { deleteSavedReport, saveReport } from "@/domain/reports/saved";
 import { agencyDateOnly, agencyDayKey } from "@/domain/time/agency-time";
-import { approveJobChange, approveRequest, declineJobChange, declineRequest, vendorCancelJob, waiveLateCancelPay } from "@/domain/vendor-portal/requests";
+import { approveJobChange, approveRequest, cancelOrRequest, declineJobChange, declineRequest, vendorCancelJob, waiveLateCancelPay } from "@/domain/vendor-portal/requests";
 import { addLocation, addVendorDocument, createVendor, createVendorLogin, placePaymentHold, resolvePaymentHold, setLocationActive, updateVendor, type LocationInput, type VendorInput } from "@/domain/vendors/vendors";
 import { addVendorContact, addVendorContactForJob } from "@/domain/vendors/contacts";
 import { assertCan, isVendorManager } from "@/domain/auth/policy";
@@ -193,9 +193,12 @@ export async function saveSafetyAction(input: { jobId: string; notes: string; ad
  */
 export async function cancelDetailAction(input: { jobId: string; reason: string; forVendor?: boolean; applyLateCancelPay?: boolean; cancelInvoices?: boolean }): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    if (input.forVendor === true) await vendorCancelJob(actor, tx, input.jobId, input.reason);
-    else await cancelJob(actor, tx, input.jobId, input.reason, { applyLateCancelPay: input.applyLateCancelPay === true, cancelInvoices: input.cancelInvoices === true });
-    return { ok: true, message: "Detail canceled." };
+    if (input.forVendor === true) {
+      await vendorCancelJob(actor, tx, input.jobId, input.reason);
+      return { ok: true, message: "Detail canceled." };
+    }
+    const r = await cancelOrRequest(actor, tx, input.jobId, input.reason, { applyLateCancelPay: input.applyLateCancelPay === true, cancelInvoices: input.cancelInvoices === true });
+    return { ok: true, message: "requested" in r ? "Sent to the coordinators. The detail stays on until they approve the cancellation." : "Detail canceled." };
   });
 }
 
