@@ -65,27 +65,30 @@ export async function postSignOut(): Promise<SignOutOutcome> {
   }
 }
 
-let inFlight: Promise<SignOutOutcome | "idle"> | null = null;
+/** What finishing a pending sign-out came to: as the server answered, nothing pending, or a newer one still pending. */
+export type FinishOutcome = SignOutOutcome | "idle" | "superseded";
+
+let inFlight: Promise<FinishOutcome> | null = null;
 
 /**
  * Finishes a pending sign-out: one request at a time, and none once it is no longer pending (another tab finished
- * it, and the person may have signed in again since). An answer from the server, done or refused, clears the mark.
+ * it, and the person may have signed in again since). An answer from the server, done or refused, clears the mark;
+ * "superseded" when a newer sign-out became pending meanwhile, which stays pending for the next try.
  */
-export function finishPendingSignOut(): Promise<SignOutOutcome | "idle"> {
+export function finishPendingSignOut(): Promise<FinishOutcome> {
   inFlight ??= finishOnce().finally(() => {
     inFlight = null;
   });
   return inFlight;
 }
 
-async function finishOnce(): Promise<SignOutOutcome | "idle"> {
+async function finishOnce(): Promise<FinishOutcome> {
   const mark = pendingMark();
   if (mark === null) return "idle";
   const outcome = await postSignOut();
-  if (outcome !== "offline") {
-    // Only this sign-out's mark: a newer one made while the request was on its way stays pending.
-    clearSignOutPending(mark);
-    window.dispatchEvent(new Event(PENDING_SIGN_OUT_EVENT));
-  }
-  return outcome;
+  if (outcome === "offline") return outcome;
+  // Only this sign-out's mark: a newer one made while the request was on its way stays pending.
+  clearSignOutPending(mark);
+  window.dispatchEvent(new Event(PENDING_SIGN_OUT_EVENT));
+  return signOutPending() ? "superseded" : outcome;
 }

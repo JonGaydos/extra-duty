@@ -110,7 +110,8 @@ describe("finishing a pending sign-out", () => {
     markSignOutPending();
     const newer = map.get(PENDING_SIGN_OUT_KEY);
     answer({ ok: true, status: 200 });
-    await older;
+    // The cover is told a newer sign-out is still pending, so it stays and keeps trying.
+    expect(await older).toBe("superseded");
     expect(map.get(PENDING_SIGN_OUT_KEY)).toBe(newer);
   });
 

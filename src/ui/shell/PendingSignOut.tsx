@@ -41,7 +41,8 @@ export function PendingSignOut() {
       if (outcome === "offline") {
         if (!stopped) setOffline(true);
       } else if (outcome === "refused") setRefused(true);
-      else leaveCover();
+      else if (outcome !== "superseded") leaveCover();
+      // Superseded: a newer sign-out is pending, so the cover stays and the next try finishes it.
     };
     // Another tab finished it: this one follows.
     const onStorage = (e: StorageEvent) => {
