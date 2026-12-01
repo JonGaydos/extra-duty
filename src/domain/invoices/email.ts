@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
-import { recordSent } from "./record-sent";
+import { recordSent, recordW9Reads } from "./record-sent";
 import { errorForLog } from "@/lib/log-error";
 import { allowLongTransaction, withTx, type Tx } from "@/db/client";
 import { invoices, notifications, users, vendors } from "@/db/schema";
@@ -9,7 +9,6 @@ import { recordAudit } from "@/domain/audit/audit";
 import { DomainError, NotFoundError, ValidationError } from "@/domain/errors";
 import { getSettings } from "@/domain/settings/settings";
 import { readW9ForInvoiceEmail, type W9ReadAudit } from "@/domain/w9/w9";
-import { keepW9Reads } from "./record-sent";
 import { queueInvoiceJob } from "@/jobs/boss";
 import { emailConfigProblem, REPLY_TO_PROBLEM, settingsProblemMessage, type SettingsProblem } from "@/lib/email/provider";
 import { outboxActive } from "@/lib/email/outbox";
@@ -220,6 +219,7 @@ export async function deliverInvoiceEmail(invoiceId: string, o: { finalAttempt: 
       // the invoice was sent before.
       if (!inv || (inv.s === "sent" && !o.to) || inv.status === "returned") return false;
       const built = await buildInvoiceMessage(tx, invoiceId, o.storage, { noW9: o.noW9, w9ReadBy: o.w9ReadBy, reads });
+      await recordW9Reads(reads);
       await getEmailSender().send(o.to ? { ...built, to: o.to } : built);
       delivered = true;
       return true;
@@ -232,7 +232,6 @@ export async function deliverInvoiceEmail(invoiceId: string, o: { finalAttempt: 
       return;
     }
     console.error(`Invoice ${invoiceId} was emailed; closing its hold failed afterwards:`, errorForLog(err));
-    await keepW9Reads(`Invoice ${invoiceId}`, reads);
   }
   await recordSent(`Invoice ${invoiceId}`, () => markSent(invoiceId), () => alertNotMarked(invoiceId));
 }

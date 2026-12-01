@@ -278,7 +278,10 @@ async function historyW9(tx: Tx, userId: string, w9Id: string): Promise<W9Row | 
  * Audited as `requesterUserId` (the coordinator who asked for it) when given, else the system actor. Not an
  * authorization path for anything else.
  */
-/** A W-9 read audit entry, kept by an email send so it can be written again if its transaction cannot commit. */
+/**
+ * A W-9 read audit entry. An email send passes `reads` to readW9ForInvoiceEmail and writes them itself, committed
+ * before the email goes out, so a W-9 that left the app is in the audit log whatever happens to the send's transaction.
+ */
 export type W9ReadAudit = Parameters<typeof recordAudit>[1];
 
 export async function readW9ForInvoiceEmail(
@@ -305,8 +308,8 @@ export async function readW9ForInvoiceEmail(
     if (u) actor = { userId: requesterUserId, role: u.role, rankId: u.rankId, vendorId: null };
   }
   const entry: W9ReadAudit = { actor, action: "w9.read", entityType: "w9", entityId: w9.id, after: { userId: inv.payeeUserId, fileId: w9.fileId, invoiceId } };
-  await recordAudit(tx, entry);
-  reads?.push(entry);
+  if (reads) reads.push(entry);
+  else await recordAudit(tx, entry);
   return { filename: row.filename, body };
 }
 

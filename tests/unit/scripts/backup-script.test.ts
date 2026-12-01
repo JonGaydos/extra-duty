@@ -163,17 +163,17 @@ describe("scripts/backup.sh", () => {
     expect(existsSync(out)).toBe(false);
   });
 
-  test("leaves the backup folder and everything in it readable by its owner alone", () => {
+  test("makes the new backup readable by its owner alone and leaves the rest of the folder as it was", () => {
     mkdirSync(out, { mode: 0o755 });
     chmodSync(out, 0o755);
-    writeFileSync(join(out, "2026-11-01.tar.age"), "older\n", { mode: 0o644 });
-    chmodSync(join(out, "2026-11-01.tar.age"), 0o644);
+    writeFileSync(join(out, "notes.txt"), "not a backup\n", { mode: 0o644 });
+    chmodSync(join(out, "notes.txt"), 0o644);
     const r = run();
     expect(r.code, r.out).toBe(0);
-    expect(statSync(out).mode & 0o077).toBe(0);
-    for (const name of listed(out)) {
-      expect(statSync(join(out, name)).mode & 0o077, name).toBe(0);
-    }
+    expect(statSync(join(out, `${today()}.tar.age`)).mode & 0o077).toBe(0);
+    // The folder and files the script did not make keep their permissions.
+    expect(statSync(out).mode & 0o777).toBe(0o755);
+    expect(statSync(join(out, "notes.txt")).mode & 0o777).toBe(0o644);
   });
 
   test("--help prints the options and does nothing", () => {

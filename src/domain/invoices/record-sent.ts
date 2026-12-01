@@ -26,17 +26,14 @@ export async function recordSent(label: string, mark: () => Promise<void>, alert
 }
 
 /**
- * The email went out but the transaction that read its W-9s could not commit, so their read entries were lost: they
- * are written again here, since a W-9 that left the app is always in the audit log. Never throws (see recordSent).
+ * Writes the W-9 read entries of an email about to go out, in their own committed transaction, before the send: a
+ * W-9 that left the app is in the audit log even if the send's own transaction then fails. Throws if they cannot be
+ * written, so the email is not sent without them.
  */
-export async function keepW9Reads(label: string, reads: W9ReadAudit[]): Promise<void> {
+export async function recordW9Reads(reads: W9ReadAudit[]): Promise<void> {
   if (reads.length === 0) return;
-  try {
-    await withTx(async (tx) => {
-      // Sequential: audit rows in this transaction.
-      for (const entry of reads) await recordAudit(tx, entry);
-    });
-  } catch (err) {
-    console.error(`${label} was emailed but its W-9 read entries could not be written:`, errorForLog(err));
-  }
+  await withTx(async (tx) => {
+    // Sequential: audit rows in this transaction.
+    for (const entry of reads) await recordAudit(tx, entry);
+  });
 }

@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
-import { keepW9Reads, recordSent } from "./record-sent";
+import { recordSent, recordW9Reads } from "./record-sent";
 import { errorForLog } from "@/lib/log-error";
 import { allowLongTransaction, withTx, type Tx } from "@/db/client";
 import { assignments, invoiceBatches, invoiceEvents, invoices, jobs, users, vendors } from "@/db/schema";
@@ -643,6 +643,7 @@ export async function deliverInvoiceBatchEmail(batchId: string, o: { finalAttemp
       await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.batchId, batchId)).orderBy(asc(invoices.id)).for("share");
       const msg = await buildBatchMessage(tx, batchId, o.storage, reads);
       if (!msg) return "empty";
+      await recordW9Reads(reads);
       await getEmailSender().send(msg);
       delivered = true;
       return "sent";
@@ -659,7 +660,6 @@ export async function deliverInvoiceBatchEmail(batchId: string, o: { finalAttemp
       return;
     }
     console.error(`Invoice batch ${batchId} was emailed; closing its hold failed afterwards:`, errorForLog(err));
-    await keepW9Reads(`Invoice batch ${batchId}`, reads);
   }
   await recordSent(`Invoice batch ${batchId}`, () => markBatchSent(batchId), () => alertBatchNotMarked(batchId));
 }
