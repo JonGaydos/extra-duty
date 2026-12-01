@@ -7,12 +7,12 @@ import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { HOUR, setupFixture } from "../assignments/helpers";
 import { makeUser } from "../users/helpers";
-import { assignments, auditLog, invoiceEvents, invoices, notifications, users, vendors } from "@/db/schema";
+import { assignments, auditLog, invoiceEvents, invoices, jobs, notifications, users, vendors } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { signUp } from "@/domain/assignments/signup";
 import { billAssignment } from "@/domain/billing/bill";
 import { cancelJob } from "@/domain/jobs/jobs";
-import { billedInvoicesOf } from "@/domain/invoices/review";
+import { billedInvoicesOf, sendBackInvoice } from "@/domain/invoices/review";
 import { vendorCancelJob } from "@/domain/vendor-portal/requests";
 import { updateSettings } from "@/domain/settings/settings";
 import { setEmailSender } from "@/lib/email/sender";
@@ -103,6 +103,19 @@ describe("canceling the invoices of a billed detail", () => {
     expect(r.invoice.number).toBe(before.number);
   });
 
+  test("the vendor's email about a confidential detail never names it", async () => {
+    const { db } = get();
+    const b = await billedThree();
+    await db.update(jobs).set({ confidential: true, title: "Witness move" }).where(eq(jobs.id, b.job.id));
+    await f.run((tx) => cancelJob(f.coord, tx, b.job.id, "Event moved", { now: b.after, cancelInvoices: true }));
+    await drain();
+    const toVendor = mail.sent.filter((m) => m.to.includes("ap@vendor.example"));
+    expect(toVendor).toHaveLength(1);
+    const text = `${toVendor[0].subject} ${toVendor[0].text ?? ""} ${toVendor[0].html ?? ""}`;
+    expect(text).not.toContain("Witness move");
+    expect(text).toContain("Confidential detail");
+  });
+
   test("not ticked: billed invoices stay as they are", async () => {
     const b = await billedThree();
     await f.run((tx) => cancelJob(f.coord, tx, b.job.id, "Event moved", { now: b.after }));
@@ -127,6 +140,30 @@ describe("canceling the invoices of a billed detail", () => {
     await f.run((tx) => cancelJob(f.coord, tx, b.job.id, "Event moved", { now: b.after, cancelInvoices: true }));
     expect((await b.inv(b.waiting)).status).toBe("pending_review");
     expect((await b.inv(b.sent)).status).toBe("returned");
+  });
+
+  test("a send-back saving while the detail is canceled keeps the person's late cancellation pay", async () => {
+    const { db } = get();
+    const b = await billedThree();
+    let reached!: () => void;
+    const holding = new Promise<void>((resolve) => (reached = resolve));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const sendBack = db.transaction(async (tx) => {
+      await sendBackInvoice(f.coord, tx, b.waiting, "Wrong hours", b.after);
+      reached();
+      await gate;
+    });
+    await holding;
+    let canceled = false;
+    const cancel = db.transaction((tx) => cancelJob(f.coord, tx, b.job.id, "Event moved", { now: b.after })).then(() => (canceled = true));
+    // The cancel waits for the send-back to finish instead of deciding pay from the rows it saw before.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(canceled).toBe(false);
+    release();
+    await sendBack;
+    await cancel;
+    expect((await b.assignmentOf(b.waiting)).status).toBe("late_canceled");
   });
 
   test("only coordinators and admins can cancel invoices with the detail", async () => {

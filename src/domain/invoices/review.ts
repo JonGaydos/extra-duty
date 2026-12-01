@@ -435,6 +435,10 @@ export async function cancelInvoicesWithDetail(actor: Actor, tx: Tx, jobId: stri
  */
 export async function sendBackInvoice(actor: Actor, tx: Tx, id: string, comment?: string, now: Date = new Date()): Promise<Invoice> {
   assertCan(actor, "invoice.review");
+  // The detail first, as cancels and bills take it: a cancel saving at the same time waits for this send-back and
+  // then decides pay from the assignment as it left it, not from the billed row it saw before.
+  const [owner] = await tx.select({ jobId: assignments.jobId }).from(invoices).innerJoin(assignments, eq(assignments.id, invoices.assignmentId)).where(eq(invoices.id, id));
+  if (owner) await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, owner.jobId)).for("update");
   const inv = await lockInvoice(tx, id);
   if (inv.status !== "pending_review" && inv.status !== "ready_to_send" && inv.status !== "approved_unsent" && inv.status !== "sent") {
     throw violation("not_returnable", "Only an invoice waiting for review, approved, ready to send or already sent can be sent back.");
