@@ -2,7 +2,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, beforeEach, describe, expect, test } from "vitest";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { HOUR, setupFixture } from "../assignments/helpers";
@@ -211,6 +211,26 @@ describe("canceling the invoices of a billed detail", () => {
     await drain();
     expect(mail.sent.filter((m) => m.to.includes("ap@vendor.example")).map((m) => m.subject)).toEqual([expect.stringMatching(/is canceled$/)]);
     expect(subjects).toHaveLength(1);
+  });
+
+  test("an invoice the provider accepted counts as sent even when its connection drops right after", async () => {
+    const { db } = get();
+    const b = await billedThree();
+    await db.update(invoices).set({ emailStatus: "queued" }).where(eq(invoices.id, b.sent));
+    let sends = 0;
+    setEmailSender({
+      send: async () => {
+        sends++;
+        await db.execute(sql`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and state = 'idle in transaction' and pid <> pg_backend_pid()`);
+      },
+    });
+    try {
+      await expect(deliverInvoiceEmail(b.sent, { finalAttempt: false })).resolves.toBeUndefined();
+    } finally {
+      setEmailSender(mail);
+    }
+    expect(sends).toBe(1);
+    expect((await b.inv(b.sent)).emailStatus).toBe("sent");
   });
 
   test("only coordinators and admins can cancel invoices with the detail", async () => {

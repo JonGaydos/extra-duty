@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
 import { recordSent } from "./record-sent";
+import { errorForLog } from "@/lib/log-error";
 import { allowLongTransaction, withTx, type Tx } from "@/db/client";
 import { assignments, invoiceBatches, invoiceEvents, invoices, jobs, users, vendors } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
@@ -626,6 +627,8 @@ const SUMMARY_DELIVERY = "The email provider did not accept the invoices after r
  * final attempt; a DomainError fails at once. Once sent, the batch and its invoices are marked sent.
  */
 export async function deliverInvoiceBatchEmail(batchId: string, o: { finalAttempt: boolean; storage?: Storage }): Promise<void> {
+  // Set once the provider accepted the email: a failure after that is not a failed send (see deliverInvoiceEmail).
+  let delivered = false;
   try {
     const outcome = await withTx(async (tx) => {
       // The batch's invoices are held (FOR SHARE) through the send: canceling or sending one back waits for this
@@ -638,6 +641,7 @@ export async function deliverInvoiceBatchEmail(batchId: string, o: { finalAttemp
       const msg = await buildBatchMessage(tx, batchId, o.storage);
       if (!msg) return "empty";
       await getEmailSender().send(msg);
+      delivered = true;
       return "sent";
     });
     if (outcome === "skip") return;
@@ -646,15 +650,21 @@ export async function deliverInvoiceBatchEmail(batchId: string, o: { finalAttemp
       return;
     }
   } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    if (err instanceof DomainError) {
-      await markBatchFailed(batchId, reason, `The invoices could not be emailed. ${reason}`);
-      return;
-    }
-    if (o.finalAttempt) await markBatchFailed(batchId, reason, SUMMARY_DELIVERY);
-    throw err;
+    if (delivered) console.error(`Invoice batch ${batchId} was emailed; closing its hold failed afterwards:`, errorForLog(err));
+    else await failBatchDelivery(batchId, o.finalAttempt, err);
   }
   await recordSent(`Invoice batch ${batchId}`, () => markBatchSent(batchId), () => alertBatchNotMarked(batchId));
+}
+
+/** A batch send that did not reach the vendor: a DomainError fails at once; anything else retries until the last try. */
+async function failBatchDelivery(batchId: string, finalAttempt: boolean, err: unknown): Promise<void> {
+  const reason = err instanceof Error ? err.message : String(err);
+  if (err instanceof DomainError) {
+    await markBatchFailed(batchId, reason, `The invoices could not be emailed. ${reason}`);
+    return;
+  }
+  if (finalAttempt) await markBatchFailed(batchId, reason, SUMMARY_DELIVERY);
+  throw err;
 }
 
 /** The batch went to the vendor but could not be recorded: coordinators are told not to send it again. */

@@ -483,6 +483,30 @@ describe("batched invoice sending", () => {
     await expect(db.transaction((tx) => sendInvoiceBatch(fx.coord, tx, fx.vendorId, SEND, FRIDAY))).rejects.toThrow("There are no invoices ready to send");
   });
 
+  test("a batch the provider accepted counts as sent even when its connection drops right after, so the job never repeats it", async () => {
+    const { db } = get();
+    const p = await person("Uma Dropped");
+    const d = await detail([p]);
+    await bill(p, d.rows[0].id, d.job);
+    const r = await db.transaction((tx) => sendInvoiceBatch(fx.coord, tx, fx.vendorId, SEND, FRIDAY));
+    let sends = 0;
+    setEmailSender({
+      send: async () => {
+        sends++;
+        // The provider took it; then the connection holding the batch is lost before it can commit.
+        await db.execute(sql`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and state = 'idle in transaction' and pid <> pg_backend_pid()`);
+      },
+    });
+    try {
+      await expect(deliverInvoiceBatchEmail(r.batchId, { finalAttempt: false })).resolves.toBeUndefined();
+    } finally {
+      setEmailSender(mail);
+    }
+    expect(sends).toBe(1);
+    const [batch] = await db.select().from(invoiceBatches).where(eq(invoiceBatches.id, r.batchId));
+    expect(batch.emailStatus).toBe("sent");
+  });
+
   test("a batch emailed but never marked sent tells the coordinators not to send it again, and the job does not repeat", async () => {
     const { db } = get();
     const p = await person("Zed Unmarked");

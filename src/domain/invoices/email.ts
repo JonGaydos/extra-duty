@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { recordSent } from "./record-sent";
+import { errorForLog } from "@/lib/log-error";
 import { allowLongTransaction, withTx, type Tx } from "@/db/client";
 import { invoices, notifications, users, vendors } from "@/db/schema";
 import { coordinatorAudience } from "@/domain/notifications/audiences";
@@ -203,6 +204,9 @@ async function markSent(invoiceId: string): Promise<void> {
  * cannot repeat it.
  */
 export async function deliverInvoiceEmail(invoiceId: string, o: { finalAttempt: boolean; storage?: Storage; to?: string[]; noW9?: boolean; w9ReadBy?: string }): Promise<void> {
+  // Set once the provider accepted the email: a failure after that (the hold's transaction not closing) is not a
+  // failed send, and must not make the queue send it again.
+  let delivered = false;
   try {
     const sent = await withTx(async (tx) => {
       // The invoice row is held (FOR SHARE) through the send: canceling or sending it back waits for this email, so
@@ -214,19 +218,26 @@ export async function deliverInvoiceEmail(invoiceId: string, o: { finalAttempt: 
       if (!inv || (inv.s === "sent" && !o.to) || inv.status === "returned") return false;
       const built = await buildInvoiceMessage(tx, invoiceId, o.storage, { noW9: o.noW9, w9ReadBy: o.w9ReadBy });
       await getEmailSender().send(o.to ? { ...built, to: o.to } : built);
+      delivered = true;
       return true;
     });
     if (!sent) return;
   } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    if (err instanceof DomainError) {
-      await markFailed(invoiceId, reason, `The invoice could not be emailed. ${reason}`);
-      return;
-    }
-    if (o.finalAttempt) await markFailed(invoiceId, reason, SUMMARY_DELIVERY);
-    throw err;
+    if (delivered) console.error(`Invoice ${invoiceId} was emailed; closing its hold failed afterwards:`, errorForLog(err));
+    else await failDelivery(invoiceId, o.finalAttempt, err);
   }
   await recordSent(`Invoice ${invoiceId}`, () => markSent(invoiceId), () => alertNotMarked(invoiceId));
+}
+
+/** A send that did not reach the vendor: a DomainError fails at once; anything else retries until the final attempt. */
+async function failDelivery(invoiceId: string, finalAttempt: boolean, err: unknown): Promise<void> {
+  const reason = err instanceof Error ? err.message : String(err);
+  if (err instanceof DomainError) {
+    await markFailed(invoiceId, reason, `The invoice could not be emailed. ${reason}`);
+    return;
+  }
+  if (finalAttempt) await markFailed(invoiceId, reason, SUMMARY_DELIVERY);
+  throw err;
 }
 
 /** The invoice went to the vendor but could not be recorded: coordinators are told not to send it again. */
