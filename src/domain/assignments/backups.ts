@@ -43,7 +43,7 @@ function openForSignup(job: Job, now: Date): boolean {
   return (job.state === "scheduled" || job.state === "active") && job.startAt.getTime() > now.getTime();
 }
 
-function backupsOf(tx: Tx, positionId: string): Promise<Assignment[]> {
+export function backupsOf(tx: Tx, positionId: string): Promise<Assignment[]> {
   return tx
     .select()
     .from(assignments)

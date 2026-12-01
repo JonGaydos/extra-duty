@@ -95,3 +95,6 @@ export function backupTurnProblems(input: readonly BackupTurn[]): BackupTurnProb
   if (rows.length > MAX_TURN_ROWS) out.push({ row: MAX_TURN_ROWS, field: null, message: `Use ${MAX_TURN_ROWS} ranges or fewer.` });
   return out;
 }
+
+/** Turn lengths offered first in the settings list and on a detail, in minutes; any other length is typed in. */
+export const TURN_PRESETS = [15, 30, 60, 120, 180, 240, 480, 720] as const;
