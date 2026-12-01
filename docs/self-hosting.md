@@ -332,16 +332,17 @@ with the same files; these are the usual differences.
    restart. Keep the backup's public key on persistent storage (it is not a secret; the secret key still goes to the
    password manager only), keep the backups in a folder there too, and pass both to the script:
    `<project folder>/scripts/backup.sh --out <backup folder> --key <public key file>`, with `TMPDIR` set to a folder
-   on disk when `/tmp` is held in memory. Schedule that line with the host's own task scheduler instead of the
+   on disk when `/tmp` is held in memory (`env TMPDIR=<disk folder> <project folder>/scripts/backup.sh ...`). Schedule that line with the host's own task scheduler instead of the
    crontab. Install `age` there as in section 5, in a way the host keeps across restarts. In the restore steps
    (section 7) use the project folder and that key path.
 5. **Update.** As in section 6, from the project folder:
 
-       sudo scripts/backup.sh --out <backup folder> --key <public key file>
+       sudo env TMPDIR=<disk folder> scripts/backup.sh --out <backup folder> --key <public key file>
        scripts/update.sh --dry-run
        scripts/update.sh
 
-   The `files` folder from step 2 and `docker-compose.override.yml` from step 3 are kept.
+   Leave out `env TMPDIR=<disk folder>` when `/tmp` is on disk; `sudo` drops a `TMPDIR` set before it, so it is
+   passed through `env`. The `files` folder from step 2 and `docker-compose.override.yml` from step 3 are kept.
 
 ## Troubleshooting
 
