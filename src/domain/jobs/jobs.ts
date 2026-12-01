@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, getTableColumns, gt, gte, ilike, inArray, isNull, lt, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { assignments, auditLog, hiddenVendors, invoices, jobAttachments, jobPositions, jobs, jobTypes, positionTypes, qualifications, ranks, spotGiveaways, vendorLocations, users, vendorRestrictions, vendors } from "@/db/schema";
+import { assignments, auditLog, hiddenVendors, invoices, jobAttachments, jobChangeRequests, jobPositions, jobs, jobTypes, positionTypes, qualifications, ranks, spotGiveaways, vendorLocations, users, vendorRestrictions, vendors } from "@/db/schema";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { jobAudience, vendorAudience } from "../notifications/audiences";
@@ -20,6 +20,7 @@ import type { Cents } from "../types";
 import { type ContractStatus, jobContractStatus } from "./contract-status";
 import { outsideRange, rateRangeMessage, resolveRate } from "./rate";
 import { isJobLocked, openHold } from "../vendor-portal/holds";
+import { cancelRequestReason } from "../vendor-portal/rules";
 import { LATE_CANCEL_VOID_ACTION } from "../assignments/history";
 import { lockJob } from "../assignments/signup";
 import { cancelInvoicesWithDetail } from "../invoices/review";
@@ -690,8 +691,12 @@ export type CancelOptions = {
   now?: Date;
 };
 
-/** Who canceled, as only the server knows it: set by vendorCancelJob (the vendor, or a coordinator for it). */
-type CancelBy = { byVendor?: boolean };
+/**
+ * Who canceled, as only the server knows it: set by vendorCancelJob (the vendor, or a coordinator for it) and for a
+ * deputy who manages the vendor (cancelOrRequest). `requestedAt` is when a manager's cancel request was made: its
+ * late cancellation pay is judged from then, not from the coordinator's approval (owner decision 2026-12-01).
+ */
+type CancelBy = { byVendor?: boolean; requestedAt?: Date };
 
 export async function cancelJob(actor: Actor, tx: Tx, id: string, reason: string, opts: CancelOptions = {}): Promise<Job> {
   assertCan(actor, "job.cancel", { vendorId: await jobVendorId(tx, id) });
@@ -704,7 +709,8 @@ export async function cancelJob(actor: Actor, tx: Tx, id: string, reason: string
  * - the detail has started or ended and the agency's minimum billable time is on (owner decision 2026-11-29);
  * - it is locked by a payment hold (spec 12.7a): the hold was placed inside the late window, or a coordinator or
  *   admin chooses to pay;
- * - the vendor cancels, or a coordinator records the vendor's cancellation (vendorCancelJob): inside the window;
+ * - the vendor cancels, a coordinator records the vendor's cancellation (vendorCancelJob), or a deputy who manages
+ *   the vendor cancels or has a cancel request approved (owner decision 2026-12-01): inside the window;
  * - otherwise (the agency's own cancel before the start): no pay.
  */
 async function keepsLateCancelPay(actor: Actor, tx: Tx, job: Job, opts: CancelOptions & CancelBy, settings: AgencySettings, now: Date): Promise<boolean> {
@@ -715,7 +721,7 @@ async function keepsLateCancelPay(actor: Actor, tx: Tx, job: Job, opts: CancelOp
     const hold = await openHold(tx, job.vendorId);
     return (staff && opts.applyLateCancelPay === true) || (!!hold && job.startAt.getTime() - hold.placedAt.getTime() <= lateMs);
   }
-  if (opts.byVendor || actor.role === "vendor") return job.startAt.getTime() - now.getTime() <= lateMs;
+  if (opts.byVendor || actor.role === "vendor") return job.startAt.getTime() - (opts.requestedAt ?? now).getTime() <= lateMs;
   return false;
 }
 
@@ -907,11 +913,39 @@ export async function reactivateJob(actor: Actor, tx: Tx, jobId: string, reason:
     await recordAudit(tx, { actor, action: LATE_CANCEL_VOID_ACTION, entityType: "assignment", entityId: a.id, before: { ...a, status: "late_canceled", removalReason: null }, after: a, reason: REACTIVATED_REASON });
   }
 
+  await closeCancelRequests(actor, tx, after, now);
+
   const on = `Detail #${after.number} on ${dayText(after.startAt)}`;
   const people = await peopleAtCancel(tx, jobId, cancel?.at ?? null);
   await emit(tx, { recipients: people.map((p) => p.userId), type: "job.reactivated", title: `Detail back on: #${after.number} ${after.title}`, body: `${on} is back on. Sign up again if you still want it.`, link: await jobHrefById(tx, jobId) });
   await emit(tx, { recipients: await vendorAudience(tx, after.vendorId), type: "job.reactivated", title: `Detail reactivated: #${after.number} ${after.title}`, body: `${on} has been reactivated.`, link: await jobHrefById(tx, jobId) });
   return after;
+}
+
+const REQUEST_CLOSED_REASON = "The detail was reactivated.";
+
+/**
+ * A reactivated detail closes the cancel requests still waiting on it, so an old one cannot cancel it again (owner
+ * decision 2026-12-01). Each requester is told and can send a new one.
+ */
+async function closeCancelRequests(actor: Actor, tx: Tx, job: Job, now: Date): Promise<void> {
+  const waiting = await tx.select().from(jobChangeRequests).where(and(eq(jobChangeRequests.jobId, job.id), eq(jobChangeRequests.status, "pending")));
+  // Sequential: writes and alerts in this transaction.
+  for (const row of waiting.filter((r) => cancelRequestReason(r.patch) !== null)) {
+    const [done] = await tx
+      .update(jobChangeRequests)
+      .set({ status: "declined", decidedBy: actor.userId, decidedAt: now, reason: REQUEST_CLOSED_REASON })
+      .where(eq(jobChangeRequests.id, row.id))
+      .returning();
+    await recordAudit(tx, { actor, action: "job.change_decline", entityType: "job", entityId: job.id, before: row, after: done, reason: REQUEST_CLOSED_REASON });
+    await emit(tx, {
+      recipients: [row.requestedBy],
+      type: "vendor.request_decided",
+      title: `Cancellation request closed: #${job.number} ${job.title}`,
+      body: "The detail was reactivated, so your cancellation request was closed. Send a new one if it still needs canceling.",
+      link: jobHref(job),
+    });
+  }
 }
 
 /** This job, or with `series` this and every later open job in its series, locked in start order. */

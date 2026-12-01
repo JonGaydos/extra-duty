@@ -18,7 +18,7 @@ Signal 90 decides late cancellation pay itself, from who cancels and when:
 
    ![Canceling a detail](../images/coordinator-admin/11-canceling-and-reactivating-2-desktop.webp)
 
-A deputy who manages a vendor and cancels one of its details inside the vendor cutoff (24 hours before the start by default) sends you a cancellation request instead. It is on your **To-do** and on the detail with the reason: choose **Approve cancellation** to cancel it, or **Keep the detail** with a reason for the deputy.
+A deputy who manages a vendor and cancels one of its details inside the vendor cutoff (24 hours before the start by default) sends you a cancellation request instead. It is on your **To-do** and on the detail with the reason: choose **Approve cancellation** to cancel it, or **Keep the detail** with a reason for the deputy. An approved request counts as the vendor's cancellation at the time the deputy asked: inside the late window the people on it are paid the minimum. Reactivating a detail closes any cancellation request still waiting on it, and the deputy is told.
 
 Canceled details are under **Details**, **Canceled**.
 

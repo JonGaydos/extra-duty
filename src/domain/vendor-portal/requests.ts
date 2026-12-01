@@ -512,7 +512,7 @@ function assertDecidesCancel(actor: Actor): void {
 async function approveCancelRequest(actor: Actor, tx: Tx, row: JobChangeRequest, job: Job, cancel: { reason: string }, now: Date): Promise<Job> {
   assertDecidesCancel(actor);
   const [requester] = await tx.select({ name: users.name }).from(users).where(eq(users.id, row.requestedBy));
-  const after = await cancelJobUnchecked(actor, tx, job.id, `${cancel.reason} (requested by ${requester?.name ?? "a vendor manager"})`, { now });
+  const after = await cancelJobUnchecked(actor, tx, job.id, `${cancel.reason} (requested by ${requester?.name ?? "a vendor manager"})`, { byVendor: true, requestedAt: row.createdAt, now });
   const [done] = await tx.update(jobChangeRequests).set({ status: "approved", decidedBy: actor.userId, decidedAt: now }).where(eq(jobChangeRequests.id, row.id)).returning();
   await recordAudit(tx, { actor, action: "job.change_approve", entityType: "job", entityId: job.id, before: row, after: done });
   await emit(tx, {
@@ -544,13 +544,14 @@ export async function cancelOrRequest(
   assertCan(actor, "job.cancel", { vendorId: rowVendorId(job) });
   const now = opts.now ?? new Date();
   const { vendorCancelUntilHours } = await getSettings(tx);
-  if (job.startAt.getTime() - now.getTime() >= vendorCancelUntilHours * 3_600_000) return { canceled: await cancelJob(actor, tx, jobId, reason, opts) };
+  // The manager cancels for the vendor, so late cancellation pay follows the vendor's rule (owner decision 2026-12-01).
+  if (job.startAt.getTime() - now.getTime() >= vendorCancelUntilHours * 3_600_000) return { canceled: await cancelJobUnchecked(actor, tx, jobId, reason, { byVendor: true, now }) };
   const why = reason?.trim();
   if (!why) throw new ValidationError("A cancellation reason is required.");
   if (job.state === "canceled" || job.state === "declined") throw new ValidationError("This job is already closed.");
   const waiting = await tx.select().from(jobChangeRequests).where(and(eq(jobChangeRequests.jobId, jobId), eq(jobChangeRequests.status, "pending")));
   if (waiting.some((r) => cancelOf(r))) throw new ValidationError("A cancellation is already waiting for the coordinators.");
-  const [request] = await tx.insert(jobChangeRequests).values({ jobId, requestedBy: actor.userId, patch: { cancel: { reason: why } } }).returning();
+  const [request] = await tx.insert(jobChangeRequests).values({ jobId, requestedBy: actor.userId, patch: { cancel: { reason: why } }, createdAt: now }).returning();
   await recordAudit(tx, { actor, action: "job.cancel_request", entityType: "job", entityId: jobId, before: null, after: request, reason: why });
   await emit(tx, {
     recipients: await coordinatorAudience(tx),
