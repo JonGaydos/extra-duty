@@ -34,3 +34,23 @@ describe("push off before signing out", () => {
     expect(unsubscribe).not.toHaveBeenCalled();
   });
 });
+
+describe("push off before signing out, when the server is slow", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  test("gives up after 3 seconds, so sign-out never hangs, and still drops the browser subscription", async () => {
+    vi.useFakeTimers();
+    const sub = fakeBrowser();
+    let done = false;
+    const pending = dropPushHere({ subscribe: vi.fn(), unsubscribe: vi.fn(() => new Promise<never>(() => {})) }).then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(2_900);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    await pending;
+    expect(done).toBe(true);
+    expect(sub.unsubscribe).toHaveBeenCalled();
+  });
+});

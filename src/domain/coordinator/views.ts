@@ -39,6 +39,7 @@ import { NotFoundError } from "../errors";
 import { formatInvoiceNumber } from "../invoices/invoices";
 import { dueInvoiceBatches, QUEUED, queuedSendFor, queuedSendOf, type VendorBatch } from "../invoices/batch";
 import { approveLine, sendLine, type SendLineInvoice } from "../invoices/send-line";
+import { cancelRequestReason } from "../vendor-portal/rules";
 import { billedInvoicesOf, listInvoicesForReview, sendableLater, type ReviewRow } from "../invoices/review";
 import { effectiveSchedule, scheduleText, sendDayLabel, type SendSchedule } from "../invoices/send-schedule";
 import { upcomingMissingContract } from "../jobs/contract-status";
@@ -67,7 +68,7 @@ const isStaff = (a: Actor) => a.role === "coordinator" || a.role === "admin";
 
 type LockedRow = { jobId: string; number: number; title: string; vendorName: string; startAt: Date; endAt: Date; holdPlacedAt: Date; signedUp: number; latePay: boolean };
 type RequestRow = { jobId: string; number: number; title: string; vendorName: string; locationName: string | null; startAt: Date; endAt: Date; dates: number; positions: string; flex: { earliestStartAt: Date; latestEndAt: Date } | null };
-type ChangeRow = { requestId: string; jobId: string; number: number; title: string; vendorName: string; requestedAt: Date };
+type ChangeRow = { requestId: string; jobId: string; number: number; title: string; vendorName: string; requestedAt: Date; cancelReason: string | null };
 type NoteRow = { id: string; body: string; vendorName: string; locationName: string | null; authorName: string; submittedAt: Date };
 type FlagRequestRow = { id: string; userName: string; qualificationName: string; note: string | null; requestedAt: Date };
 type MissingContractRow = { jobId: string; number: number; title: string; vendorId: string; vendorName: string; startAt: Date };
@@ -279,13 +280,13 @@ export async function coordinatorTodo(actor: Actor, tx: Tx, now: Date = new Date
 
   const changes = (
     await tx
-      .select({ id: jobChangeRequests.id, jobId: jobs.id, number: jobs.number, title: jobs.title, vendorName: vendors.name, at: jobChangeRequests.createdAt })
+      .select({ id: jobChangeRequests.id, jobId: jobs.id, number: jobs.number, title: jobs.title, vendorName: vendors.name, at: jobChangeRequests.createdAt, patch: jobChangeRequests.patch })
       .from(jobChangeRequests)
       .innerJoin(jobs, eq(jobs.id, jobChangeRequests.jobId))
       .innerJoin(vendors, eq(vendors.id, jobs.vendorId))
       .where(eq(jobChangeRequests.status, "pending"))
       .orderBy(asc(jobChangeRequests.createdAt))
-  ).map((r) => ({ requestId: r.id, jobId: r.jobId, number: r.number, title: r.title, vendorName: r.vendorName, requestedAt: r.at }));
+  ).map((r) => ({ requestId: r.id, jobId: r.jobId, number: r.number, title: r.title, vendorName: r.vendorName, requestedAt: r.at, cancelReason: cancelRequestReason(r.patch) }));
 
   const notes = (
     await tx

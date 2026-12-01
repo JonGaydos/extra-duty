@@ -9,7 +9,7 @@ import { CONFIDENTIAL_TITLE } from "../jobs/confidential";
 import { vendorNotConfirmed } from "../billing/payments";
 import { getSettings } from "../settings/settings";
 import type { Cents, Minutes } from "../types";
-import { VENDOR_FILLED, vendorEditAllowed, type EditDecision } from "./rules";
+import { cancelRequestReason, VENDOR_FILLED, vendorEditAllowed, type EditDecision } from "./rules";
 
 /** Read models for the vendor portal screens. Vendor users only, and only their own vendor's rows. */
 
@@ -109,7 +109,8 @@ export type VendorJobControls = {
   /** Date, time and headcount. `positionsOnly`: once someone is signed up, the setting may allow adding positions only. */
   schedule: { allowed: boolean; needsApproval: boolean; reason: string | null; positionsOnly: boolean };
   cancel: { allowed: boolean; reason: string | null; latePay: boolean; lateHours: number };
-  pendingChange: { id: string; requestedAt: Date } | null;
+  /** A change (or, from a vendor-manager deputy, a cancellation: `cancel`) waiting for the coordinators. */
+  pendingChange: { id: string; requestedAt: Date; cancel: boolean } | null;
   signedUp: number;
 };
 
@@ -147,14 +148,14 @@ export async function vendorJobControls(actor: Actor, tx: Tx, jobId: string, now
   const held = await tx.select({ id: assignments.id }).from(assignments).where(and(eq(assignments.jobId, jobId), inArray(assignments.status, [...HOLDING])));
   const signedUp = held.length;
   const [pending] = await tx
-    .select({ id: jobChangeRequests.id, requestedAt: jobChangeRequests.createdAt })
+    .select({ id: jobChangeRequests.id, requestedAt: jobChangeRequests.createdAt, patch: jobChangeRequests.patch })
     .from(jobChangeRequests)
     .where(and(eq(jobChangeRequests.jobId, jobId), eq(jobChangeRequests.status, "pending")))
     .orderBy(desc(jobChangeRequests.createdAt))
     .limit(1);
   const [v] = await tx.select({ hold: vendors.paymentHold }).from(vendors).where(eq(vendors.id, vendorId));
   const lateHours = s.lateVendorCancelHours;
-  const base = { positions, signedUp, pendingChange: pending ?? null };
+  const base = { positions, signedUp, pendingChange: pending ? { id: pending.id, requestedAt: pending.requestedAt, cancel: cancelRequestReason(pending.patch) !== null } : null };
 
   const closedReason = closedToVendor(job, v?.hold ?? false, now);
   if (closedReason) {

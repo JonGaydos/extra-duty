@@ -90,8 +90,9 @@ function fromDatabase(e: unknown): DomainError | null {
     case "22008":
     case "22003":
       return new ValidationError("A value is not in the right format.");
-    // A save that waited too long on a row someone else is saving (lock_timeout): try again.
+    // A save that waited too long on a row someone else is saving (lock timeout), or a deadlock: try again.
     case "55P03":
+    case "40P01":
       return new RuleViolation([{ check: "db.busy", ok: false, message: LOCK_BUSY_MESSAGE }], LOCK_BUSY_MESSAGE);
     default:
       return null;

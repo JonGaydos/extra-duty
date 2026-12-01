@@ -4,7 +4,7 @@ import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { waitForLockWaits } from "../../setup/lock-wait";
 import { setupFixture } from "../assignments/helpers";
-import { closeDb, createDb, type Tx } from "@/db/client";
+import { allowLongTransaction, closeDb, createDb, type Tx } from "@/db/client";
 import { jobs } from "@/db/schema";
 import { ValidationError } from "@/domain/errors";
 import { cancelJob, updateJob } from "@/domain/jobs/jobs";
@@ -61,6 +61,14 @@ describe("database time limits on the app's connections", () => {
       expect(await setting(app, "statement_timeout")).toBe("0");
       expect(await setting(plain, "lock_timeout")).toBe("0");
       expect(await setting(plain, "idle_in_transaction_session_timeout")).toBe("0");
+
+      // A print or an export that works between queries for longer lifts the limit for its own transaction only.
+      const inside = await app.transaction(async (tx) => {
+        await allowLongTransaction(tx);
+        return ((await tx.execute(sql`show idle_in_transaction_session_timeout`)).rows[0] as Record<string, string>).idle_in_transaction_session_timeout;
+      });
+      expect(inside).toBe("0");
+      expect(await setting(app, "idle_in_transaction_session_timeout")).toBe("2min");
     } finally {
       await closeDb(app);
       await closeDb(plain);

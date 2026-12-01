@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
-import type { Tx, TxRunner } from "@/db/client";
+import { allowLongTransaction, type Tx, type TxRunner } from "@/db/client";
 import { auditLog, auditRecords, users } from "@/db/schema";
 import { csvCell } from "@/lib/csv";
 import { renderAuditRecordPdf } from "@/lib/pdf/audit-record-pdf";
@@ -197,6 +197,8 @@ export async function printAuditRecord(actor: Actor, tx: Tx, sel: AuditSelection
   if (count > LARGE_PRINT && !opts.confirmLarge) {
     throw new ValidationError(`This record would have ${count.toLocaleString("en-US")} entries. Narrow the filters, or confirm to print all of them.`);
   }
+  // Rendering up to MAX_PRINT entries happens inside this transaction (the record is only saved with its PDF).
+  await allowLongTransaction(tx);
   const rows: AuditRow[] = [];
   // Sequential: batches share the transaction's one connection.
   for (let offset = 0; offset < count; offset += BATCH) rows.push(...(await loadRows(tx, sel, now, offset, BATCH)));

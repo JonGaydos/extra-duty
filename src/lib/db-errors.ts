@@ -7,9 +7,13 @@ export function pgCode(e: unknown): string | null {
   return null;
 }
 
-/** What a person sees when their save waited too long for a row someone else is saving (lock_timeout, 55P03). */
+/**
+ * What a person sees when their save waited too long for a row someone else is saving (lock_timeout, 55P03), or
+ * collided with another save holding the same rows in the other order (deadlock, 40P01).
+ */
 export const LOCK_BUSY_MESSAGE = "Someone else is saving this right now. Try again.";
 
-export function isLockTimeout(e: unknown): boolean {
-  return pgCode(e) === "55P03";
+export function isBusy(e: unknown): boolean {
+  const code = pgCode(e);
+  return code === "55P03" || code === "40P01";
 }

@@ -13,7 +13,7 @@ import {
 } from "@/db/schema";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
-import { changeRequestVendorId, jobVendorId } from "../auth/scope";
+import { changeRequestVendorId, jobVendorId, rowVendorId } from "../auth/scope";
 import { assertCan, type Action } from "../auth/policy";
 import { ForbiddenError, NotFoundError, RuleViolation, ValidationError, type CheckResult } from "../errors";
 import { uploadFile } from "../files/files";
@@ -41,7 +41,7 @@ import { addVendorContact, type VendorContactInput } from "../vendors/contacts";
 import { addLocation, cleanUrl, type LocationInput } from "../vendors/vendors";
 import { lockJob } from "../assignments/signup";
 import { isJobLocked } from "./holds";
-import { VENDOR_FILLED, vendorEditAllowed, type VendorChange } from "./rules";
+import { cancelRequestReason, VENDOR_FILLED, vendorEditAllowed, type VendorChange } from "./rules";
 import { jobHref } from "@/domain/links";
 import { jobHrefById } from "@/domain/link-lookup";
 
@@ -500,8 +500,8 @@ export async function declineJobChange(actor: Actor, tx: Tx, requestId: string, 
 
 /** A stored cancel request (a vendor-manager deputy's cancel inside the vendor cutoff), or null for a vendor change. */
 function cancelOf(row: JobChangeRequest): { reason: string } | null {
-  const cancel = (row.patch as { cancel?: { reason?: unknown } } | null)?.cancel;
-  return cancel && typeof cancel.reason === "string" ? { reason: cancel.reason } : null;
+  const reason = cancelRequestReason(row.patch);
+  return reason === null ? null : { reason };
 }
 
 /** A cancel request is a coordinator's or admin's call; a vendor manager, the requester or not, never decides it. */
@@ -540,7 +540,8 @@ export async function cancelOrRequest(
   if (actor.role === "coordinator" || actor.role === "admin") return { canceled: await cancelJob(actor, tx, jobId, reason, opts) };
   // The row lock, so the cutoff and the one-request check are decided once against the current detail.
   const job = await lockJob(tx, jobId);
-  assertCan(actor, "job.cancel", { vendorId: job.vendorId });
+  // A confidential detail has no vendor scope: a vendor manager never acts on one (owner decision 2026-11-27).
+  assertCan(actor, "job.cancel", { vendorId: rowVendorId(job) });
   const now = opts.now ?? new Date();
   const { vendorCancelUntilHours } = await getSettings(tx);
   if (job.startAt.getTime() - now.getTime() >= vendorCancelUntilHours * 3_600_000) return { canceled: await cancelJob(actor, tx, jobId, reason, opts) };

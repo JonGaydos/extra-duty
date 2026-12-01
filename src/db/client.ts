@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
@@ -27,6 +28,14 @@ export function createDb(url: string, opts: { appLimits?: boolean } = {}) {
 }
 
 export type Db = ReturnType<typeof createDb>;
+
+/**
+ * Lifts the 2-minute idle limit (APP_LIMITS) for this transaction only: for a print that renders a long PDF, or an
+ * export that waits on a slow download between pages, while holding its transaction. Reverts at commit.
+ */
+export async function allowLongTransaction(tx: Tx): Promise<void> {
+  await tx.execute(sql`set local idle_in_transaction_session_timeout = 0`);
+}
 
 /**
  * Ends the pool and waits until every connection is closed. `pool.end()` alone resolves as soon as the pool lets

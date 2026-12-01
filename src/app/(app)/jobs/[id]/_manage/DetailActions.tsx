@@ -83,11 +83,13 @@ export function RequestDecision({ jobId, dates }: Readonly<{ jobId: string; date
 }
 
 /** Approve or decline a vendor's change. A time change that double-books or overloads a deputy lists the conflicts and needs a resolve or an override. */
-export function ChangeDecision({ requestId, jobId }: Readonly<{ requestId: string; jobId: string }>) {
+export function ChangeDecision({ requestId, jobId, cancel = false }: Readonly<{ requestId: string; jobId: string; cancel?: boolean }>) {
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
   const { run, busy, error } = useCoordAction();
   const guard = useConflictGuard(error);
+  let approveLabel = guard.override ? "Approve with override" : "Approve change";
+  if (cancel) approveLabel = "Approve cancellation";
   if (declining)
     return (
       <form
@@ -97,12 +99,12 @@ export function ChangeDecision({ requestId, jobId }: Readonly<{ requestId: strin
           run(() => decideChangeAction({ requestId, approve: false, reason }));
         }}
       >
-        <FormField label="Reason for the vendor">
+        <FormField label={cancel ? "Reason for the deputy" : "Reason for the vendor"}>
           <Input value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={1000} />
         </FormField>
         <div className="flex gap-2">
           <Button type="submit" size="sm" variant="danger" busy={busy}>
-            Decline change
+            {cancel ? "Keep the detail" : "Decline change"}
           </Button>
           <Button type="button" size="sm" variant="secondary" onClick={() => setDeclining(false)}>
             Back
@@ -123,7 +125,7 @@ export function ChangeDecision({ requestId, jobId }: Readonly<{ requestId: strin
             run(() => decideChangeAction({ requestId, approve: true, reason: "", jobId, ...(guard.override ? { conflictOverride: guard.override } : {}) }), guard.reset);
           }}
         >
-          {guard.override ? "Approve with override" : "Approve change"}
+          {approveLabel}
         </Button>
         <Button size="sm" variant="secondary" onClick={() => setDeclining(true)}>
           Decline

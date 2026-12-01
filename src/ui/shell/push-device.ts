@@ -2,6 +2,9 @@ import { pushStateFrom, type PushState } from "./push-state";
 
 type Result = { ok: true; message?: string } | { ok: false; error: string };
 
+/** How long signing out waits for the server to forget this device's push subscription. */
+const CLEANUP_WAIT_MS = 3_000;
+
 /** The server actions behind the push switch, passed in by the app (the shell never imports app code). */
 export type PushActions = {
   subscribe: (subscription: PushSubscriptionJSON) => Promise<Result>;
@@ -76,7 +79,8 @@ export async function dropPushHere(actions: PushActions): Promise<void> {
   try {
     const sub = await browserSubscription();
     if (!sub) return;
-    await actions.unsubscribe(sub.endpoint).catch(() => null);
+    // A slow server never holds up signing out: after 3 seconds the browser subscription goes anyway.
+    await Promise.race([actions.unsubscribe(sub.endpoint).catch(() => null), new Promise((resolve) => setTimeout(resolve, CLEANUP_WAIT_MS))]);
     await sub.unsubscribe();
   } catch {
     // Signing out matters more than the clean-up.

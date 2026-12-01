@@ -47,3 +47,9 @@ export function vendorEditAllowed(input: {
  * the list never says "filled" while the names stay hidden. A pending short request and a no-show do not fill one.
  */
 export const VENDOR_FILLED = ["signed_up", "billed", "paid"] as const;
+
+/** The reason of a stored cancel request (a vendor-manager deputy's cancel inside the cutoff), or null for a change. */
+export function cancelRequestReason(patch: unknown): string | null {
+  const cancel = (patch as { cancel?: { reason?: unknown } } | null)?.cancel;
+  return cancel && typeof cancel.reason === "string" ? cancel.reason : null;
+}

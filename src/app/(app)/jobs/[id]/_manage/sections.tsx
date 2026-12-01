@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { DetailEvent } from "@/domain/assignments/history";
 import type { JobDisplayStatus } from "@/domain/jobs/status";
+import { cancelRequestReason } from "@/domain/vendor-portal/rules";
 import { MAX_FILE_BYTES } from "@/domain/files/files";
 import { jobHref } from "@/domain/links";
 import { agencyDateParts, agencyDayKey } from "@/domain/time/agency-time";
@@ -175,8 +176,8 @@ export function ManageCard({ c }: Readonly<{ c: DetailContext }>) {
 /** A vendor's stored change, in words. */
 function describePatch(patch: unknown): string {
   if (!patch || typeof patch !== "object") return "a change";
-  const cancel = (patch as { cancel?: { reason?: unknown } }).cancel;
-  if (cancel && typeof cancel.reason === "string") return `cancel this detail: ${cancel.reason}`;
+  const cancelReason = cancelRequestReason(patch);
+  if (cancelReason !== null) return `cancel this detail: ${cancelReason}`;
   const keys = Object.keys(patch as Record<string, unknown>);
   const words: Record<string, string> = { startAt: "start time", endAt: "end time", positions: "headcount", description: "description", title: "title", locationId: "location" };
   const named = keys.map((k) => words[k]).filter(Boolean);
@@ -228,15 +229,19 @@ export function VendorAsks({ c }: Readonly<{ c: DetailContext }>) {
 
       {admin.pendingChanges.length ? (
         <Card tone="warning">
-          <CardTitle>Change requested by the vendor</CardTitle>
-          {admin.pendingChanges.map((ch) => (
-            <div key={ch.id} className="flex flex-col gap-2">
-              <p className="m-0 text-sm text-warning-ink">
-                Asked {dateTime(ch.requestedAt)}: {describePatch(ch.patch)}
-              </p>
-              <ChangeDecision requestId={ch.id} jobId={job.id} />
-            </div>
-          ))}
+          <CardTitle>{admin.pendingChanges.every((ch) => cancelRequestReason(ch.patch) !== null) ? "Cancellation requested by a vendor manager" : "Change requested by the vendor"}</CardTitle>
+          {admin.pendingChanges.map((ch) => {
+            const cancel = cancelRequestReason(ch.patch) !== null;
+            return (
+              <div key={ch.id} className="flex flex-col gap-2">
+                <p className="m-0 text-sm text-warning-ink">
+                  Asked {dateTime(ch.requestedAt)}: {describePatch(ch.patch)}
+                </p>
+                {/* A cancellation request is a coordinator's or admin's call (the server refuses anyone else). */}
+                {!cancel || c.coordinator ? <ChangeDecision requestId={ch.id} jobId={job.id} cancel={cancel} /> : <p className="m-0 text-sm text-muted">Waiting for a coordinator to decide.</p>}
+              </div>
+            );
+          })}
         </Card>
       ) : null}
     </>

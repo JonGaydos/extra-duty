@@ -59,9 +59,9 @@ export default async function AppLayout({ children }: Readonly<{ children: React
     // Messages waiting for this person's acknowledgement: a thin bar on every page until each is acknowledged.
     acks: await pendingAcknowledgements(actor, tx),
     settings: await getSettings(tx),
-    // A logo that cannot be read leaves the header as text.
-    logo: await agencyLogoInfo(tx).catch(() => null),
     pushEndpoints: pushKey ? await ownPushEndpoints(actor, tx) : [],
+    // Last: a logo that cannot be read leaves the header as text, and a failed logo write must not abort a query after it.
+    logo: await agencyLogoInfo(tx).catch(() => null),
   }));
   const ack = ackBannerText(acks);
   // The browser key only (a public key, restricted by website); a refused server key shows staff a warning too.

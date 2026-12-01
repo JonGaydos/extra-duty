@@ -64,7 +64,10 @@ function DetailNotices({ view, job, controls }: Readonly<Loaded>) {
   return (
     <>
       {view.state === "requested" ? <Notice tone="info">Waiting for coordinator approval. Deputies can sign up once a coordinator approves it.</Notice> : null}
-      {controls.pendingChange ? (
+      {controls.pendingChange?.cancel ? (
+        <Notice tone="warning">A cancellation of this detail asked for on {dateLabel(controls.pendingChange.requestedAt)} is waiting for the coordinators. The detail stays on until they decide.</Notice>
+      ) : null}
+      {controls.pendingChange && !controls.pendingChange.cancel ? (
         <Notice tone="warning">Waiting for coordinator approval: you asked on {dateLabel(controls.pendingChange.requestedAt)} to change the date, time or headcount. The detail below shows the current plan.</Notice>
       ) : null}
       {view.state === "canceled" ? <Notice tone="warning">Canceled{reason}</Notice> : null}
