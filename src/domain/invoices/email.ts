@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
+import { recordSent } from "./record-sent";
 import { withTx, type Tx } from "@/db/client";
 import { invoices, notifications, users, vendors } from "@/db/schema";
 import { coordinatorAudience } from "@/domain/notifications/audiences";
@@ -14,7 +15,6 @@ import { getEmailSender } from "@/lib/email/sender";
 import { invoiceEmailValues } from "@/lib/email/templates/invoice";
 import { buildEmail } from "@/domain/email-messages/store";
 import type { OutgoingEmail } from "@/lib/email/types";
-import { errorForLog } from "@/lib/log-error";
 import { formatMoney, renderInvoicePdf } from "@/lib/pdf/invoice-pdf";
 import type { Storage } from "@/lib/storage";
 import { buildInvoicePdfData, formatInvoiceNumber } from "./invoices";
@@ -217,13 +217,20 @@ export async function deliverInvoiceEmail(invoiceId: string, o: { finalAttempt: 
     if (o.finalAttempt) await markFailed(invoiceId, reason, SUMMARY_DELIVERY);
     throw err;
   }
-  // Sequential: each attempt runs only after the previous one failed.
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      await markSent(invoiceId);
-      return;
-    } catch (err) {
-      console.error(`Invoice ${invoiceId} was emailed but marking it sent failed (attempt ${attempt}):`, errorForLog(err));
-    }
-  }
+  await recordSent(`Invoice ${invoiceId}`, () => markSent(invoiceId), () => alertNotMarked(invoiceId));
+}
+
+/** The invoice went to the vendor but could not be recorded: coordinators are told not to send it again. */
+async function alertNotMarked(invoiceId: string): Promise<void> {
+  await withTx(async (tx) => {
+    const [inv] = await tx.select({ number: invoices.number }).from(invoices).where(eq(invoices.id, invoiceId));
+    const { invoiceNumberPrefix } = await getSettings(tx);
+    await emit(tx, {
+      recipients: await coordinatorAudience(tx),
+      type: "invoice.email_failed",
+      title: `Invoice ${inv ? formatInvoiceNumber(invoiceNumberPrefix, inv.number) : ""} was emailed but is not marked sent`,
+      body: "The vendor got the email, but it could not be recorded, so the invoice still shows as being sent. Do not send it again.",
+      link: await invoiceHrefById(tx, invoiceId),
+    });
+  });
 }

@@ -17,3 +17,13 @@ export function isBusy(e: unknown): boolean {
   const code = pgCode(e);
   return code === "55P03" || code === "40P01";
 }
+
+/** Runs `fn`; a busy row (isBusy) becomes the caller's own error, such as a sign-in reply, and anything else passes through. */
+export async function whenBusy<T>(fn: () => Promise<T>, onBusy: () => Error): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (isBusy(e)) throw onBusy();
+    throw e;
+  }
+}

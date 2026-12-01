@@ -483,6 +483,29 @@ describe("batched invoice sending", () => {
     await expect(db.transaction((tx) => sendInvoiceBatch(fx.coord, tx, fx.vendorId, SEND, FRIDAY))).rejects.toThrow("There are no invoices ready to send");
   });
 
+  test("a batch emailed but never marked sent tells the coordinators not to send it again, and the job does not repeat", async () => {
+    const { db } = get();
+    const p = await person("Zed Unmarked");
+    const d = await detail([p]);
+    await bill(p, d.rows[0].id, d.job);
+    const r = await db.transaction((tx) => sendInvoiceBatch(fx.coord, tx, fx.vendorId, SEND, FRIDAY));
+    // The database refuses to record the batch as sent, every time.
+    await db.execute(sql.raw(`create or replace function test_refuse_sent() returns trigger language plpgsql as $$ begin if new.email_status = 'sent' then raise exception 'refused'; end if; return new; end $$`));
+    await db.execute(sql.raw(`create trigger test_refuse_sent before update on invoice_batches for each row execute function test_refuse_sent()`));
+    try {
+      await expect(deliverInvoiceBatchEmail(r.batchId, { finalAttempt: false })).resolves.toBeUndefined();
+    } finally {
+      await db.execute(sql.raw(`drop trigger test_refuse_sent on invoice_batches`));
+      await db.execute(sql.raw(`drop function test_refuse_sent()`));
+    }
+    const told = await db.select().from(notifications).where(and(eq(notifications.userId, fx.coord.userId), eq(notifications.type, "invoice.email_failed")));
+    const alert = told.find((n) => n.title.endsWith("were emailed but are not marked sent"));
+    expect(alert?.body).toBe("The vendor got the email, but it could not be recorded, so these invoices still show as being sent. Do not send them again.");
+    expect(alert?.link).toBe(`/coordinate/send-invoices#vendor-${fx.vendorId}`);
+    // Left out of the next tests' view of the coordinator's alerts.
+    await db.delete(notifications).where(eq(notifications.id, alert!.id));
+  });
+
   test("a batch email that finally fails puts its invoices back in the queue, stops the clock and says so on Send invoices", async () => {
     const { db } = get();
     const p = await person("Yael Bounce");

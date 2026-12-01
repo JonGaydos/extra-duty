@@ -1,7 +1,7 @@
 "use server";
 
 import { liveDb } from "@/db/client";
-import { DomainError } from "@/domain/errors";
+import { shownMessage } from "@/domain/errors";
 import { switchMode, type PracticeRole } from "@/domain/training/mode";
 import { requestContext } from "./request";
 
@@ -15,7 +15,9 @@ async function change(mode: "live" | "training", role?: PracticeRole): Promise<R
     await liveDb.transaction((tx) => switchMode(ctx.user, tx, ctx.sessionId, mode, role));
     return { ok: true };
   } catch (e) {
-    if (e instanceof DomainError) return { ok: false, error: e.message };
+    // A domain error's message, or the busy message for a row someone else is saving.
+    const shown = shownMessage(e);
+    if (shown) return { ok: false, error: shown };
     throw e;
   }
 }

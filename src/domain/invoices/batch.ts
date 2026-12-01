@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
+import { recordSent } from "./record-sent";
 import { withTx, type Tx } from "@/db/client";
 import { assignments, invoiceBatches, invoiceEvents, invoices, jobs, users, vendors } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
@@ -12,7 +13,6 @@ import { getSettings, type AgencySettings } from "@/domain/settings/settings";
 import { agencyDayKey } from "@/domain/time/agency-time";
 import { approvedW9s, attachableFrom, readW9ForInvoiceEmail } from "@/domain/w9/w9";
 import { queueInvoiceBatchJob } from "@/jobs/boss";
-import { errorForLog } from "@/lib/log-error";
 import { settingsProblemMessage } from "@/lib/email/provider";
 import { getEmailSender } from "@/lib/email/sender";
 import { invoiceBatchValues } from "@/lib/email/templates/invoice-batch";
@@ -648,15 +648,21 @@ export async function deliverInvoiceBatchEmail(batchId: string, o: { finalAttemp
     if (o.finalAttempt) await markBatchFailed(batchId, reason, SUMMARY_DELIVERY);
     throw err;
   }
-  // Sequential: each attempt runs only after the previous one failed.
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      await markBatchSent(batchId);
-      return;
-    } catch (err) {
-      console.error(`Invoice batch ${batchId} was emailed but marking it sent failed (attempt ${attempt}):`, errorForLog(err));
-    }
-  }
+  await recordSent(`Invoice batch ${batchId}`, () => markBatchSent(batchId), () => alertBatchNotMarked(batchId));
+}
+
+/** The batch went to the vendor but could not be recorded: coordinators are told not to send it again. */
+async function alertBatchNotMarked(batchId: string): Promise<void> {
+  await withTx(async (tx) => {
+    const [row] = await tx.select({ vendorId: vendors.id, vendorName: vendors.name }).from(invoiceBatches).innerJoin(vendors, eq(vendors.id, invoiceBatches.vendorId)).where(eq(invoiceBatches.id, batchId));
+    await emit(tx, {
+      recipients: await coordinatorAudience(tx),
+      type: "invoice.email_failed",
+      title: `Invoices to ${row?.vendorName ?? "a vendor"} were emailed but are not marked sent`,
+      body: "The vendor got the email, but it could not be recorded, so these invoices still show as being sent. Do not send them again.",
+      link: row ? `/coordinate/send-invoices#vendor-${row.vendorId}` : "/coordinate/send-invoices",
+    });
+  });
 }
 
 /**

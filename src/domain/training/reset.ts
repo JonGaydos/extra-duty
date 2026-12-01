@@ -45,6 +45,9 @@ export async function resetTrainingData(actor: Actor | "system", tx: Tx, now: Da
   // sequences' owner, and the app's database role is not (detail and invoice numbers simply continue).
   const { rows } = await tx.execute<{ name: string }>(sql`select tablename as name from pg_tables where schemaname = 'public'`);
   const tables = rows.map((r) => `"public"."${r.name}"`).join(", ");
+  // Emptying every table waits for each practice save still open. The app's usual 10-second wait would refuse the
+  // reset over one slow save; 2 minutes is as long as an idle transaction may stay open anyway (src/db/client.ts).
+  await tx.execute(sql`set local lock_timeout = '2min'`);
   if (rows.length) await tx.execute(sql.raw(`truncate table ${tables} cascade`));
   await seedInTx(tx);
   const data = buildDemoData(now);

@@ -1,6 +1,7 @@
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, getIP, isAPIError } from "better-auth/api";
+import { whenBusy } from "@/lib/db-errors";
 import { setSessionCookie } from "better-auth/cookies";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import { eq } from "drizzle-orm";
@@ -73,6 +74,9 @@ const DISABLED_PATHS = [
 const UNTRUSTED_SESSION_S = 12 * 3600;
 
 /** The refusal for each limit, with the real wait. */
+/** Another sign-in to the same account held its record past the wait limit: say so instead of a server error. */
+const signInBusy = () => new APIError("SERVICE_UNAVAILABLE", { message: "Signing in is busy right now. Try again in a moment." });
+
 function throttleError(kind: ThrottleKind, retryAfterMs: number): APIError {
   const wait = waitText(retryAfterMs);
   if (kind === "password" || kind === "password_ip") {
@@ -136,7 +140,7 @@ function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthP
               const ip = getIP(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options) ?? "unknown";
               const perIp = await takeAttempt(db, "password_ip", `${email}|${ip}`);
               if (!perIp.ok) throw throttleError("password_ip", perIp.retryAfterMs);
-              await applySignInCodeRule(db, email, security.signInCodes);
+              await whenBusy(() => applySignInCodeRule(db, email, security.signInCodes), signInBusy);
               return;
             }
             const kind: ThrottleKind = ctx.path === "/two-factor/send-otp" ? "code_send" : "code_verify";
@@ -158,7 +162,7 @@ function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthP
               const email = normalizeEmail(ctx.body?.email);
               const returned = ctx.context.returned;
               // A wrong password (or an unknown address) counts against the account from every address.
-              if (email && isAPIError(returned) && returned.statusCode === 401) await countPasswordFailure(db, email);
+              if (email && isAPIError(returned) && returned.statusCode === 401) await whenBusy(() => countPasswordFailure(db, email), signInBusy);
             }
             const created = ctx.context.newSession;
             // No session yet: a right password that still needs the code keeps the failures, so the code stays

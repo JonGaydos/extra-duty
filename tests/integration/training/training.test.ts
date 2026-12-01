@@ -10,7 +10,9 @@ import { closeDb, currentMode, dbFor, liveDb, runInMode, runnerFor, type Db } fr
 import { buildDemoData, seedDemo } from "@/db/demo-seed";
 import { runMigrations } from "@/db/migrate";
 import { seed } from "@/db/seed";
-import { assignments, invoices, jobPositions, jobs, jobTypes, positionTypes, ranks, sessions, trainingOutbox, users, vendors } from "@/db/schema";
+import { assignments, invoices, jobPositions, jobs, jobTypes, positionTypes, pushSubscriptions, ranks, sessions, trainingOutbox, users, vendors } from "@/db/schema";
+import { dropOwnPushAction } from "@/ui/shell/device-actions";
+import { runInRequest } from "@/ui/shell/request";
 import type { Actor } from "@/domain/actor";
 import { signUp } from "@/domain/assignments/signup";
 import { billAssignment } from "@/domain/billing/bill";
@@ -252,6 +254,14 @@ describe("training mode", () => {
     expect((await contextForSession({ id: ctx.sessionId, userId: coordinator.userId }))!.mode).toBe("live");
   });
 
+  test("signing out while practicing turns push off for the real person's device on the live database", async () => {
+    const endpoint = "https://fcm.googleapis.com/fcm/send/practice-sign-out";
+    await liveDb.insert(pushSubscriptions).values({ userId: coordinator.userId, endpoint, keys: { p256dh: "k", auth: "a" } });
+    const ctx = await practice("deputy");
+    expect(await runInRequest(ctx, () => dropOwnPushAction(endpoint))).toEqual({ ok: true });
+    expect(await liveDb.select().from(pushSubscriptions).where(eq(pushSubscriptions.endpoint, endpoint))).toEqual([]);
+  });
+
   test("resetTrainingData is refused on the live database and by personnel", async () => {
     await expect(liveDb.transaction((tx) => resetTrainingData(coordinator, tx))).rejects.toBeInstanceOf(ValidationError);
     // Training mode but a live connection: still refused.
@@ -265,7 +275,12 @@ describe("training mode", () => {
     const liveBefore = await counts(liveDb);
     const asCoord = await practice("coordinator");
     const now = new Date();
-    await asCoord.run((tx) => resetTrainingData(asCoord.actor, tx, now));
+    // The reset waits for practice saves still open rather than giving up after the app's usual 10 seconds.
+    const lockWait = await asCoord.run(async (tx) => {
+      await resetTrainingData(asCoord.actor, tx, now);
+      return ((await tx.execute(sql`show lock_timeout`)).rows[0] as Record<string, string>).lock_timeout;
+    });
+    expect(lockWait).toBe("2min");
     const data = buildDemoData(now);
     expect(await counts(dbFor("training"))).toEqual({ jobs: data.jobs.length, assignments: data.assignments.length, invoices: data.invoices.length });
     expect((await dbFor("training").select({ n: count() }).from(users))[0].n).toBe(data.users.length);
