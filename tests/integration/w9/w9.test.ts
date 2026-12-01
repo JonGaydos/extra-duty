@@ -34,6 +34,7 @@ describe("files and W-9", () => {
         await local.put(k, b, c);
       },
       get: (k) => local.get(k),
+      remove: (k) => local.remove(k),
     };
     owner = (await makeUser(db, "personnel", "owner@example.test", {}, { w9: false })).actor;
     other = (await makeUser(db, "personnel", "other@example.test", {}, { w9: false })).actor;
@@ -136,6 +137,7 @@ describe("files and W-9", () => {
         await storage.put(k, b, c);
       },
       get: (k) => storage.get(k),
+      remove: (k) => storage.remove(k),
     };
     const upload = db.transaction((tx) => uploadW9(owner, tx, PDF2, "w9.pdf", slow));
     await putStarted;

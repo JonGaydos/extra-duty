@@ -47,6 +47,7 @@ describe("FILE_MASTER_KEY rotation", () => {
     let puts = 0;
     const dying: Storage = {
       get: (k) => storage.get(k),
+      remove: (k) => storage.remove(k),
       put: async (k, b, c) => {
         if (++puts === 2) {
           killed();

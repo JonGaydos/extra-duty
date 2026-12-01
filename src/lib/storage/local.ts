@@ -29,5 +29,8 @@ export function createLocalStorage(dir: string): Storage {
     async get(key) {
       return readFile(pathFor(key));
     },
+    async remove(key) {
+      await rm(pathFor(key), { force: true });
+    },
   };
 }

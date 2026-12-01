@@ -2,7 +2,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { setupFixture } from "../assignments/helpers";
@@ -35,6 +35,7 @@ import { updateSettings } from "@/domain/settings/settings";
 import { agencyInstant } from "@/domain/time/agency-time";
 import { opsPlanRemindersTick } from "@/jobs/ops-plan-reminders";
 import { createLocalStorage } from "@/lib/storage/local";
+import type { Storage } from "@/lib/storage/storage";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -114,6 +115,31 @@ describe("ops plans", () => {
     await expect(submit(fx.coord, m.job.id)).rejects.toBeInstanceOf(ForbiddenError);
     expect(await planOf(m.job.id)).toBeUndefined();
     await submit(ic, m.job.id);
+  });
+
+  test("the file is stored before the detail is held, and a refused submission removes it", async () => {
+    const m = await mkOpsJob();
+    const { ic } = await mkIc(m);
+    const removed: string[] = [];
+    // Storing checks, from another connection, that nobody holds the detail yet (owner decision 2026-12-01).
+    const watching: Storage = {
+      put: async (key, body, type) => {
+        await get().db.transaction((tx) => tx.execute(sql`select id from jobs where id = ${m.job.id} for update nowait`));
+        await storage.put(key, body, type);
+      },
+      get: (key) => storage.get(key),
+      remove: async (key) => {
+        removed.push(key);
+        await storage.remove(key);
+      },
+    };
+    await run((tx) => submitOpsPlan(ic, tx, m.job.id, pdf(), watching));
+    expect(removed).toEqual([]);
+
+    const other = await fx.person();
+    await expect(run((tx) => submitOpsPlan(other, tx, m.job.id, pdf(), watching))).rejects.toBeInstanceOf(ForbiddenError);
+    expect(removed).toHaveLength(1);
+    await expect(storage.get(removed[0])).rejects.toThrow();
   });
 
   test("a job that does not need an ops plan refuses a submission", async () => {

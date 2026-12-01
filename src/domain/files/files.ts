@@ -68,6 +68,55 @@ export type UploadInput = {
   ownerUserId?: string;
 };
 
+/** A file written to storage whose row is not saved yet (putFile, then recordFile). */
+export type StoredObject = { storageKey: string; filename: string; contentType: string; size: number; encrypted: boolean; kind: FileKind; ownerUserId: string | null };
+
+/**
+ * Validates a file and writes it to storage, without its row. A caller that holds a row lock writes the file first,
+ * so the lock is not held while storage is written, and removes it (`storage.remove`) if its save then fails.
+ */
+export async function putFile(input: UploadInput, opts: { only?: Detected | readonly Detected[] } = {}, storage: Storage = getStorage()): Promise<StoredObject> {
+  const isW9 = input.kind === "w9";
+  // Only W-9s are encrypted by the app (they always are).
+  const encrypt = isW9;
+  const contentType = validateUpload(input.body, input.contentType, opts.only);
+  // W-9 filenames can carry names or SSNs: never keep the supplied one.
+  const filename = isW9
+    ? W9_FILENAME
+    : (input.filename.replace(/[\\/\u0000-\u001f]/g, "_").trim().slice(0, MAX_FILENAME) || "file");
+  const storageKey = `${input.kind}/${uuidv7()}`;
+  const stored = encrypt ? encryptFile(input.body, masterKeyFromEnv()) : input.body;
+  await storage.put(storageKey, stored, encrypt ? "application/octet-stream" : contentType);
+  return { storageKey, filename, contentType, size: input.body.length, encrypted: encrypt, kind: input.kind, ownerUserId: input.ownerUserId ?? null };
+}
+
+/** Saves the row of a file putFile wrote, and audits the upload. */
+export async function recordFile(actor: Actor | "system", tx: Tx, obj: StoredObject): Promise<FileRow> {
+  const [row] = await tx
+    .insert(files)
+    .values({
+      storageKey: obj.storageKey,
+      filename: obj.filename,
+      contentType: obj.contentType,
+      size: obj.size,
+      encrypted: obj.encrypted,
+      ownerUserId: obj.ownerUserId,
+      kind: obj.kind,
+    })
+    .returning();
+  await recordAudit(tx, {
+    actor,
+    action: "file.upload",
+    entityType: "file",
+    entityId: row.id,
+    after:
+      obj.kind === "w9"
+        ? { kind: row.kind, size: row.size, encrypted: row.encrypted }
+        : { kind: row.kind, filename: row.filename, contentType: obj.contentType, size: row.size, encrypted: row.encrypted },
+  });
+  return row;
+}
+
 /**
  * Stores a file and its row. Callers authorize the action (it differs per kind)
  * and, for W-9s, use uploadW9. The object is written before the transaction
@@ -80,39 +129,7 @@ export async function storeFile(
   opts: { only?: Detected | readonly Detected[] } = {},
   storage: Storage = getStorage(),
 ): Promise<FileRow> {
-  const isW9 = input.kind === "w9";
-  // Only W-9s are encrypted by the app (they always are).
-  const encrypt = isW9;
-  const contentType = validateUpload(input.body, input.contentType, opts.only);
-  // W-9 filenames can carry names or SSNs: never keep the supplied one.
-  const filename = isW9
-    ? W9_FILENAME
-    : (input.filename.replace(/[\\/\u0000-\u001f]/g, "_").trim().slice(0, MAX_FILENAME) || "file");
-  const storageKey = `${input.kind}/${uuidv7()}`;
-  const stored = encrypt ? encryptFile(input.body, masterKeyFromEnv()) : input.body;
-  await storage.put(storageKey, stored, encrypt ? "application/octet-stream" : contentType);
-  const [row] = await tx
-    .insert(files)
-    .values({
-      storageKey,
-      filename,
-      contentType,
-      size: input.body.length,
-      encrypted: encrypt,
-      ownerUserId: input.ownerUserId ?? null,
-      kind: input.kind,
-    })
-    .returning();
-  await recordAudit(tx, {
-    actor,
-    action: "file.upload",
-    entityType: "file",
-    entityId: row.id,
-    after: isW9
-      ? { kind: row.kind, size: row.size, encrypted: row.encrypted }
-      : { kind: row.kind, filename: row.filename, contentType, size: row.size, encrypted: row.encrypted },
-  });
-  return row;
+  return recordFile(actor, tx, await putFile(input, opts, storage));
 }
 
 export async function uploadFile(actor: Actor, tx: Tx, input: UploadInput, storage?: Storage): Promise<FileRow> {
