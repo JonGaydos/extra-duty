@@ -17,3 +17,13 @@ Deputies cannot drop a detail. They give the spot away and stay on it, responsib
 - **Remove**: take the deputy off outright, with a reason. It counts as **Removed by coordinator**.
 
 Each of these is audited. An offered spot nobody has taken inside the late cancellation window (Management, Settings) shows on To-do as **Offered spot not taken**, with the deputy, the detail number and the date, and the deputy gets a reminder. Nothing is removed automatically. A confidential detail is never offered, so for one of those, remove the deputy and assign someone yourself.
+
+## Backup turns
+
+While a backup has a turn on the detail, **Staffing** shows it under **Backup turns**: the position, the backup (or **All backups** when every backup is offered at once) and the deadline. How long a turn lasts comes from **Management**, **Sign-up** (see [Settings](25-settings.md)). Choose **Change this turn** to:
+
+- **This turn only**: set a **New deadline** and choose **Save deadline**. It must be ahead, and not after first come begins or the detail starts. The next backup's turn uses the settings again.
+- **Every turn on this detail**: choose a **Turn length** and **Use for every turn**. The open turn now ends that long from now, and every later turn on the detail gets the same length. **Use the settings again** goes back to the agency's ranges.
+- **End this turn now**: the spot goes to the next backup, or to everyone when no backup is left.
+
+The backup is told each new deadline. Only coordinators and admins can change a turn, and each change is audited.

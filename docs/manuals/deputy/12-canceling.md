@@ -13,6 +13,7 @@ The panel now shows **Offered: waiting for someone to take over.** with an **Off
 ## While your spot is offered
 
 - Backups get their turn first, in the usual order. After that, anyone who passes the sign-up rules (rank, flags, hour caps, overlaps, release) can choose **Take over this spot**.
+- If the detail still has empty spots, your agency decides whether a new sign-up takes an empty spot first or takes over yours first.
 - To ask around, use the prompt **Would you like to let others know this spot is available?** and choose **Send a message**. New message opens with this detail picked under **About a detail**; you choose who gets it. The link stays on the detail while the offer is open.
 - Changed your mind? Choose **Withdraw offer** while nobody has taken it. The spot is yours again.
 
