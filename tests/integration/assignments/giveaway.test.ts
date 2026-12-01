@@ -20,6 +20,12 @@ import { suspendUser } from "@/domain/users/suspension";
 import { HOUR, MIN, setupFixture } from "./helpers";
 import { makeUser } from "../users/helpers";
 
+/** The 30-minute turns and 12-hour first come these tests were written for. */
+const OLD_TURNS = [
+  { fromHours: 12, minutes: 30 },
+  { fromHours: 0, minutes: null },
+];
+
 describe("giving a spot away keeps the deputy responsible until someone takes it", () => {
   const get = useTestDb();
   useEmailQueue(get);
@@ -28,10 +34,11 @@ describe("giving a spot away keeps the deputy responsible until someone takes it
 
   beforeAll(async () => {
     f = await setupFixture(get().db, "gv");
+    await f.run((tx) => updateSettings(f.coord, tx, { backupTurns: OLD_TURNS }));
     await get().db.update(users).set({ name: "Dana Coord" }).where(eq(users.id, f.coord.userId));
   });
   afterEach(async () => {
-    await f.run((tx) => updateSettings(f.coord, tx, { backupOfferMode: "sequential", backupWindowMinutes: 30, vendorSeesAssignedNames: true }));
+    await f.run((tx) => updateSettings(f.coord, tx, { backupOfferMode: "sequential", backupTurns: OLD_TURNS, vendorSeesAssignedNames: true }));
   });
 
   const named = async (name: string, rank = "Deputy Sheriff") => {
