@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
-import { recordSent } from "./record-sent";
+import { keepW9Reads, recordSent } from "./record-sent";
 import { errorForLog } from "@/lib/log-error";
 import { allowLongTransaction, withTx, type Tx } from "@/db/client";
 import { assignments, invoiceBatches, invoiceEvents, invoices, jobs, users, vendors } from "@/db/schema";
@@ -12,7 +12,7 @@ import { coordinatorAudience } from "@/domain/notifications/audiences";
 import { emit } from "@/domain/notifications/notify";
 import { getSettings, type AgencySettings } from "@/domain/settings/settings";
 import { agencyDayKey } from "@/domain/time/agency-time";
-import { approvedW9s, attachableFrom, readW9ForInvoiceEmail } from "@/domain/w9/w9";
+import { approvedW9s, attachableFrom, readW9ForInvoiceEmail, type W9ReadAudit } from "@/domain/w9/w9";
 import { queueInvoiceBatchJob } from "@/jobs/boss";
 import { settingsProblemMessage } from "@/lib/email/provider";
 import { getEmailSender } from "@/lib/email/sender";
@@ -420,7 +420,7 @@ export async function setWaitForAllDeputies(actor: Actor, tx: Tx, jobId: string,
 const PURPOSE = "sending invoices";
 
 /** Builds the batch email at send time: cover summary, every invoice PDF and each W-9 asked for (reads audited as the sender). */
-async function buildBatchMessage(tx: Tx, batchId: string, storage?: Storage): Promise<OutgoingEmail | null> {
+async function buildBatchMessage(tx: Tx, batchId: string, storage?: Storage, reads?: W9ReadAudit[]): Promise<OutgoingEmail | null> {
   const [batch] = await tx.select().from(invoiceBatches).where(eq(invoiceBatches.id, batchId));
   if (!batch) throw new NotFoundError("Invoice batch not found.");
   const settings = await getSettings(tx);
@@ -444,7 +444,7 @@ async function buildBatchMessage(tx: Tx, batchId: string, storage?: Storage): Pr
     const data = await buildInvoicePdfData(tx, inv.id, storage);
     attachments.push({ filename: `${data.number}.pdf`, content: await renderInvoicePdf(data), contentType: "application/pdf" });
     rows.push({ number: data.number, jobNumber: data.job.number, jobTitle: data.job.title, jobStartAt: data.job.startAt, payeeName: data.payee.name, totalCents: data.totalCents, paid: inv.status === "paid" });
-    const w9 = inv.attachW9 ? await readW9ForInvoiceEmail(tx, inv.id, storage, inv.w9RequestedBy ?? batch.sentBy) : null;
+    const w9 = inv.attachW9 ? await readW9ForInvoiceEmail(tx, inv.id, storage, inv.w9RequestedBy ?? batch.sentBy, undefined, reads) : null;
     if (w9) {
       attachments.push({ filename: `W-9 ${data.payee.name}.pdf`, content: w9.body, contentType: "application/pdf" });
       w9Names.push(data.payee.name);
@@ -629,6 +629,7 @@ const SUMMARY_DELIVERY = "The email provider did not accept the invoices after r
 export async function deliverInvoiceBatchEmail(batchId: string, o: { finalAttempt: boolean; storage?: Storage }): Promise<void> {
   // Set once the provider accepted the email: a failure after that is not a failed send (see deliverInvoiceEmail).
   let delivered = false;
+  const reads: W9ReadAudit[] = [];
   try {
     const outcome = await withTx(async (tx) => {
       // The batch's invoices are held (FOR SHARE) through the send: canceling or sending one back waits for this
@@ -638,7 +639,7 @@ export async function deliverInvoiceBatchEmail(batchId: string, o: { finalAttemp
       // Only a queued batch is sent: a sent, failed (requeued) or skipped one is finished.
       if (b?.s !== "queued") return "skip";
       await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.batchId, batchId)).orderBy(asc(invoices.id)).for("share");
-      const msg = await buildBatchMessage(tx, batchId, o.storage);
+      const msg = await buildBatchMessage(tx, batchId, o.storage, reads);
       if (!msg) return "empty";
       await getEmailSender().send(msg);
       delivered = true;
@@ -656,6 +657,7 @@ export async function deliverInvoiceBatchEmail(batchId: string, o: { finalAttemp
       return;
     }
     console.error(`Invoice batch ${batchId} was emailed; closing its hold failed afterwards:`, errorForLog(err));
+    await keepW9Reads(`Invoice batch ${batchId}`, reads);
   }
   await recordSent(`Invoice batch ${batchId}`, () => markBatchSent(batchId), () => alertBatchNotMarked(batchId));
 }

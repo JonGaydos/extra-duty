@@ -8,7 +8,8 @@ import { emit } from "@/domain/notifications/notify";
 import { recordAudit } from "@/domain/audit/audit";
 import { DomainError, NotFoundError, ValidationError } from "@/domain/errors";
 import { getSettings } from "@/domain/settings/settings";
-import { readW9ForInvoiceEmail } from "@/domain/w9/w9";
+import { readW9ForInvoiceEmail, type W9ReadAudit } from "@/domain/w9/w9";
+import { keepW9Reads } from "./record-sent";
 import { queueInvoiceJob } from "@/jobs/boss";
 import { emailConfigProblem, REPLY_TO_PROBLEM, settingsProblemMessage, type SettingsProblem } from "@/lib/email/provider";
 import { outboxActive } from "@/lib/email/outbox";
@@ -117,7 +118,8 @@ export async function assertInvoiceEmailReady(tx: Tx, row: { vendorName: string;
  * none to attach (not approved, or not signed this year for a vendor that needs it) the invoice goes without one.
  * Exported for tests.
  */
-export async function buildInvoiceMessage(tx: Tx, invoiceId: string, storage?: Storage, opts: { noW9?: boolean; w9ReadBy?: string } = {}): Promise<OutgoingEmail> {
+/** `reads` collects the W-9 read audit entries, for a send to write again if its transaction cannot commit. */
+export async function buildInvoiceMessage(tx: Tx, invoiceId: string, storage?: Storage, opts: { noW9?: boolean; w9ReadBy?: string; reads?: W9ReadAudit[] } = {}): Promise<OutgoingEmail> {
   const [inv] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId));
   if (!inv) throw new NotFoundError("Invoice not found.");
   const settings = await getSettings(tx);
@@ -130,7 +132,7 @@ export async function buildInvoiceMessage(tx: Tx, invoiceId: string, storage?: S
   const attachments: NonNullable<OutgoingEmail["attachments"]> = [
     { filename: `${data.number}.pdf`, content: pdf, contentType: "application/pdf" },
   ];
-  const w9 = inv.attachW9 && !opts.noW9 ? await readW9ForInvoiceEmail(tx, invoiceId, storage, opts.w9ReadBy ?? inv.w9RequestedBy ?? undefined) : null;
+  const w9 = inv.attachW9 && !opts.noW9 ? await readW9ForInvoiceEmail(tx, invoiceId, storage, opts.w9ReadBy ?? inv.w9RequestedBy ?? undefined, undefined, opts.reads) : null;
   if (w9) attachments.push({ filename: `W-9 ${data.payee.name}.pdf`, content: w9.body, contentType: "application/pdf" });
   const withW9 = w9 !== null;
   const { key, values } = invoiceEmailValues({
@@ -207,6 +209,7 @@ export async function deliverInvoiceEmail(invoiceId: string, o: { finalAttempt: 
   // Set once the provider accepted the email: a failure after that (the hold's transaction not closing) is not a
   // failed send, and must not make the queue send it again.
   let delivered = false;
+  const reads: W9ReadAudit[] = [];
   try {
     const sent = await withTx(async (tx) => {
       // The invoice row is held (FOR SHARE) through the send: canceling or sending it back waits for this email, so
@@ -216,7 +219,7 @@ export async function deliverInvoiceEmail(invoiceId: string, o: { finalAttempt: 
       // A queued job for an invoice sent back in the meantime must not email it. A resend (`to`) goes even though
       // the invoice was sent before.
       if (!inv || (inv.s === "sent" && !o.to) || inv.status === "returned") return false;
-      const built = await buildInvoiceMessage(tx, invoiceId, o.storage, { noW9: o.noW9, w9ReadBy: o.w9ReadBy });
+      const built = await buildInvoiceMessage(tx, invoiceId, o.storage, { noW9: o.noW9, w9ReadBy: o.w9ReadBy, reads });
       await getEmailSender().send(o.to ? { ...built, to: o.to } : built);
       delivered = true;
       return true;
@@ -229,6 +232,7 @@ export async function deliverInvoiceEmail(invoiceId: string, o: { finalAttempt: 
       return;
     }
     console.error(`Invoice ${invoiceId} was emailed; closing its hold failed afterwards:`, errorForLog(err));
+    await keepW9Reads(`Invoice ${invoiceId}`, reads);
   }
   await recordSent(`Invoice ${invoiceId}`, () => markSent(invoiceId), () => alertNotMarked(invoiceId));
 }

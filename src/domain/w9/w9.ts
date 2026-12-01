@@ -278,12 +278,16 @@ async function historyW9(tx: Tx, userId: string, w9Id: string): Promise<W9Row | 
  * Audited as `requesterUserId` (the coordinator who asked for it) when given, else the system actor. Not an
  * authorization path for anything else.
  */
+/** A W-9 read audit entry, kept by an email send so it can be written again if its transaction cannot commit. */
+export type W9ReadAudit = Parameters<typeof recordAudit>[1];
+
 export async function readW9ForInvoiceEmail(
   tx: Tx,
   invoiceId: string,
   storage?: Storage,
   requesterUserId?: string,
   now: Date = new Date(),
+  reads?: W9ReadAudit[],
 ): Promise<{ filename: string; body: Buffer } | null> {
   const [inv] = await tx
     .select({ payeeUserId: invoices.payeeUserId, vendorId: invoices.vendorId, attachW9: invoices.attachW9 })
@@ -300,13 +304,9 @@ export async function readW9ForInvoiceEmail(
     const [u] = await tx.select({ role: users.role, rankId: users.rankId }).from(users).where(eq(users.id, requesterUserId));
     if (u) actor = { userId: requesterUserId, role: u.role, rankId: u.rankId, vendorId: null };
   }
-  await recordAudit(tx, {
-    actor,
-    action: "w9.read",
-    entityType: "w9",
-    entityId: w9.id,
-    after: { userId: inv.payeeUserId, fileId: w9.fileId, invoiceId },
-  });
+  const entry: W9ReadAudit = { actor, action: "w9.read", entityType: "w9", entityId: w9.id, after: { userId: inv.payeeUserId, fileId: w9.fileId, invoiceId } };
+  await recordAudit(tx, entry);
+  reads?.push(entry);
   return { filename: row.filename, body };
 }
 

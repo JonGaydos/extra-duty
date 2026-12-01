@@ -14,6 +14,8 @@ import { billAssignment } from "@/domain/billing/bill";
 import { cancelJob } from "@/domain/jobs/jobs";
 import { billedInvoicesOf, sendBackInvoice } from "@/domain/invoices/review";
 import { vendorCancelJob } from "@/domain/vendor-portal/requests";
+import { uploadW9 } from "@/domain/w9/w9";
+import { approveCurrentW9 } from "../w9/helpers";
 import { deliverInvoiceEmail } from "@/domain/invoices/email";
 import { updateSettings } from "@/domain/settings/settings";
 import { setEmailSender } from "@/lib/email/sender";
@@ -231,6 +233,28 @@ describe("canceling the invoices of a billed detail", () => {
     }
     expect(sends).toBe(1);
     expect((await b.inv(b.sent)).emailStatus).toBe("sent");
+  });
+
+  test("the W-9 read for an accepted email stays in the audit log even when its connection drops right after", async () => {
+    const { db } = get();
+    const b = await billedThree();
+    // A W-9 on file for the payee, stored and approved.
+    const payee = b.people[1];
+    await db.transaction((tx) => uploadW9(payee, tx, Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(64, 7)]), "w9.pdf"));
+    await approveCurrentW9(db, payee.userId);
+    await db.update(invoices).set({ emailStatus: "queued", attachW9: true }).where(eq(invoices.id, b.sent));
+    setEmailSender({
+      send: async () => {
+        await db.execute(sql`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and state = 'idle in transaction' and pid <> pg_backend_pid()`);
+      },
+    });
+    try {
+      await deliverInvoiceEmail(b.sent, { finalAttempt: false });
+    } finally {
+      setEmailSender(mail);
+    }
+    const reads = await db.select().from(auditLog).where(eq(auditLog.action, "w9.read"));
+    expect(reads.filter((r) => (r.after as { invoiceId?: string } | null)?.invoiceId === b.sent)).toHaveLength(1);
   });
 
   test("an invoice that cannot be emailed (no billing address) is marked failed, never sent", async () => {
