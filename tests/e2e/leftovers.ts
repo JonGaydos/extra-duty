@@ -35,11 +35,14 @@ function listeners(port: number): number[] {
   return [...pids];
 }
 
-/** A process's parent id and command line (forward slashes, lower case), from Windows; empty when it cannot be read. */
-function processInfo(pid: number): { parent: number; cmd: string } {
-  const script = `$p = Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}'; if ($p) { "$($p.ParentProcessId)"; $p.CommandLine }`;
-  const [parent = "", ...rest] = (spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).stdout ?? "").trim().split(/\r?\n/);
-  return { parent: Number(parent) || 0, cmd: rest.join(" ").replaceAll("\\", "/").toLowerCase() };
+/**
+ * A process's parent id, when it started and its command line (forward slashes, lower case), from Windows; empty when
+ * it cannot be read. The start time tells a recorded process from a later one Windows gave the same id.
+ */
+function processInfo(pid: number): { parent: number; started: string; cmd: string } {
+  const script = `$p = Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}'; if ($p) { "$($p.ParentProcessId)"; $p.CreationDate.ToFileTimeUtc(); $p.CommandLine }`;
+  const [parent = "", started = "", ...rest] = (spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).stdout ?? "").trim().split(/\r?\n/);
+  return { parent: Number(parent) || 0, started: started.trim(), cmd: rest.join(" ").replaceAll("\\", "/").toLowerCase() };
 }
 
 /** Whether a command line names `path` itself (followed by a quote, a space or the end), not a longer path that starts with it. */
@@ -53,8 +56,14 @@ function names(cmd: string, path: string): boolean {
   return false;
 }
 
-/** What an earlier server recorded about itself: its Postgres data folder and the ids of the processes it started. */
-type RunRecord = { dir?: string; pids?: number[] };
+/** What an earlier server recorded about itself: its Postgres data folder and the processes it started, with their start times. */
+type RunRecord = { dir?: string; procs?: Array<{ pid: number; started: string }> };
+
+/** Whether `pid` is a process the run recorded and still the same one (same start time), not a reused id. */
+function recorded(run: RunRecord, pid: number): boolean {
+  const entry = (run.procs ?? []).find((p) => p.pid === pid);
+  return Boolean(entry?.started) && processInfo(pid).started === entry?.started;
+}
 
 /**
  * Stops a leftover `image` (postgres.exe, node.exe) listening on `port`, only when the earlier run's record proves it is
@@ -65,7 +74,7 @@ function freePort(port: number, image: string, run: RunRecord): void {
   for (const pid of listeners(port)) {
     const name = imageName(pid);
     const { parent, cmd } = processInfo(pid);
-    const ours = image === "postgres.exe" ? Boolean(run.dir && names(cmd, run.dir)) : (run.pids ?? []).some((p) => p === pid || p === parent);
+    const ours = image === "postgres.exe" ? Boolean(run.dir && names(cmd, run.dir)) : recorded(run, pid) || (parent > 0 && recorded(run, parent));
     if (name === image && ours) {
       console.error(`e2e server: stopping a leftover ${image} (pid ${pid}) on port ${port}`);
       killTree(pid);
@@ -107,7 +116,8 @@ export function stopLeftovers(ports: { db: number; app: number; nominatim: numbe
  */
 export function recordRun(dbPort: number, dir: string, pids: number[]): void {
   mkdirSync(dirname(stateFile(dbPort)), { recursive: true });
-  writeFileSync(stateFile(dbPort), JSON.stringify({ dir, pids } satisfies RunRecord));
+  const procs = pids.map((pid) => ({ pid, started: processInfo(pid).started }));
+  writeFileSync(stateFile(dbPort), JSON.stringify({ dir, procs } satisfies RunRecord));
 }
 
 /** Synchronous, for the 'exit' handler: ends the Postgres running on `dir`, from its postmaster.pid. */

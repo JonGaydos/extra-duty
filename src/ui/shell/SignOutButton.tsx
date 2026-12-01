@@ -22,13 +22,14 @@ export function SignOutButton({ compact = false, push }: Readonly<{ compact?: bo
     setBusy(true);
     setFailed(false);
     await dropPushHere(push);
-    if ((await postSignOut()) === "done") {
+    const outcome = await postSignOut();
+    if (outcome === "done") {
       window.location.assign("/sign-in");
       return;
     }
-    // The device covers the app and finishes the sign-out once it is back online.
-    if (markSignOutPending()) return;
-    // This browser cannot remember it: the session may still be live, so stay here and say so.
+    // No connection: the device covers the app and finishes the sign-out once it is back online.
+    if (outcome === "offline" && markSignOutPending()) return;
+    // Refused, or this browser cannot remember it: the session is still live, so stay here and say so.
     setBusy(false);
     setFailed(true);
   }

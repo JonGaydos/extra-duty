@@ -81,9 +81,15 @@ export async function dropPushHere(actions?: PushActions): Promise<void> {
     const sub = await browserSubscription();
     if (!sub) return;
     // A slow server never holds up signing out: after 3 seconds the browser subscription goes anyway.
-    if (actions) await Promise.race([actions.unsubscribe(sub.endpoint).catch(() => null), new Promise((resolve) => setTimeout(resolve, CLEANUP_WAIT_MS))]);
-    await sub.unsubscribe();
+    if (actions) await withinCleanupWait(actions.unsubscribe(sub.endpoint));
+    // Nor does a browser that cannot reach its push service.
+    await withinCleanupWait(sub.unsubscribe());
   } catch {
     // Signing out matters more than the clean-up.
   }
+}
+
+/** Waits for `work` at most CLEANUP_WAIT_MS; a failure counts as done. */
+function withinCleanupWait(work: Promise<unknown>): Promise<unknown> {
+  return Promise.race([work.catch(() => null), new Promise((resolve) => setTimeout(resolve, CLEANUP_WAIT_MS))]);
 }

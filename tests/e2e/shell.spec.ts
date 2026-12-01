@@ -264,6 +264,16 @@ test.describe("signing out", () => {
     await expect(page).toHaveURL(/\/sign-in$/);
   });
 
+  test("a sign-out the server refuses keeps the person on Profile and says so", async ({ page, context }) => {
+    await signInAs(context, "deputy");
+    await page.goto("/profile");
+    await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 403, body: "{}" }));
+    await page.getByRole("main").getByRole("button", { name: "Sign out", exact: true }).click();
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText("Could not sign you out. Check your connection and try again.");
+    await expect(page).toHaveURL(/\/profile$/);
+    await expect(page.getByRole("main").getByRole("button", { name: "Sign out", exact: true })).toBeEnabled();
+  });
+
   test("signing out ends the session", async ({ page, context }) => {
     await signInAs(context, "deputy");
     await page.goto("/profile");
@@ -462,6 +472,7 @@ test.describe("layout on a phone", () => {
     await page.getByRole("radiogroup", { name: "Layout" }).getByRole("radio", { name: "Desktop" }).check();
     await expect.poll(layoutCookie).toBe("desktop");
     await expect(viewport).toHaveAttribute("content", /width=1280/);
+    await expect(viewport).not.toHaveAttribute("content", /initial-scale/);
     await page.getByRole("radiogroup", { name: "Layout" }).getByRole("radio", { name: "Automatic" }).check();
     await expect.poll(layoutCookie).toBeUndefined();
     await expect(viewport).toHaveAttribute("content", /width=device-width/);

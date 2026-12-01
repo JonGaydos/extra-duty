@@ -4,11 +4,14 @@
  * cookie cannot be removed by the page, so the server has to be told.
  */
 export const PENDING_SIGN_OUT_KEY = "ed-sign-out-pending";
-/** Fired on the window when a sign-out becomes pending, so the cover shows without a reload. */
+/** Fired on the window when a sign-out becomes pending or is finished, so the cover follows without a reload. */
 export const PENDING_SIGN_OUT_EVENT = "ed-sign-out-pending";
 
 /** Inline, before the page paints: a device with a sign-out pending shows nothing of the app. */
 export const PENDING_SIGN_OUT_SCRIPT = `try{if(localStorage.getItem("${PENDING_SIGN_OUT_KEY}"))document.documentElement.dataset.signingOut=""}catch(e){}`;
+
+/** How long one sign-out request may take: a weak signal that never answers counts as no connection. */
+const REQUEST_TIMEOUT_MS = 10_000;
 
 export function signOutPending(): boolean {
   try {
@@ -37,8 +40,44 @@ export function clearSignOutPending(): void {
   }
 }
 
-/** Ends the session on the server. An already-ended session (401) counts as done. */
-export async function postSignOut(): Promise<"done" | "offline"> {
-  const res = await fetch("/api/auth/sign-out", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => null);
-  return res && (res.ok || res.status === 401) ? "done" : "offline";
+export type SignOutOutcome = "done" | "offline" | "refused";
+
+/**
+ * Ends the session on the server (it answers 200 with or without a session). No answer within 10 seconds, a server
+ * error or too many requests is "offline", to try again; any other refusal (such as a blocked origin) is "refused".
+ */
+export async function postSignOut(): Promise<SignOutOutcome> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const res = await fetch("/api/auth/sign-out", { method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: abort.signal }).catch(() => null);
+    if (res?.ok) return "done";
+    if (!res || res.status >= 500 || res.status === 429) return "offline";
+    return "refused";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+let inFlight: Promise<SignOutOutcome | "idle"> | null = null;
+
+/**
+ * Finishes a pending sign-out: one request at a time, and none once it is no longer pending (another tab finished
+ * it, and the person may have signed in again since). An answer from the server, done or refused, clears the mark.
+ */
+export function finishPendingSignOut(): Promise<SignOutOutcome | "idle"> {
+  inFlight ??= finishOnce().finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
+}
+
+async function finishOnce(): Promise<SignOutOutcome | "idle"> {
+  if (!signOutPending()) return "idle";
+  const outcome = await postSignOut();
+  if (outcome !== "offline") {
+    clearSignOutPending();
+    window.dispatchEvent(new Event(PENDING_SIGN_OUT_EVENT));
+  }
+  return outcome;
 }

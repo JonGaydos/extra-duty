@@ -47,6 +47,17 @@ describe("push off before signing out, when the server is slow", () => {
     vi.unstubAllGlobals();
   });
 
+  test("a browser unsubscribe that never settles is given up on after 3 seconds too", async () => {
+    vi.useFakeTimers();
+    const sub = fakeBrowser();
+    sub.unsubscribe.mockImplementation(() => new Promise<boolean>(() => {}));
+    let done = false;
+    const pending = dropPushHere().then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(3_100);
+    await pending;
+    expect(done).toBe(true);
+  });
+
   test("gives up after 3 seconds, so sign-out never hangs, and still drops the browser subscription", async () => {
     vi.useFakeTimers();
     const sub = fakeBrowser();

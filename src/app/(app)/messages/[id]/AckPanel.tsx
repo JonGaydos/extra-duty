@@ -23,7 +23,8 @@ export function AckPanel({ id, acknowledgedText, due }: Readonly<{ id: string; a
   const { run, busy, result } = useAction();
 
   useEffect(() => {
-    if (acknowledgedText || reachedEnd) return;
+    // The first effect can run with the server's answer (observable) before the browser's: check again here.
+    if (acknowledgedText || reachedEnd || !canObserve()) return;
     const el = end.current;
     if (!el) return;
     const seen = new IntersectionObserver((entries) => {

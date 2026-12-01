@@ -14,7 +14,9 @@ describe("layout on this device", () => {
   });
 
   test("desktop lays the page out 1280 wide, automatic at the device width", () => {
-    expect(viewportFor("desktop")).toEqual({ width: 1280 });
+    // initialScale is set to undefined, not left out: Next keeps its default of 1 for a key that is missing, and a
+    // phone would then open the desktop page zoomed in instead of fitting it to the screen.
+    expect(viewportFor("desktop")).toStrictEqual({ width: 1280, initialScale: undefined });
     expect(viewportFor(null)).toEqual({ width: "device-width", initialScale: 1 });
   });
 

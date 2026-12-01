@@ -74,6 +74,8 @@ export function PdfViewer({
       alive = false;
       abort.abort();
       destroy();
+      // The outcome belonged to this load: going back to the same file later loads it afresh.
+      setDrawn(null);
     };
   }, [src, title]);
 

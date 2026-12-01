@@ -17,9 +17,12 @@ export function layoutCookie(mode: LayoutMode): string {
   return mode ? `${LAYOUT_COOKIE}=${mode}; Path=/; Max-Age=${ONE_YEAR_S}; SameSite=Lax` : `${LAYOUT_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
 }
 
-/** The page width: desktop lets the phone zoom out to show it all, automatic follows the device. */
-export function viewportFor(mode: LayoutMode): { width: "device-width" | number; initialScale?: number } {
-  return mode === "desktop" ? { width: DESKTOP_WIDTH } : { width: "device-width", initialScale: 1 };
+/**
+ * The page width: desktop lets the phone zoom out to show it all, automatic follows the device. Desktop sets
+ * initialScale to undefined rather than leaving it out, since Next keeps its default scale of 1 for a missing key.
+ */
+export function viewportFor(mode: LayoutMode): { width: "device-width" | number; initialScale: number | undefined } {
+  return mode === "desktop" ? { width: DESKTOP_WIDTH, initialScale: undefined } : { width: "device-width", initialScale: 1 };
 }
 
 /** Phones and tablets: a touch screen narrower than a laptop. */
