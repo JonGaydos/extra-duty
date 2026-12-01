@@ -233,6 +233,19 @@ describe("canceling the invoices of a billed detail", () => {
     expect((await b.inv(b.sent)).emailStatus).toBe("sent");
   });
 
+  test("an invoice that cannot be emailed (no billing address) is marked failed, never sent", async () => {
+    const { db } = get();
+    const b = await billedThree();
+    await db.update(invoices).set({ emailStatus: "queued" }).where(eq(invoices.id, b.sent));
+    await db.update(vendors).set({ billingEmails: [] }).where(eq(vendors.id, f.vendorId));
+    try {
+      await expect(deliverInvoiceEmail(b.sent, { finalAttempt: false })).resolves.toBeUndefined();
+    } finally {
+      await db.update(vendors).set({ billingEmails: ["ap@vendor.example"] }).where(eq(vendors.id, f.vendorId));
+    }
+    expect((await b.inv(b.sent)).emailStatus).toBe("failed");
+  });
+
   test("only coordinators and admins can cancel invoices with the detail", async () => {
     const { db } = get();
     const b = await billedThree();

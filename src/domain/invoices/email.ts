@@ -223,8 +223,12 @@ export async function deliverInvoiceEmail(invoiceId: string, o: { finalAttempt: 
     });
     if (!sent) return;
   } catch (err) {
-    if (delivered) console.error(`Invoice ${invoiceId} was emailed; closing its hold failed afterwards:`, errorForLog(err));
-    else await failDelivery(invoiceId, o.finalAttempt, err);
+    if (!delivered) {
+      // Never reached the vendor: failed (or retried), and never recorded as sent.
+      await failDelivery(invoiceId, o.finalAttempt, err);
+      return;
+    }
+    console.error(`Invoice ${invoiceId} was emailed; closing its hold failed afterwards:`, errorForLog(err));
   }
   await recordSent(`Invoice ${invoiceId}`, () => markSent(invoiceId), () => alertNotMarked(invoiceId));
 }

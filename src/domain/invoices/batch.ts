@@ -650,8 +650,12 @@ export async function deliverInvoiceBatchEmail(batchId: string, o: { finalAttemp
       return;
     }
   } catch (err) {
-    if (delivered) console.error(`Invoice batch ${batchId} was emailed; closing its hold failed afterwards:`, errorForLog(err));
-    else await failBatchDelivery(batchId, o.finalAttempt, err);
+    if (!delivered) {
+      // Never reached the vendor: failed (or retried), and never recorded as sent.
+      await failBatchDelivery(batchId, o.finalAttempt, err);
+      return;
+    }
+    console.error(`Invoice batch ${batchId} was emailed; closing its hold failed afterwards:`, errorForLog(err));
   }
   await recordSent(`Invoice batch ${batchId}`, () => markBatchSent(batchId), () => alertBatchNotMarked(batchId));
 }

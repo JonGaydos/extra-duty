@@ -507,6 +507,23 @@ describe("batched invoice sending", () => {
     expect(batch.emailStatus).toBe("sent");
   });
 
+  test("a batch that cannot be emailed (no billing address) is marked failed, never sent", async () => {
+    const { db } = get();
+    const p = await person("Vic Nowhere");
+    const d = await detail([p]);
+    await bill(p, d.rows[0].id, d.job);
+    const r = await db.transaction((tx) => sendInvoiceBatch(fx.coord, tx, fx.vendorId, SEND, FRIDAY));
+    const [v] = await db.select({ emails: vendors.billingEmails }).from(vendors).where(eq(vendors.id, fx.vendorId));
+    await db.update(vendors).set({ billingEmails: [] }).where(eq(vendors.id, fx.vendorId));
+    try {
+      await expect(deliverInvoiceBatchEmail(r.batchId, { finalAttempt: false })).resolves.toBeUndefined();
+    } finally {
+      await db.update(vendors).set({ billingEmails: v.emails }).where(eq(vendors.id, fx.vendorId));
+    }
+    const [batch] = await db.select().from(invoiceBatches).where(eq(invoiceBatches.id, r.batchId));
+    expect(batch.emailStatus).toBe("failed");
+  });
+
   test("a batch emailed but never marked sent tells the coordinators not to send it again, and the job does not repeat", async () => {
     const { db } = get();
     const p = await person("Zed Unmarked");
