@@ -182,7 +182,7 @@ Then run it nightly from root's crontab (`sudo crontab -e`) with this line:
 
     30 1 * * * /opt/extra-duty/scripts/backup.sh
 
-`scripts/backup.sh --help` lists its options: `--out <folder>` for another backup folder, `--key <file>` for another
+`scripts/backup.sh --help` lists its options: `--out <folder>` for another backup folder (one used only for backups), `--key <file>` for another
 public key file and `--install <folder>` for another install folder (by default, the folder above `scripts/`). Put
 them in the crontab line rather than editing the script: the updater (section 6) replaces `scripts/backup.sh` with
 each release's copy, so it stays current. An install set up with an earlier version of this guide may have its own

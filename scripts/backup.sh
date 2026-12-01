@@ -91,7 +91,8 @@ main() {
   age -R "$key" -o "$PARTIAL" "$WORK/backup.tar" || die "encrypting the backup failed; no backup was published"
   mv -f -- "$PARTIAL" "$out/$day.tar.age"
   PARTIAL=""
-  chmod -R go-rwx "$out"
+  # Only this backup: the folder may hold files the script did not make. umask 077 already made the file private.
+  chmod go-rwx "$out/$day.tar.age"
   echo "Backup written: $out/$day.tar.age"
 }
 
