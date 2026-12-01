@@ -153,7 +153,9 @@ Back up every night and keep copies off this machine. A backup has two parts, ke
   backup is only as good as the keys kept for it. When a key changes (for example after rotating
   `FILE_MASTER_KEY`, section 8), save the new one too, and keep the old one for the backups made before.
 
-**Once: the backup key.** The backups are encrypted with [age](https://age-encryption.org) (`sudo apt install age`).
+**Once: the backup key.** The backups are encrypted with [age](https://age-encryption.org). Install it from your
+system's packages (for example `sudo apt install age` or `sudo dnf install age`), or put the `age` and `age-keygen`
+programs from an age release in a folder on the `PATH`.
 Make a key pair, keep the secret key with `.env` and `app.env`, and leave only the public key on the server:
 
     sudo age-keygen -o /root/extra-duty-backup.key
@@ -187,6 +189,11 @@ each release's copy, so it stays current. An install set up with an earlier vers
 
 Copy `/var/backups/extra-duty` to another machine or offsite storage, and delete old files on a schedule your records
 policy allows.
+
+While it runs, the script needs free space for about twice the data: the database dump and the packed files sit in a
+temporary folder until they are encrypted. It uses the system's temporary folder (`/tmp`), or the folder in `TMPDIR`
+when that is set. Where `/tmp` is held in memory, set `TMPDIR` to a folder on disk in the crontab line, for example
+`TMPDIR=/var/tmp /opt/extra-duty/scripts/backup.sh`.
 
 Each backup is an encrypted tar archive holding `extra_duty.dump` (the database, in `pg_dump`'s custom format) and
 `files.tar.gz` (the `live` folder of the files folder). The files are packed by `tar` inside the `migrate`
@@ -294,59 +301,47 @@ go out to the addresses in `STAGING_EMAIL_ALLOWLIST` (comma-separated, in `app.e
 testers' own addresses there, including `SEED_ADMIN_EMAIL`. Invoices and every other email never leave staging, even
 to an address on the list.
 
-## Unraid
+## Other kinds of host
 
-Signal 90 runs on an Unraid server with the same files. The differences:
+The steps above assume a Linux machine of your own. A storage server, a NAS or another host that runs Docker works
+with the same files; these are the usual differences.
 
-1. **Compose.** Use the Docker Compose Manager plugin (Apps tab) or the terminal (`docker compose`, from the
-   project folder). The steps below use the terminal; in the plugin, point the stack at the same folder.
-2. **Folder.** Put the project in `/mnt/user/appdata/extra-duty`:
+1. **Folder.** Put the project in a folder on persistent storage instead of `/opt/extra-duty`, and use that folder
+   wherever this guide says `/opt/extra-duty`.
+2. **Files on a bind mount.** To keep the uploaded files in a folder of your choice, create it, give it to the app's
+   user (1000), and set it in `.env`:
 
-       git clone <the Signal 90 repository> /mnt/user/appdata/extra-duty
-       cd /mnt/user/appdata/extra-duty
-       cp .env.example .env
-       cp app.env.example app.env
-       chmod 600 .env app.env
+       mkdir -p <project folder>/files
+       chown -R 1000:1000 <project folder>/files
 
-3. **Files on a bind mount.** Keep the uploaded files under appdata. Create the folder, give it to the app's user
-   (1000), and set it in `.env`:
-
-       mkdir -p /mnt/user/appdata/extra-duty/files
-       chown -R 1000:1000 /mnt/user/appdata/extra-duty/files
-
-   In `.env`: `FILES_PATH=/mnt/user/appdata/extra-duty/files`.
-4. **Caddy ports.** Unraid's own web interface uses ports 80 and 443, so publish Caddy on another port. Create
-   `docker-compose.override.yml` next to `docker-compose.yml` (Compose reads it automatically):
+   In `.env`: `FILES_PATH=<project folder>/files`.
+3. **Ports 80 and 443 taken.** When the host's own web interface uses ports 80 and 443, publish Caddy on another
+   port. Create `docker-compose.override.yml` next to `docker-compose.yml` (Compose reads it automatically):
 
        services:
          caddy:
            ports: !override
              - "8380:80"
 
-   `!override` needs Docker Compose 2.24 or newer (`docker compose version`), and so does this setup: update Unraid
-   (or its Compose plugin) first if the version is older. Do not change the `ports` lines in `docker-compose.yml`
-   itself; the updater puts the release's `docker-compose.yml` back and starts Compose at once, which then tries
-   ports 80 and 443.
-5. **Address.** Leave `SITE_DOMAIN` empty (plain HTTP on the local network; see "HTTPS or plain HTTP" above) and set
-   `BETTER_AUTH_URL=http://<server IP>:8380` in `app.env`, where `<server IP>` is the Unraid server's address.
-   Automatic HTTPS with a domain needs ports 80 and 443 from the internet to reach Caddy, which this port change
-   does not give.
-6. **Start and back up.** `docker compose up -d --build`, then sections 3 and 4. Unraid keeps `/root` in memory and
-   empties it on every restart, so keep the backup's public key on the flash drive: make the key pair as in section 5,
-   but write the public key to `/boot/config/extra-duty-backup.pub` (it is not a secret; the secret key still goes to
-   the password manager only). Keep the backups in a folder on the array, and run the backup (section 5) as
-   `/mnt/user/appdata/extra-duty/scripts/backup.sh --out /mnt/user/backups/extra-duty --key /boot/config/extra-duty-backup.pub`.
-   Unraid's root crontab is also lost on restart; schedule that line nightly with the User Scripts plugin instead. In
-   the restore steps (section 7) use `cd /mnt/user/appdata/extra-duty`, that folder and that key path.
-7. **Update.** From the Unraid terminal, as in section 6:
+   `!override` needs Docker Compose 2.24 or newer (`docker compose version`). Do not change the `ports` lines in
+   `docker-compose.yml` itself; the updater puts the release's `docker-compose.yml` back and starts Compose at once,
+   which then tries ports 80 and 443. Leave `SITE_DOMAIN` empty (plain HTTP on the local network; see "HTTPS or plain
+   HTTP" above) and set `BETTER_AUTH_URL=http://<server address>:8380` in `app.env`. Automatic HTTPS with a domain
+   needs ports 80 and 443 from the internet to reach Caddy, which this port change does not give.
+4. **Backups where `/root` or the crontab do not last.** Some hosts empty `/root`, `/tmp` or root's crontab when they
+   restart. Keep the backup's public key on persistent storage (it is not a secret; the secret key still goes to the
+   password manager only), keep the backups in a folder there too, and pass both to the script:
+   `<project folder>/scripts/backup.sh --out <backup folder> --key <public key file>`, with `TMPDIR` set to a folder
+   on disk when `/tmp` is held in memory. Schedule that line with the host's own task scheduler instead of the
+   crontab. Install `age` there as in section 5, in a way the host keeps across restarts. In the restore steps
+   (section 7) use the project folder and that key path.
+5. **Update.** As in section 6, from the project folder:
 
-       cd /mnt/user/appdata/extra-duty
-       scripts/backup.sh --out /mnt/user/backups/extra-duty --key /boot/config/extra-duty-backup.pub
+       scripts/backup.sh --out <backup folder> --key <public key file>
        scripts/update.sh --dry-run
        scripts/update.sh
 
-   The `files` folder from step 3 and `docker-compose.override.yml` from step 4 are kept. If you use the Compose
-   Manager plugin, run the update from the terminal anyway; the plugin's own update does not remove old files.
+   The `files` folder from step 2 and `docker-compose.override.yml` from step 3 are kept.
 
 ## Troubleshooting
 

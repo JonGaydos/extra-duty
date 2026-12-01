@@ -64,7 +64,7 @@ main() {
   # Checked before anything runs: without the public key nothing can be encrypted.
   [[ -s "$key" ]] || die "no age public key at $key; nothing was backed up. On a new machine, make it from the backup's secret key: age-keygen -y <secret key file> > $key (self-hosting.md, section 7)"
   [[ -f "$dir/docker-compose.yml" ]] || die "$dir is not a Signal 90 install (no docker-compose.yml); give the install folder with --install"
-  command -v age >/dev/null 2>&1 || die "age is not installed (sudo apt install age); nothing was backed up"
+  command -v age >/dev/null 2>&1 || die "age is not installed (https://age-encryption.org: from the system's packages or an age release); nothing was backed up"
   # docker compose runs in the install folder, so relative paths are taken from here first.
   [[ "$key" == /* ]] || key=$PWD/$key
   [[ "$out" == /* ]] || out=$PWD/$out
