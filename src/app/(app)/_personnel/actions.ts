@@ -11,7 +11,7 @@ import { ValidationError } from "@/domain/errors";
 import { hideMessages, markRead, sendMessage, type Audience } from "@/domain/messages/messages";
 import { acknowledgeMessage, remindUnacknowledged, type AckOptions } from "@/domain/messages/acknowledgements";
 import { markAllAlertsRead } from "@/domain/notifications/inbox";
-import { markRead as markAlertsRead, setPreference, setQuietHours, subscribePush } from "@/domain/notifications/prefs";
+import { markRead as markAlertsRead, setPreference, setQuietHours, subscribePush, unsubscribePush } from "@/domain/notifications/prefs";
 import { reportNonPayment } from "@/domain/payment-issues/issues";
 import { saveCalendarLink, syncCalendarNow } from "@/domain/planning/calendar";
 import { revokeCalendarToken, rotateCalendarToken } from "@/domain/planning/ics-feed";
@@ -235,6 +235,13 @@ export async function subscribePushAction(subscription: PushSubscriptionJSON): P
   return act(async (actor, tx) => {
     await subscribePush(actor, tx, subscription);
     return { ok: true, message: "Push alerts are on for this device." };
+  });
+}
+
+export async function unsubscribePushAction(endpoint: string): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await unsubscribePush(actor, tx, endpoint);
+    return { ok: true, message: "Push alerts are off for this device." };
   });
 }
 
