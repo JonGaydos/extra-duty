@@ -4,6 +4,7 @@ import { pushSubscriptions, sessions } from "@/db/schema";
 import { describeUserAgent, type DeviceKind } from "@/lib/user-agent";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
+import { forgetTrustedDevices } from "../auth/sign-in-policy";
 
 /** One of the person's open sign-ins, as their Profile lists it. No IP address. */
 export type OwnSession = { id: string; browser: string; system: string; kind: DeviceKind; signedInAt: Date; current: boolean };
@@ -25,7 +26,8 @@ export async function listOwnSessions(user: Actor, tx: Tx, currentSessionId: str
 /**
  * Ends every other open sign-in of the person and keeps this one. Push goes off on the other devices too: every push
  * subscription of the person except `keepEndpoint` (this device's, if push is on here) is deleted, so a lost phone
- * stops showing alerts. Audited. `tx` is a live transaction.
+ * stops showing alerts. No device stays trusted, this one included, so every next sign-in needs the emailed code
+ * (owner decision 2026-12-01). Audited. `tx` is a live transaction.
  */
 export async function signOutOtherDevices(
   user: Actor,
@@ -44,6 +46,7 @@ export async function signOutOtherDevices(
     .delete(pushSubscriptions)
     .where(keepEndpoint ? and(mine, ne(pushSubscriptions.endpoint, keepEndpoint)) : mine)
     .returning({ id: pushSubscriptions.id });
+  await forgetTrustedDevices(tx, user.userId);
   const result = { sessionsEnded: ended.length, pushRemoved: removed.length };
   await recordAudit(tx, { actor: user, action: "user.sign_out_others", entityType: "user", entityId: user.userId, after: result });
   return result;

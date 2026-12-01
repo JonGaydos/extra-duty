@@ -13,16 +13,19 @@ export type SignInRow = { id: string; browser: string; system: string; kind: "ph
 type Result = { ok: true; sessionsEnded: number } | { ok: false; error: string };
 
 /**
- * The person's open sign-ins, this device first, and Sign out other devices (which also turns push off on them).
+ * The person's open sign-ins, this device first, and Sign out other devices (which also turns push off on them and
+ * forgets trusted devices).
  * `signOutOthers` is the server action; it is passed in, as the shell never imports app code.
  */
 export function SignedInOn({ rows, signOutOthers }: Readonly<{ rows: SignInRow[]; signOutOthers: (keepEndpoint: string | null) => Promise<Result> }>) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  // Always shown, so people can find it; greyed out with nothing to sign out (owner decision 2026-12-01).
+  const others = rows.length > 1;
 
   const signOut = () => {
-    if (!window.confirm("Sign out every other device? This one stays signed in.")) return;
+    if (!window.confirm("Sign out every other device? This one stays signed in. Devices you chose to trust will ask for a sign-in code again.")) return;
     start(async () => {
       try {
         const r = await signOutOthers(await currentPushEndpoint());
@@ -52,11 +55,12 @@ export function SignedInOn({ rows, signOutOthers }: Readonly<{ rows: SignInRow[]
           </li>
         ))}
       </ul>
-      {rows.length > 1 ? (
-        <Button variant="secondary" busy={busy} onClick={signOut} className="w-fit">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button variant="secondary" busy={busy} disabled={!others} onClick={signOut} className="w-fit">
           Sign out other devices
         </Button>
-      ) : null}
+        {others ? null : <span className="text-sm text-muted">No other devices are signed in.</span>}
+      </div>
       <output aria-live="polite" className="block empty:hidden">
         {message ? (
           <Notice tone={message.ok ? "success" : "danger"} as="div">

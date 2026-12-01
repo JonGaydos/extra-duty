@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { makeUser } from "./helpers";
-import { auditLog, pushSubscriptions, sessions } from "@/db/schema";
+import { auditLog, pushSubscriptions, sessions, verifications } from "@/db/schema";
 import { listOwnSessions, signOutOtherDevices } from "@/domain/users/own-sessions";
 
 const CHROME_ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
@@ -33,7 +33,7 @@ describe("the person's own sign-ins", () => {
     expect(rows[0].signedInAt).toBeInstanceOf(Date);
   });
 
-  test("signing out other devices keeps this one and this device's push", async () => {
+  test("signing out other devices keeps this one and this device's push, and forgets trusted devices", async () => {
     const { db } = get();
     const a = await makeUser(db, "personnel", "own-out-a@example.test");
     const b = await makeUser(db, "personnel", "own-out-b@example.test");
@@ -48,7 +48,17 @@ describe("the person's own sign-ins", () => {
       { userId: b.actor.userId, endpoint: "https://fcm.googleapis.com/fcm/send/out-b", keys },
     ]);
 
+    const trust = (userId: string) => db.select().from(verifications).where(and(eq(verifications.value, userId), like(verifications.identifier, "trust-device-%")));
+    await db.insert(verifications).values([
+      { identifier: "trust-device-out-a1", value: a.actor.userId, expiresAt: later() },
+      { identifier: "trust-device-out-a2", value: a.actor.userId, expiresAt: later() },
+      { identifier: "trust-device-out-b", value: b.actor.userId, expiresAt: later() },
+    ]);
+
     expect(await db.transaction((tx) => signOutOtherDevices(a.actor, tx, current.id, here))).toEqual({ sessionsEnded: 2, pushRemoved: 1 });
+    // No device stays trusted (owner decision 2026-12-01): every next sign-in needs the emailed code.
+    expect(await trust(a.actor.userId)).toEqual([]);
+    expect(await trust(b.actor.userId)).toHaveLength(1);
     expect((await open(a.actor.userId)).map((s) => s.id)).toEqual([current.id]);
     expect(await open(b.actor.userId)).toHaveLength(1);
     expect((await db.select().from(pushSubscriptions).where(eq(pushSubscriptions.userId, a.actor.userId))).map((s) => s.endpoint)).toEqual([here]);
