@@ -23,7 +23,8 @@ type EmailOnlyKey =
   | "auth.password_reset"
   | "settings.test_email"
   | "invoice.delivery"
-  | "invoice.vendor_payment_reminder";
+  | "invoice.vendor_payment_reminder"
+  | "invoice.vendor_canceled";
 export type CatalogKey = NotificationType | EmailOnlyKey;
 
 export type CatalogEntry = {
@@ -137,6 +138,13 @@ export const CATALOG: Record<CatalogKey, CatalogEntry> = {
     groups: ["vendor"],
     emailOnly: true,
     note: "Also needs vendor payment reminders on under Reminders and locks.",
+  },
+  "invoice.vendor_canceled": {
+    category: "Payments",
+    label: "Canceled invoice to the vendor",
+    description: "A coordinator cancels a detail and its invoices after an invoice was sent to the vendor.",
+    groups: ["vendor"],
+    emailOnly: true,
   },
   "payment.issue_opened": { category: "Payments", label: "Payment issue opened", description: "Not sent at present.", groups: S, unused: true },
 

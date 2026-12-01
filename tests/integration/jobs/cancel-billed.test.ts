@@ -1,0 +1,121 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { and, eq, inArray } from "drizzle-orm";
+import { useTestDb } from "../../setup/test-db";
+import { useEmailQueue } from "../../setup/email-queue";
+import { HOUR, setupFixture } from "../assignments/helpers";
+import { makeUser } from "../users/helpers";
+import { assignments, auditLog, invoiceEvents, invoices, notifications, users, vendors } from "@/db/schema";
+import type { Actor } from "@/domain/actor";
+import { signUp } from "@/domain/assignments/signup";
+import { billAssignment } from "@/domain/billing/bill";
+import { cancelJob } from "@/domain/jobs/jobs";
+import { updateSettings } from "@/domain/settings/settings";
+import { setEmailSender } from "@/lib/email/sender";
+import { createMemorySender } from "@/lib/email/types";
+
+const GOOD_EMAIL = { provider: "smtp" as const, from: "Sheriff <no-reply@sheriff.example>", smtp: { host: "smtp.test" } };
+
+/** Owner decision 2026-11-30: a coordinator cancelling a billed detail may cancel its invoices; each person bills again at the minimum. */
+describe("canceling the invoices of a billed detail", () => {
+  const get = useTestDb();
+  const { drain } = useEmailQueue(get);
+  const mail = createMemorySender();
+  let f: Awaited<ReturnType<typeof setupFixture>>;
+  let admin: Actor;
+
+  beforeAll(async () => {
+    const { db } = get();
+    process.env.STORAGE_DRIVER = "local";
+    process.env.STORAGE_LOCAL_DIR = await mkdtemp(join(tmpdir(), "extra-duty-cancel-billed-"));
+    f = await setupFixture(db, "cxb");
+    admin = (await makeUser(db, "admin", "cxb-admin@example.test")).actor;
+    await db.update(vendors).set({ billingEmails: ["ap@vendor.example"] }).where(eq(vendors.id, f.vendorId));
+    await db.transaction((tx) => updateSettings(admin, tx, { email: GOOD_EMAIL, billingReplyToEmail: "billing@sheriff.example", invoiceReviewMode: "immediate", minimumBillableMinutes: 240 }));
+  });
+  beforeEach(async () => {
+    setEmailSender(mail);
+    await drain();
+    mail.clear();
+  });
+
+  /** A detail worked and billed by three people; their invoices left waiting for review, sent, and paid. */
+  async function billedThree() {
+    const { db } = get();
+    const { job, positionId } = await f.mkJob({ count: 3 });
+    const people = [await f.person(), await f.person(), await f.person()];
+    for (const p of people) {
+      await db.update(users).set({ mailingAddress: "1 Main St, Town, TX 75001" }).where(eq(users.id, p.userId));
+      await f.run((tx) => signUp(p, tx, positionId, { warningVersion: 1, now: new Date(job.startAt.getTime() - 72 * HOUR) }));
+    }
+    const after = new Date(job.endAt.getTime() + HOUR);
+    const invoiceOf: Record<string, string> = {};
+    for (const p of people) {
+      const [a] = await db.select().from(assignments).where(and(eq(assignments.jobId, job.id), eq(assignments.userId, p.userId)));
+      const r = await db.transaction((tx) => billAssignment(p, tx, a.id, { startAt: job.startAt, endAt: job.endAt, attachW9: false }, after));
+      invoiceOf[p.userId] = r.invoice.id;
+    }
+    const [waiting, sent, paid] = people.map((p) => invoiceOf[p.userId]);
+    await db.update(invoices).set({ status: "pending_review", sentAt: null }).where(eq(invoices.id, waiting));
+    await db.update(invoices).set({ status: "sent", sentAt: after }).where(eq(invoices.id, sent));
+    await db.update(invoices).set({ status: "paid", sentAt: after, deputyPaidAt: after }).where(eq(invoices.id, paid));
+    await drain();
+    mail.clear();
+    const inv = async (id: string) => (await db.select().from(invoices).where(eq(invoices.id, id)))[0];
+    const assignmentOf = async (id: string) => (await db.select().from(assignments).where(eq(assignments.id, (await inv(id)).assignmentId)))[0];
+    return { job, people, waiting, sent, paid, inv, assignmentOf, after };
+  }
+
+  test("ticked: waiting and sent invoices go back to be billed at the minimum, the paid one stays, the vendor hears of the sent one", async () => {
+    const { db } = get();
+    const b = await billedThree();
+    await f.run((tx) => cancelJob(f.coord, tx, b.job.id, "Event moved", { now: b.after, cancelInvoices: true }));
+
+    for (const id of [b.waiting, b.sent]) {
+      expect((await b.inv(id)).status).toBe("returned");
+      expect((await b.assignmentOf(id)).status).toBe("late_canceled");
+      const events = await db.select().from(invoiceEvents).where(eq(invoiceEvents.invoiceId, id));
+      expect(events.map((e) => e.event)).toContain("canceled_with_detail");
+    }
+    expect((await b.inv(b.paid)).status).toBe("paid");
+    expect((await b.assignmentOf(b.paid)).status).toBe("billed");
+
+    const told = await db.select().from(notifications).where(and(inArray(notifications.userId, [b.people[0].userId, b.people[1].userId]), eq(notifications.type, "invoice.returned")));
+    expect(told).toHaveLength(2);
+    expect(told.every((n) => n.body === "The detail was canceled. Bill it again at the late cancellation hours.")).toBe(true);
+    const audits = await db.select().from(auditLog).where(eq(auditLog.action, "invoice.cancel_with_detail"));
+    expect(audits.filter((a) => a.entityId === b.waiting || a.entityId === b.sent)).toHaveLength(2);
+
+    await drain();
+    const toVendor = mail.sent.filter((m) => m.to.includes("ap@vendor.example"));
+    expect(toVendor).toHaveLength(1);
+    expect(toVendor[0].subject).toMatch(/^Invoice .+ is canceled$/);
+
+    // Billed again: a late cancellation at the minimum, on the same invoice number.
+    const before = await b.inv(b.sent);
+    const r = await db.transaction((tx) => billAssignment(b.people[1], tx, before.assignmentId, { startAt: b.job.startAt, endAt: b.job.endAt, attachW9: false }, b.after));
+    expect(r.invoice.kind).toBe("late_cancel");
+    expect(r.invoice.minutes).toBe(240);
+    expect(r.invoice.number).toBe(before.number);
+  });
+
+  test("not ticked: billed invoices stay as they are", async () => {
+    const b = await billedThree();
+    await f.run((tx) => cancelJob(f.coord, tx, b.job.id, "Event moved", { now: b.after }));
+    expect((await b.inv(b.waiting)).status).toBe("pending_review");
+    expect((await b.inv(b.sent)).status).toBe("sent");
+    expect((await b.inv(b.paid)).status).toBe("paid");
+  });
+
+  test("only coordinators and admins can cancel invoices with the detail", async () => {
+    const { db } = get();
+    const b = await billedThree();
+    const manager = { ...(await f.person()), managedVendorIds: [f.vendorId] };
+    await f.run((tx) => cancelJob(manager, tx, b.job.id, "Event moved", { now: new Date(b.job.startAt.getTime() - 72 * HOUR), cancelInvoices: true }));
+    expect((await b.inv(b.waiting)).status).toBe("pending_review");
+    expect((await b.inv(b.sent)).status).toBe("sent");
+    expect(await db.select().from(auditLog).where(and(eq(auditLog.action, "invoice.cancel_with_detail"), eq(auditLog.entityId, b.waiting)))).toEqual([]);
+  });
+});

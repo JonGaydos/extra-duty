@@ -191,10 +191,10 @@ export async function saveSafetyAction(input: { jobId: string; notes: string; ad
  * server decides late cancellation pay from who cancels and when. `applyLateCancelPay` is the staff choice on a
  * detail locked by a payment hold placed before the late window.
  */
-export async function cancelDetailAction(input: { jobId: string; reason: string; forVendor?: boolean; applyLateCancelPay?: boolean }): Promise<ActionResult> {
+export async function cancelDetailAction(input: { jobId: string; reason: string; forVendor?: boolean; applyLateCancelPay?: boolean; cancelInvoices?: boolean }): Promise<ActionResult> {
   return act(async (actor, tx) => {
     if (input.forVendor === true) await vendorCancelJob(actor, tx, input.jobId, input.reason);
-    else await cancelJob(actor, tx, input.jobId, input.reason, { applyLateCancelPay: input.applyLateCancelPay === true });
+    else await cancelJob(actor, tx, input.jobId, input.reason, { applyLateCancelPay: input.applyLateCancelPay === true, cancelInvoices: input.cancelInvoices === true });
     return { ok: true, message: "Detail canceled." };
   });
 }

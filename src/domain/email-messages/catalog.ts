@@ -232,6 +232,16 @@ const SPECIAL = {
       { key: "invoice.amount", message: "The amount must stay in this message." },
     ],
   },
+  "invoice.vendor_canceled": {
+    group: "Invoices to vendors",
+    label: "Canceled invoice to the vendor",
+    who: "The vendor's billing addresses",
+    when: `${CATALOG["invoice.vendor_canceled"].description} A revised invoice follows when the person bills again.`,
+    subject: "Invoice {{invoice.number}} is canceled",
+    body: "{{agency.name}}: Detail {{invoice.detail}} was canceled, so invoice {{invoice.number}} for {{invoice.amount}} is canceled. A revised invoice follows.",
+    placeholders: ["agency.name", "vendor.name", "invoice.number", "invoice.amount", "invoice.payee", "invoice.detail"],
+    required: [{ key: "invoice.number", message: "The invoice number must stay in this message." }],
+  },
   "payment_issue.vendor": {
     group: "Invoices to vendors",
     label: "Payment issue waiting on the vendor",

@@ -655,11 +655,22 @@ export function CancelDetail({
   started = false,
   startedPay = false,
   canRecordVendor = true,
-}: Readonly<{ jobId: string; locked: boolean; latePayDefault: boolean; started?: boolean; startedPay?: boolean; canRecordVendor?: boolean }>) {
+  billed = [],
+}: Readonly<{
+  jobId: string;
+  locked: boolean;
+  latePayDefault: boolean;
+  started?: boolean;
+  startedPay?: boolean;
+  canRecordVendor?: boolean;
+  /** Coordinators and admins: the detail's billed invoices, which may be canceled with it. */
+  billed?: Array<{ id: string; label: string; cancellable: boolean; status: string }>;
+}>) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState(locked ? "Vendor on payment hold" : "");
   const [forVendor, setForVendor] = useState(false);
   const [applyPay, setApplyPay] = useState(false);
+  const [cancelInvoices, setCancelInvoices] = useState(false);
   const { run, busy } = useCoordAction();
   // Late cancellation pay: fixed by a hold inside the window, chosen on a hold outside it, or "the vendor canceled".
   // A render function, so the choice keeps its place in the form.
@@ -696,7 +707,7 @@ export function CancelDetail({
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => cancelDetailAction({ jobId, reason, forVendor: !locked && !started && forVendor, applyLateCancelPay: locked ? latePayDefault || applyPay : undefined }), () => {
+        run(() => cancelDetailAction({ jobId, reason, forVendor: !locked && !started && forVendor, applyLateCancelPay: locked ? latePayDefault || applyPay : undefined, cancelInvoices }), () => {
           setOpen(false);
           setReason(locked ? "Vendor on payment hold" : "");
         });
@@ -706,6 +717,7 @@ export function CancelDetail({
         <Input value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} />
       </FormField>
       {payChoice()}
+      {billed.length ? <BilledInvoices billed={billed} checked={cancelInvoices} onChange={setCancelInvoices} /> : null}
       <div className="flex gap-2">
         <Button type="submit" variant="danger" busy={busy}>
           Cancel detail
@@ -715,6 +727,30 @@ export function CancelDetail({
         </Button>
       </div>
     </form>
+  );
+}
+
+const CANNOT: Record<string, string> = { paid: "Paid, cannot be canceled", written_off: "Written off, cannot be canceled" };
+
+/** The billed invoices of a detail being canceled, and the choice to cancel them so each person bills the minimum. */
+function BilledInvoices({ billed, checked, onChange }: Readonly<{ billed: Array<{ id: string; label: string; cancellable: boolean; status: string }>; checked: boolean; onChange: (v: boolean) => void }>) {
+  return (
+    <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
+      <legend className="mb-1 text-sm font-semibold">Billed invoices</legend>
+      <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sm">
+        {billed.map((b) => (
+          <li key={b.id}>
+            {b.label}
+            {b.cancellable ? null : <span className="text-muted"> ({CANNOT[b.status] ?? "cannot be canceled"})</span>}
+          </li>
+        ))}
+      </ul>
+      {billed.some((b) => b.cancellable) ? (
+        <label className="flex min-h-11 items-center gap-2">
+          <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className={check} />Cancel these invoices. Each person bills again at the late cancellation hours.
+        </label>
+      ) : null}
+    </fieldset>
   );
 }
 

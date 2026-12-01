@@ -158,7 +158,15 @@ export function ManageCard({ c }: Readonly<{ c: DetailContext }>) {
         </>
       ) : null}
       {closed ? null : (
-        <CancelDetail jobId={job.id} locked={admin.locked} latePayDefault={admin.latePay} started={started} startedPay={c.d.options.minimumBillableMinutes > 0} canRecordVendor={c.coordinator} />
+        <CancelDetail
+          jobId={job.id}
+          locked={admin.locked}
+          latePayDefault={admin.latePay}
+          started={started}
+          startedPay={c.d.options.minimumBillableMinutes > 0}
+          canRecordVendor={c.coordinator}
+          billed={admin.billedInvoices.map((b) => ({ id: b.invoiceId, label: `${b.number} from ${b.payee}`, cancellable: b.cancellable, status: b.status }))}
+        />
       )}
     </Card>
   );

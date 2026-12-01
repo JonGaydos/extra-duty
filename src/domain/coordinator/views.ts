@@ -39,7 +39,7 @@ import { NotFoundError } from "../errors";
 import { formatInvoiceNumber } from "../invoices/invoices";
 import { dueInvoiceBatches, QUEUED, queuedSendFor, queuedSendOf, type VendorBatch } from "../invoices/batch";
 import { approveLine, sendLine, type SendLineInvoice } from "../invoices/send-line";
-import { listInvoicesForReview, sendableLater, type ReviewRow } from "../invoices/review";
+import { billedInvoicesOf, listInvoicesForReview, sendableLater, type ReviewRow } from "../invoices/review";
 import { effectiveSchedule, scheduleText, sendDayLabel, type SendSchedule } from "../invoices/send-schedule";
 import { upcomingMissingContract } from "../jobs/contract-status";
 import { opsPlanDueAt } from "../ops-plans/ops-plans";
@@ -840,6 +840,8 @@ export type JobAdmin = {
   /** A locked detail whose hold came inside the late cancellation window: canceling pays the people signed up. */
   latePay: boolean;
   lateCanceled: number;
+  /** Coordinators and admins: the detail's billed invoices, which Cancel detail may cancel with it. Empty for others. */
+  billedInvoices: Awaited<ReturnType<typeof billedInvoicesOf>>;
 };
 
 /** One date of a vendor request, with what the vendor pays on it when every spot is filled. */
@@ -946,6 +948,7 @@ export async function jobAdmin(actor: Actor, tx: Tx, jobId: string): Promise<Job
     locked,
     latePay: locked && !!hold && row.job.startAt.getTime() - hold.placedAt.getTime() <= settings.lateVendorCancelHours * HOUR_MS,
     lateCanceled: people.filter((x) => x.a.status === "late_canceled").length,
+    billedInvoices: actor.role === "coordinator" || actor.role === "admin" ? await billedInvoicesOf(tx, jobId) : [],
   };
 }
 

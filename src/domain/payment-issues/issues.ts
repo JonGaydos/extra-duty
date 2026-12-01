@@ -162,7 +162,11 @@ async function invoiceSummary(tx: Tx, inv: Invoice, prefix: string) {
 }
 
 /** The email message each vendor email uses. */
-const VENDOR_MESSAGE = { "payment_issue.waiting_on": "payment_issue.vendor", "invoice.vendor_payment_reminder": "invoice.vendor_payment_reminder" } as const;
+const VENDOR_MESSAGE = {
+  "payment_issue.waiting_on": "payment_issue.vendor",
+  "invoice.vendor_payment_reminder": "invoice.vendor_payment_reminder",
+  "invoice.vendor_canceled": "invoice.vendor_canceled",
+} as const;
 
 /**
  * Plain email to a vendor's billing addresses, from the agency (sender settings) with the billing reply-to, built from

@@ -22,6 +22,7 @@ import { outsideRange, rateRangeMessage, resolveRate } from "./rate";
 import { isJobLocked, openHold } from "../vendor-portal/holds";
 import { LATE_CANCEL_VOID_ACTION } from "../assignments/history";
 import { lockJob } from "../assignments/signup";
+import { cancelInvoicesWithDetail } from "../invoices/review";
 import { cleanReminderHours, cleanReminderNote } from "./reminder-choices";
 import { applySafety, loadSafety, type JobSafetyView, type SafetyInput } from "./safety";
 import { conflictsAt, overrideReason, ScheduleConflictError, type ConflictOverride, type ScheduleConflict } from "./schedule-conflicts";
@@ -675,6 +676,11 @@ export type CancelOptions = {
    * people signed up anyway. Ignored for anyone else and on any other detail.
    */
   applyLateCancelPay?: boolean;
+  /**
+   * A coordinator's or admin's choice when people already billed the detail: their invoices not yet paid go back to
+   * be billed again at the late cancellation hours (cancelInvoicesWithDetail). Ignored for anyone else.
+   */
+  cancelInvoices?: boolean;
   now?: Date;
 };
 
@@ -683,7 +689,7 @@ type CancelBy = { byVendor?: boolean };
 
 export async function cancelJob(actor: Actor, tx: Tx, id: string, reason: string, opts: CancelOptions = {}): Promise<Job> {
   assertCan(actor, "job.cancel", { vendorId: await jobVendorId(tx, id) });
-  return cancelJobUnchecked(actor, tx, id, reason, { applyLateCancelPay: opts.applyLateCancelPay, now: opts.now });
+  return cancelJobUnchecked(actor, tx, id, reason, { applyLateCancelPay: opts.applyLateCancelPay, cancelInvoices: opts.cancelInvoices, now: opts.now });
 }
 
 /**
@@ -755,6 +761,8 @@ export async function cancelJobUnchecked(actor: Actor, tx: Tx, id: string, reaso
     .update(spotGiveaways)
     .set({ status: "ended", endedAt: now })
     .where(and(eq(spotGiveaways.status, "open"), inArray(spotGiveaways.assignmentId, tx.select({ id: assignments.id }).from(assignments).where(eq(assignments.jobId, id)))));
+  // Billed people: only a coordinator's or admin's choice sends their invoices back (owner decision 2026-11-30).
+  if (opts.cancelInvoices === true && (actor.role === "coordinator" || actor.role === "admin")) await cancelInvoicesWithDetail(actor, tx, id, why, now);
   // Everyone else holding a spot or a place in line is released: no pay without a late cancellation.
   const released = await tx
     .update(assignments)
