@@ -12,6 +12,7 @@ import { encryptSecret } from "@/lib/crypto/secrets";
 import { agencyChannelsProblem, type AgencyChannels } from "../notifications/catalog";
 import { cleanChangedPhone } from "../phone";
 import { detailReminderHoursSchema } from "../jobs/reminder-choices";
+import { backupTurnProblems, sortTurns } from "./backup-turns";
 import { DEFAULT_POSITION_TYPE_NAME, settingsDefaults } from "./defaults";
 
 const int = z.number().int();
@@ -24,6 +25,20 @@ const notificationChannelsSchema = z
     if (problem) ctx.addIssue({ code: "custom", message: problem });
   });
 const hours = int.min(0).max(24 * 365);
+
+/** A typed number that may be unreadable (NaN): the list's own checks give the message. */
+const typed = z.union([z.number(), z.nan()]);
+
+/**
+ * Backup turn ranges (owner decisions 2026-12-01), kept sorted farthest first; a list whose math cannot work is
+ * refused with a message per row (path: row index, then the field).
+ */
+const backupTurnsSchema = z
+  .array(z.object({ fromHours: typed, minutes: typed.nullable() }).strict())
+  .transform((rows) => sortTurns(rows))
+  .superRefine((rows, ctx) => {
+    for (const p of backupTurnProblems(rows)) ctx.addIssue({ code: "custom", message: p.message, path: p.field ? [p.row, p.field] : [p.row] });
+  });
 
 /** Why the admin switch is locked on; shown on the Security page and in the refusal. */
 export const ADMIN_CODES_REASON = "Admins can change the email server and security settings and export all data.";
@@ -39,8 +54,10 @@ export const agencySettingsSchema = z.object({
   defaultPositionTypeId: z.string().nullable(),
   shortShiftWindowHours: hours,
   backupOfferMode: z.enum(["sequential", "all_backups", "everyone"]),
-  backupWindowMinutes: int.min(1).max(24 * 60),
-  backupFirstComeHours: hours,
+  /** How long a backup has to claim a spot, by how far away the detail is when their turn starts. */
+  backupTurns: backupTurnsSchema,
+  /** A sign-up while a spot is being given away: fill an empty spot first, or take over the given-away spot. */
+  giveawayTakeover: z.enum(["fill_empty_first", "take_over_first"]),
   minimumBillableMinutes: int.min(0).max(24 * 60),
   lateVendorCancelHours: hours,
   lateCancelPayBasis: z.enum(["minimum", "scheduled"]),
