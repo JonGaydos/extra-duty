@@ -369,13 +369,14 @@ async function returnForRebill(actor: Actor, tx: Tx, inv: Invoice, { assignmentI
 
 /** Invoices that can be cancelled with their detail: not yet paid, written off or already back with the person. */
 const CANCELLABLE: ReadonlySet<Invoice["status"]> = new Set(["pending_review", "ready_to_send", "approved_unsent", "sent"]);
-/** A payment the person recorded on the spot stays with its invoice: a re-bill would clear it. */
-const cancellable = (inv: { status: Invoice["status"]; deputyPaidAt: Date | null }) => CANCELLABLE.has(inv.status) && inv.deputyPaidAt === null;
+/** A payment the person recorded on the spot, or one the vendor reported, stays with its invoice: a re-bill would clear it. */
+const cancellable = (inv: { status: Invoice["status"]; deputyPaidAt: Date | null; vendorPaidAt: Date | null }) =>
+  CANCELLABLE.has(inv.status) && inv.deputyPaidAt === null && inv.vendorPaidAt === null;
 
 /** The billed invoices of a detail, for the coordinator's Cancel detail dialog. */
 export async function billedInvoicesOf(tx: Tx, jobId: string): Promise<Array<{ invoiceId: string; number: string; payee: string; status: Invoice["status"]; cancellable: boolean }>> {
   const rows = await tx
-    .select({ id: invoices.id, number: invoices.number, status: invoices.status, deputyPaidAt: invoices.deputyPaidAt, payee: users.name })
+    .select({ id: invoices.id, number: invoices.number, status: invoices.status, deputyPaidAt: invoices.deputyPaidAt, vendorPaidAt: invoices.vendorPaidAt, payee: users.name })
     .from(invoices)
     .innerJoin(assignments, eq(assignments.id, invoices.assignmentId))
     .innerJoin(users, eq(users.id, invoices.payeeUserId))
@@ -386,8 +387,8 @@ export async function billedInvoicesOf(tx: Tx, jobId: string): Promise<Array<{ i
 }
 
 /**
- * Cancelling a billed detail (owner decision 2026-11-30): each invoice not yet paid (by the vendor, or recorded by the
- * person as paid on the spot), written off or returned goes back
+ * Cancelling a billed detail (owner decision 2026-11-30): each invoice not yet paid (by the vendor, reported paid by
+ * the vendor, or recorded by the person as paid on the spot), written off or returned goes back
  * to its person to bill again as a late cancellation, at the minimum, on the same number. The person is told; the
  * vendor's billing addresses are emailed for an invoice they were sent. Coordinators and admins only (the caller
  * checks); the detail row is locked by the caller.
@@ -397,7 +398,7 @@ export async function cancelInvoicesWithDetail(actor: Actor, tx: Tx, jobId: stri
     .select({ id: invoices.id })
     .from(invoices)
     .innerJoin(assignments, eq(assignments.id, invoices.assignmentId))
-    .where(and(eq(assignments.jobId, jobId), inArray(invoices.status, [...CANCELLABLE]), isNull(invoices.deputyPaidAt)))
+    .where(and(eq(assignments.jobId, jobId), inArray(invoices.status, [...CANCELLABLE]), isNull(invoices.deputyPaidAt), isNull(invoices.vendorPaidAt)))
     .orderBy(asc(invoices.number));
   const { invoiceNumberPrefix } = await getSettings(tx);
   let canceled = 0;

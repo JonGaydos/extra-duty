@@ -76,7 +76,7 @@ export async function turnPushOff(actions: PushActions): Promise<void> {
  * removed at the next send). Without `actions` (training, where the server would act as the demo user) only the
  * browser subscription goes.
  */
-export async function dropPushHere(actions?: PushActions): Promise<void> {
+export async function dropPushHere(actions?: Pick<PushActions, "unsubscribe">): Promise<void> {
   try {
     const sub = await browserSubscription();
     if (!sub) return;

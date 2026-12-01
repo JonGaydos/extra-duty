@@ -112,7 +112,7 @@ export function TopNav({
             <span aria-hidden="true">{initials}</span>
             <span className="sr-only">Profile, {name}</span>
           </Link>
-          <SignOutButton compact push={push ? pushActions : undefined} />
+          <SignOutButton compact />
         </div>
       </div>
     </header>

@@ -447,13 +447,23 @@ async function pendingChange(tx: Tx, id: string): Promise<JobChangeRequest> {
 
 /** Applies the vendor's pending change and alerts the people on the job. */
 /** `conflictOverride`: a coordinator's override of the deputy conflicts the change was shown to cause. */
-export async function approveJobChange(actor: Actor, tx: Tx, requestId: string, now: Date = new Date(), opts: { conflictOverride?: ConflictOverride | null } = {}): Promise<Job> {
+/**
+ * `cancelInvoices`: for a cancel request on a detail people already billed, the coordinator's choice to send their
+ * unpaid invoices back too, as when canceling the detail directly.
+ */
+export async function approveJobChange(
+  actor: Actor,
+  tx: Tx,
+  requestId: string,
+  now: Date = new Date(),
+  opts: { conflictOverride?: ConflictOverride | null; cancelInvoices?: boolean } = {},
+): Promise<Job> {
   assertCan(actor, "vendorRequest.decide", { vendorId: await changeRequestVendorId(tx, requestId) });
   const row = await pendingChange(tx, requestId);
   const job = await getJobRow(tx, row.jobId);
   if (job.state === "canceled" || job.state === "declined") throw new ValidationError("A canceled or declined detail cannot be changed.");
   const cancel = cancelOf(row);
-  if (cancel) return approveCancelRequest(actor, tx, row, job, cancel, now);
+  if (cancel) return approveCancelRequest(actor, tx, row, job, { reason: cancel.reason, cancelInvoices: opts.cancelInvoices === true }, now);
   const stored = row.patch as StoredPatch;
   const patch = fromStored(stored);
   const changes = await classify(tx, job, { ...patch, positions: stored.positions });
@@ -483,7 +493,7 @@ export async function declineJobChange(actor: Actor, tx: Tx, requestId: string, 
   if (cancel) {
     await emit(tx, {
       recipients: [row.requestedBy],
-      type: "vendor.request_decided",
+      type: "job.cancel_request_decided",
       title: `Cancellation declined: #${job.number} ${job.title}`,
       body: `The coordinators kept the detail on: ${why}`,
       link: jobHref(job),
@@ -513,16 +523,16 @@ function assertDecidesCancel(actor: Actor): void {
   if (actor.role !== "coordinator" && actor.role !== "admin") throw new ForbiddenError("Only coordinators and admins decide a cancellation request.");
 }
 
-async function approveCancelRequest(actor: Actor, tx: Tx, row: JobChangeRequest, job: Job, cancel: { reason: string }, now: Date): Promise<Job> {
+async function approveCancelRequest(actor: Actor, tx: Tx, row: JobChangeRequest, job: Job, cancel: { reason: string; cancelInvoices: boolean }, now: Date): Promise<Job> {
   assertDecidesCancel(actor);
   const [requester] = await tx.select({ name: users.name }).from(users).where(eq(users.id, row.requestedBy));
   // Decided before the cancel, which closes every other cancel request still waiting on the detail.
   const [done] = await tx.update(jobChangeRequests).set({ status: "approved", decidedBy: actor.userId, decidedAt: now }).where(eq(jobChangeRequests.id, row.id)).returning();
-  const after = await cancelJobUnchecked(actor, tx, job.id, `${cancel.reason} (requested by ${requester?.name ?? "a vendor manager"})`, { byVendor: true, requestedAt: row.createdAt, now });
+  const after = await cancelJobUnchecked(actor, tx, job.id, `${cancel.reason} (requested by ${requester?.name ?? "a vendor manager"})`, { byVendor: true, requestedAt: row.createdAt, cancelInvoices: cancel.cancelInvoices, now });
   await recordAudit(tx, { actor, action: "job.change_approve", entityType: "job", entityId: job.id, before: row, after: done });
   await emit(tx, {
     recipients: [row.requestedBy],
-    type: "vendor.request_decided",
+    type: "job.cancel_request_decided",
     title: `Cancellation approved: #${job.number} ${job.title}`,
     body: "The coordinators approved your cancellation.",
     link: jobHref(job),

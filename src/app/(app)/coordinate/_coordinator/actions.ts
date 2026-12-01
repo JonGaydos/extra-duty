@@ -258,11 +258,18 @@ export async function declineRequestAction(input: { jobId: string; reason: strin
   });
 }
 
-export async function decideChangeAction(input: { requestId: string; approve: boolean; reason: string; jobId?: string; conflictOverride?: { reason: string; fingerprints: Record<string, string> } }): Promise<ActionResult> {
+export async function decideChangeAction(input: {
+  requestId: string;
+  approve: boolean;
+  reason: string;
+  jobId?: string;
+  conflictOverride?: { reason: string; fingerprints: Record<string, string> };
+  cancelInvoices?: boolean;
+}): Promise<ActionResult> {
   return act(async (actor, tx) => {
     const fingerprint = input.jobId ? input.conflictOverride?.fingerprints[input.jobId] : undefined;
     const conflictOverride = input.conflictOverride?.reason.trim() && fingerprint ? { reason: input.conflictOverride.reason, fingerprint } : null;
-    if (input.approve) await approveJobChange(actor, tx, input.requestId, new Date(), { conflictOverride });
+    if (input.approve) await approveJobChange(actor, tx, input.requestId, new Date(), { conflictOverride, cancelInvoices: input.cancelInvoices === true });
     else await declineJobChange(actor, tx, input.requestId, input.reason);
     return { ok: true, message: input.approve ? "Change approved. People on the detail were alerted." : "Change declined." };
   });

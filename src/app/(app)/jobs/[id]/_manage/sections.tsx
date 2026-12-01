@@ -80,6 +80,11 @@ const ENDED: Partial<Record<JobDisplayStatus, { tone: "attention" | "info" | "su
 const released = (job: Job, now: Date) => !!job.releaseAt && job.releaseAt.getTime() <= now.getTime();
 
 /** When the detail opens for sign-up, or why it does not. */
+
+/** The detail's billed invoices, as the cancel choices list them. */
+function billedRows(admin: { billedInvoices: Array<{ invoiceId: string; number: string; payee: string; cancellable: boolean; status: string }> }) {
+  return admin.billedInvoices.map((b) => ({ id: b.invoiceId, label: `${b.number} from ${b.payee}`, cancellable: b.cancellable, status: b.status }));
+}
 export function releaseStatusText(job: Job, now: Date): string {
   if (job.confidential) return "Confidential: never released. A coordinator assigns people.";
   if (job.held) return "Held: off the open lists and no new sign-ups. People already on it keep their spots.";
@@ -166,7 +171,7 @@ export function ManageCard({ c }: Readonly<{ c: DetailContext }>) {
           started={started}
           startedPay={c.d.options.minimumBillableMinutes > 0}
           canRecordVendor={c.coordinator}
-          billed={admin.billedInvoices.map((b) => ({ id: b.invoiceId, label: `${b.number} from ${b.payee}`, cancellable: b.cancellable, status: b.status }))}
+          billed={billedRows(admin)}
         />
       )}
     </Card>
@@ -238,7 +243,7 @@ export function VendorAsks({ c }: Readonly<{ c: DetailContext }>) {
                   Asked {dateTime(ch.requestedAt)}: {describePatch(ch.patch)}
                 </p>
                 {/* A cancellation request is a coordinator's or admin's call (the server refuses anyone else). */}
-                {!cancel || c.coordinator ? <ChangeDecision requestId={ch.id} jobId={job.id} cancel={cancel} /> : <p className="m-0 text-sm text-muted">Waiting for a coordinator to decide.</p>}
+                {!cancel || c.coordinator ? <ChangeDecision requestId={ch.id} jobId={job.id} cancel={cancel} billed={cancel ? billedRows(admin) : []} /> : <p className="m-0 text-sm text-muted">Waiting for a coordinator to decide.</p>}
               </div>
             );
           })}

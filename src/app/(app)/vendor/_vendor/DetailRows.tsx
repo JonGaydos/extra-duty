@@ -54,6 +54,7 @@ export function DetailRows({ rows }: Readonly<{ rows: VendorDetailRow[] }>) {
                 <span className="flex shrink-0 flex-wrap items-center gap-1.5">
                   <StatusChip status={d.status} />
                   {d.pendingChange ? <Chip tone="warning">Change waiting for approval</Chip> : null}
+                  {d.pendingCancel ? <Chip tone="warning">Cancellation waiting for approval</Chip> : null}
                   {staffing ? (
                     <span className="text-sm text-muted" data-numeric>
                       {staffing}

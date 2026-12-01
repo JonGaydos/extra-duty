@@ -4,15 +4,18 @@ import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { setupFixture } from "../assignments/helpers";
 import { makeUser } from "../users/helpers";
-import { assignments, jobChangeRequests, jobs, notifications } from "@/db/schema";
+import { assignments, invoices, jobChangeRequests, jobs, notifications, users } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { ForbiddenError, ValidationError } from "@/domain/errors";
 import { signUp } from "@/domain/assignments/signup";
+import { billAssignment } from "@/domain/billing/bill";
 import { cancelJob, reactivateJob } from "@/domain/jobs/jobs";
 import { updateSettings } from "@/domain/settings/settings";
 import { approveJobChange, cancelOrRequest, declineJobChange, vendorCancelJob } from "@/domain/vendor-portal/requests";
 import { coordinatorTodo } from "@/domain/coordinator/views";
-import { vendorJobControls } from "@/domain/vendor-portal/views";
+import { vendorDetails, vendorJobControls } from "@/domain/vendor-portal/views";
+import { managerOverview } from "@/domain/vendors/managers";
+import { runReport } from "@/domain/reports/engine";
 
 const HOUR = 3_600_000;
 
@@ -33,7 +36,7 @@ describe("a vendor-manager deputy's cancel inside the cutoff", () => {
     admin = (await makeUser(db, "admin", "mgc-admin@example.test")).actor;
   });
   afterEach(async () => {
-    await f.run((tx) => updateSettings(admin, tx, { lateVendorCancelHours: 24 }));
+    await f.run((tx) => updateSettings(admin, tx, { lateVendorCancelHours: 24, invoiceReviewMode: "changed_hours_only" }));
   });
 
   const state = async (id: string) => (await get().db.select({ state: jobs.state }).from(jobs).where(eq(jobs.id, id)))[0].state;
@@ -67,6 +70,15 @@ describe("a vendor-manager deputy's cancel inside the cutoff", () => {
     expect(todo.changes.find((c) => c.jobId === job.id)?.cancelReason).toBe("Game moved");
     const controls = await f.run((tx) => vendorJobControls(vendorLogin, tx, job.id, late(job)));
     expect(controls.pendingChange?.cancel).toBe(true);
+
+    // Lists say it is a cancellation, not a vendor change, and the vendor requests report leaves it out.
+    const listed = (await f.run((tx) => vendorDetails(vendorLogin, tx, { from: before(job, 24), to: job.startAt }, late(job)))).find((d) => d.id === job.id);
+    expect(listed).toMatchObject({ pendingChange: false, pendingCancel: true });
+    const overview = await f.run((tx) => managerOverview(manager, tx, late(job)));
+    const row = overview.vendors.flatMap((v) => v.upcoming).find((d) => d.id === job.id);
+    expect(row).toMatchObject({ pendingChanges: 0, pendingCancel: 1 });
+    const report = await f.run((tx) => runReport(f.coord, tx, { dataset: "vendor_requests", from: before(job, 9_000), to: job.startAt, filters: { statuses: ["change_pending"] }, groupBy: ["status"], measures: ["count"] }));
+    expect(report.rows).toEqual([]);
   });
 
   test("outside the cutoff the deputy cancels at once, as before", async () => {
@@ -88,6 +100,8 @@ describe("a vendor-manager deputy's cancel inside the cutoff", () => {
     expect(await pending(job.id)).toEqual([]);
     const told = await get().db.select().from(notifications).where(and(eq(notifications.userId, manager.userId), eq(notifications.title, `Cancellation approved: #${job.number} ${job.title}`)));
     expect(told).toHaveLength(1);
+    // The deputy's own alert type, which the agency and the deputy can switch like any other.
+    expect(told[0].type).toBe("job.cancel_request_decided");
   });
 
   test("approving pays the deputies on it as a late cancellation, like any late cancel", async () => {
@@ -113,6 +127,24 @@ describe("a vendor-manager deputy's cancel inside the cutoff", () => {
     const r = await f.run((tx) => cancelOrRequest(manager, tx, job.id, "Game moved", { now: before(job, 30) }));
     expect("canceled" in r).toBe(true);
     expect(await status()).toBe("late_canceled");
+  });
+
+  test("approving a request still waiting after people billed can cancel their invoices too", async () => {
+    const { db } = get();
+    const { job, positionId } = await f.mkJob();
+    const deputy = await f.person();
+    await db.update(users).set({ mailingAddress: "1 Main St, Town, TX 75001" }).where(eq(users.id, deputy.userId));
+    const a = await f.run((tx) => signUp(deputy, tx, positionId, { warningVersion: 1, now: before(job, 72) }));
+    await f.run((tx) => cancelOrRequest(manager, tx, job.id, "Game moved", { now: late(job) }));
+    const [req] = await pending(job.id);
+    const after = new Date(job.endAt.getTime() + HOUR);
+    // Every invoice waits for review, so billing sends nothing.
+    await f.run((tx) => updateSettings(admin, tx, { invoiceReviewMode: "all" }));
+    const billed = await db.transaction((tx) => billAssignment(deputy, tx, a.id, { startAt: job.startAt, endAt: job.endAt, attachW9: false }, after));
+    await f.run((tx) => approveJobChange(f.coord, tx, req.id, after, { cancelInvoices: true }));
+    expect(await state(job.id)).toBe("canceled");
+    const [inv] = await db.select().from(invoices).where(eq(invoices.id, billed.invoice.id));
+    expect(inv.status).toBe("returned");
   });
 
   test("declining keeps the detail and tells the deputy why", async () => {

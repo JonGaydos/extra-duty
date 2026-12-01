@@ -166,6 +166,17 @@ describe("canceling the invoices of a billed detail", () => {
     expect((await b.assignmentOf(b.waiting)).status).toBe("late_canceled");
   });
 
+  test("a sent invoice the vendor already reported paid stays as it is", async () => {
+    const { db } = get();
+    const b = await billedThree();
+    await db.update(invoices).set({ vendorPaidAt: b.after }).where(eq(invoices.id, b.sent));
+    const listed = await f.run((tx) => billedInvoicesOf(tx, b.job.id));
+    expect(listed.find((i) => i.invoiceId === b.sent)?.cancellable).toBe(false);
+    await f.run((tx) => cancelJob(f.coord, tx, b.job.id, "Event moved", { now: b.after, cancelInvoices: true }));
+    expect((await b.inv(b.sent)).status).toBe("sent");
+    expect((await b.inv(b.waiting)).status).toBe("returned");
+  });
+
   test("only coordinators and admins can cancel invoices with the detail", async () => {
     const { db } = get();
     const b = await billedThree();

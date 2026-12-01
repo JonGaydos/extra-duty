@@ -83,9 +83,16 @@ export function RequestDecision({ jobId, dates }: Readonly<{ jobId: string; date
 }
 
 /** Approve or decline a vendor's change. A time change that double-books or overloads a deputy lists the conflicts and needs a resolve or an override. */
-export function ChangeDecision({ requestId, jobId, cancel = false }: Readonly<{ requestId: string; jobId: string; cancel?: boolean }>) {
+/** `billed`: on a cancel request, the detail's billed invoices, so approving can cancel them too (as CancelDetail). */
+export function ChangeDecision({
+  requestId,
+  jobId,
+  cancel = false,
+  billed = [],
+}: Readonly<{ requestId: string; jobId: string; cancel?: boolean; billed?: Array<{ id: string; label: string; cancellable: boolean; status: string }> }>) {
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState("");
+  const [cancelInvoices, setCancelInvoices] = useState(false);
   const { run, busy, error } = useCoordAction();
   const guard = useConflictGuard(error);
   let approveLabel = guard.override ? "Approve with override" : "Approve change";
@@ -115,6 +122,7 @@ export function ChangeDecision({ requestId, jobId, cancel = false }: Readonly<{ 
   return (
     <div className="flex flex-col gap-2.5">
       <ConflictOverride {...guard.props} idPrefix={`change-${requestId}`} />
+      {cancel && billed.length ? <BilledInvoices billed={billed} checked={cancelInvoices} onChange={setCancelInvoices} /> : null}
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
@@ -122,7 +130,10 @@ export function ChangeDecision({ requestId, jobId, cancel = false }: Readonly<{ 
           disabled={guard.conflicts.length > 0 && guard.confirmed && !guard.override}
           onClick={() => {
             guard.submitted();
-            run(() => decideChangeAction({ requestId, approve: true, reason: "", jobId, ...(guard.override ? { conflictOverride: guard.override } : {}) }), guard.reset);
+            run(
+              () => decideChangeAction({ requestId, approve: true, reason: "", jobId, cancelInvoices: cancel && cancelInvoices, ...(guard.override ? { conflictOverride: guard.override } : {}) }),
+              guard.reset,
+            );
           }}
         >
           {approveLabel}

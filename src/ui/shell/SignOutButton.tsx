@@ -4,24 +4,25 @@ import { useState } from "react";
 import { Button } from "../components/Button";
 import { Icon } from "../icons";
 import { markSignOutPending, postSignOut } from "./pending-sign-out";
-import { dropPushHere, type PushActions } from "./push-device";
+import { dropOwnPushAction } from "./device-actions";
+import { dropPushHere } from "./push-device";
 
 const FAILED = "Could not sign you out. Check your connection and try again.";
 
 /**
  * Signs out on this device. Push goes off here first, so a shared or handed-back device stops showing the person's
- * alerts; the server is told only when `push` is given (live mode), and a failed clean-up never stops the sign-out.
- * A sign-out that cannot reach the server is finished when the device is back online (PendingSignOut). `compact` is
- * the header's small button.
+ * alerts: the server forgets this device for the real person (also while practicing in training), and a failed
+ * clean-up never stops the sign-out. A sign-out that cannot reach the server is finished when the device is back
+ * online (PendingSignOut). `compact` is the header's small button.
  */
-export function SignOutButton({ compact = false, push }: Readonly<{ compact?: boolean; push?: PushActions }>) {
+export function SignOutButton({ compact = false }: Readonly<{ compact?: boolean }>) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
   async function signOut() {
     setBusy(true);
     setFailed(false);
-    await dropPushHere(push);
+    await dropPushHere({ unsubscribe: dropOwnPushAction });
     const outcome = await postSignOut();
     if (outcome === "done") {
       window.location.assign("/sign-in");

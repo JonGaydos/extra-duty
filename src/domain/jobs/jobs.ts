@@ -954,7 +954,7 @@ async function closeCancelRequests(actor: Actor, tx: Tx, job: Job, now: Date, wh
       .returning();
     if (!done) continue;
     await recordAudit(tx, { actor, action: "job.change_decline", entityType: "job", entityId: job.id, before: row, after: done, reason });
-    await emit(tx, { recipients: [row.requestedBy], type: "vendor.request_decided", title: `Cancellation request closed: #${job.number} ${job.title}`, body, link: jobHref(job) });
+    await emit(tx, { recipients: [row.requestedBy], type: "job.cancel_request_decided", title: `Cancellation request closed: #${job.number} ${job.title}`, body, link: jobHref(job) });
   }
 }
 

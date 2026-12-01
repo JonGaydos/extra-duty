@@ -71,6 +71,8 @@ export type ManagedDetailRow = {
   filled: number;
   /** Changes the vendor asked for, waiting for a decision. */
   pendingChanges: number;
+  /** Cancellations a deputy who manages the vendor asked for, waiting for a coordinator. */
+  pendingCancel: number;
 };
 
 export type ManagerOverview = {
@@ -102,7 +104,8 @@ export async function managerOverview(actor: Actor, tx: Tx, now: Date = new Date
           locationName: vendorLocations.name,
           needed: sql<number>`(select coalesce(sum(p.count), 0)::int from job_positions p where p.job_id = ${jobs.id})`,
           filled: sql<number>`(select count(*)::int from assignments a where a.job_id = ${jobs.id} and a.status in ('signed_up', 'pending_short'))`,
-          pendingChanges: sql<number>`(select count(*)::int from job_change_requests c where c.job_id = ${jobs.id} and c.status = 'pending')`,
+          pendingChanges: sql<number>`(select count(*)::int from job_change_requests c where c.job_id = ${jobs.id} and c.status = 'pending' and not jsonb_exists(c.patch, 'cancel'))`,
+          pendingCancel: sql<number>`(select count(*)::int from job_change_requests c where c.job_id = ${jobs.id} and c.status = 'pending' and jsonb_exists(c.patch, 'cancel'))`,
         })
         .from(jobs)
         .leftJoin(vendorLocations, eq(vendorLocations.id, jobs.locationId))

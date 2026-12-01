@@ -95,6 +95,11 @@ export const ALERT_DEFAULTS: Partial<Record<NotificationType, AlertDefault>> = {
   "vendor.request_submitted": detail(`New request: ${D}`, "A vendor asked for a detail.", S("Vendor request: #1042 Stadium security", "2 Deputy Sheriff positions.")),
   "vendor.request_edited": detail(`Request changed: ${D}`, "A vendor changed a detail or a request.", S("Vendor request edited: #1042 Stadium security", "The vendor changed the end time.")),
   "vendor.request_decided": detail(`Your request for ${D} was decided`, "Your request was decided.", S("Request decided: #1042 Stadium security", "Approved.")),
+  "job.cancel_request_decided": detail(
+    `Your cancellation request for ${D} was decided`,
+    "The cancellation you asked for was decided.",
+    S("Cancellation approved: #1042 Stadium security", "The coordinators approved your cancellation."),
+  ),
   "vendor.contract_expiring": plain("A vendor contract is expiring", "A vendor's contract on file is about to expire.", S("Vendor contract expiring", "Springfield Stadium, on Jan 31, 2027.")),
   // Ops plans
   "ops_plan.due": detail(`Ops plan due for ${D}`, "An ops plan is due for a detail you are the Incident Commander on.", S("Ops plan due: #1042 Stadium security", "Due Dec 1, 2026.")),

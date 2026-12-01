@@ -78,6 +78,8 @@ export const NOTIFICATION_TYPES = [
   "job.reminder",
   // Messages that require acknowledgement (owner, 2026-11-27)
   "message.ack_reminder",
+  // Cancel requests of deputies who manage a vendor (owner, 2026-11-30)
+  "job.cancel_request_decided",
   // Address review (owner, 2026-11-29)
   "address.corrected",
 ] as const;
