@@ -116,14 +116,17 @@ export async function emit(tx: Tx, event: NotificationEvent, now: Date = new Dat
   // so a caller whose whole purpose is the alert (a reminder) can roll back and try again.
   let failed = 0;
   const attempt = async (p: { id: string }, channel: Channel, name: string, startAfter: Date | null, make: (sp: Tx) => Promise<NotifyJob>) => {
+    // The job as made, kept even when queueing it fails: a kept email then keeps its rendered message.
+    let made: NotifyJob | undefined;
     try {
       await tx.transaction(async (sp) => {
-        const id = await boss.send(name, await make(sp), { ...EMAIL_QUEUE_OPTIONS, ...(startAfter ? { startAfter } : {}), db: txDb(sp) });
+        made = await make(sp);
+        const id = await boss.send(name, made, { ...EMAIL_QUEUE_OPTIONS, ...(startAfter ? { startAfter } : {}), db: txDb(sp) });
         if (!id) throw new Error("The notification could not be queued.");
       });
     } catch (err) {
       try {
-        await tx.insert(undeliveredAlerts).values({ userId: p.id, queue: name, data: job(p), startAfter });
+        await tx.insert(undeliveredAlerts).values({ userId: p.id, queue: name, data: made ?? job(p), startAfter });
         console.error(`A ${event.type} ${channel} for user ${p.id} could not be queued; kept to send again:`, errorForLog(err));
       } catch (keepErr) {
         failed++;

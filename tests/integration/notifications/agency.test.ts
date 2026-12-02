@@ -146,7 +146,10 @@ describe("agency notification settings", () => {
       expect(await inbox(second.row.id)).toBe(1);
       const total = () => queued().then((q) => [...q.values()].reduce((n, c) => n + c.email + c.push, 0));
       expect(await total()).toBe(3);
-      expect(await get().db.select().from(undeliveredAlerts)).toHaveLength(1);
+      const [kept] = await get().db.select().from(undeliveredAlerts);
+      expect(kept.queue).toBe(NOTIFY_EMAIL_QUEUE);
+      // It keeps the email as rendered, not a fallback in another alert's words.
+      expect(decodeNotifyJob(kept.data).rendered?.subject).toBeTruthy();
     } finally {
       quiet.mockRestore();
       await get().db.execute(sql`drop trigger if exists test_refuse_job on pgboss.job`);
