@@ -13,17 +13,17 @@ export const metadata: Metadata = { title: "What's new" };
 
 /**
  * What's new (owner decisions 2026-12-02): every update, newest first, each with its version and date. Updates newer
- * than the one the person last saw are marked; opening the page records this version as seen (live only), so links to
- * it never prefetch. Vendors never see it, and deputies only while the agency switch is on.
+ * than the one the person last saw are marked; opening the page records this version as seen, so links to it never
+ * prefetch. Vendors never see it, deputies only while the agency switch is on, and nobody in training.
  */
 export default async function WhatsNewPage() {
   const shell = await loadShell();
   if (!shell) redirect("/sign-in");
   const { actor, mode } = shell;
   const seen = await withTx(async (tx) => {
-    if (!canSeeWhatsNew(actor.role, await getSettings(tx))) return undefined;
+    if (!canSeeWhatsNew(actor.role, await getSettings(tx), mode)) return undefined;
     const before = await whatsNewSeen(actor, tx);
-    if (mode === "live") await markWhatsNewSeen(actor, tx);
+    await markWhatsNewSeen(actor, tx);
     return before;
   });
   if (seen === undefined) notFound();

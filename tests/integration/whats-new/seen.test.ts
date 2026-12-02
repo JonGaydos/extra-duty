@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
+import { waitForLockWaits } from "../../setup/lock-wait";
 import { makeUser } from "../users/helpers";
 import { users } from "@/db/schema";
 import type { Tx } from "@/db/client";
@@ -70,14 +71,46 @@ describe("what's new seen state", () => {
   test("vendors never see it; deputies follow the agency switch; staff always see it", async () => {
     const on = await run((tx) => getSettings(tx));
     expect(on.deputiesSeeWhatsNew).toBe(true);
-    expect(canSeeWhatsNew("personnel", on)).toBe(true);
-    expect(canSeeWhatsNew("vendor", on)).toBe(false);
+    expect(canSeeWhatsNew("personnel", on, "live")).toBe(true);
+    expect(canSeeWhatsNew("vendor", on, "live")).toBe(false);
     const off = await run((tx) => updateSettings(coordinator, tx, { deputiesSeeWhatsNew: false }));
-    expect(canSeeWhatsNew("personnel", off)).toBe(false);
-    expect(canSeeWhatsNew("coordinator", off)).toBe(true);
-    expect(canSeeWhatsNew("admin", off)).toBe(true);
-    expect(canSeeWhatsNew("vendor", off)).toBe(false);
+    expect(canSeeWhatsNew("personnel", off, "live")).toBe(false);
+    expect(canSeeWhatsNew("coordinator", off, "live")).toBe(true);
+    expect(canSeeWhatsNew("admin", off, "live")).toBe(true);
+    expect(canSeeWhatsNew("vendor", off, "live")).toBe(false);
     await run((tx) => updateSettings(admin, tx, { deputiesSeeWhatsNew: true }));
+  });
+
+  test("vendors never see it, and nobody sees it in training", async () => {
+    const on = await run((tx) => getSettings(tx));
+    expect(canSeeWhatsNew("coordinator", on, "training")).toBe(false);
+    expect(canSeeWhatsNew("personnel", on, "training")).toBe(false);
+    expect(canSeeWhatsNew("coordinator", on, "live")).toBe(true);
+  });
+
+  test("two settings saves at once keep both changes: the second waits for the first and reads what it saved", async () => {
+    const { db } = get();
+    let release!: () => void;
+    let saved!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const firstSaved = new Promise<void>((r) => (saved = r));
+    const first = db.transaction(async (tx) => {
+      await updateSettings(coordinator, tx, { deputiesSeeWhatsNew: false });
+      saved();
+      await held;
+    });
+    await firstSaved;
+    const second = db.transaction((tx) => updateSettings(admin, tx, { rollingCapWindowHours: 30 }));
+    try {
+      await waitForLockWaits(db);
+    } finally {
+      release();
+    }
+    await first;
+    const after = await second;
+    expect(after.deputiesSeeWhatsNew).toBe(false);
+    expect(after.rollingCapWindowHours).toBe(30);
+    await run((tx) => updateSettings(admin, tx, { deputiesSeeWhatsNew: true, rollingCapWindowHours: 24 }));
   });
 
   test("a deputy cannot change the switch", async () => {

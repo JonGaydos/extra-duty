@@ -66,7 +66,7 @@ export default async function HelpPage({ params }: Readonly<{ params: Promise<Pa
   if (!manual) {
     const mine = MANUALS.filter((m) => manualsFor(role).includes(m.id));
     const counts = await Promise.all(mine.map(async (m) => (await loadChapters(m.id)).length));
-    const whatsNew = canSeeWhatsNew(role, await withTx(getSettings));
+    const whatsNew = canSeeWhatsNew(role, await withTx(getSettings), shell.mode);
     return (
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">

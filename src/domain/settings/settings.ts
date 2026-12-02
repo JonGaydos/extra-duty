@@ -237,8 +237,13 @@ function storedValue(s: AgencySettings): Record<string, unknown> {
   return { ...s, ...legacyTurnKeys(s.backupTurns) };
 }
 
-async function loadRow(tx: Tx) {
-  const [row] = await tx.select().from(settings).limit(1);
+/**
+ * The settings row. A save locks it, so two saves at once run one after the other and the second merges onto what the
+ * first saved, never onto a stale copy.
+ */
+async function loadRow(tx: Tx, lock = false) {
+  const q = tx.select().from(settings).limit(1);
+  const [row] = lock ? await q.for("update") : await q;
   return row;
 }
 
@@ -251,8 +256,8 @@ async function resolveDefaultPositionTypeId(tx: Tx): Promise<string | null> {
   return pt?.id ?? null;
 }
 
-async function current(tx: Tx): Promise<{ rowId: string | null; value: AgencySettings }> {
-  const row = await loadRow(tx);
+async function current(tx: Tx, opts: { forSave?: boolean } = {}): Promise<{ rowId: string | null; value: AgencySettings }> {
+  const row = await loadRow(tx, opts.forSave);
   const stored = isPlainObject(row?.value) ? row.value : {};
   const merged = deepMerge(settingsDefaults() as unknown as Record<string, unknown>, stored);
   // An install from before the ranges keeps its customized backup window and first-come cutoff.
@@ -316,7 +321,7 @@ export async function rateRangeProblems(tx: Tx, before: AgencySettings, after: A
  * on first use. Changes only the agency logo fields and audits the change as the system.
  */
 export async function setLogoBySystem(tx: Tx, logo: { logoFileId: string; logoWidth: number; logoHeight: number; logoTransparent: boolean }): Promise<void> {
-  const { rowId, value: before } = await current(tx);
+  const { rowId, value: before } = await current(tx, { forSave: true });
   const after = agencySettingsSchema.parse({ ...before, agency: { ...before.agency, ...logo } });
   let id = rowId;
   if (id) await tx.update(settings).set({ value: storedValue(after) }).where(eq(settings.id, id));
@@ -331,7 +336,7 @@ export async function setLogoBySystem(tx: Tx, logo: { logoFileId: string; logoWi
 export async function saveNotificationChannels(actor: Actor, tx: Tx, patch: AgencyChannels): Promise<AgencyChannels> {
   assertCan(actor, "settings.notifications");
   if (!isPlainObject(patch)) throw new ValidationError("Send the notification switches as an object.");
-  const { rowId, value: before } = await current(tx);
+  const { rowId, value: before } = await current(tx, { forSave: true });
   const merged = deepMerge(before.notificationChannels as Record<string, unknown>, patch as Record<string, unknown>);
   const parsed = agencySettingsSchema.safeParse({ ...before, notificationChannels: merged });
   if (!parsed.success) throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
@@ -411,7 +416,7 @@ function storedMapProvider(patch: NonNullable<SettingsPatch["mapProvider"]>): Re
 export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): Promise<{ settings: AgencySettings; releaseDatesMoved: number | null }> {
   assertSettingKeys(actor, patch);
 
-  const { rowId, value: before } = await current(tx);
+  const { rowId, value: before } = await current(tx, { forSave: true });
 
   const toMerge: Record<string, unknown> = { ...patch };
   if (patch.agency?.phone !== undefined) toMerge.agency = { ...patch.agency, phone: cleanChangedPhone(patch.agency.phone, before.agency.phone) ?? "" };

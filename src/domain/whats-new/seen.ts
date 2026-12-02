@@ -8,10 +8,10 @@ import { APP_VERSION, compareVersions } from "./notes";
 
 /**
  * Who sees the update banner and What's new, and which updates are new to them (owner decisions 2026-12-02).
- * Coordinators and admins always; deputies while the agency switch is on; vendors never.
+ * Coordinators and admins always; deputies while the agency switch is on; vendors never; nobody in training.
  */
-export function canSeeWhatsNew(role: Role, settings: AgencySettings): boolean {
-  if (role === "vendor") return false;
+export function canSeeWhatsNew(role: Role, settings: AgencySettings, mode: DataMode): boolean {
+  if (role === "vendor" || mode !== "live") return false;
   if (role === "personnel") return settings.deputiesSeeWhatsNew;
   return true;
 }
@@ -29,7 +29,7 @@ export function showUpdateBanner(seen: string | null, mode: DataMode): boolean {
 
 /** Whether this person gets the update bar now: allowed to see What's new, and this version is new to them. */
 export function showsUpdateBar(role: Role, settings: AgencySettings, seen: string | null, mode: DataMode): boolean {
-  return canSeeWhatsNew(role, settings) && showUpdateBanner(seen, mode);
+  return canSeeWhatsNew(role, settings, mode) && showUpdateBanner(seen, mode);
 }
 
 /** An update the person has not seen yet. */
