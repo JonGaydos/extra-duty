@@ -101,6 +101,19 @@ machine with no domain name at all, on a closed local network: over plain HTTP, 
 codes cross the network unencrypted, and anyone on that network who can see the traffic can capture them and sign
 in as that person.
 
+**HTTPS provided by someone else** (a tunnel such as Cloudflare, or a cloud load balancer in front of Caddy's plain
+HTTP site). Set `APP_URL` to the `https://` address people use. The app then tells browsers to use HTTPS only for
+that name (`Strict-Transport-Security`), so the provider needs no setting of its own for it. Two things to check:
+
+- The provider must pass the browser's `Host` header through unchanged (a Cloudflare tunnel and most load balancers
+  do; nginx needs `proxy_set_header Host $host;`). If it sends another name, the app does not send the header.
+- Point only that one name at this install. Another name sent to the same app with the same `Host` would be told
+  to use HTTPS only as well.
+
+**Once a browser has been told to use HTTPS only, it keeps that for a year** for the name and every name under it.
+Never switch the name back to plain HTTP. To retire it, keep HTTPS working on it for a year after the app last
+served it, or move people to a new name.
+
 **Copy both files somewhere safe, off this machine** (a password manager or a sealed envelope in a safe). Without
 `FILE_MASTER_KEY` nobody can open the W-9s, even from a backup.
 
