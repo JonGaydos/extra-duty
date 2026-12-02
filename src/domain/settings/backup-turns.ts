@@ -10,6 +10,8 @@ export type BackupTurnProblem = { row: number; field: "fromHours" | "minutes" | 
 export const MIN_TURN_MINUTES = 5;
 export const MAX_TURN_MINUTES = 7 * 24 * 60;
 export const MAX_TURN_ROWS = 10;
+/** The farthest a range may start: a year before the start, as the old first-come setting allowed. */
+export const MAX_FROM_HOURS = 24 * 365;
 
 export const DEFAULT_BACKUP_TURNS: BackupTurn[] = [
   { fromHours: 168, minutes: 480 },
@@ -55,6 +57,7 @@ export function turnLabel(minutes: number): string {
 function numberProblems(r: BackupTurn, row: number): BackupTurnProblem[] {
   const out: BackupTurnProblem[] = [];
   if (!Number.isInteger(r.fromHours) || r.fromHours < 0) out.push({ row, field: "fromHours", message: "Hours before must be a whole number above 0." });
+  else if (r.fromHours > MAX_FROM_HOURS) out.push({ row, field: "fromHours", message: `Hours before can be at most ${MAX_FROM_HOURS} (a year).` });
   if (r.minutes === null) return out;
   if (!Number.isInteger(r.minutes)) out.push({ row, field: "minutes", message: "Enter how long a backup has, or choose first come." });
   else if (r.minutes < MIN_TURN_MINUTES) out.push({ row, field: "minutes", message: `A turn must be at least ${MIN_TURN_MINUTES} minutes.` });

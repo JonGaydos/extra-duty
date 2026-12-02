@@ -37,6 +37,9 @@ describe("backup turn ranges", () => {
       { row: 1, field: "fromHours", message: hours },
     ]);
     expect(backupTurnProblems([t(Number.NaN, 60), t(0, null)])).toEqual([{ row: 1, field: "fromHours", message: hours }]);
+    // More than a year before the start: refused, like the old first-come setting.
+    expect(backupTurnProblems([t(8761, 60), t(0, null)])).toEqual([{ row: 0, field: "fromHours", message: "Hours before can be at most 8760 (a year)." }]);
+    expect(backupTurnProblems([t(8760, 60), t(0, null)])).toEqual([]);
     expect(backupTurnProblems([t(24, 4), t(0, null)])).toEqual([{ row: 0, field: "minutes", message: "A turn must be at least 5 minutes." }]);
     expect(backupTurnProblems([t(24, 10081), t(0, null)])).toEqual([{ row: 0, field: "minutes", message: "A turn must be 7 days or less." }]);
     expect(backupTurnProblems([t(24, Number.NaN), t(0, null)])).toEqual([{ row: 0, field: "minutes", message: "Enter how long a backup has, or choose first come." }]);

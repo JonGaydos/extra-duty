@@ -14,10 +14,12 @@ import { lockJob, type Job, type SpotOffer } from "./signup";
 
 const MINUTE_MS = 60_000;
 
-/** A backup turn is a coordinator's or admin's to change (owner decisions 2026-12-01), never a vendor manager's. */
-function assertChangesTurns(actor: Actor, job: Job): void {
+/**
+ * A backup turn is a coordinator's or admin's to change (owner decisions 2026-12-01), never a vendor manager's.
+ * Checked before anything is read or locked.
+ */
+function assertStaff(actor: Actor): void {
   if (actor.role !== "coordinator" && actor.role !== "admin") throw new ForbiddenError("Only coordinators and admins change a backup turn.");
-  assertCan(actor, "job.update", { vendorId: job.vendorId });
 }
 
 /** The people an offer is to: its one backup (in order), or every backup on the position (all at once). */
@@ -40,12 +42,13 @@ async function moveDeadline(actor: Actor, tx: Tx, job: Job, offer: SpotOffer, en
  * does. A deadline must be ahead, and not after first come begins or the detail starts.
  */
 export async function changeTurnDeadline(actor: Actor, tx: Tx, offerId: string, input: { endsAt: Date } | { endNow: true }, at?: Date): Promise<void> {
+  assertStaff(actor);
   const [ref] = await tx.select({ jobId: jobPositions.jobId }).from(spotOffers).innerJoin(jobPositions, eq(jobPositions.id, spotOffers.jobPositionId)).where(eq(spotOffers.id, offerId));
   if (!ref) throw new NotFoundError("Backup turn not found.");
   const job = await lockJob(tx, ref.jobId);
   // The clock is read once the lock is held: a turn that ended while this waited for it stays ended.
   const now = at ?? new Date();
-  assertChangesTurns(actor, job);
+  assertCan(actor, "job.update", { vendorId: job.vendorId });
   const [offer] = await tx.select().from(spotOffers).where(eq(spotOffers.id, offerId));
   if (offer.status !== "open" || offer.endsAt.getTime() <= now.getTime()) throw new ValidationError("This turn has already ended.");
   if ("endNow" in input) {
@@ -68,10 +71,11 @@ export async function changeTurnDeadline(actor: Actor, tx: Tx, offerId: string, 
  * each open turn on the detail to end that long from now, cut at first come and the start.
  */
 export async function setDetailTurnLength(actor: Actor, tx: Tx, jobId: string, minutes: number | null, at?: Date): Promise<void> {
+  assertStaff(actor);
   const job = await lockJob(tx, jobId);
   // The clock is read once the lock is held: a turn that ended while this waited for it is not moved.
   const now = at ?? new Date();
-  assertChangesTurns(actor, job);
+  assertCan(actor, "job.update", { vendorId: job.vendorId });
   const settings = await getSettings(tx);
   const until = Math.min(firstComeAt(job, settings).getTime(), job.startAt.getTime());
   if (minutes !== null) {

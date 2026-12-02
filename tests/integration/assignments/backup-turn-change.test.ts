@@ -1,5 +1,5 @@
-import { afterEach, beforeAll, describe, expect, test } from "vitest";
-import { and, asc, eq } from "drizzle-orm";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { auditLog, jobs, notifications, spotOffers } from "@/db/schema";
@@ -135,24 +135,34 @@ describe("a coordinator changes a backup turn", () => {
 
   test("a turn that ends while the change waits for the detail's lock is not given more time", async () => {
     const s = await openTurn();
-    // The turn ends a second from now, while another transaction holds the detail.
-    const soon = new Date(Date.now() + 1000);
-    await get().db.update(spotOffers).set({ endsAt: soon }).where(eq(spotOffers.id, s.offer.id));
-    let release!: () => void;
-    const held = new Promise<void>((r) => (release = r));
-    const holder = get().db.transaction(async (tx) => {
-      await tx.select().from(jobs).where(eq(jobs.id, s.job.id)).for("update");
-      await held;
-    });
-    // Let the holder take the lock first, then start the change (no clock passed: it reads its own).
-    await new Promise((r) => setTimeout(r, 200));
-    const change = f.run((tx) => setDetailTurnLength(f.coord, tx, s.job.id, 60));
-    await new Promise((r) => setTimeout(r, 1500));
-    release();
-    await holder;
-    await change;
-    const [o] = await offers(s.positionId);
-    expect(o.endsAt.getTime()).toBe(soon.getTime());
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(s.job.startAt.getTime() - 3 * DAY));
+      const ends = new Date(Date.now() + MIN);
+      await get().db.update(spotOffers).set({ endsAt: ends }).where(eq(spotOffers.id, s.offer.id));
+      // Another transaction holds the detail while the change waits for it.
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      let locked!: () => void;
+      const isLocked = new Promise<void>((r) => (locked = r));
+      const holder = get().db.transaction(async (tx) => {
+        await tx.select().from(jobs).where(eq(jobs.id, s.job.id)).for("update");
+        locked();
+        await held;
+      });
+      await isLocked;
+      const change = f.run((tx) => setDetailTurnLength(f.coord, tx, s.job.id, 60));
+      await vi.waitUntil(async () => (await get().db.execute(sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`)).rows.length > 0, { timeout: 5000, interval: 20 });
+      // The turn ends while the change waits.
+      vi.setSystemTime(new Date(ends.getTime() + MIN));
+      release();
+      await holder;
+      await change;
+      const [o] = await offers(s.positionId);
+      expect(o.endsAt.getTime()).toBe(ends.getTime());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("refuses a detail turn length that cannot fit or is out of bounds", async () => {
