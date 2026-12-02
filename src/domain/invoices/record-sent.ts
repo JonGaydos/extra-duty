@@ -1,4 +1,4 @@
-import { withTx } from "@/db/client";
+import { withTx, type Tx } from "@/db/client";
 import { recordAudit } from "@/domain/audit/audit";
 import type { W9ReadAudit } from "@/domain/w9/w9";
 import { errorForLog } from "@/lib/log-error";
@@ -36,4 +36,16 @@ export async function recordW9Reads(reads: W9ReadAudit[]): Promise<void> {
     // Sequential: audit rows in this transaction.
     for (const entry of reads) await recordAudit(tx, entry);
   });
+}
+
+/**
+ * Sends a failure alert inside its own savepoint, so an alert that cannot be saved or queued never undoes the failure
+ * the caller is recording in the same transaction. Logs and carries on when it fails.
+ */
+export async function alertBestEffort(tx: Tx, label: string, send: (sp: Tx) => Promise<void>): Promise<void> {
+  try {
+    await tx.transaction(send);
+  } catch (err) {
+    console.error(`${label}: the failure was recorded but its alert could not be sent:`, errorForLog(err));
+  }
 }

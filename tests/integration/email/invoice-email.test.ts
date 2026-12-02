@@ -161,6 +161,29 @@ describe("invoice email delivery", () => {
     expect(JSON.stringify(audit.rows[0].after)).toContain("secret-host");
   });
 
+  test("a failure is recorded even when its alert cannot be saved", async () => {
+    const { db } = get();
+    const boss = await getBoss();
+    // The provider refuses the invoice outright (a settings problem), so the failure is recorded on the first attempt.
+    setEmailSender({ send: () => Promise.reject(new ValidationError("The sender address is not verified.")) });
+    const { inv } = await mkInvoice(false);
+    await db.transaction((tx) => queueInvoiceEmail(tx, inv.id));
+    // Saving the failure alert itself fails.
+    await db.execute(sql`create or replace function test_refuse_alert() returns trigger language plpgsql as $$ begin if new.type = 'invoice.email_failed' then raise exception 'alert store down'; end if; return new; end $$`);
+    await db.execute(sql`create trigger test_refuse_alert before insert on notifications for each row execute function test_refuse_alert()`);
+    try {
+      const [job] = await boss.fetch<{ invoiceId: string }>(INVOICE_EMAIL_QUEUE, { includeMetadata: true });
+      await handleInvoiceEmailJob(job);
+      expect(await status(inv.id)).toBe("failed");
+      const audit = await db.execute(sql`select 1 from audit_log where action = 'invoice.email_failed' and entity_id = ${inv.id}`);
+      expect(audit.rows).toHaveLength(1);
+    } finally {
+      await db.execute(sql`drop trigger if exists test_refuse_alert on notifications`);
+      await db.execute(sql`drop function if exists test_refuse_alert()`);
+      setEmailSender(mail);
+    }
+  });
+
   test("a payee with no approved W-9 still gets the invoice sent, without a W-9", async () => {
     const { db } = get();
     const sent: Array<{ attachments?: Array<{ filename: string }>; text?: string }> = [];

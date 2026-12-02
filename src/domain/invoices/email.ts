@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, ne } from "drizzle-orm";
-import { recordSent, recordW9Reads } from "./record-sent";
+import { alertBestEffort, recordSent, recordW9Reads } from "./record-sent";
 import { errorForLog } from "@/lib/log-error";
 import { allowLongTransaction, withTx, type Tx } from "@/db/client";
 import { invoices, notifications, users, vendors } from "@/db/schema";
@@ -164,14 +164,10 @@ async function markFailed(invoiceId: string, reason: string, summary: string): P
     const { invoiceNumberPrefix } = await getSettings(tx);
     const number = formatInvoiceNumber(invoiceNumberPrefix, inv.number);
     const recipients = new Set([inv.payeeUserId, ...(await coordinatorAudience(tx))]);
-    await emit(tx, {
-      recipients: [...recipients],
-      ownWork: [inv.payeeUserId],
-      type: "invoice.email_failed",
-      title: `Invoice ${number} could not be emailed`,
-      body: summary,
-      link: await invoiceHrefById(tx, invoiceId),
-    });
+    const link = await invoiceHrefById(tx, invoiceId);
+    await alertBestEffort(tx, `Invoice ${invoiceId}`, (sp) =>
+      emit(sp, { recipients: [...recipients], ownWork: [inv.payeeUserId], type: "invoice.email_failed", title: `Invoice ${number} could not be emailed`, body: summary, link }),
+    );
   });
 }
 

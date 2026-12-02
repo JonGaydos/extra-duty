@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, isNull, ne, or } from "drizzle-orm";
-import { recordSent, recordW9Reads } from "./record-sent";
+import { alertBestEffort, recordSent, recordW9Reads } from "./record-sent";
 import { errorForLog } from "@/lib/log-error";
 import { allowLongTransaction, withTx, type Tx } from "@/db/client";
 import { assignments, invoiceBatches, invoiceEvents, invoices, jobs, users, vendors } from "@/db/schema";
@@ -612,14 +612,17 @@ async function markBatchFailed(batchId: string, reason: string, summary: string)
       after: { emailStatus: "failed", reason, requeuedInvoiceIds: requeued.map((m) => m.id), keptSentInvoiceIds: reached.map((m) => m.id) },
     });
     const [v] = await tx.select({ name: vendors.name }).from(vendors).where(eq(vendors.id, batch.vendorId));
-    await emit(tx, {
-      recipients: [...new Set([...members.map((m) => m.payeeUserId), ...(await coordinatorAudience(tx))])],
-      ownWork: members.map((m) => m.payeeUserId),
-      type: "invoice.email_failed",
-      title: `Invoices for ${v?.name ?? "the vendor"} could not be emailed`,
-      body: requeued.length ? `${summary} They are back on Send invoices to send again.` : `${summary} A payment was already recorded on each, so they stay sent.`,
-      link: `/coordinate/send-invoices#vendor-${batch.vendorId}`,
-    });
+    const recipients = [...new Set([...members.map((m) => m.payeeUserId), ...(await coordinatorAudience(tx))])];
+    await alertBestEffort(tx, `Invoice batch ${batchId}`, (sp) =>
+      emit(sp, {
+        recipients,
+        ownWork: members.map((m) => m.payeeUserId),
+        type: "invoice.email_failed",
+        title: `Invoices for ${v?.name ?? "the vendor"} could not be emailed`,
+        body: requeued.length ? `${summary} They are back on Send invoices to send again.` : `${summary} A payment was already recorded on each, so they stay sent.`,
+        link: `/coordinate/send-invoices#vendor-${batch.vendorId}`,
+      }),
+    );
   });
 }
 
