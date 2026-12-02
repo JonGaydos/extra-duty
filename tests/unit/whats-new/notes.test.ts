@@ -43,6 +43,10 @@ describe("What's new notes", () => {
     }
   });
 
+  test("the app version matches package.json", () => {
+    expect(APP_VERSION).toBe((JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as { version: string }).version);
+  });
+
   test("dates read in plain English", () => {
     expect(dateText("2026-12-01")).toBe("December 1, 2026");
   });

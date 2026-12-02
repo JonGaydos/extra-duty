@@ -94,7 +94,7 @@ Help after updating.
    short, plain English, one sentence each, no developer wording and no names of agencies, people or other products.
 2. Before a release, the maintainer reviews and edits the whole draft. Nothing is released without that approval.
 3. The approved bullets become `src/content/whats-new/<version>.md`, with the header `# <version>, <YYYY-MM-DD>`, and
-   `next.md` is emptied. The version in `package.json` (and `package-lock.json`) changes to match. A unit test refuses a
+   `next.md` is emptied. The version in `package.json`, `package-lock.json` and `src/lib/app-version.ts` changes to match. A unit test refuses a
    version without notes, or notes that break the format.
 4. After the merge, tag the commit `v<version>`. The release workflow publishes the tarball, its checksum and the
    notes as the release text.

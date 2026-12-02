@@ -1,8 +1,5 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 /**
- * This install's version, from package.json in the app's folder (the image copies it there). Read from the file, not
- * imported, so every runtime that loads it (the server, the worker, the test runners) reads it the same way.
+ * This install's version. It must match package.json (a unit test checks), and every version has What's new notes in
+ * src/content/whats-new. A plain constant, so any bundle can import it, the browser's included.
  */
-export const APP_VERSION: string = (JSON.parse(readFileSync(join(/*turbopackIgnore: true*/ process.cwd(), "package.json"), "utf8")) as { version: string }).version;
+export const APP_VERSION = "0.7.0";
