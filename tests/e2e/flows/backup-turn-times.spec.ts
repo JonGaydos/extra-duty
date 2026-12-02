@@ -70,9 +70,14 @@ test("a spot given away 8 days, 30 hours, 18 hours and 6 hours out gives backups
     const backup = await session(d.line[0], { viewport: PHONE });
     await backup.goto("/alerts");
     await expect(backup.getByRole("main")).toContainText("First come, first served.");
-    const outsider = await session(await agency.addDeputy(`Outsider ${agency.tag}`), { viewport: PHONE });
+    const someone = await agency.addDeputy(`Outsider ${agency.tag}`);
+    const outsider = await session(someone, { viewport: PHONE });
     await outsider.goto(`/jobs/${d.job.id}`);
-    await expect(outsider.getByRole("button", { name: "Take over this spot" })).toBeEnabled();
+    await outsider.getByRole("button", { name: "Take over this spot" }).click();
+    await outsider.getByRole("dialog", { name: "Before you sign up" }).getByRole("button", { name: "Accept and take over" }).click();
+    await expect(outsider.getByTestId("sign-up-state")).toHaveText("You are signed up for this detail.");
+    const holders = await one<{ ids: string[] }>("select array_agg(user_id) as ids from assignments where job_id = $1 and status = 'signed_up'", [d.job.id]);
+    expect(holders.ids).toEqual([someone.id]);
   });
 
   await test.step("26 hours out: backup #1 gets 2 hours; when that runs out below 24 hours, backup #2 gets 1 hour", async () => {
