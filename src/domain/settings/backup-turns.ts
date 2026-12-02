@@ -65,7 +65,7 @@ function numberProblems(r: BackupTurn, row: number): BackupTurnProblem[] {
 /** Why the list cannot work, row by row (rows counted after sorting); empty when it can. */
 export function backupTurnProblems(input: readonly BackupTurn[]): BackupTurnProblem[] {
   const rows = sortTurns(input);
-  const numbers = rows.flatMap(numberProblems);
+  const numbers = rows.flatMap((r, i) => numberProblems(r, i));
   if (numbers.length) return numbers;
   const out: BackupTurnProblem[] = [];
   const last = rows.length - 1;
