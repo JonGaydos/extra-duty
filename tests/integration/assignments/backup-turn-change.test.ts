@@ -152,10 +152,15 @@ describe("a coordinator changes a backup turn", () => {
       });
       await isLocked;
       const change = f.run((tx) => setDetailTurnLength(f.coord, tx, s.job.id, 60));
-      await vi.waitUntil(async () => (await get().db.execute(sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`)).rows.length > 0, { timeout: 5000, interval: 20 });
-      // The turn ends while the change waits.
-      vi.setSystemTime(new Date(ends.getTime() + MIN));
-      release();
+      try {
+        await vi.waitUntil(async () => (await get().db.execute(sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`)).rows.length > 0, { timeout: 5000, interval: 20 });
+        // The turn ends while the change waits.
+        vi.setSystemTime(new Date(ends.getTime() + MIN));
+      } finally {
+        // Always end the holder, so a failed wait never leaves its lock and connection open.
+        release();
+        await Promise.allSettled([holder, change]);
+      }
       await holder;
       await change;
       const [o] = await offers(s.positionId);
