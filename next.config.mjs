@@ -5,8 +5,6 @@
  * nothing loaded from anywhere. A later rule here wins over the site-wide one, which would otherwise replace it.
  */
 export const W9_FILE_CSP = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'";
-/** The same value Caddy's HTTPS site sends (docker/caddy/Caddyfile.https). */
-export const HSTS = "max-age=31536000; includeSubDomains";
 /** @type {import("next").NextConfig} */
 const nextConfig = {
   // The e2e server builds into its own folder so it never replaces a running preview's build.
@@ -32,8 +30,8 @@ const nextConfig = {
   // that origin, so the Referer is not dropped altogether. No camera, microphone or payment features; location only
   // for this site. Pages get their full Content-Security-Policy, with a nonce per response, from src/proxy.ts
   // (src/lib/csp.ts); this one covers everything else.
-  // HSTS only when the request came over HTTPS (Caddy's HTTPS site says so in X-Forwarded-Proto), since a LAN
-  // install serves plain HTTP. Browsers ignore HSTS on a plain HTTP response, so a forged header cannot pin a LAN site.
+  // No HSTS here: pages get it from src/proxy.ts for the public https host only, and Caddy's HTTPS site sends its own.
+  // A rule keyed on X-Forwarded-Proto would pin any name that reaches the app over HTTPS, an alias included.
   async headers() {
     return [
       {
@@ -45,11 +43,6 @@ const nextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self), payment=()" },
         ],
-      },
-      {
-        source: "/:path*",
-        has: [{ type: "header", key: "x-forwarded-proto", value: "https" }],
-        headers: [{ key: "Strict-Transport-Security", value: HSTS }],
       },
       ...["/api/v1/me/w9", "/api/v1/users/:id/w9"].map((source) => ({ source, headers: [{ key: "Content-Security-Policy", value: W9_FILE_CSP }] })),
     ];

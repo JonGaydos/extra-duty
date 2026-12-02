@@ -96,7 +96,7 @@ test("every response forbids framing and sniffing: pages, the sign-in screen and
     expect(h["x-frame-options"], path).toBe("DENY");
     expect(h["x-content-type-options"], path).toBe("nosniff");
     expect(h["referrer-policy"], path).toBe("strict-origin-when-cross-origin");
-    // HSTS only on a request that came over HTTPS (X-Forwarded-Proto); this one is plain HTTP.
+    // HSTS only for the app's public https host (src/proxy.ts); the test server's address is plain HTTP.
     expect(h["strict-transport-security"], path).toBeUndefined();
   }
 });
