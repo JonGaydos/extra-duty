@@ -201,15 +201,24 @@ async function mayHear(tx: Tx, jobIds: string[]): Promise<Set<string>> {
  * The placeholder values of one person's alert email. About a confidential detail, only its date and time: the alert's
  * own words and facts are left out.
  */
+/**
+ * Messages may go to people not on the detail they are about: about a confidential detail, their email and push say
+ * only that there is a new message, not the detail's date or even that it exists.
+ */
+const MESSAGE_TYPES: ReadonlySet<NotificationEvent["type"]> = new Set(["message.received", "message.ack_reminder"]);
+const NEW_MESSAGE = { title: "New message", body: "You have a new message. Open Signal 90 to read it." };
+
 function emailValues(event: NotificationEvent, p: { name: string }, agencyName: string, secret: { startAt: Date } | null): PlaceholderValues {
   const base = { "person.firstName": p.name.trim().split(/\s+/)[0] ?? "", "person.name": p.name, "agency.name": agencyName, link: appLink(event.link) ?? "" };
+  if (secret && MESSAGE_TYPES.has(event.type)) return { ...base, "alert.title": NEW_MESSAGE.title, "alert.body": NEW_MESSAGE.body };
   if (secret) return { ...base, "detail.date": confidentialDate(secret.startAt), "detail.time": confidentialTime(secret.startAt) };
   return { ...base, "alert.title": event.title, "alert.body": event.body, ...event.vars };
 }
 
 /** An alert's email message; about a confidential detail, its confidential variant (reminder, assignment or update). */
 function emailMessageKey(type: NotificationEvent["type"], confidential: boolean): MessageKey {
-  if (!confidential) return alertMessageKey(type);
+  // A message keeps its own email, with the words reduced to NEW_MESSAGE (emailValues).
+  if (!confidential || MESSAGE_TYPES.has(type)) return alertMessageKey(type);
   if (type === "job.reminder") return "job.reminder.confidential";
   return type === "assignment.assigned" ? "confidential.assigned" : "confidential.update";
 }
@@ -221,8 +230,7 @@ function pushWords(event: NotificationEvent, secret: { startAt: Date } | null): 
 
 /** What an email or push about a confidential detail says: its date (and for a reminder its time) and nothing else. */
 function confidentialWords(event: NotificationEvent, startAt: Date): { title: string; body: string } {
-  // A message may go to people not on the detail: it says nothing about the detail, not even its date.
-  if (event.type === "message.received" || event.type === "message.ack_reminder") return { title: "New message", body: "You have a new message. Open Signal 90 to read it." };
+  if (MESSAGE_TYPES.has(event.type)) return NEW_MESSAGE;
   const day = confidentialDate(startAt);
   if (event.type === "job.reminder") {
     const time = confidentialTime(startAt);
