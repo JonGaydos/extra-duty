@@ -60,7 +60,7 @@ There are two settings files. Make each secret with the command shown next to it
 
 | Setting | What to put |
 | ------- | ----------- |
-| `SITE_DOMAIN` | Your domain name, for HTTPS. Leave it empty only for a site with no domain name (see below). |
+| `SITE_DOMAIN` | Your domain name, for HTTPS. Use a name of its own, such as `signal90.agency.org`, not the agency's bare domain: browsers are told to use HTTPS for it and every name under it. Leave it empty only for a site with no domain name (see below). |
 | `POSTGRES_PASSWORD` | The database owner's password. Only the `migrate` step uses it. |
 | `APP_DB_PASSWORD` | The password of the database role the app runs as. |
 | `FILES_PATH` | Optional. A folder on the machine for the uploaded files (for example `/srv/extra-duty/files`). Unset: the Docker volume `files`. |
@@ -100,6 +100,19 @@ real install. With `SITE_DOMAIN` empty, Caddy serves plain HTTP on port 80 and n
 machine with no domain name at all, on a closed local network: over plain HTTP, passwords and the emailed sign-in
 codes cross the network unencrypted, and anyone on that network who can see the traffic can capture them and sign
 in as that person.
+
+**HTTPS provided by someone else** (a tunnel such as Cloudflare, or a cloud load balancer in front of Caddy's plain
+HTTP site). Set `APP_URL` to the `https://` address people use. The app then tells browsers to use HTTPS only for
+that name (`Strict-Transport-Security`), so the provider needs no setting of its own for it. Two things to check:
+
+- The provider must pass the browser's `Host` header through unchanged (a Cloudflare tunnel and most load balancers
+  do; nginx needs `proxy_set_header Host $host;`). If it sends another name, the app does not send the header.
+- Point only that one name at this install. Another name sent to the same app with the same `Host` would be told
+  to use HTTPS only as well.
+
+**Once a browser has been told to use HTTPS only, it keeps that for a year** for the name and every name under it.
+Never switch the name back to plain HTTP. To retire it, keep HTTPS working on it for a year after the app last
+served it, or move people to a new name.
 
 **Copy both files somewhere safe, off this machine** (a password manager or a sealed envelope in a safe). Without
 `FILE_MASTER_KEY` nobody can open the W-9s, even from a backup.
@@ -376,8 +389,11 @@ running the same commands directly, but the first real build needs these checks 
    /data/live` and the same for `worker`, and an invoice email with the W-9 attached is sent (the worker reads the
    same folder).
 7. With `SITE_DOMAIN` set, `curl -I http://<machine IP>/` answers 301 with `Location: https://<domain>/`, and
-   `curl -I https://<domain>/` carries `Strict-Transport-Security`. With it empty, the site answers on plain HTTP
-   with no `Strict-Transport-Security` header.
+   `curl -I https://<domain>/` carries `Strict-Transport-Security`. With it empty, the site answers on plain HTTP,
+   and pages carry `Strict-Transport-Security` only when the app's public address (`APP_URL`, else
+   `BETTER_AUTH_URL`) starts with `https://`, as it does behind a provider that serves HTTPS for you (a tunnel or a
+   load balancer). Browsers ignore the header over plain HTTP, so a LAN-only install is not affected. Any method but
+   GET or HEAD on `/_next/static/...` answers 405.
 8. `curl -H 'X-Forwarded-For: 203.0.113.9' http://localhost/api/health` works, and the sign-in throttle keys on your
    real address, not the forged one: five wrong passwords for one account from your browser lock that account for
    your address only.

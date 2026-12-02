@@ -31,7 +31,7 @@ export function ForgotPasswordForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4">
+    <form method="post" onSubmit={onSubmit} className="flex flex-col gap-4">
       <FormField label="Email">
         <Input id="email" name="email" type="email" autoComplete="username" size="lg" required />
       </FormField>

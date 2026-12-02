@@ -38,10 +38,15 @@ describe("the page Content-Security-Policy", () => {
     const matches = (url: string, headers = {}) => unstable_doesMiddlewareMatch({ config, url, headers });
     // An email message key holds dots (job.reminder): its editor is still a page, not a static file.
     for (const page of ["/", "/sign-in", "/jobs/9", "/admin/settings/map", "/coordinate/outbox", "/admin/settings/reminders/email/job.reminder"]) expect(matches(page), page).toBe(true);
-    for (const other of ["/api/auth/sign-in/email", "/api/v1/me/w9", "/_next/static/chunks/main.js", "/_next/image", "/sw.js", "/manifest.webmanifest", "/icons/icon-192.png", "/help-images/deputy/01.webp"]) {
+    for (const other of ["/_next/static/chunks/main.js", "/_next/image", "/sw.js", "/manifest.webmanifest", "/icons/icon-192.png", "/help-images/deputy/01.webp"]) {
       expect(matches(other), other).toBe(false);
     }
     expect(matches("/jobs", { "next-router-prefetch": "1" })).toBe(false);
+    // API routes pass through the proxy for HSTS only: no page policy (hsts.test.ts).
+    for (const api of ["/api/auth/sign-in/email", "/api/v1/me/w9"]) {
+      expect(matches(api), api).toBe(true);
+      expect(proxy(new NextRequest(`http://localhost:3000${api}`)).headers.get("content-security-policy"), api).toBeNull();
+    }
   });
 
   test("the theme script carries the page's nonce", () => {

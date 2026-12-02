@@ -2,12 +2,13 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { NextConfig } from "next";
+import { HSTS } from "@/lib/csp";
 import { describe, expect, test } from "vitest";
 
 /** next.config.mjs is plain JavaScript (no types), so it is loaded by path. */
 const loadConfig = async () => ((await import(pathToFileURL(resolve("next.config.mjs")).href)) as { default: NextConfig }).default;
 
-/** Anti-framing (clickjacking) and basic hardening headers on every response; HSTS only over HTTPS. Page CSP: csp.test.ts. */
+/** Anti-framing (clickjacking) and basic hardening headers on every response. HSTS: hsts.test.ts. Page CSP: csp.test.ts. */
 describe("security headers", () => {
   test("next.config sends the anti-framing and hardening headers on every path", async () => {
     const rules = await (await loadConfig()).headers!();
@@ -27,12 +28,10 @@ describe("security headers", () => {
     expect((await loadConfig()).poweredByHeader).toBe(false);
   });
 
-  test("HSTS comes only with a request that arrived over HTTPS, with the same value as Caddy's", async () => {
+  test("next.config sends no HSTS of its own: the app's comes from the proxy, for its public host only, with Caddy's value", async () => {
     const rules = await (await loadConfig()).headers!();
-    const { HSTS } = (await import(pathToFileURL(resolve("next.config.mjs")).href)) as { HSTS: string };
-    expect(HSTS).toBe("max-age=31536000; includeSubDomains");
-    const hsts = rules.filter((r) => r.headers.some((x) => x.key.toLowerCase() === "strict-transport-security"));
-    expect(hsts).toEqual([{ source: "/:path*", has: [{ type: "header", key: "x-forwarded-proto", value: "https" }], headers: [{ key: "Strict-Transport-Security", value: HSTS }] }]);
+    // A rule keyed on X-Forwarded-Proto would pin any host that reaches the app over HTTPS, an alias included.
+    expect(rules.filter((r) => r.headers.some((x) => x.key.toLowerCase() === "strict-transport-security"))).toEqual([]);
     expect(await readFile("docker/caddy/Caddyfile.https", "utf8")).toContain(`Strict-Transport-Security "${HSTS}"`);
   });
 
@@ -58,5 +57,13 @@ describe("security headers", () => {
     expect(site).toMatch(/Strict-Transport-Security "max-age=\d+/);
     expect(https.slice(https.indexOf("http:// {"))).not.toMatch(/Strict-Transport-Security/);
     expect(lan).not.toMatch(/Strict-Transport-Security/);
+  });
+
+  test("Caddy answers anything but GET and HEAD on Next's static files with 405, before the app (ZAP 2026-12-01)", async () => {
+    for (const file of ["docker/caddy/Caddyfile.https", "docker/caddy/Caddyfile.lan"]) {
+      const caddy = await readFile(file, "utf8");
+      expect(caddy, file).toMatch(/@staticWrite \{\s*path \/_next\/static\/\*\s*not method GET HEAD\s*\}/);
+      expect(caddy, file).toContain("respond @staticWrite 405");
+    }
   });
 });

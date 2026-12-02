@@ -33,7 +33,7 @@ export function AcceptInviteForm({ token, minLength }: Readonly<Props>) {
   if (done) return <PasswordSet />;
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4">
+    <form method="post" onSubmit={onSubmit} className="flex flex-col gap-4">
       <PasswordFields minLength={minLength} />
       <Button type="submit" size="lg" full busy={busy}>
         Set password

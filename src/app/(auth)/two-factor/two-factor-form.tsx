@@ -71,7 +71,7 @@ export function TwoFactorForm({ trustedDeviceDays = 30, codeMinutes = 15 }: Read
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4">
+    <form method="post" onSubmit={onSubmit} className="flex flex-col gap-4">
       <p className="m-0 text-muted">
         Enter the 6-digit code sent to your email. Codes expire after {codeMinutes} minutes.
       </p>
