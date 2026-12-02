@@ -1,5 +1,6 @@
 import { boolean, date, index, integer, jsonb, pgEnum, pgTable, text, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { pk, timestamps, tstz } from "./common";
+import { APP_VERSION } from "../../lib/app-version";
 
 export const userRole = pgEnum("user_role", ["admin", "coordinator", "personnel", "vendor"]);
 export const accessReviewDecision = pgEnum("access_review_decision", ["keep", "change", "deactivate"]);
@@ -53,6 +54,11 @@ export const users = pgTable(
     detailFilters: jsonb("detail_filters"),
     /** The person's remembered Management, Users filters (staff only); never shared. */
     userListFilters: jsonb("user_list_filters"),
+    /**
+     * The newest app version whose What's new the person has seen (owner decision 2026-12-02). A new account starts at
+     * the version it was made on, so it gets no banner for older updates; null shows no banner.
+     */
+    whatsNewSeen: text("whats_new_seen").$defaultFn(() => APP_VERSION),
     ...timestamps,
   },
   (t) => [index("users_rank_idx").on(t.rankId)],

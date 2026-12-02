@@ -13,7 +13,7 @@ Signal 90 decides late cancellation pay itself, from who cancels and when:
 
 - **The vendor cancels**, or you record the vendor's cancellation: paid inside the window.
 - **The detail is locked by a payment hold**: paid when the hold was placed inside the window, or when you choose to pay.
-- **The detail has started or ended**: it can still be canceled, and while the agency has a **Minimum billable time**, everyone on it stays billable at the late cancellation hours. Only an admin can waive that pay, with a reason, for example when the cancellation was made in time but reached Signal 90 late. It is kept in the audit log.
+- **The detail has started or ended**: it can still be canceled, and while the agency has a **Minimum billable time**, everyone on it stays billable at the late cancellation hours. A coordinator or an admin can waive that pay, with a reason, for example when the cancellation was made in time but reached Signal 90 late. It is kept in the audit log.
 - **The agency cancels before the start**: no pay.
 
    ![Canceling a detail](../images/coordinator-admin/11-canceling-and-reactivating-2-desktop.webp)

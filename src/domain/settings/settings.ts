@@ -12,7 +12,7 @@ import { encryptSecret } from "@/lib/crypto/secrets";
 import { agencyChannelsProblem, type AgencyChannels } from "../notifications/catalog";
 import { cleanChangedPhone } from "../phone";
 import { detailReminderHoursSchema } from "../jobs/reminder-choices";
-import { backupTurnProblems, legacyTurnKeys, sortTurns, turnsFromLegacy } from "./backup-turns";
+import { backupTurnProblems, legacyTurnKeys, sortTurns, turnOrderProblems, turnsFromLegacy } from "./backup-turns";
 import { DEFAULT_POSITION_TYPE_NAME, settingsDefaults } from "./defaults";
 
 const int = z.number().int();
@@ -126,6 +126,8 @@ export const agencySettingsSchema = z.object({
   vendorCanSetRate: z.boolean(),
   vendorSeesAssignedNames: z.boolean(),
   personnelCanMessageAll: z.boolean(),
+  /** Whether deputies see the update banner and What's new (owner decision 2026-12-02). Staff always do; vendors never. */
+  deputiesSeeWhatsNew: z.boolean(),
   /** OpenStreetMap or Google for maps and address checks together; the Google keys are stored encrypted. Admins only. */
   mapProvider: z.object({ provider: z.enum(["osm", "google"]), browserKeyEnc: z.string(), serverKeyEnc: z.string() }),
   mapTileUrl: z.string().min(1),
@@ -177,6 +179,19 @@ const MAX_EARLIER_PREFIXES = 20;
  */
 const ADMIN_SETTING_KEYS = ["email", "security", "mapProvider", "mapTileUrl", "mapAttribution", "inactivityLockDays"] as const satisfies readonly SettingKey[];
 
+/** Rules checked only for a value the save changes: the tile address, then the backup turn order. */
+function changedValueProblem(before: AgencySettings, after: AgencySettings): string | null {
+  const tile = after.mapTileUrl === before.mapTileUrl ? null : mapTileUrlProblem(after.mapTileUrl);
+  if (tile) return tile;
+  const order = changedTurnOrderProblems(before, after);
+  return order.length ? order.map((p) => p.message).join(" ") : null;
+}
+
+/** The turn order rule, for a save that changes the backup turn ranges only (see turnOrderProblems). */
+export function changedTurnOrderProblems(before: AgencySettings, after: AgencySettings) {
+  return JSON.stringify(after.backupTurns) === JSON.stringify(before.backupTurns) ? [] : turnOrderProblems(after.backupTurns);
+}
+
 /**
  * Why a tile address cannot be saved: it must be an https address with {z}, {x} and {y} in it. Checked only when the
  * address changes, so a value from the server's MAP_TILE_URL or saved before the rule never blocks another save.
@@ -222,8 +237,13 @@ function storedValue(s: AgencySettings): Record<string, unknown> {
   return { ...s, ...legacyTurnKeys(s.backupTurns) };
 }
 
-async function loadRow(tx: Tx) {
-  const [row] = await tx.select().from(settings).limit(1);
+/**
+ * The settings row. A save locks it, so two saves at once run one after the other and the second merges onto what the
+ * first saved, never onto a stale copy.
+ */
+async function loadRow(tx: Tx, lock = false) {
+  const q = tx.select().from(settings).limit(1);
+  const [row] = lock ? await q.for("update") : await q;
   return row;
 }
 
@@ -236,8 +256,8 @@ async function resolveDefaultPositionTypeId(tx: Tx): Promise<string | null> {
   return pt?.id ?? null;
 }
 
-async function current(tx: Tx): Promise<{ rowId: string | null; value: AgencySettings }> {
-  const row = await loadRow(tx);
+async function current(tx: Tx, opts: { forSave?: boolean } = {}): Promise<{ rowId: string | null; value: AgencySettings }> {
+  const row = await loadRow(tx, opts.forSave);
   const stored = isPlainObject(row?.value) ? row.value : {};
   const merged = deepMerge(settingsDefaults() as unknown as Record<string, unknown>, stored);
   // An install from before the ranges keeps its customized backup window and first-come cutoff.
@@ -301,7 +321,7 @@ export async function rateRangeProblems(tx: Tx, before: AgencySettings, after: A
  * on first use. Changes only the agency logo fields and audits the change as the system.
  */
 export async function setLogoBySystem(tx: Tx, logo: { logoFileId: string; logoWidth: number; logoHeight: number; logoTransparent: boolean }): Promise<void> {
-  const { rowId, value: before } = await current(tx);
+  const { rowId, value: before } = await current(tx, { forSave: true });
   const after = agencySettingsSchema.parse({ ...before, agency: { ...before.agency, ...logo } });
   let id = rowId;
   if (id) await tx.update(settings).set({ value: storedValue(after) }).where(eq(settings.id, id));
@@ -316,7 +336,7 @@ export async function setLogoBySystem(tx: Tx, logo: { logoFileId: string; logoWi
 export async function saveNotificationChannels(actor: Actor, tx: Tx, patch: AgencyChannels): Promise<AgencyChannels> {
   assertCan(actor, "settings.notifications");
   if (!isPlainObject(patch)) throw new ValidationError("Send the notification switches as an object.");
-  const { rowId, value: before } = await current(tx);
+  const { rowId, value: before } = await current(tx, { forSave: true });
   const merged = deepMerge(before.notificationChannels as Record<string, unknown>, patch as Record<string, unknown>);
   const parsed = agencySettingsSchema.safeParse({ ...before, notificationChannels: merged });
   if (!parsed.success) throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
@@ -396,7 +416,7 @@ function storedMapProvider(patch: NonNullable<SettingsPatch["mapProvider"]>): Re
 export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): Promise<{ settings: AgencySettings; releaseDatesMoved: number | null }> {
   assertSettingKeys(actor, patch);
 
-  const { rowId, value: before } = await current(tx);
+  const { rowId, value: before } = await current(tx, { forSave: true });
 
   const toMerge: Record<string, unknown> = { ...patch };
   if (patch.agency?.phone !== undefined) toMerge.agency = { ...patch.agency, phone: cleanChangedPhone(patch.agency.phone, before.agency.phone) ?? "" };
@@ -421,8 +441,8 @@ export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): 
   const after = parsed.data;
   const rateProblems = await rateRangeProblems(tx, before, after);
   if (rateProblems.length) throw new ValidationError(rateProblems.map((p) => p.message).join(" "));
-  const tileProblem = after.mapTileUrl === before.mapTileUrl ? null : mapTileUrlProblem(after.mapTileUrl);
-  if (tileProblem) throw new ValidationError(tileProblem);
+  const changeProblem = changedValueProblem(before, after);
+  if (changeProblem) throw new ValidationError(changeProblem);
 
   let id = rowId;
   if (id) {

@@ -85,6 +85,20 @@ The capture starts the e2e server as a staging site on the demo agency, reusing 
 `docs/manuals/images`. `--only` retakes the chapters given (matched by the start of `manual/chapter`) and leaves the
 other images as they are.
 
+## Releasing
+
+Every release has a version number, a tag and What's new notes, which deputies, coordinators and admins read under
+Help after updating.
+
+1. Each pull request that changes something people will notice adds bullets to `src/content/whats-new/next.md`:
+   short, plain English, one sentence each, no developer wording and no names of agencies, people or other products.
+2. Before a release, the maintainer reviews and edits the whole draft. Nothing is released without that approval.
+3. The approved bullets become `src/content/whats-new/<version>.md`, with the header `# <version>, <YYYY-MM-DD>`, and
+   `next.md` is emptied. The version in `package.json`, `package-lock.json` and `src/lib/app-version.ts` changes to match. A unit test refuses a
+   version without notes, or notes that break the format.
+4. After the merge, tag the commit `v<version>`. The release workflow publishes the tarball, its checksum and the
+   notes as the release text.
+
 ## Known pitfalls
 
 - **Deleted files left in an install.** Copying a release over an existing folder leaves files the release removed,

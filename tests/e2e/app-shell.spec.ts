@@ -82,6 +82,26 @@ for (const theme of THEMES) {
   });
 }
 
+/**
+ * Owner bug report 2026-12-02: on an Android phone the installed app sometimes opened with the tab bar just below the
+ * screen, because the shell kept a height from a passing window size. The shell is pinned to the window instead, so
+ * the tab bar ends at the window's bottom edge whatever size the window was before. A desktop browser cannot recreate
+ * the Android window animation; this pins that the shell follows every window size.
+ */
+test("the tab bar stays on the bottom edge when the window changes size", async ({ page, context }) => {
+  await page.setViewportSize(PHONE);
+  await signInAs(context, "deputy");
+  await page.goto("/home");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  for (const height of [980, 760, PHONE.height]) {
+    await page.setViewportSize({ width: PHONE.width, height });
+    await expect
+      .poll(() => page.evaluate(() => Math.round(document.querySelector('[data-shell="tab-bar"]')!.getBoundingClientRect().bottom - window.innerHeight)))
+      .toBe(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  }
+});
+
 /** Anchors in main that are not underlined, other than button-styled links, nav items and card links that underline their title. */
 async function bareLinks(page: Page): Promise<string[]> {
   return page.evaluate(() =>

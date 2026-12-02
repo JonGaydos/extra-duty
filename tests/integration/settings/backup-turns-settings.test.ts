@@ -75,4 +75,34 @@ describe("backup turn and given-away settings", () => {
     await expect(save).rejects.toThrow("so a turn of 25 hours can't fit. Use 24 hours or less.");
     expect((await run((tx) => getSettings(tx))).backupTurns).toEqual(before);
   });
+
+  test("a closer range with a longer turn is refused (owner decision 2026-12-02)", async () => {
+    const before = (await run((tx) => getSettings(tx))).backupTurns;
+    const save = run((tx) =>
+      updateSettings(coordinator, tx, {
+        backupTurns: [
+          { fromHours: 24, minutes: 120 },
+          { fromHours: 3, minutes: 720 },
+          { fromHours: 0, minutes: null },
+        ],
+      }),
+    );
+    await expect(save).rejects.toBeInstanceOf(ValidationError);
+    await expect(save).rejects.toThrow("A range closer to the start can't give more time than the range before it (2 hours). Use 2 hours or less.");
+    expect((await run((tx) => getSettings(tx))).backupTurns).toEqual(before);
+  });
+
+  test("a list saved before that rule still loads, and other settings still save", async () => {
+    const saved = [
+      { fromHours: 24, minutes: 120 },
+      { fromHours: 3, minutes: 720 },
+      { fromHours: 0, minutes: null },
+    ];
+    await get().db.delete(settings);
+    await get().db.insert(settings).values({ value: { backupTurns: saved } });
+    expect((await run((tx) => getSettings(tx))).backupTurns).toEqual(saved);
+    const after = await run((tx) => updateSettings(coordinator, tx, { rollingCapWindowHours: 24 }));
+    expect(after.backupTurns).toEqual(saved);
+    await run((tx) => updateSettings(coordinator, tx, { backupTurns: DEFAULT_BACKUP_TURNS }));
+  });
 });

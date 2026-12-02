@@ -30,13 +30,18 @@ import { DesktopSiteNote } from "@/ui/shell/DesktopSiteNote";
 import { LAYOUT_COOKIE, parseLayout } from "@/ui/layout-mode";
 import { ownPushEndpoints } from "@/domain/notifications/prefs";
 import { subscribePushAction, unsubscribePushAction } from "./_personnel/actions";
+import { showsUpdateBar, whatsNewSeen } from "@/domain/whats-new/seen";
+import { UpdateBar } from "@/ui/shell/UpdateBar";
+import { dismissUpdateAction } from "./help/whats-new/actions";
 
 /**
  * The signed-in shell: top nav from 768 px, a bottom tab bar below it, both
  * built from the person's role. The profile's theme wins over this device's
- * cookie. Under 768 px it is an app shell: fixed to the viewport height, with
- * the header and tab bar as static rows and only main scrolling, so the
- * document never scrolls and mobile browser toolbars stay put.
+ * cookie. Under 768 px it is an app shell pinned to the window's edges (not a
+ * 100dvh height, which Android Chrome could keep from a passing window size
+ * and push the tab bar off the screen), with the header and tab bar as static
+ * rows and only main scrolling, so the document never scrolls and mobile
+ * browser toolbars stay put.
  */
 export default async function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const shell = await loadShell();
@@ -54,23 +59,26 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   const nav = navFor(actor.role, { outbox: (mode === "training" || appEnvFromProcess() === "staging") && canOpenOutbox(actor, mode), manager: isVendorManager(actor) });
   const staff = actor.role === "coordinator" || actor.role === "admin";
-  const { unreadAlerts, settings, logo, acks, pushEndpoints } = await withTx(async (tx) => ({
+  const { unreadAlerts, settings, logo, acks, pushEndpoints, seen } = await withTx(async (tx) => ({
     unreadAlerts: await unreadAlertCount(actor, tx),
     // Messages waiting for this person's acknowledgement: a thin bar on every page until each is acknowledged.
     acks: await pendingAcknowledgements(actor, tx),
     settings: await getSettings(tx),
     pushEndpoints: pushKey ? await ownPushEndpoints(actor, tx) : [],
+    // The newest update this person has seen, for the one-time update bar.
+    seen: await whatsNewSeen(actor, tx),
     // Last: a logo that cannot be read leaves the header as text, and a failed logo write must not abort a query after it.
     logo: await agencyLogoInfo(tx).catch(() => null),
   }));
   const ack = ackBannerText(acks);
+  const updated = showsUpdateBar(actor.role, settings, seen, mode);
   // The browser key only (a public key, restricted by website); a refused server key shows staff a warning too.
   const mapConfig = mapConfigFor(settings, { staff, extraWarning: googleKeyProblem()?.message });
 
   return (
     <MapsPreferenceProvider initial={profile.mapsApp}>
       <MapConfigProvider value={mapConfig}>
-        <div data-shell="app" className="relative flex flex-col max-md:h-dvh max-md:overflow-hidden">
+        <div data-shell="app" className="relative flex flex-col max-md:fixed max-md:inset-0 max-md:overflow-hidden">
           {profile.themePreference !== cookieTheme ? <ThemeSync theme={profile.themePreference} nonce={nonce} /> : null}
           <a
             href="#main"
@@ -96,6 +104,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
           <DesktopSiteNote layout={layout} />
           {staff ? <PhoneHeader home={nav.home} unreadAlerts={unreadAlerts} logo={logo} /> : null}
           {ack ? <AckBar text={ack.title} href={ack.href} /> : null}
+          {updated ? <UpdateBar dismiss={dismissUpdateAction} /> : null}
           <main
             id="main"
             className="relative mx-auto w-full max-w-310 px-5 pt-5 pb-7 max-md:min-h-0 max-md:flex-1 max-md:overflow-y-auto max-md:overscroll-contain md:px-6 md:pt-6.5 md:pb-12"

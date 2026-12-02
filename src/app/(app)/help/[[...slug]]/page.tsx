@@ -6,6 +6,10 @@ import { Card } from "@/ui/components/Card";
 import { ManualBlocks } from "@/ui/help/ManualBlocks";
 import { Icon } from "@/ui/icons";
 import { loadShell } from "@/ui/shell/load-shell";
+import { withTx } from "@/ui/shell/request";
+import { getSettings } from "@/domain/settings/settings";
+import { APP_VERSION } from "@/domain/whats-new/notes";
+import { canSeeWhatsNew } from "@/domain/whats-new/seen";
 
 type Params = { slug?: string[] };
 
@@ -62,6 +66,7 @@ export default async function HelpPage({ params }: Readonly<{ params: Promise<Pa
   if (!manual) {
     const mine = MANUALS.filter((m) => manualsFor(role).includes(m.id));
     const counts = await Promise.all(mine.map(async (m) => (await loadChapters(m.id)).length));
+    const whatsNew = canSeeWhatsNew(role, await withTx(getSettings), shell.mode);
     return (
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
@@ -82,7 +87,22 @@ export default async function HelpPage({ params }: Readonly<{ params: Promise<Pa
               </Card>
             </li>
           ))}
+          {whatsNew ? (
+            <li className="flex">
+              <Card as="div" className="flex-1">
+                <h2 className="m-0 text-title font-semibold md:text-base">
+                  <Link href="/help/whats-new" prefetch={false}>
+                    What&apos;s new
+                  </Link>
+                </h2>
+                <p className="m-0 text-sm text-muted">What changed in each update, newest first.</p>
+              </Card>
+            </li>
+          ) : null}
         </ul>
+        <p className="m-0 text-xs text-muted" data-numeric>
+          Signal 90 version {APP_VERSION}
+        </p>
       </div>
     );
   }

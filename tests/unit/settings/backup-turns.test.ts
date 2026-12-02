@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { backupTurnProblems, DEFAULT_BACKUP_TURNS, firstComeHours, legacyTurnKeys, sortTurns, turnAt, turnLabel, turnsFromLegacy, type BackupTurn } from "@/domain/settings/backup-turns";
+import { backupTurnProblems, DEFAULT_BACKUP_TURNS, firstComeHours, legacyTurnKeys, sortTurns, turnAt, turnLabel, turnOrderProblems, turnsFromLegacy, type BackupTurn } from "@/domain/settings/backup-turns";
 
 const t = (fromHours: number, minutes: number | null): BackupTurn => ({ fromHours, minutes });
 
@@ -99,5 +99,17 @@ describe("the old backup settings", () => {
     expect(legacyTurnKeys([t(6, 45), t(0, null)])).toEqual({ backupWindowMinutes: 45, backupFirstComeHours: 6 });
     expect(legacyTurnKeys([t(24, 2000), t(0, 30)])).toEqual({ backupWindowMinutes: 30, backupFirstComeHours: 0 });
     expect(legacyTurnKeys([t(0, null)])).toEqual({ backupWindowMinutes: 30, backupFirstComeHours: 8760 });
+  });
+
+  test("a closer range cannot give more time than the range before it (owner decision 2026-12-02)", () => {
+    expect(turnOrderProblems(DEFAULT_BACKUP_TURNS)).toEqual([]);
+    expect(turnOrderProblems([t(24, 120), t(3, 480), t(0, null)])).toEqual([
+      { row: 1, field: "minutes", message: "A range closer to the start can't give more time than the range before it (2 hours). Use 2 hours or less." },
+    ]);
+    // Rows are judged farthest first, whatever order they were typed in; equal turns are allowed.
+    expect(turnOrderProblems([t(0, 60), t(72, 60), t(24, 90)])).toEqual([
+      { row: 1, field: "minutes", message: "A range closer to the start can't give more time than the range before it (1 hour). Use 1 hour or less." },
+    ]);
+    expect(turnOrderProblems([t(24, 60), t(12, 60), t(0, null)])).toEqual([]);
   });
 });

@@ -63,7 +63,6 @@ export async function ManageDetail({ actor, id, now, coordinator }: Readonly<{ a
     releaseStatus: releaseStatusText(job, now),
     initial,
     coordinator,
-    isAdmin: actor.role === "admin",
   };
 
   return (

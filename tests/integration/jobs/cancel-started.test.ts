@@ -13,7 +13,7 @@ import { assignments, auditLog, invoices, jobs, users, vendors } from "@/db/sche
 import type { Actor } from "@/domain/actor";
 import { signUp } from "@/domain/assignments/signup";
 import { billAssignment } from "@/domain/billing/bill";
-import { ForbiddenError, ValidationError } from "@/domain/errors";
+import { ValidationError } from "@/domain/errors";
 import { cancelJob, updateJob } from "@/domain/jobs/jobs";
 import { updateSettings } from "@/domain/settings/settings";
 import { vendorCancelJob, waiveLateCancelPay } from "@/domain/vendor-portal/requests";
@@ -91,17 +91,22 @@ describe("canceling a detail that has started, and who decides late cancellation
     expect((await started.rows()).map((r) => r.status)).toEqual(["late_canceled", "late_canceled"]);
   });
 
-  test("only an admin can waive the pay of a detail canceled after it started, with a reason, audited", async () => {
+  test("a coordinator or an admin can waive the pay of a detail canceled after it started, with a reason, audited", async () => {
+    // Owner decision 2026-12-02: coordinators waive it too (it was admins only).
     const { db } = get();
     const { job, rows } = await staffed();
     await f.run((tx) => cancelJob(f.coord, tx, job.id, "Event ended early", { now: new Date(job.startAt.getTime() + HOUR) }));
-    await expect(f.run((tx) => waiveLateCancelPay(f.coord, tx, job.id, "Canceled in time by phone"))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(f.run((tx) => waiveLateCancelPay(f.coord, tx, job.id, " "))).rejects.toBeInstanceOf(ValidationError);
     expect((await rows()).map((r) => r.status)).toEqual(["late_canceled", "late_canceled"]);
-    const waived = await f.run((tx) => waiveLateCancelPay(admin, tx, job.id, "Canceled in time by phone, entered late"));
+    const waived = await f.run((tx) => waiveLateCancelPay(f.coord, tx, job.id, "Canceled in time by phone, entered late"));
     expect(waived).toHaveLength(2);
     expect((await rows()).map((r) => r.status)).toEqual(["canceled", "canceled"]);
     const [audit] = await db.select().from(auditLog).where(and(eq(auditLog.entityId, job.id), eq(auditLog.action, "job.late_cancel_waive")));
-    expect(audit).toMatchObject({ actorUserId: admin.userId, reason: "Canceled in time by phone, entered late" });
+    expect(audit).toMatchObject({ actorUserId: f.coord.userId, reason: "Canceled in time by phone, entered late" });
+
+    const byAdmin = await staffed();
+    await f.run((tx) => cancelJob(f.coord, tx, byAdmin.job.id, "Event ended early", { now: new Date(byAdmin.job.startAt.getTime() + HOUR) }));
+    expect(await f.run((tx) => waiveLateCancelPay(admin, tx, byAdmin.job.id, "Canceled in time by phone"))).toHaveLength(2);
 
     // Before the start a coordinator still waives as before.
     const early = await staffed();
