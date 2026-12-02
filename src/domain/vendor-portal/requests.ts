@@ -606,21 +606,18 @@ export async function vendorCancelJob(
   return cancelJobUnchecked(actor, tx, jobId, why, { byVendor: true, now, applyLateCancelPay: opts.applyLateCancelPay, cancelInvoices: opts.cancelInvoices });
 }
 
-/** Whether the detail was canceled once it had started: its pay is waived by an admin only (owner decision 2026-11-29). */
-const canceledAfterStart = (job: Job) => !!job.canceledAt && job.canceledAt.getTime() >= job.startAt.getTime();
-
 /**
- * Coordinators and admins. Unbilled late cancellations become plain cancellations; the people are told. On a detail
- * canceled after it started, only an admin can, for a cancellation made in time that reached the system late.
+ * Coordinators and admins, also on a detail canceled after it started (owner decision 2026-12-02; it was admins only),
+ * for example a cancellation made in time that reached the system late. Unbilled late cancellations become plain
+ * cancellations; the people are told.
  */
 export async function waiveLateCancelPay(actor: Actor, tx: Tx, jobId: string, reason: string): Promise<Array<typeof assignments.$inferSelect>> {
   assertCan(actor, "lateCancel.waive");
   const why = reason?.trim();
   if (!why) throw new ValidationError("A reason is required to waive late cancellation pay.");
-  // The job row lock: the cancel time that decides who may waive cannot change under a reactivation and a new cancel.
+  // The job row lock: the detail cannot be reactivated and canceled again under the waive.
   const job = await lockJob(tx, jobId);
   if (job.state !== "canceled") throw new ValidationError("Only a canceled detail has late cancellation pay.");
-  if (canceledAfterStart(job) && actor.role !== "admin") throw new ForbiddenError("Only an admin can waive the pay for a detail canceled after it started.");
   const waived = await tx
     .update(assignments)
     .set({ status: "canceled", removalReason: "Late cancellation pay waived" })
