@@ -116,6 +116,7 @@ describe("the About a detail link on a message", () => {
     const rows = (await get().db.execute(sql`select data from pgboss.job where name = ${NOTIFY_PUSH_QUEUE}`)).rows as Array<{ data: NotifyJob }>;
     const pushes = rows.map((r) => decodeNotifyJob(r.data)).filter((c) => c.userId === reader.userId);
     expect(pushes).toHaveLength(1);
-    expect(`${pushes[0].title} ${pushes[0].body}`).not.toMatch(/Secret/);
+    // Not the subject, and not the detail's date either: the reader is not on it.
+    expect(pushes[0]).toMatchObject({ title: "New message", body: "You have a new message. Open Signal 90 to read it." });
   });
 });

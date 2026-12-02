@@ -127,19 +127,31 @@ describe("agency notification settings", () => {
     await save(coord, { "message.received": { staff: { email: true }, personnel: { email: true } } });
   });
 
-  test("an email or push that cannot be queued is logged and never undoes the action; the inbox keeps the alert", async () => {
-    const deputy = await person("personnel");
-    await get().db.execute(sql`create or replace function test_refuse_job() returns trigger language plpgsql as $$ begin raise exception 'queue down'; end $$`);
+  test("one email that cannot be queued drops only itself: the same person's push and everyone else's alerts still go", async () => {
+    const first = await person("personnel");
+    const second = await person("personnel");
+    await clearQueue();
+    // The first job insert fails; the sequence is not rolled back with the savepoint, so only that one does.
+    await get().db.execute(sql`create sequence if not exists test_fail_once`);
+    await get().db.execute(sql`select setval('test_fail_once', 1, false)`);
+    await get().db.execute(sql`create or replace function test_refuse_job() returns trigger language plpgsql as $$ begin if nextval('test_fail_once') = 1 then raise exception 'queue down'; end if; return new; end $$`);
     await get().db.execute(sql`create trigger test_refuse_job before insert on pgboss.job for each row execute function test_refuse_job()`);
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      await run(ev("job.changed", [deputy.row.id]));
-      expect(await inbox(deputy.row.id)).toBe(1);
-      expect(quiet).toHaveBeenCalled();
+      const result = await run(ev("job.changed", [first.row.id, second.row.id]));
+      expect(result.failed).toBe(1);
+      expect(await inbox(first.row.id)).toBe(1);
+      expect(await inbox(second.row.id)).toBe(1);
+      const q = await queued();
+      // Four jobs were wanted (email and push for each); exactly one was dropped.
+      const total = [...q.values()].reduce((n, c) => n + c.email + c.push, 0);
+      expect(total).toBe(3);
+      expect(quiet).toHaveBeenCalledTimes(1);
     } finally {
       quiet.mockRestore();
       await get().db.execute(sql`drop trigger if exists test_refuse_job on pgboss.job`);
       await get().db.execute(sql`drop function if exists test_refuse_job()`);
+      await get().db.execute(sql`drop sequence if exists test_fail_once`);
     }
   });
 

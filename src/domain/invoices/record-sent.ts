@@ -42,9 +42,11 @@ export async function recordW9Reads(reads: W9ReadAudit[]): Promise<void> {
  * Sends a failure alert inside its own savepoint, so an alert that cannot be saved or queued never undoes the failure
  * the caller is recording in the same transaction. Logs and carries on when it fails.
  */
-export async function alertBestEffort(tx: Tx, label: string, send: (sp: Tx) => Promise<void>): Promise<void> {
+export async function alertBestEffort(tx: Tx, label: string, send: (sp: Tx) => Promise<unknown>): Promise<void> {
   try {
-    await tx.transaction(send);
+    await tx.transaction(async (sp) => {
+      await send(sp);
+    });
   } catch (err) {
     console.error(`${label}: the failure was recorded but its alert could not be sent:`, errorForLog(err));
   }

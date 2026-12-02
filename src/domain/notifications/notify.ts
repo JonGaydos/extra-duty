@@ -52,14 +52,14 @@ export async function agencyAllows(tx: Tx, key: CatalogKey, group: RecipientGrou
  * end. Vendors get no push. Users without a subscription get no push job. An in-app-only type (catalog) stops at the
  * inbox row.
  */
-export async function emit(tx: Tx, event: NotificationEvent, now: Date = new Date()): Promise<void> {
+export async function emit(tx: Tx, event: NotificationEvent, now: Date = new Date()): Promise<EmitResult> {
   const ids = [...new Set(event.recipients)];
-  if (ids.length === 0) return;
+  if (ids.length === 0) return NONE_FAILED;
   const people = await tx.select({ id: users.id, name: users.name, email: users.email, role: users.role, active: users.active }).from(users).where(inArray(users.id, ids));
   const secret = await confidentialAbout(tx, event);
   const allowed = secret && !event.chosenRecipients ? await mayHear(tx, secret.jobIds) : null;
   const active = people.filter((p) => p.active && (!allowed || p.role === "coordinator" || p.role === "admin" || allowed.has(p.id)));
-  if (active.length === 0) return;
+  if (active.length === 0) return NONE_FAILED;
   const activeIds = active.map((p) => p.id);
 
   const rows = await tx
@@ -78,7 +78,7 @@ export async function emit(tx: Tx, event: NotificationEvent, now: Date = new Dat
 
   const entry = CATALOG[event.type];
   // Inbox only (a suspension notice): no email or push, whatever the agency or the person chose.
-  if (entry.inAppOnly) return;
+  if (entry.inAppOnly) return NONE_FAILED;
   const settings = await getSettings(tx);
   const stored = settings.notificationChannels as AgencyChannels;
   const alwaysArrives = event.mandatory === true && event.type === "message.received";
@@ -111,23 +111,34 @@ export async function emit(tx: Tx, event: NotificationEvent, now: Date = new Dat
     if (!id) throw new Error("The notification could not be queued.");
   };
 
-  // Sequential: the jobs are queued in this transaction, in recipient order. Each person's email and push sit in a
-  // savepoint: one that cannot be rendered or queued is logged and dropped, never undoing the action that sent it or
-  // anyone else's alert. The inbox row stays either way.
+  // Sequential: the jobs are queued in this transaction, in recipient order. Each email and each push sits in its own
+  // savepoint: one that cannot be rendered or queued is logged and dropped, never undoing the action that sent it, the
+  // person's other channel or anyone else's alert. The inbox row stays either way. The count of dropped jobs is
+  // returned, so a caller whose whole purpose is the alert (a reminder) can roll back and try again later.
+  let failed = 0;
+  const attempt = async (p: { id: string }, channel: Channel, send: (sp: Tx) => Promise<void>) => {
+    try {
+      await tx.transaction(send);
+    } catch (err) {
+      failed++;
+      console.error(`A ${event.type} ${channel} for user ${p.id} could not be queued; it stays in their inbox:`, errorForLog(err));
+    }
+  };
   for (const p of active) {
     const pref = prefs.get(p.id);
-    try {
-      await tx.transaction(async (sp) => {
-        if (p.email && agencyOn(p, "email") && (event.mandatory || (pref?.email ?? DEFAULT_CHANNELS[event.type].email))) await queue(sp, NOTIFY_EMAIL_QUEUE, p, {}, { rendered: await rendered(sp, p) });
-        if (!pushWanted(event, p, pref, subscribed.has(p.id), agencyOn)) return;
-        const until = event.mandatory ? null : quietHoursEnd(quiet.get(p.id), now);
-        await queue(sp, NOTIFY_PUSH_QUEUE, p, until ? { startAfter: until } : {});
-      });
-    } catch (err) {
-      console.error(`A ${event.type} alert for user ${p.id} could not be queued; it stays in their inbox:`, errorForLog(err));
+    if (p.email && agencyOn(p, "email") && (event.mandatory || (pref?.email ?? DEFAULT_CHANNELS[event.type].email))) {
+      await attempt(p, "email", async (sp) => queue(sp, NOTIFY_EMAIL_QUEUE, p, {}, { rendered: await rendered(sp, p) }));
     }
+    if (!pushWanted(event, p, pref, subscribed.has(p.id), agencyOn)) continue;
+    const until = event.mandatory ? null : quietHoursEnd(quiet.get(p.id), now);
+    await attempt(p, "push", (sp) => queue(sp, NOTIFY_PUSH_QUEUE, p, until ? { startAfter: until } : {}));
   }
+  return { failed };
 }
+
+/** What an emit could not do: how many email and push jobs were dropped (each stays in its person's inbox). */
+export type EmitResult = { failed: number };
+const NONE_FAILED: EmitResult = { failed: 0 };
 
 /** Whether a push goes to this person: never to vendors or people with no subscription, then the agency, then their choice. */
 function pushWanted<P extends { role: string }>(
@@ -210,6 +221,8 @@ function pushWords(event: NotificationEvent, secret: { startAt: Date } | null): 
 
 /** What an email or push about a confidential detail says: its date (and for a reminder its time) and nothing else. */
 function confidentialWords(event: NotificationEvent, startAt: Date): { title: string; body: string } {
+  // A message may go to people not on the detail: it says nothing about the detail, not even its date.
+  if (event.type === "message.received" || event.type === "message.ack_reminder") return { title: "New message", body: "You have a new message. Open Signal 90 to read it." };
   const day = confidentialDate(startAt);
   if (event.type === "job.reminder") {
     const time = confidentialTime(startAt);
