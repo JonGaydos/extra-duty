@@ -39,10 +39,12 @@ async function moveDeadline(actor: Actor, tx: Tx, job: Job, offer: SpotOffer, en
  * Changes one open turn: a new deadline (this turn only), or ends it now, which hands the spot on as an expired turn
  * does. A deadline must be ahead, and not after first come begins or the detail starts.
  */
-export async function changeTurnDeadline(actor: Actor, tx: Tx, offerId: string, input: { endsAt: Date } | { endNow: true }, now: Date = new Date()): Promise<void> {
+export async function changeTurnDeadline(actor: Actor, tx: Tx, offerId: string, input: { endsAt: Date } | { endNow: true }, at?: Date): Promise<void> {
   const [ref] = await tx.select({ jobId: jobPositions.jobId }).from(spotOffers).innerJoin(jobPositions, eq(jobPositions.id, spotOffers.jobPositionId)).where(eq(spotOffers.id, offerId));
   if (!ref) throw new NotFoundError("Backup turn not found.");
   const job = await lockJob(tx, ref.jobId);
+  // The clock is read once the lock is held: a turn that ended while this waited for it stays ended.
+  const now = at ?? new Date();
   assertChangesTurns(actor, job);
   const [offer] = await tx.select().from(spotOffers).where(eq(spotOffers.id, offerId));
   if (offer.status !== "open" || offer.endsAt.getTime() <= now.getTime()) throw new ValidationError("This turn has already ended.");
@@ -65,8 +67,10 @@ export async function changeTurnDeadline(actor: Actor, tx: Tx, offerId: string, 
  * Sets one turn length for every backup turn on the detail (null goes back to the agency ranges). A length also moves
  * each open turn on the detail to end that long from now, cut at first come and the start.
  */
-export async function setDetailTurnLength(actor: Actor, tx: Tx, jobId: string, minutes: number | null, now: Date = new Date()): Promise<void> {
+export async function setDetailTurnLength(actor: Actor, tx: Tx, jobId: string, minutes: number | null, at?: Date): Promise<void> {
   const job = await lockJob(tx, jobId);
+  // The clock is read once the lock is held: a turn that ended while this waited for it is not moved.
+  const now = at ?? new Date();
   assertChangesTurns(actor, job);
   const settings = await getSettings(tx);
   const until = Math.min(firstComeAt(job, settings).getTime(), job.startAt.getTime());

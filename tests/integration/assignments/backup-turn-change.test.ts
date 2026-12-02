@@ -133,6 +133,28 @@ describe("a coordinator changes a backup turn", () => {
     expect((await inbox(s.backups[0].userId, "spot.offered")).filter((n) => n.title.startsWith("New deadline"))).toHaveLength(0);
   });
 
+  test("a turn that ends while the change waits for the detail's lock is not given more time", async () => {
+    const s = await openTurn();
+    // The turn ends a second from now, while another transaction holds the detail.
+    const soon = new Date(Date.now() + 1000);
+    await get().db.update(spotOffers).set({ endsAt: soon }).where(eq(spotOffers.id, s.offer.id));
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const holder = get().db.transaction(async (tx) => {
+      await tx.select().from(jobs).where(eq(jobs.id, s.job.id)).for("update");
+      await held;
+    });
+    // Let the holder take the lock first, then start the change (no clock passed: it reads its own).
+    await new Promise((r) => setTimeout(r, 200));
+    const change = f.run((tx) => setDetailTurnLength(f.coord, tx, s.job.id, 60));
+    await new Promise((r) => setTimeout(r, 1500));
+    release();
+    await holder;
+    await change;
+    const [o] = await offers(s.positionId);
+    expect(o.endsAt.getTime()).toBe(soon.getTime());
+  });
+
   test("refuses a detail turn length that cannot fit or is out of bounds", async () => {
     const s = await openTurn();
     const set = (m: number) => f.run((tx) => setDetailTurnLength(f.coord, tx, s.job.id, m, s.now));
