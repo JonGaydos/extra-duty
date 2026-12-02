@@ -179,6 +179,14 @@ const MAX_EARLIER_PREFIXES = 20;
  */
 const ADMIN_SETTING_KEYS = ["email", "security", "mapProvider", "mapTileUrl", "mapAttribution", "inactivityLockDays"] as const satisfies readonly SettingKey[];
 
+/** Rules checked only for a value the save changes: the tile address, then the backup turn order. */
+function changedValueProblem(before: AgencySettings, after: AgencySettings): string | null {
+  const tile = after.mapTileUrl === before.mapTileUrl ? null : mapTileUrlProblem(after.mapTileUrl);
+  if (tile) return tile;
+  const order = changedTurnOrderProblems(before, after);
+  return order.length ? order.map((p) => p.message).join(" ") : null;
+}
+
 /** The turn order rule, for a save that changes the backup turn ranges only (see turnOrderProblems). */
 export function changedTurnOrderProblems(before: AgencySettings, after: AgencySettings) {
   return JSON.stringify(after.backupTurns) === JSON.stringify(before.backupTurns) ? [] : turnOrderProblems(after.backupTurns);
@@ -428,10 +436,8 @@ export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): 
   const after = parsed.data;
   const rateProblems = await rateRangeProblems(tx, before, after);
   if (rateProblems.length) throw new ValidationError(rateProblems.map((p) => p.message).join(" "));
-  const tileProblem = after.mapTileUrl === before.mapTileUrl ? null : mapTileUrlProblem(after.mapTileUrl);
-  if (tileProblem) throw new ValidationError(tileProblem);
-  const orderProblems = changedTurnOrderProblems(before, after);
-  if (orderProblems.length) throw new ValidationError(orderProblems.map((p) => p.message).join(" "));
+  const changeProblem = changedValueProblem(before, after);
+  if (changeProblem) throw new ValidationError(changeProblem);
 
   let id = rowId;
   if (id) {

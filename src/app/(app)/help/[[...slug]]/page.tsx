@@ -91,7 +91,9 @@ export default async function HelpPage({ params }: Readonly<{ params: Promise<Pa
             <li className="flex">
               <Card as="div" className="flex-1">
                 <h2 className="m-0 text-title font-semibold md:text-base">
-                  <Link href="/help/whats-new">What&apos;s new</Link>
+                  <Link href="/help/whats-new" prefetch={false}>
+                    What&apos;s new
+                  </Link>
                 </h2>
                 <p className="m-0 text-sm text-muted">What changed in each update, newest first.</p>
               </Card>

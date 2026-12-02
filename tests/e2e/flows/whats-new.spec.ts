@@ -27,6 +27,10 @@ test("a deputy who missed two updates sees the banner, then What's new marks the
   }
   await expect(page.getByRole("region", { name: "Version 0.5.0" })).not.toContainText("New since your last visit");
   expect(await seen(agency.deputy.id)).toBe(APP_VERSION);
+  // Back Home by the tab bar (a client navigation that keeps the layout): the bar stays closed.
+  await page.locator('[data-shell="tab-bar"]').getByRole("link", { name: "Home" }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await expect(bar(page)).toHaveCount(0);
   await page.goto("/home");
   await expect(page.getByRole("main")).toBeVisible();
   await expect(bar(page)).toHaveCount(0);

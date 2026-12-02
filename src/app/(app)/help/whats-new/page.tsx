@@ -13,8 +13,8 @@ export const metadata: Metadata = { title: "What's new" };
 
 /**
  * What's new (owner decisions 2026-12-02): every update, newest first, each with its version and date. Updates newer
- * than the one the person last saw are marked; opening the page records this version as seen (live only). Vendors
- * never see it, and deputies only while the agency switch is on.
+ * than the one the person last saw are marked; opening the page records this version as seen (live only), so links to
+ * it never prefetch. Vendors never see it, and deputies only while the agency switch is on.
  */
 export default async function WhatsNewPage() {
   const shell = await loadShell();
