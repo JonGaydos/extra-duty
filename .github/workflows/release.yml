@@ -2,7 +2,8 @@ name: Release
 
 # On a version tag (v1.2.0): builds the release tarball from the tagged commit and publishes it on the GitHub release
 # with its SHA-256 checksum, as signal-90-<tag>.tar.gz and signal-90-<tag>.tar.gz.sha256. scripts/update.sh checks a
-# tarball against the .sha256 beside it before unpacking, and refuses it when the checksum is missing or differs.
+# tarball against the .sha256 beside it before unpacking, and refuses it when the checksum is missing or differs. The
+# release text is the version's What's new notes (src/content/whats-new/<version>.md); a tag without them fails.
 on:
   push:
     tags: ["v*"]
@@ -17,6 +18,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+      - name: Find the release notes
+        run: |
+          notes="src/content/whats-new/${GITHUB_REF_NAME#v}.md"
+          if [ ! -f "$notes" ]; then
+            echo "::error::$notes is missing. Every release needs its What's new notes."
+            exit 1
+          fi
+          echo "NOTES=$notes" >> "$GITHUB_ENV"
       - name: Build the tarball and its checksum
         run: |
           name="signal-90-${GITHUB_REF_NAME}"
@@ -31,5 +40,5 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "$name.tar.gz" "$name.tar.gz.sha256" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "$name.tar.gz" "$name.tar.gz.sha256" --title "$GITHUB_REF_NAME" --generate-notes
+            gh release create "$GITHUB_REF_NAME" "$name.tar.gz" "$name.tar.gz.sha256" --title "$GITHUB_REF_NAME" --notes-file "$NOTES"
           fi

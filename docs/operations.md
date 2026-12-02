@@ -231,7 +231,7 @@ then maps use OpenStreetMap.
 
 ## Updates
 
-1. Read the release notes.
+1. Read the release notes: the GitHub release for the version, or What's new under Help after updating.
 2. Back up.
 3. Build or pull the new image and deploy it to staging; check it.
 4. Deploy the same image to production. The release step runs once, then web and the worker start on the new
