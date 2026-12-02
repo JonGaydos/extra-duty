@@ -1,5 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { pageCsp } from "@/lib/csp";
+import { HSTS, pageCsp } from "@/lib/csp";
+
+/**
+ * Whether the app's public address (APP_URL, else BETTER_AUTH_URL) is https. Then every page carries HSTS, whatever
+ * runs in front of the app (Cloudflare, a cloud load balancer, Caddy with or without a domain), so no host needs a
+ * setting of its own (owner decision 2026-12-02). A LAN install on plain HTTP sends none.
+ */
+function publicSiteIsHttps(): boolean {
+  return (process.env.APP_URL ?? process.env.BETTER_AUTH_URL ?? "").startsWith("https://");
+}
 
 /**
  * A fresh nonce and the page Content-Security-Policy (src/lib/csp.ts) for every page. The policy goes on the request
@@ -13,6 +22,7 @@ export function proxy(request: NextRequest): NextResponse {
   headers.set("content-security-policy", csp);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", csp);
+  if (publicSiteIsHttps()) response.headers.set("Strict-Transport-Security", HSTS);
   return response;
 }
 

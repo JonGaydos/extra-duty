@@ -376,8 +376,11 @@ running the same commands directly, but the first real build needs these checks 
    /data/live` and the same for `worker`, and an invoice email with the W-9 attached is sent (the worker reads the
    same folder).
 7. With `SITE_DOMAIN` set, `curl -I http://<machine IP>/` answers 301 with `Location: https://<domain>/`, and
-   `curl -I https://<domain>/` carries `Strict-Transport-Security`. With it empty, the site answers on plain HTTP
-   with no `Strict-Transport-Security` header.
+   `curl -I https://<domain>/` carries `Strict-Transport-Security`. With it empty, the site answers on plain HTTP,
+   and pages carry `Strict-Transport-Security` only when the app's public address (`APP_URL`, else
+   `BETTER_AUTH_URL`) starts with `https://`, as it does behind a provider that serves HTTPS for you (a tunnel or a
+   load balancer). Browsers ignore the header over plain HTTP, so a LAN-only install is not affected. Any method but
+   GET or HEAD on `/_next/static/...` answers 405.
 8. `curl -H 'X-Forwarded-For: 203.0.113.9' http://localhost/api/health` works, and the sign-in throttle keys on your
    real address, not the forged one: five wrong passwords for one account from your browser lock that account for
    your address only.

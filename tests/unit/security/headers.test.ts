@@ -59,4 +59,12 @@ describe("security headers", () => {
     expect(https.slice(https.indexOf("http:// {"))).not.toMatch(/Strict-Transport-Security/);
     expect(lan).not.toMatch(/Strict-Transport-Security/);
   });
+
+  test("Caddy answers anything but GET and HEAD on Next's static files with 405, before the app (ZAP 2026-12-01)", async () => {
+    for (const file of ["docker/caddy/Caddyfile.https", "docker/caddy/Caddyfile.lan"]) {
+      const caddy = await readFile(file, "utf8");
+      expect(caddy, file).toMatch(/@staticWrite \{\s*path \/_next\/static\/\*\s*not method GET HEAD\s*\}/);
+      expect(caddy, file).toContain("respond @staticWrite 405");
+    }
+  });
 });

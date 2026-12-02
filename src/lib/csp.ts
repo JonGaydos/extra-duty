@@ -11,6 +11,9 @@
  * their own. Images allow any https address, since an admin chooses the map tile server. The rest is this site,
  * plus Google's map hosts for its tiles, fonts and requests.
  */
+/** HSTS for an https site: a year, subdomains too. The same value as HSTS in next.config.mjs and Caddyfile.https. */
+export const HSTS = "max-age=31536000; includeSubDomains";
+
 export function pageCsp(nonce: string): string {
   const google = "https://*.googleapis.com https://*.gstatic.com https://*.google.com";
   return [
