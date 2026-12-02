@@ -1,3 +1,4 @@
+import { DEFAULT_BACKUP_TURNS } from "@/domain/settings/backup-turns";
 import { PHONE, expect, one, test } from "../fixtures";
 
 /**
@@ -8,6 +9,8 @@ import { PHONE, expect, one, test } from "../fixtures";
  */
 test("a spot given away 8 days, 30 hours, 18 hours and 6 hours out gives backups 8 h, 2 h, 1 h and first come", async ({ agency, session, clock }) => {
   const HOUR = 3_600_000;
+  // The lengths below are the default ranges, offered in order.
+  await agency.settings({ backupTurns: DEFAULT_BACKUP_TURNS, backupOfferMode: "sequential" });
   // A detail starting `hours` from now, to the minute, with one deputy on its only spot and `backups` backups.
   const detail = async (label: string, hours: number, backups: number) => {
     const startAt = new Date(Math.floor((Date.now() + hours * HOUR) / 60_000) * 60_000);
