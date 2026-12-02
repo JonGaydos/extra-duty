@@ -4,7 +4,10 @@ import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { setupFixture } from "../assignments/helpers";
 import { call, sessionToken, bearer } from "../api/helpers";
-import { assignments, jobs, messageRecipients, spotOffers } from "@/db/schema";
+import { sql } from "drizzle-orm";
+import { assignments, jobs, messageRecipients, notifications, pushSubscriptions, spotOffers } from "@/db/schema";
+import { decodeNotifyJob, type NotifyJob } from "@/domain/notifications/notify";
+import { NOTIFY_PUSH_QUEUE } from "@/jobs/boss";
 import type { Actor } from "@/domain/actor";
 import { ForbiddenError } from "@/domain/errors";
 import { linkableDetails, sendMessage } from "@/domain/messages/messages";
@@ -100,5 +103,19 @@ describe("the About a detail link on a message", () => {
     });
     expect(res.status).toBe(403);
     expect(await get().db.select().from(messageRecipients).where(eq(messageRecipients.userId, other.userId))).toHaveLength(1);
+  });
+
+  test("a message about a confidential detail reaches everyone picked, and its push says only the date", async () => {
+    const secret = await on(deputy, "signed_up");
+    await get().db.update(jobs).set({ confidential: true }).where(eq(jobs.id, secret.jobId));
+    await get().db.insert(pushSubscriptions).values({ userId: reader.userId, endpoint: `https://fcm.googleapis.com/fcm/send/${reader.userId}`, keys: { p256dh: "k", auth: "a" } });
+    await get().db.execute(sql`delete from pgboss.job where name = ${NOTIFY_PUSH_QUEUE}`);
+    await get().db.transaction((tx) => sendMessage(f.coord, tx, { audiences: [{ kind: "users", userIds: [reader.userId] }], subject: "Secret subject", body: "Secret body.", jobId: secret.jobId }, NOW));
+    // The reader is not on the detail, but the coordinator picked them: the message still reaches them.
+    expect((await get().db.select().from(notifications).where(eq(notifications.userId, reader.userId))).some((n) => n.title === "Secret subject")).toBe(true);
+    const rows = (await get().db.execute(sql`select data from pgboss.job where name = ${NOTIFY_PUSH_QUEUE}`)).rows as Array<{ data: NotifyJob }>;
+    const pushes = rows.map((r) => decodeNotifyJob(r.data)).filter((c) => c.userId === reader.userId);
+    expect(pushes).toHaveLength(1);
+    expect(`${pushes[0].title} ${pushes[0].body}`).not.toMatch(/Secret/);
   });
 });

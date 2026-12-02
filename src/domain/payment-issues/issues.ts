@@ -240,6 +240,8 @@ export async function setIssueWaitingOn(
       tx,
       {
         recipients,
+        // Waiting on the deputy: it is their own invoice. Waiting on a coordinator: oversight, under the staff switch.
+        ownWork: party === "deputy" ? [inv.payeeUserId] : [],
         type: "payment_issue.waiting_on",
         title: party === "deputy" ? "Payment issue needs your reply" : "Payment issue is waiting on a coordinator",
         body: `The payment issue on invoice ${number} is now waiting on ${party === "deputy" ? "you" : "a coordinator"}.${noteSuffix(text)}`,

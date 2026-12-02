@@ -127,6 +127,22 @@ describe("agency notification settings", () => {
     await save(coord, { "message.received": { staff: { email: true }, personnel: { email: true } } });
   });
 
+  test("an email or push that cannot be queued is logged and never undoes the action; the inbox keeps the alert", async () => {
+    const deputy = await person("personnel");
+    await get().db.execute(sql`create or replace function test_refuse_job() returns trigger language plpgsql as $$ begin raise exception 'queue down'; end $$`);
+    await get().db.execute(sql`create trigger test_refuse_job before insert on pgboss.job for each row execute function test_refuse_job()`);
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await run(ev("job.changed", [deputy.row.id]));
+      expect(await inbox(deputy.row.id)).toBe(1);
+      expect(quiet).toHaveBeenCalled();
+    } finally {
+      quiet.mockRestore();
+      await get().db.execute(sql`drop trigger if exists test_refuse_job on pgboss.job`);
+      await get().db.execute(sql`drop function if exists test_refuse_job()`);
+    }
+  });
+
   test("personal preferences still apply when the agency switch is on", async () => {
     const deputy = await person("personnel");
     await get().db.insert(notificationPrefs).values({ userId: deputy.row.id, type: "job.changed", email: false, push: true });

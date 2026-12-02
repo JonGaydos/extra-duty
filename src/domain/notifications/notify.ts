@@ -13,6 +13,7 @@ import type { PlaceholderValues } from "../email-messages/placeholders";
 import { renderMessage, type RenderedMessage } from "../email-messages/render";
 import { loadMessage, type StoredMessage } from "../email-messages/store";
 import { appLink } from "@/lib/app-link";
+import { errorForLog } from "@/lib/log-error";
 import { parseDetailNumber } from "../jobs/detail-name";
 import { parseInvoiceRef } from "../links";
 import { DEFAULT_CHANNELS, type NotificationEvent } from "./types";
@@ -56,7 +57,7 @@ export async function emit(tx: Tx, event: NotificationEvent, now: Date = new Dat
   if (ids.length === 0) return;
   const people = await tx.select({ id: users.id, name: users.name, email: users.email, role: users.role, active: users.active }).from(users).where(inArray(users.id, ids));
   const secret = await confidentialAbout(tx, event);
-  const allowed = secret ? await mayHear(tx, secret.jobIds) : null;
+  const allowed = secret && !event.chosenRecipients ? await mayHear(tx, secret.jobIds) : null;
   const active = people.filter((p) => p.active && (!allowed || p.role === "coordinator" || p.role === "admin" || allowed.has(p.id)));
   if (active.length === 0) return;
   const activeIds = active.map((p) => p.id);
@@ -94,29 +95,37 @@ export async function emit(tx: Tx, event: NotificationEvent, now: Date = new Dat
   const messageKey = emailMessageKey(event.type, secret !== null);
   let message: StoredMessage | undefined;
   let facts: PlaceholderValues | null | undefined;
-  const rendered = async (p: { name: string }) => {
-    message ??= await loadMessage(tx, messageKey);
+  const rendered = async (db: Tx, p: { name: string }) => {
+    message ??= await loadMessage(db, messageKey);
     // The facts of the detail or invoice the alert is about; never for a confidential detail.
-    if (facts === undefined) facts = secret ? null : await alertFacts(tx, event.link);
+    if (facts === undefined) facts = secret ? null : await alertFacts(db, event.link);
     // A built-in message that needs facts the link does not give falls back to the alert's own words.
     const needsFacts = !secret && !message.custom && (MESSAGES[messageKey].facts ?? "none") !== "none";
     const values = { ...facts, ...emailValues(event, p, settings.agency.name, secret) };
     return needsFacts && !facts ? renderMessage({ ...message, subject: "{{alert.title}}", body: ALERT_FALLBACK_BODY }, values) : renderMessage(message, values);
   };
-  const queue = async (name: string, p: { id: string }, opts: { startAfter?: Date } = {}, email: Pick<NotifyJobContent, "rendered"> = {}) => {
+  const queue = async (db: Tx, name: string, p: { id: string }, opts: { startAfter?: Date } = {}, email: Pick<NotifyJobContent, "rendered"> = {}) => {
     const content: NotifyJobContent = { userId: p.id, notificationId: inboxId.get(p.id)!, title: said.title, body: said.body, link: event.link, ...email };
     const job: NotifyJob = { enc: encryptSecret(JSON.stringify(content)) };
-    const id = await boss.send(name, job, { ...EMAIL_QUEUE_OPTIONS, ...opts, db: txDb(tx) });
+    const id = await boss.send(name, job, { ...EMAIL_QUEUE_OPTIONS, ...opts, db: txDb(db) });
     if (!id) throw new Error("The notification could not be queued.");
   };
 
-  // Sequential: the jobs are queued in this transaction, in recipient order.
+  // Sequential: the jobs are queued in this transaction, in recipient order. Each person's email and push sit in a
+  // savepoint: one that cannot be rendered or queued is logged and dropped, never undoing the action that sent it or
+  // anyone else's alert. The inbox row stays either way.
   for (const p of active) {
     const pref = prefs.get(p.id);
-    if (p.email && agencyOn(p, "email") && (event.mandatory || (pref?.email ?? DEFAULT_CHANNELS[event.type].email))) await queue(NOTIFY_EMAIL_QUEUE, p, {}, { rendered: await rendered(p) });
-    if (!pushWanted(event, p, pref, subscribed.has(p.id), agencyOn)) continue;
-    const until = event.mandatory ? null : quietHoursEnd(quiet.get(p.id), now);
-    await queue(NOTIFY_PUSH_QUEUE, p, until ? { startAfter: until } : {});
+    try {
+      await tx.transaction(async (sp) => {
+        if (p.email && agencyOn(p, "email") && (event.mandatory || (pref?.email ?? DEFAULT_CHANNELS[event.type].email))) await queue(sp, NOTIFY_EMAIL_QUEUE, p, {}, { rendered: await rendered(sp, p) });
+        if (!pushWanted(event, p, pref, subscribed.has(p.id), agencyOn)) return;
+        const until = event.mandatory ? null : quietHoursEnd(quiet.get(p.id), now);
+        await queue(sp, NOTIFY_PUSH_QUEUE, p, until ? { startAfter: until } : {});
+      });
+    } catch (err) {
+      console.error(`A ${event.type} alert for user ${p.id} could not be queued; it stays in their inbox:`, errorForLog(err));
+    }
   }
 }
 

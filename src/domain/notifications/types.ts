@@ -138,4 +138,9 @@ export type NotificationEvent = {
    * decision 2026-12-02); for everyone else the usual group switch decides.
    */
   ownWork?: readonly string[];
+  /**
+   * The sender picked each recipient (a message): a confidential detail in `jobIds` changes only what the email and
+   * push say, never who gets the alert.
+   */
+  chosenRecipients?: boolean;
 };
