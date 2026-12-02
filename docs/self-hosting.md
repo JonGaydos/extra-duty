@@ -60,7 +60,7 @@ There are two settings files. Make each secret with the command shown next to it
 
 | Setting | What to put |
 | ------- | ----------- |
-| `SITE_DOMAIN` | Your domain name, for HTTPS. Leave it empty only for a site with no domain name (see below). |
+| `SITE_DOMAIN` | Your domain name, for HTTPS. Use a name of its own, such as `signal90.agency.org`, not the agency's bare domain: browsers are told to use HTTPS for it and every name under it. Leave it empty only for a site with no domain name (see below). |
 | `POSTGRES_PASSWORD` | The database owner's password. Only the `migrate` step uses it. |
 | `APP_DB_PASSWORD` | The password of the database role the app runs as. |
 | `FILES_PATH` | Optional. A folder on the machine for the uploaded files (for example `/srv/extra-duty/files`). Unset: the Docker volume `files`. |
