@@ -36,6 +36,7 @@ import {
   SafetyEditor,
   WaiveLateCancel,
 } from "./DetailActions";
+import { BackupTurns } from "./BackupTurns";
 import type { DetailData } from "./load";
 
 /** The loaded detail and what the page works out from it once, shared by every section. */
@@ -406,6 +407,7 @@ export function StaffingCard({ c }: Readonly<{ c: DetailContext }>) {
       <CardTitle>Staffing</CardTitle>
       <StaffingGrid positions={admin.positions.map((p) => ({ id: p.id, name: p.name, filled: p.filled, requested: p.count, backups: p.backups }))} />
       {admin.roster.length === 0 ? <p className="m-0 text-sm text-muted">Nobody has signed up yet.</p> : null}
+      {c.coordinator && !c.closed && (admin.backupTurns.length > 0 || admin.backupTurnMinutes !== null) ? <BackupTurns jobId={job.id} turns={admin.backupTurns} minutes={admin.backupTurnMinutes} /> : null}
       {history.length ? (
         <>
           <h3 className="m-0 text-sm font-semibold text-muted">Sign-up history, oldest first</h3>

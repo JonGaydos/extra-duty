@@ -17,6 +17,12 @@ import { suspendUser } from "@/domain/users/suspension";
 import { backupOfferTick, watchReleaseTick } from "@/jobs/backup-window";
 import { HOUR, MIN, setupFixture } from "./helpers";
 
+/** The 30-minute turns and 12-hour first come these tests were written for. */
+const OLD_TURNS = [
+  { fromHours: 12, minutes: 30 },
+  { fromHours: 0, minutes: null },
+];
+
 describe("cancellation, backup offers and watch alerts", () => {
   const get = useTestDb();
   useEmailQueue(get);
@@ -25,9 +31,10 @@ describe("cancellation, backup offers and watch alerts", () => {
 
   beforeAll(async () => {
     f = await setupFixture(get().db, "cx");
+    await f.run((tx) => updateSettings(f.coord, tx, { backupTurns: OLD_TURNS }));
   });
   afterEach(async () => {
-    await f.run((tx) => updateSettings(f.coord, tx, { backupOfferMode: "sequential", backupWindowMinutes: 30, backupFirstComeHours: 12 }));
+    await f.run((tx) => updateSettings(f.coord, tx, { backupOfferMode: "sequential", backupTurns: OLD_TURNS }));
   });
 
   const sign = (a: Actor, positionId: string, now: Date) => f.run((tx) => signUp(a, tx, positionId, { ...warn, now }));
@@ -210,7 +217,7 @@ describe("cancellation, backup offers and watch alerts", () => {
   });
 
   test("a shorter backup window applies to new offers", async () => {
-    await f.run((tx) => updateSettings(f.coord, tx, { backupWindowMinutes: 15 }));
+    await f.run((tx) => updateSettings(f.coord, tx, { backupTurns: [{ fromHours: 12, minutes: 15 }, { fromHours: 0, minutes: null }] }));
     const s = await withBackups(1);
     await cancel(s.holder, s.first.id, s.cancelAt);
     const [o] = await offers(s.positionId);

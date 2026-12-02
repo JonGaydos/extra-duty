@@ -9,7 +9,9 @@ import { NotFoundError, RuleViolation, ValidationError } from "../errors";
 import { withoutHiddenVendor } from "../notifications/audiences";
 import { emit } from "../notifications/notify";
 import type { NotificationType } from "../notifications/types";
+import { firstComeHours, turnAt } from "../settings/backup-turns";
 import { getSettings, type AgencySettings } from "../settings/settings";
+import { AGENCY_TZ } from "../time/agency-time";
 import {
   FULL_CHECK,
   assertWarning,
@@ -41,7 +43,7 @@ function openForSignup(job: Job, now: Date): boolean {
   return (job.state === "scheduled" || job.state === "active") && job.startAt.getTime() > now.getTime();
 }
 
-function backupsOf(tx: Tx, positionId: string): Promise<Assignment[]> {
+export function backupsOf(tx: Tx, positionId: string): Promise<Assignment[]> {
   return tx
     .select()
     .from(assignments)
@@ -122,12 +124,35 @@ export async function endWatchAlerted(tx: Tx, w: typeof jobWatches.$inferSelect,
   await recordAudit(tx, { actor: "system", action: "job.watch_alerted", entityType: "job_watch", entityId: w.id, before: w, after });
 }
 
+/** Where first come begins for the detail: its start without a first-come range, always when every range is one. */
+export function firstComeAt(job: Job, settings: AgencySettings): Date {
+  const hours = firstComeHours(settings.backupTurns);
+  return Number.isFinite(hours) ? new Date(job.startAt.getTime() - hours * HOUR_MS) : new Date(0);
+}
+
+/**
+ * When a backup turn starting `now` ends (owner decisions 2026-12-01): the detail's own length, or the range for the
+ * hours left; cut at first come and at the start. Null: the spot opens to everyone now.
+ */
+export function turnEnd(job: Job, settings: AgencySettings, now: Date): Date | null {
+  const listed = turnAt(settings.backupTurns, (job.startAt.getTime() - now.getTime()) / HOUR_MS);
+  if (listed === null) return null;
+  const minutes = job.backupTurnMinutes ?? listed;
+  const end = Math.min(now.getTime() + minutes * MINUTE_MS, firstComeAt(job, settings).getTime(), job.startAt.getTime());
+  return end > now.getTime() ? new Date(end) : null;
+}
+
+/** "Tue, Dec 2 at 3:00 PM", agency time. */
+export function deadlineText(d: Date): string {
+  const part = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, ...o }).format(d);
+  return `${part({ weekday: "short", month: "short", day: "numeric" })} at ${part({ hour: "numeric", minute: "2-digit" })}`;
+}
+
 async function createOffer(
   tx: Tx,
   job: Job,
   position: PositionInfo,
-  settings: AgencySettings,
-  now: Date,
+  endsAt: Date,
   mode: "sequential" | "all_backups",
   targets: Assignment[],
 ): Promise<SpotOffer> {
@@ -137,11 +162,11 @@ async function createOffer(
       jobPositionId: position.id,
       mode,
       offeredToAssignmentId: mode === "sequential" ? targets[0].id : null,
-      endsAt: new Date(now.getTime() + settings.backupWindowMinutes * MINUTE_MS),
+      endsAt,
     })
     .returning();
   await recordAudit(tx, { actor: "system", action: "spot_offer.create", entityType: "spot_offer", entityId: offer.id, before: null, after: offer });
-  await alertBackups(tx, job, targets, "spot.offered", `A spot opened for ${position.name}. You have ${settings.backupWindowMinutes} minutes to claim it.`);
+  await alertBackups(tx, job, targets, "spot.offered", `A spot opened for ${position.name}. Claim it by ${deadlineText(endsAt)}.`);
   return offer;
 }
 
@@ -196,7 +221,8 @@ async function openOne(
   o: { after: number; skipOffers: boolean },
 ): Promise<boolean> {
   const backups = await backupsOf(tx, position.id);
-  if (job.startAt.getTime() - now.getTime() <= settings.backupFirstComeHours * HOUR_MS) {
+  const endsAt = turnEnd(job, settings, now);
+  if (endsAt === null) {
     await alertBackups(tx, job, backups, "spot.opened_first_come", `A spot opened for ${position.name}. First come, first served.`);
     await alertWatchersOpened(tx, job, position, now);
     return true;
@@ -206,7 +232,7 @@ async function openOne(
     return true;
   }
   if (settings.backupOfferMode === "all_backups") {
-    await createOffer(tx, job, position, settings, now, "all_backups", backups);
+    await createOffer(tx, job, position, endsAt, "all_backups", backups);
     return false;
   }
   const busy = new Set((await openOffers(tx, position.id)).map((x) => x.offeredToAssignmentId));
@@ -215,7 +241,7 @@ async function openOne(
     await alertWatchersOpened(tx, job, position, now);
     return true;
   }
-  await createOffer(tx, job, position, settings, now, "sequential", [next]);
+  await createOffer(tx, job, position, endsAt, "sequential", [next]);
   return false;
 }
 
@@ -408,11 +434,11 @@ export async function processJobOffers(tx: Tx, job: Job, now: Date): Promise<num
   for (const { offer } of offers) {
     const position = await loadPosition(tx, offer.jobPositionId);
     const free = position.count - (await signedUpCount(tx, position.id));
-    const firstComeAt = job.startAt.getTime() - settings.backupFirstComeHours * HOUR_MS;
+    const firstComeTime = firstComeAt(job, settings).getTime();
     if (!openForSignup(job, now) || free <= 0) {
       await expireOffer(tx, offer, "expired");
       ended++;
-    } else if (now.getTime() >= firstComeAt) {
+    } else if (now.getTime() >= firstComeTime) {
       await expireOffer(tx, offer, "expired");
       firstCome.set(position.id, position);
       ended++;

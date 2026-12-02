@@ -149,9 +149,10 @@ export async function openGiveaways(tx: Tx, positionId: string): Promise<SpotGiv
 const dayText = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, dateStyle: "medium" }).format(d);
 
 /**
- * After `taker` took a spot on the position (the caller holds the job lock): when more people are now signed up
- * than the position holds, the deputy of the oldest open offer is replaced, or the one `giveawayId` names (staff
- * assigning a replacement). Their sign-up ends as given away, which frees their hours and calendar. Both people are
+ * After `taker` took a spot on the position (the caller holds the job lock): the deputy of the oldest open offer is
+ * replaced, or the one `giveawayId` names (staff assigning a replacement). `rule` (the agency's giveawayTakeover
+ * unless given; owner decision 2026-12-01): "fill_empty_first" replaces only when more people are now signed up than
+ * the position holds, "take_over_first" whenever an offer is open. Their sign-up ends as given away, which frees their hours and calendar. Both people are
  * told, and the vendor too when vendors see who is assigned. Returns whether someone was replaced.
  */
 export async function takeOverOffered(
@@ -161,17 +162,19 @@ export async function takeOverOffered(
   position: PositionInfo,
   taker: Assignment,
   now: Date,
-  giveawayId?: string,
+  opts: { giveawayId?: string; rule?: AgencySettings["giveawayTakeover"] } = {},
 ): Promise<boolean> {
   if (taker.status !== "signed_up") return false;
   const open = await openGiveaways(tx, position.id);
   if (open.length === 0) return false;
+  const { giveawayId } = opts;
+  const rule = opts.rule ?? (await getSettings(tx)).giveawayTakeover;
   const held = await tx
     .select({ id: assignments.id })
     .from(assignments)
     .where(and(eq(assignments.jobPositionId, position.id), eq(assignments.status, "signed_up")));
   const g = giveawayId ? open.find((x) => x.id === giveawayId) : open[0];
-  if (!g || (!giveawayId && held.length <= position.count)) return false;
+  if (!g || (!giveawayId && rule === "fill_empty_first" && held.length <= position.count)) return false;
   const [giver] = await tx.select().from(assignments).where(eq(assignments.id, g.assignmentId));
   const names = new Map<string, string>(
     (await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, [giver.userId, taker.userId]))).map((u): [string, string] => [u.id, u.name]),

@@ -16,6 +16,29 @@ The agency's rules are settings, so changing one needs no programmer. Every chan
 
    ![Seasons and caps](../images/coordinator-admin/25-settings-2-desktop.webp)
 
+## Backup turns and given-away spots
+
+**Management**, **Sign-up**, **When a spot opens to backups** sets how long each backup has to claim a spot, by how far away the detail is when their turn starts. Each range reads "Spot opens at least ___ hours before: backup gets ___". The last range, **Less than that**, covers the time left before the start. The starting list is:
+
+| Spot opens at least | Backup gets             |
+|---------------------|-------------------------|
+| 168 hours before    | 8 hours                 |
+| 72 hours before     | 3 hours                 |
+| 24 hours before     | 2 hours                 |
+| 12 hours before     | 1 hour                  |
+| Less than that      | First come, first served|
+
+- Choose **Add a range** for another row, or **Remove** to drop one. Pick a length, **Other (minutes)** to type one, or **First come, first served** to open the spot to anyone eligible.
+- Each new turn is timed when it starts, so turns get shorter as the detail gets closer. A turn keeps its length past a range line, but it ends early when first come begins or the detail starts.
+- A list that cannot work is refused, with the reason beside the row: a turn longer than its range allows (for example 25 hours in a range under 24 hours), two ranges starting at the same hour, a turn under 5 minutes or over 7 days, more than 10 ranges, or turns closer to the start than a first-come range.
+
+**When someone signs up while a spot is being given away** chooses what a new sign-up does on a detail with empty spots and a deputy giving theirs away:
+
+- **Fill empty spots first** (the default): the new person takes an empty spot. The given-away spot is taken over only once every other spot is full.
+- **Take over the given-away spot first**: the new person replaces the deputy giving their spot away at once, and the empty spots stay open. With several, the oldest offer goes first.
+
+A coordinator's **Assign someone** always fills an empty spot; use **Assign a replacement** on an offered row to replace that deputy.
+
 ## Map provider
 
 **Management**, **Map** chooses the map provider for maps and address checks together: **OpenStreetMap** (the default, free, no key) or **Google** (Street, Satellite and Hybrid maps, Google address checks and suggestions as people type). Only admins can change it; coordinators see which one is in use.

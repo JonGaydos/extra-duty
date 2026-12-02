@@ -12,6 +12,7 @@ import { encryptSecret } from "@/lib/crypto/secrets";
 import { agencyChannelsProblem, type AgencyChannels } from "../notifications/catalog";
 import { cleanChangedPhone } from "../phone";
 import { detailReminderHoursSchema } from "../jobs/reminder-choices";
+import { backupTurnProblems, legacyTurnKeys, sortTurns, turnsFromLegacy } from "./backup-turns";
 import { DEFAULT_POSITION_TYPE_NAME, settingsDefaults } from "./defaults";
 
 const int = z.number().int();
@@ -24,6 +25,20 @@ const notificationChannelsSchema = z
     if (problem) ctx.addIssue({ code: "custom", message: problem });
   });
 const hours = int.min(0).max(24 * 365);
+
+/** A typed number that may be unreadable (NaN): the list's own checks give the message. */
+const typed = z.union([z.number(), z.nan()]);
+
+/**
+ * Backup turn ranges (owner decisions 2026-12-01), kept sorted farthest first; a list whose math cannot work is
+ * refused with a message per row (path: row index, then the field).
+ */
+const backupTurnsSchema = z
+  .array(z.object({ fromHours: typed, minutes: typed.nullable() }).strict())
+  .transform((rows) => sortTurns(rows))
+  .superRefine((rows, ctx) => {
+    for (const p of backupTurnProblems(rows)) ctx.addIssue({ code: "custom", message: p.message, path: p.field ? [p.row, p.field] : [p.row] });
+  });
 
 /** Why the admin switch is locked on; shown on the Security page and in the refusal. */
 export const ADMIN_CODES_REASON = "Admins can change the email server and security settings and export all data.";
@@ -39,8 +54,10 @@ export const agencySettingsSchema = z.object({
   defaultPositionTypeId: z.string().nullable(),
   shortShiftWindowHours: hours,
   backupOfferMode: z.enum(["sequential", "all_backups", "everyone"]),
-  backupWindowMinutes: int.min(1).max(24 * 60),
-  backupFirstComeHours: hours,
+  /** How long a backup has to claim a spot, by how far away the detail is when their turn starts. */
+  backupTurns: backupTurnsSchema,
+  /** A sign-up while a spot is being given away: fill an empty spot first, or take over the given-away spot. */
+  giveawayTakeover: z.enum(["fill_empty_first", "take_over_first"]),
   minimumBillableMinutes: int.min(0).max(24 * 60),
   lateVendorCancelHours: hours,
   lateCancelPayBasis: z.enum(["minimum", "scheduled"]),
@@ -200,6 +217,11 @@ function deepMerge(base: Record<string, unknown>, patch: Record<string, unknown>
   return out;
 }
 
+/** Settings as stored: the backup ranges also as the old keys, so an earlier version of the app reads a close policy. */
+function storedValue(s: AgencySettings): Record<string, unknown> {
+  return { ...s, ...legacyTurnKeys(s.backupTurns) };
+}
+
 async function loadRow(tx: Tx) {
   const [row] = await tx.select().from(settings).limit(1);
   return row;
@@ -218,6 +240,8 @@ async function current(tx: Tx): Promise<{ rowId: string | null; value: AgencySet
   const row = await loadRow(tx);
   const stored = isPlainObject(row?.value) ? row.value : {};
   const merged = deepMerge(settingsDefaults() as unknown as Record<string, unknown>, stored);
+  // An install from before the ranges keeps its customized backup window and first-come cutoff.
+  if (stored.backupTurns === undefined) merged.backupTurns = turnsFromLegacy(stored) ?? merged.backupTurns;
   if (!stored.defaultPositionTypeId) merged.defaultPositionTypeId = await resolveDefaultPositionTypeId(tx);
   return { rowId: row?.id ?? null, value: agencySettingsSchema.parse(merged) };
 }
@@ -280,8 +304,8 @@ export async function setLogoBySystem(tx: Tx, logo: { logoFileId: string; logoWi
   const { rowId, value: before } = await current(tx);
   const after = agencySettingsSchema.parse({ ...before, agency: { ...before.agency, ...logo } });
   let id = rowId;
-  if (id) await tx.update(settings).set({ value: after }).where(eq(settings.id, id));
-  else id = (await tx.insert(settings).values({ value: after }).returning({ id: settings.id }))[0].id;
+  if (id) await tx.update(settings).set({ value: storedValue(after) }).where(eq(settings.id, id));
+  else id = (await tx.insert(settings).values({ value: storedValue(after) }).returning({ id: settings.id }))[0].id;
   await recordAudit(tx, { actor: "system", action: "settings.logo_upgrade", entityType: "settings", entityId: id, before: { agency: before.agency }, after: { agency: after.agency } });
 }
 
@@ -298,8 +322,8 @@ export async function saveNotificationChannels(actor: Actor, tx: Tx, patch: Agen
   if (!parsed.success) throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));
   const after = parsed.data;
   let id = rowId;
-  if (id) await tx.update(settings).set({ value: after }).where(eq(settings.id, id));
-  else id = (await tx.insert(settings).values({ value: after }).returning({ id: settings.id }))[0].id;
+  if (id) await tx.update(settings).set({ value: storedValue(after) }).where(eq(settings.id, id));
+  else id = (await tx.insert(settings).values({ value: storedValue(after) }).returning({ id: settings.id }))[0].id;
   await recordAudit(tx, {
     actor,
     action: "settings.notifications",
@@ -402,9 +426,9 @@ export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): 
 
   let id = rowId;
   if (id) {
-    await tx.update(settings).set({ value: after }).where(eq(settings.id, id));
+    await tx.update(settings).set({ value: storedValue(after) }).where(eq(settings.id, id));
   } else {
-    const [row] = await tx.insert(settings).values({ value: after }).returning({ id: settings.id });
+    const [row] = await tx.insert(settings).values({ value: storedValue(after) }).returning({ id: settings.id });
     id = row.id;
   }
   await recordAudit(tx, {

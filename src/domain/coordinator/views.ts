@@ -17,6 +17,7 @@ import {
   positionTypes,
   qualificationRequests,
   qualifications,
+  spotOffers,
   users,
   vendorDocuments,
   vendorHolds,
@@ -843,7 +844,28 @@ export type JobAdmin = {
   lateCanceled: number;
   /** Coordinators and admins: the detail's billed invoices, which Cancel detail may cancel with it. Empty for others. */
   billedInvoices: Awaited<ReturnType<typeof billedInvoicesOf>>;
+  /** Coordinators and admins: backup turns open now, soonest deadline first. Empty for others. */
+  backupTurns: BackupTurnRow[];
+  /** The detail's own turn length for every backup turn, in minutes; null uses the agency ranges. */
+  backupTurnMinutes: number | null;
 };
+
+/** An open backup turn on a detail: whose it is (null: every backup at once) and when it ends. */
+export type BackupTurnRow = { offerId: string; positionName: string; backupName: string | null; endsAt: Date };
+
+/** The detail's open backup turns, soonest deadline first. */
+async function backupTurnsOf(tx: Tx, jobId: string): Promise<BackupTurnRow[]> {
+  const rows = await tx
+    .select({ offerId: spotOffers.id, positionName: positionTypes.name, backupName: users.name, endsAt: spotOffers.endsAt })
+    .from(spotOffers)
+    .innerJoin(jobPositions, eq(jobPositions.id, spotOffers.jobPositionId))
+    .innerJoin(positionTypes, eq(positionTypes.id, jobPositions.positionTypeId))
+    .leftJoin(assignments, eq(assignments.id, spotOffers.offeredToAssignmentId))
+    .leftJoin(users, eq(users.id, assignments.userId))
+    .where(and(eq(jobPositions.jobId, jobId), eq(spotOffers.status, "open")))
+    .orderBy(asc(spotOffers.endsAt), asc(spotOffers.id));
+  return rows;
+}
 
 /** One date of a vendor request, with what the vendor pays on it when every spot is filled. */
 export type RequestDate = { id: string; number: number; startAt: Date; endAt: Date; vendorTotalCents: Cents };
@@ -950,6 +972,8 @@ export async function jobAdmin(actor: Actor, tx: Tx, jobId: string): Promise<Job
     latePay: locked && !!hold && row.job.startAt.getTime() - hold.placedAt.getTime() <= settings.lateVendorCancelHours * HOUR_MS,
     lateCanceled: people.filter((x) => x.a.status === "late_canceled").length,
     billedInvoices: actor.role === "coordinator" || actor.role === "admin" ? await billedInvoicesOf(tx, jobId) : [],
+    backupTurns: actor.role === "coordinator" || actor.role === "admin" ? await backupTurnsOf(tx, jobId) : [],
+    backupTurnMinutes: row.job.backupTurnMinutes,
   };
 }
 

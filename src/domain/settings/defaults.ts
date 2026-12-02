@@ -1,3 +1,4 @@
+import { DEFAULT_BACKUP_TURNS } from "./backup-turns";
 import type { AgencySettings } from "./settings";
 
 export const DEFAULT_POSITION_TYPE_NAME = "Deputy Sheriff";
@@ -13,8 +14,8 @@ export const DEFAULT_SETTINGS: AgencySettings = {
   defaultPositionTypeId: null,
   shortShiftWindowHours: 24,
   backupOfferMode: "sequential",
-  backupWindowMinutes: 30,
-  backupFirstComeHours: 12,
+  backupTurns: DEFAULT_BACKUP_TURNS,
+  giveawayTakeover: "fill_empty_first",
   minimumBillableMinutes: 240,
   lateVendorCancelHours: 24,
   lateCancelPayBasis: "minimum",

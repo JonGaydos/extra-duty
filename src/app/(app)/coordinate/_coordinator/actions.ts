@@ -3,6 +3,7 @@
 import { assignPerson, liftVendorRestriction, markNoShow, removePerson, restrictFromVendor } from "@/domain/assignments/coordinator";
 import { approveAddressReview } from "@/domain/addresses/review";
 import { assignReplacement, cancelOffer } from "@/domain/assignments/giveaway";
+import { changeTurnDeadline, setDetailTurnLength } from "@/domain/assignments/backup-turn-change";
 import { overrideBillingLock } from "@/domain/billing/lock";
 import { coordinatorCloseInvoice } from "@/domain/billing/payments";
 import { editDeputyNote, retireDeputyNote, reviewDeputyNote } from "@/domain/deputy-notes/deputy-notes";
@@ -33,7 +34,7 @@ import type { Actor } from "@/domain/actor";
 import { withTx } from "@/ui/shell/request";
 import { act, actOutsideTx, type ActionResult } from "../../_personnel/result";
 import { detailInput, onDay, overrideSpanOn, parseDollars, type DetailWire } from "./detail-input";
-import { plural } from "../../_personnel/format";
+import { fromLocalInput, plural } from "../../_personnel/format";
 import { byText } from "@/lib/sort";
 
 /** Server actions for the coordinator screens: each checks the person, calls one service and reports back. */
@@ -272,6 +273,28 @@ export async function decideChangeAction(input: {
     if (input.approve) await approveJobChange(actor, tx, input.requestId, new Date(), { conflictOverride, cancelInvoices: input.cancelInvoices === true });
     else await declineJobChange(actor, tx, input.requestId, input.reason);
     return { ok: true, message: input.approve ? "Change approved. People on the detail were alerted." : "Change declined." };
+  });
+}
+
+/** A coordinator changes one open backup turn: a new deadline ("YYYY-MM-DDTHH:mm", agency time) or ends it now. */
+export async function changeBackupTurnAction(input: { offerId: string; endsAt?: string; endNow?: boolean }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    if (input.endNow === true) {
+      await changeTurnDeadline(actor, tx, input.offerId, { endNow: true });
+      return { ok: true, message: "Turn ended. The spot went to the next in line." };
+    }
+    const endsAt = fromLocalInput(input.endsAt);
+    if (!endsAt) throw new ValidationError("Enter the new deadline.");
+    await changeTurnDeadline(actor, tx, input.offerId, { endsAt });
+    return { ok: true, message: "Deadline changed. The backup was told." };
+  });
+}
+
+/** One turn length for every backup turn on the detail, in minutes; null goes back to the agency ranges. */
+export async function setDetailTurnAction(input: { jobId: string; minutes: number | null }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await setDetailTurnLength(actor, tx, input.jobId, input.minutes);
+    return { ok: true, message: input.minutes === null ? "Backup turns on this detail use the settings again." : "Every backup turn on this detail uses the new length." };
   });
 }
 

@@ -72,6 +72,8 @@ export const jobs = pgTable(
      */
     confidential: boolean("confidential").notNull().default(false),
     releaseAt: tstz("release_at"),
+    /** A coordinator's turn length for every backup turn on this detail, in minutes; null uses the agency ranges. */
+    backupTurnMinutes: integer("backup_turn_minutes"),
     /**
      * Hours before the start to remind the people assigned (owner request 2026-11-27): null uses the agency setting,
      * an empty list turns reminders off for this detail.
