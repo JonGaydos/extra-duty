@@ -86,9 +86,10 @@ const EXPORTED = [
 
 /**
  * Sign-in secrets: never an entity and never exported. The outbox (training and staging) holds the text of unsent
- * email, which includes invite and password reset links, so it is excluded with them.
+ * email, which includes invite and password reset links, so it is excluded with them. Undelivered alerts are queue
+ * jobs waiting to be sent again (encrypted alert text), like the queue itself: not records, so not exported.
  */
-export const EXCLUDED_TABLES: readonly string[] = ["accounts", "auth_throttle", "invites", "sessions", "training_outbox", "two_factors", "verifications"];
+export const EXCLUDED_TABLES: readonly string[] = ["accounts", "auth_throttle", "invites", "sessions", "training_outbox", "two_factors", "undelivered_alerts", "verifications"];
 
 /** Tables in `names` that are in neither list, and listed names that are not tables. Both must be empty. */
 export function exportCoverage(names: readonly string[]): { unlisted: string[]; unknown: string[] } {

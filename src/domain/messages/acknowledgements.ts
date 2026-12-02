@@ -144,17 +144,24 @@ export async function remindUnacknowledged(actor: Actor, tx: Tx, messageId: stri
   const t = await ackTracking(actor, tx, messageId);
   if (t.pending.length === 0) return 0;
   const due = t.dueAt ? ` by ${dueDay(t.dueAt)}` : "";
-  await emit(
+  const [linked] = await tx.select({ jobId: messages.jobId }).from(messages).where(eq(messages.id, t.messageId));
+  const sent = await emit(
     tx,
     {
       type: "message.ack_reminder",
       recipients: t.pending.map((p) => p.userId),
+      ownWork: t.pending.map((p) => p.userId),
+      // As the message itself: a confidential detail it is about keeps the email and push to "New message".
+      jobIds: linked?.jobId ? [linked.jobId] : undefined,
+      chosenRecipients: true,
       title: `Please acknowledge: ${t.subject}`,
       body: `Read the message "${t.subject}" and press I have read and understand${due}.`,
       link: `/messages/${t.messageId}`,
     },
     now,
   );
+  // The reminder is the whole point: if any email or push could not be queued, nothing is recorded and it can be sent again.
+  if (sent.failed > 0) throw new ValidationError("Some reminders could not be sent. Try again in a few minutes.");
   await tx.update(messages).set({ ackRemindedAt: now }).where(eq(messages.id, t.messageId));
   await recordAudit(tx, { actor, action: "message.ack_remind", entityType: "message", entityId: t.messageId, after: { reminded: t.pending.length } });
   return t.pending.length;

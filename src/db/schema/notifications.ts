@@ -36,6 +36,28 @@ export const notificationPrefs = pgTable(
 );
 
 /** Daily window (agency local `HH:MM`) during which push is held. */
+/**
+ * An alert email or push that could not be queued when it was sent (owner decision 2026-12-02): kept here, in the
+ * transaction of the action that sent it, and queued again by the alert-retry tick with a growing wait, for a day.
+ * `data` is the queue job as it would have been sent (encrypted at rest).
+ */
+export const undeliveredAlerts = pgTable(
+  "undelivered_alerts",
+  {
+    id: pk(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    queue: text("queue").notNull(),
+    data: jsonb("data").$type<{ enc: string }>().notNull(),
+    startAfter: tstz("start_after"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: tstz("next_attempt_at").notNull().defaultNow(),
+    ...timestamps,
+  },
+  (t) => [index("undelivered_alerts_next_idx").on(t.nextAttemptAt)],
+);
+
 export const quietHours = pgTable("quiet_hours", {
   id: pk(),
   userId: text("user_id")

@@ -132,4 +132,15 @@ export type NotificationEvent = {
    * used for a confidential detail: its email says only the date and time.
    */
   vars?: PlaceholderValues;
+  /**
+   * Recipients the alert is about their own work (their ops plan, their invoice, a message to them). For a coordinator
+   * or admin among them, an alert both groups receive goes out if either the deputy or the staff switch is on (owner
+   * decision 2026-12-02); for everyone else the usual group switch decides.
+   */
+  ownWork?: readonly string[];
+  /**
+   * The sender picked each recipient (a message): a confidential detail in `jobIds` changes only what the email and
+   * push say, never who gets the alert.
+   */
+  chosenRecipients?: boolean;
 };

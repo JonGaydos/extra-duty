@@ -247,6 +247,10 @@ async function deliver(actor: Actor, tx: Tx, input: SendInput, now: Date = new D
   await emit(tx, {
     type: "message.received",
     recipients: recipientIds,
+    ownWork: recipientIds,
+    // A message about a detail is about that detail: a confidential one keeps its email and push to the date.
+    jobIds: input.jobId ? [input.jobId] : undefined,
+    chosenRecipients: true,
     title: subject,
     body,
     link: `/messages/${message.id}`,

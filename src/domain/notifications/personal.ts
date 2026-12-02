@@ -7,6 +7,7 @@ export type PersonalAlertType = { type: NotificationType; label: string };
 /** The alerts everyone who works details can get, as their own Alerts list names them. */
 const WORK_ALERTS: PersonalAlertType[] = [
   { type: "spot.offered", label: "A backup spot is offered to you" },
+  { type: "spot.turn_changed", label: "Your backup turn gets a new deadline" },
   { type: "spot.opened_first_come", label: "A spot opens for anyone" },
   { type: "job.watch_opened", label: "A detail you watch opens" },
   { type: "job.watch_released", label: "A detail you watch is released" },
@@ -24,6 +25,7 @@ const WORK_ALERTS: PersonalAlertType[] = [
   { type: "invoice.returned", label: "An invoice is sent back to you" },
   { type: "invoice.vendor_paid", label: "A vendor reports paying you" },
   { type: "payment_issue.waiting_on", label: "A payment issue needs you" },
+  { type: "job.cancel_request_decided", label: "Your cancellation request is decided" },
   { type: "ops_plan.due", label: "An ops plan is due" },
   { type: "message.received", label: "You get a message" },
 ];

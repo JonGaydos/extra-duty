@@ -87,10 +87,11 @@ async function dueAlerts(tx: Tx, jobId: string, now: Date): Promise<number> {
   const recipients = [...new Set([...(ic ? [ic.userId] : []), ...(await coordinatorAudience(tx))])];
   const alert = DUE_ALERT[kind];
   const noIc = ic ? "" : " and the detail has no Incident Commander";
-  await emit(
+  const sent = await emit(
     tx,
     {
       recipients,
+      ownWork: ic ? [ic.userId] : [],
       type: alert.type,
       title: `${alert.title}: Detail #${job.number}`,
       body: `${job.title}: the ops plan is ${alert.state}${noIc}.`,
@@ -98,6 +99,8 @@ async function dueAlerts(tx: Tx, jobId: string, now: Date): Promise<number> {
     },
     now,
   );
+  // The reminder is the whole point: a dropped email or push rolls the claim back, so the next tick sends it again.
+  if (sent.failed > 0) throw new Error(`The ${alert.type} reminder for detail ${jobId} could not be queued in full; it will be retried.`);
   return 1;
 }
 
@@ -117,7 +120,7 @@ async function reviewAlerts(tx: Tx, planId: string, now: Date): Promise<number> 
   const reviewers = await eligibleReviewers(tx, plan.jobId, version.submittedBy);
   if (reviewers.length === 0) return 0;
   const [job] = await tx.select({ number: jobs.number, title: jobs.title }).from(jobs).where(eq(jobs.id, plan.jobId));
-  await emit(
+  const sent = await emit(
     tx,
     {
       recipients: reviewers,
@@ -128,5 +131,7 @@ async function reviewAlerts(tx: Tx, planId: string, now: Date): Promise<number> 
     },
     now,
   );
+  // As the due reminders: a dropped email or push rolls the claim back for the next tick.
+  if (sent.failed > 0) throw new Error(`The review reminder for ops plan ${planId} could not be queued in full; it will be retried.`);
   return 1;
 }
