@@ -81,7 +81,12 @@ export async function emit(tx: Tx, event: NotificationEvent, now: Date = new Dat
   const settings = await getSettings(tx);
   const stored = settings.notificationChannels as AgencyChannels;
   const alwaysArrives = event.mandatory === true && event.type === "message.received";
-  const agencyOn = (role: (typeof active)[number]["role"], channel: Channel) => alwaysArrives || agencyChannelOn(stored, event.type, groupFor(role, entry), channel);
+  const own = new Set(event.ownWork ?? []);
+  const agencyOn = (p: (typeof active)[number], channel: Channel) =>
+    alwaysArrives ||
+    agencyChannelOn(stored, event.type, groupFor(p.role, entry), channel) ||
+    // A coordinator's own work: the deputy switch counts too (owner decision 2026-12-02).
+    (own.has(p.id) && entry.groups.includes("personnel") && agencyChannelOn(stored, event.type, "personnel", channel));
 
   const boss = await getBoss();
   // Email and push about a confidential detail carry its date (and a reminder its time) only; the inbox keeps the full alert.
@@ -108,7 +113,7 @@ export async function emit(tx: Tx, event: NotificationEvent, now: Date = new Dat
   // Sequential: the jobs are queued in this transaction, in recipient order.
   for (const p of active) {
     const pref = prefs.get(p.id);
-    if (p.email && agencyOn(p.role, "email") && (event.mandatory || (pref?.email ?? DEFAULT_CHANNELS[event.type].email))) await queue(NOTIFY_EMAIL_QUEUE, p, {}, { rendered: await rendered(p) });
+    if (p.email && agencyOn(p, "email") && (event.mandatory || (pref?.email ?? DEFAULT_CHANNELS[event.type].email))) await queue(NOTIFY_EMAIL_QUEUE, p, {}, { rendered: await rendered(p) });
     if (!pushWanted(event, p, pref, subscribed.has(p.id), agencyOn)) continue;
     const until = event.mandatory ? null : quietHoursEnd(quiet.get(p.id), now);
     await queue(NOTIFY_PUSH_QUEUE, p, until ? { startAfter: until } : {});
@@ -116,15 +121,15 @@ export async function emit(tx: Tx, event: NotificationEvent, now: Date = new Dat
 }
 
 /** Whether a push goes to this person: never to vendors or people with no subscription, then the agency, then their choice. */
-function pushWanted<R extends string>(
+function pushWanted<P extends { role: string }>(
   event: NotificationEvent,
-  p: { role: R },
+  p: P,
   pref: { push: boolean } | undefined,
   subscribed: boolean,
-  agencyOn: (role: R, channel: Channel) => boolean,
+  agencyOn: (p: P, channel: Channel) => boolean,
 ): boolean {
   if (p.role === "vendor" || !subscribed) return false;
-  if (!agencyOn(p.role, "push")) return false;
+  if (!agencyOn(p, "push")) return false;
   return Boolean(event.mandatory) || (pref?.push ?? DEFAULT_CHANNELS[event.type].push);
 }
 

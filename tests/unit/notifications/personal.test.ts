@@ -29,4 +29,12 @@ describe("the alert types on a person's own Alerts list", () => {
     for (const t of VENDOR_REQUESTS) expect(types).not.toContain(t);
     expect(personalAlertTypes({ ...deputy, managedVendorIds: [] }).map((t) => t.type)).not.toContain("vendor.request_submitted");
   });
+
+  test("lists the backup deadline and cancellation request alerts for everyone who works details (owner 2026-12-02)", () => {
+    for (const role of ["personnel", "coordinator"] as const) {
+      const types = personalAlertTypes({ userId: "u", role, rankId: null, vendorId: null }).map((t) => t.type);
+      expect(types).toContain("spot.turn_changed");
+      expect(types).toContain("job.cancel_request_decided");
+    }
+  });
 });

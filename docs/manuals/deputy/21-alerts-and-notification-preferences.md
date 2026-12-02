@@ -4,7 +4,7 @@
 
    ![Alerts](../images/deputy/21-alerts-and-notification-preferences-1-phone.webp)
 
-2. To choose how you are told, open **Profile** and find **Alerts**. Each alert has an **Email** and a **Push** box. Untick the ones you do not want. If you manage a vendor, the list also has **A vendor sends a detail request** and **A vendor changes a request or detail**.
+2. To choose how you are told, open **Profile** and find **Alerts**. Each alert has an **Email** and a **Push** box. Untick the ones you do not want. The list includes **Your backup turn gets a new deadline** and **Your cancellation request is decided**. If you manage a vendor, the list also has **A vendor sends a detail request** and **A vendor changes a request or detail**.
 
    ![Alert choices on Profile](../images/deputy/21-alerts-and-notification-preferences-2-desktop.webp)
 

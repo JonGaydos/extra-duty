@@ -149,6 +149,7 @@ export async function remindUnacknowledged(actor: Actor, tx: Tx, messageId: stri
     {
       type: "message.ack_reminder",
       recipients: t.pending.map((p) => p.userId),
+      ownWork: t.pending.map((p) => p.userId),
       title: `Please acknowledge: ${t.subject}`,
       body: `Read the message "${t.subject}" and press I have read and understand${due}.`,
       link: `/messages/${t.messageId}`,

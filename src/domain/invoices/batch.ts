@@ -614,6 +614,7 @@ async function markBatchFailed(batchId: string, reason: string, summary: string)
     const [v] = await tx.select({ name: vendors.name }).from(vendors).where(eq(vendors.id, batch.vendorId));
     await emit(tx, {
       recipients: [...new Set([...members.map((m) => m.payeeUserId), ...(await coordinatorAudience(tx))])],
+      ownWork: members.map((m) => m.payeeUserId),
       type: "invoice.email_failed",
       title: `Invoices for ${v?.name ?? "the vendor"} could not be emailed`,
       body: requeued.length ? `${summary} They are back on Send invoices to send again.` : `${summary} A payment was already recorded on each, so they stay sent.`,

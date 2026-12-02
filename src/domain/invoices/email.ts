@@ -166,6 +166,7 @@ async function markFailed(invoiceId: string, reason: string, summary: string): P
     const recipients = new Set([inv.payeeUserId, ...(await coordinatorAudience(tx))]);
     await emit(tx, {
       recipients: [...recipients],
+      ownWork: [inv.payeeUserId],
       type: "invoice.email_failed",
       title: `Invoice ${number} could not be emailed`,
       body: summary,

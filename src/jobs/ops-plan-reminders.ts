@@ -91,6 +91,7 @@ async function dueAlerts(tx: Tx, jobId: string, now: Date): Promise<number> {
     tx,
     {
       recipients,
+      ownWork: ic ? [ic.userId] : [],
       type: alert.type,
       title: `${alert.title}: Detail #${job.number}`,
       body: `${job.title}: the ops plan is ${alert.state}${noIc}.`,

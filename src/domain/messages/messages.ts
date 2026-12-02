@@ -247,6 +247,7 @@ async function deliver(actor: Actor, tx: Tx, input: SendInput, now: Date = new D
   await emit(tx, {
     type: "message.received",
     recipients: recipientIds,
+    ownWork: recipientIds,
     title: subject,
     body,
     link: `/messages/${message.id}`,

@@ -106,6 +106,19 @@ describe("agency notification settings", () => {
     expect((await queued()).get(staff.row.id)).toEqual({ email: 0, push: 1 });
   });
 
+  test("a shared alert about a coordinator's own work goes out if either the deputy or the staff switch is on (owner 2026-12-02)", async () => {
+    const own = await person("coordinator");
+    const other = await person("coordinator");
+    // Staff email off, deputy email on; staff push off, deputy push off.
+    await save(coord, { "ops_plan.due_soon": { staff: { email: false, push: false }, personnel: { push: false } } });
+    await run(ev("ops_plan.due_soon", [own.row.id, other.row.id], { ownWork: [own.row.id] }));
+    const q = await queued();
+    // Their own ops plan: the deputy email switch is on, so it is emailed; push is off on both.
+    expect(q.get(own.row.id)).toEqual({ email: 1, push: 0 });
+    // Another coordinator overseeing it: the staff switches decide.
+    expect(q.get(other.row.id)).toBeUndefined();
+  });
+
   test("personal preferences still apply when the agency switch is on", async () => {
     const deputy = await person("personnel");
     await get().db.insert(notificationPrefs).values({ userId: deputy.row.id, type: "job.changed", email: false, push: true });

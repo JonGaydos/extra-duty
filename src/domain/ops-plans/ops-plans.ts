@@ -271,6 +271,7 @@ export async function reviewOpsPlan(
         tx,
         {
           recipients: [...new Set([...people, ...(await coordinatorAudience(tx))])],
+          ownWork: people,
           type: "ops_plan.agreed",
           title: `Ops plan agreed: Detail #${job.number}`,
           body: `${job.title}: the ops plan was agreed.`,

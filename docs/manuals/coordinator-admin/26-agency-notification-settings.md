@@ -13,6 +13,7 @@ Switch Email and Push on or off for each kind of alert and each group: vendors, 
 
 - When a switch is on, each person's own alert choices still apply.
 - When a switch is off, their Profile shows that box greyed out with **Turned off by your agency**.
+- A coordinator or admin who works a detail gets the same alerts as a deputy about it, under the **Deputies and personnel** switches. For an alert both groups get (ops plans, messages, an invoice email that failed), one about their own work (their ops plan as Incident Commander, their invoice, a message to them) goes out if either their group's switch or the **Deputies and personnel** switch is on.
 - The in-app inbox always keeps a record.
 - Sign-in codes, invites, password resets and the invoice email itself are always on.
 
