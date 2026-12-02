@@ -50,6 +50,11 @@ describe("the Sign-up page's backup turn ranges", () => {
     });
   });
 
+  test("an unreadable number like Infinity is refused beside its own row", async () => {
+    const r = await get().db.transaction(async (tx) => saveGroup(coordinator, tx, GROUPS.signup, await values(["12|60", "24|Infinity", "0|first"])));
+    expect(!r.ok && r.fields).toEqual({ backupTurns: "Check the ranges below.", "backupTurns.1": "Enter how long a backup has, or choose first come." });
+  });
+
   test("a blank turn is refused", async () => {
     const r = await get().db.transaction(async (tx) => saveGroup(coordinator, tx, GROUPS.signup, await values(["24|", "0|first"])));
     expect(r.ok).toBe(false);

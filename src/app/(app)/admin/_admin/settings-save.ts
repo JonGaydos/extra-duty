@@ -62,10 +62,17 @@ function convert(f: Field, v: unknown): unknown {
   }
 }
 
-/** One backup turn range from the form's "hours|minutes" ("first" for first come); unreadable numbers are NaN. */
+/**
+ * One backup turn range from the form's "hours|minutes" ("first" for first come). Anything unreadable, Infinity
+ * included, is NaN, so the list's own checks report it (by row, after sorting) rather than the schema's type check.
+ */
 function turnRow(text: string): { fromHours: number; minutes: number | null } {
   const [hours = "", minutes = ""] = text.split("|").map((s) => s.trim());
-  return { fromHours: intValue(hours), minutes: minutes === "first" ? null : intValue(minutes) };
+  const n = (s: string) => {
+    const v = intValue(s);
+    return Number.isFinite(v) ? v : Number.NaN;
+  };
+  return { fromHours: n(hours), minutes: minutes === "first" ? null : n(minutes) };
 }
 
 /** A list field's rows as the schema expects them. */

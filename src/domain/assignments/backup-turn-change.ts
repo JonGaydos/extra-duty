@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { assignments, jobPositions, jobs, spotOffers } from "@/db/schema";
 import type { Actor } from "../actor";
@@ -84,7 +84,8 @@ export async function setDetailTurnLength(actor: Actor, tx: Tx, jobId: string, m
     .select({ offer: spotOffers })
     .from(spotOffers)
     .innerJoin(jobPositions, eq(jobPositions.id, spotOffers.jobPositionId))
-    .where(and(eq(jobPositions.jobId, jobId), eq(spotOffers.status, "open")));
+    // A turn whose deadline has passed ends on the next tick; it is never given more time.
+    .where(and(eq(jobPositions.jobId, jobId), eq(spotOffers.status, "open"), gt(spotOffers.endsAt, now)));
   const endsAt = new Date(Math.min(now.getTime() + minutes * MINUTE_MS, until));
   // Sequential: audit and alert writes in this transaction.
   for (const { offer } of open) await moveDeadline(actor, tx, after, offer, endsAt);

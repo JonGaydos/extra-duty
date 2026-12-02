@@ -124,6 +124,15 @@ describe("a coordinator changes a backup turn", () => {
     expect(audit).toHaveLength(2);
   });
 
+  test("every turn on this detail leaves a turn whose deadline has passed to end, not reopen", async () => {
+    const s = await openTurn();
+    const after = new Date(s.offer.endsAt.getTime() + MIN);
+    await f.run((tx) => setDetailTurnLength(f.coord, tx, s.job.id, 60, after));
+    const [o] = await offers(s.positionId);
+    expect(o.endsAt.getTime()).toBe(s.offer.endsAt.getTime());
+    expect((await inbox(s.backups[0].userId, "spot.offered")).filter((n) => n.title.startsWith("New deadline"))).toHaveLength(0);
+  });
+
   test("refuses a detail turn length that cannot fit or is out of bounds", async () => {
     const s = await openTurn();
     const set = (m: number) => f.run((tx) => setDetailTurnLength(f.coord, tx, s.job.id, m, s.now));
