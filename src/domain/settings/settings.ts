@@ -126,6 +126,8 @@ export const agencySettingsSchema = z.object({
   vendorCanSetRate: z.boolean(),
   vendorSeesAssignedNames: z.boolean(),
   personnelCanMessageAll: z.boolean(),
+  /** Whether deputies see the update banner and What's new (owner decision 2026-12-02). Staff always do; vendors never. */
+  deputiesSeeWhatsNew: z.boolean(),
   /** OpenStreetMap or Google for maps and address checks together; the Google keys are stored encrypted. Admins only. */
   mapProvider: z.object({ provider: z.enum(["osm", "google"]), browserKeyEnc: z.string(), serverKeyEnc: z.string() }),
   mapTileUrl: z.string().min(1),
