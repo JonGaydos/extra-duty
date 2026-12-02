@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, test } from "vitest";
-import { proxy } from "@/proxy";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
+import { config, proxy } from "@/proxy";
 
 /** Owner decision 2026-12-02: the app sends HSTS itself when its public address is https, on any host. */
 describe("HSTS from the app", () => {
@@ -27,8 +28,18 @@ describe("HSTS from the app", () => {
     expect(hsts("signal90.example.org")).toBe("max-age=31536000; includeSubDomains");
     expect(hsts("192.168.1.20")).toBeNull();
     expect(hsts("other.example.org")).toBeNull();
-    const forwarded = proxy(new NextRequest("http://web:3000/sign-in", { headers: { host: "web:3000", "x-forwarded-host": "signal90.example.org" } }));
-    expect(forwarded.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
+    // X-Forwarded-Host is not trusted: the browser stores HSTS for the Host it visited, which the proxy passes on.
+    const forwarded = proxy(new NextRequest("http://web:3000/sign-in", { headers: { host: "alias.example.org", "x-forwarded-host": "signal90.example.org" } }));
+    expect(forwarded.headers.get("strict-transport-security")).toBeNull();
+  });
+
+  test("API responses on the public host carry it too, without the page policy (the W-9 file keeps its own)", () => {
+    process.env.APP_URL = "https://signal90.example.org";
+    const api = proxy(new NextRequest("http://web:3000/api/health", { headers: { host: "signal90.example.org" } }));
+    expect(api.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
+    expect(api.headers.get("content-security-policy")).toBeNull();
+    expect(unstable_doesMiddlewareMatch({ config, url: "/api/health" })).toBe(true);
+    expect(unstable_doesMiddlewareMatch({ config, url: "/api/v1/me/w9" })).toBe(true);
   });
 
   test("a plain-HTTP or unset public address sends none (a LAN-only install)", () => {
