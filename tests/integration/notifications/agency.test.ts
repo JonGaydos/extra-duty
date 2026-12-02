@@ -119,6 +119,14 @@ describe("agency notification settings", () => {
     expect(q.get(other.row.id)).toBeUndefined();
   });
 
+  test("a coordinator's Profile calls an own-work shared alert turned off only when both switches are off", async () => {
+    await save(coord, { "message.received": { staff: { email: false }, personnel: { email: true } } });
+    expect((await get().db.transaction((tx) => agencyTurnedOff(tx, "coordinator")))["message.received"]?.email ?? false).toBe(false);
+    await save(coord, { "message.received": { staff: { email: false }, personnel: { email: false } } });
+    expect((await get().db.transaction((tx) => agencyTurnedOff(tx, "coordinator")))["message.received"]?.email).toBe(true);
+    await save(coord, { "message.received": { staff: { email: true }, personnel: { email: true } } });
+  });
+
   test("personal preferences still apply when the agency switch is on", async () => {
     const deputy = await person("personnel");
     await get().db.insert(notificationPrefs).values({ userId: deputy.row.id, type: "job.changed", email: false, push: true });
