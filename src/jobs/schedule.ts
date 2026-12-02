@@ -4,7 +4,7 @@ import { pruneThrottle } from "@/domain/auth/sign-in-policy";
 import { confirmPendingShortTick } from "@/domain/assignments/signup";
 import { giveawayRemindersTick } from "@/domain/assignments/giveaway";
 import { detailRemindersTick } from "@/domain/jobs/reminders";
-import { emit } from "@/domain/notifications/notify";
+import { emit, retryUndeliveredAlerts } from "@/domain/notifications/notify";
 import { invoiceBatchesDueTick } from "@/domain/invoices/batch";
 import { accessReviewReminderRecipients, accessReviewTick } from "@/domain/users/access-review";
 import { inactivityLockTick, liftExpiredSuspensions } from "@/domain/users/suspension";
@@ -72,6 +72,8 @@ async function accessReviewDaily(now: Date): Promise<void> {
 export const SCHEDULE: readonly ScheduledTick[] = [
   { name: "confirm-pending-short", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => confirmPendingShortTick(now) },
   { name: "backup-offer", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => backupOfferTick(now) },
+  // Alert emails and pushes that could not be queued when sent (owner decision 2026-12-02).
+  { name: "alert-retry", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => withTx((tx) => retryUndeliveredAlerts(tx, now)) },
   { name: "watch-release", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => watchReleaseTick(now) },
   { name: "giveaway-reminders", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => giveawayRemindersTick(now) },
   { name: "detail-reminders", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => detailRemindersTick(now) },

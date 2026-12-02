@@ -7,13 +7,13 @@ vi.mock("web-push", () => ({ ...push, default: push }));
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { makeUser } from "../users/helpers";
-import { assignments, auditLog, invoices, notificationPrefs, notifications, pushSubscriptions, vendors, vendorUsers } from "@/db/schema";
+import { assignments, auditLog, invoices, notificationPrefs, notifications, pushSubscriptions, undeliveredAlerts, vendors, vendorUsers } from "@/db/schema";
 import { cancelJob } from "@/domain/jobs/jobs";
 import { vendorCancelJob } from "@/domain/vendor-portal/requests";
 import type { Actor } from "@/domain/actor";
 import { ForbiddenError, ValidationError } from "@/domain/errors";
 import { agencyNotificationSettings, agencyTurnedOff, saveAgencyNotifications } from "@/domain/notifications/agency";
-import { decodeNotifyJob, emit, type NotifyJob } from "@/domain/notifications/notify";
+import { decodeNotifyJob, emit, retryUndeliveredAlerts, type NotifyJob } from "@/domain/notifications/notify";
 import { DEFAULT_CHANNELS, NOTIFICATION_TYPES } from "@/domain/notifications/types";
 import { alertSettings } from "@/domain/personnel/views";
 import { setPreference } from "@/domain/notifications/prefs";
@@ -127,10 +127,11 @@ describe("agency notification settings", () => {
     await save(coord, { "message.received": { staff: { email: true }, personnel: { email: true } } });
   });
 
-  test("one email that cannot be queued drops only itself: the same person's push and everyone else's alerts still go", async () => {
+  test("an email that cannot be queued is kept and sent later: the action commits, the same person's push and others' alerts go now", async () => {
     const first = await person("personnel");
     const second = await person("personnel");
     await clearQueue();
+    await get().db.delete(undeliveredAlerts);
     // The first job insert fails; the sequence is not rolled back with the savepoint, so only that one does.
     await get().db.execute(sql`create sequence if not exists test_fail_once`);
     await get().db.execute(sql`select setval('test_fail_once', 1, false)`);
@@ -139,19 +140,47 @@ describe("agency notification settings", () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const result = await run(ev("job.changed", [first.row.id, second.row.id]));
-      expect(result.failed).toBe(1);
+      // Nothing is lost: the dropped job waits to be sent again.
+      expect(result.failed).toBe(0);
       expect(await inbox(first.row.id)).toBe(1);
       expect(await inbox(second.row.id)).toBe(1);
-      const q = await queued();
-      // Four jobs were wanted (email and push for each); exactly one was dropped.
-      const total = [...q.values()].reduce((n, c) => n + c.email + c.push, 0);
-      expect(total).toBe(3);
-      expect(quiet).toHaveBeenCalledTimes(1);
+      const total = () => queued().then((q) => [...q.values()].reduce((n, c) => n + c.email + c.push, 0));
+      expect(await total()).toBe(3);
+      expect(await get().db.select().from(undeliveredAlerts)).toHaveLength(1);
     } finally {
       quiet.mockRestore();
       await get().db.execute(sql`drop trigger if exists test_refuse_job on pgboss.job`);
       await get().db.execute(sql`drop function if exists test_refuse_job()`);
       await get().db.execute(sql`drop sequence if exists test_fail_once`);
+    }
+    // The retry job queues it once the queue works again.
+    expect(await get().db.transaction((tx) => retryUndeliveredAlerts(tx, new Date()))).toBe(1);
+    expect(await get().db.select().from(undeliveredAlerts)).toHaveLength(0);
+    const q = await queued();
+    expect([...q.values()].reduce((n, c) => n + c.email + c.push, 0)).toBe(4);
+  });
+
+  test("a retry that fails again waits longer, and gives up after a day", async () => {
+    await get().db.delete(undeliveredAlerts);
+    const p = await person("personnel");
+    const now = new Date();
+    const [row] = await get().db.insert(undeliveredAlerts).values({ userId: p.row.id, queue: NOTIFY_PUSH_QUEUE, data: { enc: "not-a-real-job" }, nextAttemptAt: now }).returning();
+    await get().db.execute(sql`create or replace function test_refuse_job() returns trigger language plpgsql as $$ begin raise exception 'queue down'; end $$`);
+    await get().db.execute(sql`create trigger test_refuse_job before insert on pgboss.job for each row execute function test_refuse_job()`);
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await get().db.transaction((tx) => retryUndeliveredAlerts(tx, now))).toBe(0);
+      const [after] = await get().db.select().from(undeliveredAlerts).where(eq(undeliveredAlerts.id, row.id));
+      expect(after.attempts).toBe(1);
+      expect(after.nextAttemptAt.getTime()).toBeGreaterThan(now.getTime());
+      // Past a day of tries it is dropped, and logged.
+      await get().db.update(undeliveredAlerts).set({ createdAt: new Date(now.getTime() - 25 * 3_600_000), nextAttemptAt: now }).where(eq(undeliveredAlerts.id, row.id));
+      await get().db.transaction((tx) => retryUndeliveredAlerts(tx, now));
+      expect(await get().db.select().from(undeliveredAlerts)).toHaveLength(0);
+    } finally {
+      quiet.mockRestore();
+      await get().db.execute(sql`drop trigger if exists test_refuse_job on pgboss.job`);
+      await get().db.execute(sql`drop function if exists test_refuse_job()`);
     }
   });
 

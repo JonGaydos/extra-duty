@@ -1,6 +1,6 @@
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, lte, ne } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { assignments, invoices, jobs, notificationPrefs, notifications, pushSubscriptions, quietHours, users } from "@/db/schema";
+import { assignments, invoices, jobs, notificationPrefs, notifications, pushSubscriptions, quietHours, undeliveredAlerts, users } from "@/db/schema";
 import { CONFIDENTIAL_TITLE, confidentialDate, confidentialTime } from "../jobs/confidential";
 import { NOTIFY_EMAIL_QUEUE, NOTIFY_PUSH_QUEUE, EMAIL_QUEUE_OPTIONS, getBoss, txDb } from "@/jobs/boss";
 import { decryptSecret, encryptSecret } from "@/lib/crypto/secrets";
@@ -104,39 +104,81 @@ export async function emit(tx: Tx, event: NotificationEvent, now: Date = new Dat
     const values = { ...facts, ...emailValues(event, p, settings.agency.name, secret) };
     return needsFacts && !facts ? renderMessage({ ...message, subject: "{{alert.title}}", body: ALERT_FALLBACK_BODY }, values) : renderMessage(message, values);
   };
-  const queue = async (db: Tx, name: string, p: { id: string }, opts: { startAfter?: Date } = {}, email: Pick<NotifyJobContent, "rendered"> = {}) => {
+  const job = (p: { id: string }, email: Pick<NotifyJobContent, "rendered"> = {}): NotifyJob => {
     const content: NotifyJobContent = { userId: p.id, notificationId: inboxId.get(p.id)!, title: said.title, body: said.body, link: event.link, ...email };
-    const job: NotifyJob = { enc: encryptSecret(JSON.stringify(content)) };
-    const id = await boss.send(name, job, { ...EMAIL_QUEUE_OPTIONS, ...opts, db: txDb(db) });
-    if (!id) throw new Error("The notification could not be queued.");
+    return { enc: encryptSecret(JSON.stringify(content)) };
   };
 
   // Sequential: the jobs are queued in this transaction, in recipient order. Each email and each push sits in its own
-  // savepoint: one that cannot be rendered or queued is logged and dropped, never undoing the action that sent it, the
-  // person's other channel or anyone else's alert. The inbox row stays either way. The count of dropped jobs is
-  // returned, so a caller whose whole purpose is the alert (a reminder) can roll back and try again later.
+  // savepoint. One that cannot be rendered or queued is kept in undelivered_alerts, in this same transaction, and the
+  // alert-retry tick queues it again (an email kept that way carries the alert's own words); the action that sent it,
+  // the person's other channel and everyone else's alerts go on. Only a job that cannot even be kept counts as failed,
+  // so a caller whose whole purpose is the alert (a reminder) can roll back and try again.
   let failed = 0;
-  const attempt = async (p: { id: string }, channel: Channel, send: (sp: Tx) => Promise<void>) => {
+  const attempt = async (p: { id: string }, channel: Channel, name: string, startAfter: Date | null, make: (sp: Tx) => Promise<NotifyJob>) => {
     try {
-      await tx.transaction(send);
+      await tx.transaction(async (sp) => {
+        const id = await boss.send(name, await make(sp), { ...EMAIL_QUEUE_OPTIONS, ...(startAfter ? { startAfter } : {}), db: txDb(sp) });
+        if (!id) throw new Error("The notification could not be queued.");
+      });
     } catch (err) {
-      failed++;
-      console.error(`A ${event.type} ${channel} for user ${p.id} could not be queued; it stays in their inbox:`, errorForLog(err));
+      try {
+        await tx.insert(undeliveredAlerts).values({ userId: p.id, queue: name, data: job(p), startAfter });
+        console.error(`A ${event.type} ${channel} for user ${p.id} could not be queued; kept to send again:`, errorForLog(err));
+      } catch (keepErr) {
+        failed++;
+        console.error(`A ${event.type} ${channel} for user ${p.id} could not be queued or kept; it stays in their inbox:`, errorForLog(err), errorForLog(keepErr));
+      }
     }
   };
   for (const p of active) {
     const pref = prefs.get(p.id);
     if (p.email && agencyOn(p, "email") && (event.mandatory || (pref?.email ?? DEFAULT_CHANNELS[event.type].email))) {
-      await attempt(p, "email", async (sp) => queue(sp, NOTIFY_EMAIL_QUEUE, p, {}, { rendered: await rendered(sp, p) }));
+      await attempt(p, "email", NOTIFY_EMAIL_QUEUE, null, async (sp) => job(p, { rendered: await rendered(sp, p) }));
     }
     if (!pushWanted(event, p, pref, subscribed.has(p.id), agencyOn)) continue;
     const until = event.mandatory ? null : quietHoursEnd(quiet.get(p.id), now);
-    await attempt(p, "push", (sp) => queue(sp, NOTIFY_PUSH_QUEUE, p, until ? { startAfter: until } : {}));
+    await attempt(p, "push", NOTIFY_PUSH_QUEUE, until, () => Promise.resolve(job(p)));
   }
   return { failed };
 }
 
-/** What an emit could not do: how many email and push jobs were dropped (each stays in its person's inbox). */
+/** A day of tries for an alert kept in undelivered_alerts, then it is dropped (it stays in the person's inbox). */
+const RETRY_FOR_MS = 24 * 3_600_000;
+const RETRY_BATCH = 100;
+
+/**
+ * The alert-retry tick: queues the kept alerts that are due, each in its own savepoint. One that fails again waits
+ * twice as long (up to an hour); after a day of tries it is dropped and logged. Returns how many were queued.
+ */
+export async function retryUndeliveredAlerts(tx: Tx, now: Date): Promise<number> {
+  const due = await tx.select().from(undeliveredAlerts).where(lte(undeliveredAlerts.nextAttemptAt, now)).orderBy(asc(undeliveredAlerts.nextAttemptAt)).limit(RETRY_BATCH).for("update", { skipLocked: true });
+  const boss = await getBoss();
+  let sent = 0;
+  // Sequential: each kept alert in its own savepoint of this transaction.
+  for (const row of due) {
+    if (now.getTime() - row.createdAt.getTime() > RETRY_FOR_MS) {
+      await tx.delete(undeliveredAlerts).where(eq(undeliveredAlerts.id, row.id));
+      console.error(`An alert ${row.queue} for user ${row.userId} could not be queued for a day; dropped (it stays in their inbox).`);
+      continue;
+    }
+    try {
+      await tx.transaction(async (sp) => {
+        const id = await boss.send(row.queue, row.data, { ...EMAIL_QUEUE_OPTIONS, ...(row.startAfter ? { startAfter: row.startAfter } : {}), db: txDb(sp) });
+        if (!id) throw new Error("The notification could not be queued.");
+        await sp.delete(undeliveredAlerts).where(eq(undeliveredAlerts.id, row.id));
+      });
+      sent++;
+    } catch (err) {
+      const wait = Math.min(2 ** row.attempts, 60) * 60_000;
+      await tx.update(undeliveredAlerts).set({ attempts: row.attempts + 1, nextAttemptAt: new Date(now.getTime() + wait) }).where(eq(undeliveredAlerts.id, row.id));
+      console.error(`An alert ${row.queue} for user ${row.userId} could not be queued again:`, errorForLog(err));
+    }
+  }
+  return sent;
+}
+
+/** What an emit could not do: how many email and push jobs were neither queued nor kept to send again. */
 export type EmitResult = { failed: number };
 const NONE_FAILED: EmitResult = { failed: 0 };
 
