@@ -312,15 +312,22 @@ function fieldText(f: Field, v: unknown): string {
   return scalarText(v);
 }
 
+/** A list field's starting rows, from its saved value. */
+function listText(f: Field, v: unknown[]): string[] {
+  if (f.kind === "hourChoices") return v.map(String);
+  if (f.kind === "backupTurns") return (v as BackupTurn[]).map(turnRowText);
+  return v as string[];
+}
+
+const LIST_KINDS: ReadonlySet<FieldKind> = new Set<FieldKind>(["reviewers", "hourChoices", "backupTurns"]);
+
 /** The form's starting values, from the saved settings. */
 export function groupValues(group: Group, s: AgencySettings): GroupValues {
   const out: GroupValues = {};
   for (const f of group.fields) {
     const v = getPath(s, f.key);
     if (f.kind === "switch") out[f.key] = v === true;
-    else if (f.kind === "reviewers") out[f.key] = Array.isArray(v) ? (v as string[]) : [];
-    else if (f.kind === "hourChoices") out[f.key] = Array.isArray(v) ? v.map(String) : [];
-    else if (f.kind === "backupTurns") out[f.key] = Array.isArray(v) ? (v as BackupTurn[]).map(turnRowText) : [];
+    else if (LIST_KINDS.has(f.kind)) out[f.key] = Array.isArray(v) ? listText(f, v) : [];
     else out[f.key] = fieldText(f, v);
   }
   return out;

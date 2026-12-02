@@ -52,11 +52,9 @@ function convert(f: Field, v: unknown): unknown {
     case "switch":
       return v === true;
     case "reviewers":
-      return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
     case "hourChoices":
-      return Array.isArray(v) ? v.map(Number) : [];
     case "backupTurns":
-      return Array.isArray(v) ? v.map((row) => turnRow(String(row))) : [];
+      return listValue(f, Array.isArray(v) ? v : []);
     case "positionType":
       return s || null;
     default:
@@ -68,6 +66,13 @@ function convert(f: Field, v: unknown): unknown {
 function turnRow(text: string): { fromHours: number; minutes: number | null } {
   const [hours = "", minutes = ""] = text.split("|").map((s) => s.trim());
   return { fromHours: intValue(hours), minutes: minutes === "first" ? null : intValue(minutes) };
+}
+
+/** A list field's rows as the schema expects them. */
+function listValue(f: Field, rows: unknown[]): unknown[] {
+  if (f.kind === "hourChoices") return rows.map(Number);
+  if (f.kind === "backupTurns") return rows.map((row) => turnRow(String(row)));
+  return rows.filter((x): x is string => typeof x === "string");
 }
 
 /** A schema limit in the unit the field is typed in (hours fields store minutes). */

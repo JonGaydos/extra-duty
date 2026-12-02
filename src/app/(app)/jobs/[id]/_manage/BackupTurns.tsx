@@ -61,11 +61,11 @@ function ChangeTurn({ jobId, turn, onDone }: Readonly<{ jobId: string; turn: Bac
         <legend className="mb-1 text-sm font-semibold">What to change</legend>
         <label className="flex min-h-11 items-center gap-2">
           <input type="radio" name={`scope-${turn.offerId}`} checked={scope === "turn"} onChange={() => setScope("turn")} />
-          This turn only
+          <span>This turn only</span>
         </label>
         <label className="flex min-h-11 items-center gap-2">
           <input type="radio" name={`scope-${turn.offerId}`} checked={scope === "every"} onChange={() => setScope("every")} />
-          Every turn on this detail
+          <span>Every turn on this detail</span>
         </label>
       </fieldset>
       {scope === "turn" ? (
