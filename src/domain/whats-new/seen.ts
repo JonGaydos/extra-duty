@@ -27,6 +27,11 @@ export function showUpdateBanner(seen: string | null, mode: DataMode): boolean {
   return mode === "live" && seen !== null && compareVersions(APP_VERSION, seen) > 0;
 }
 
+/** Whether this person gets the update bar now: allowed to see What's new, and this version is new to them. */
+export function showsUpdateBar(role: Role, settings: AgencySettings, seen: string | null, mode: DataMode): boolean {
+  return canSeeWhatsNew(role, settings) && showUpdateBanner(seen, mode);
+}
+
 /** An update the person has not seen yet. */
 export function isNewSince(version: string, seen: string | null): boolean {
   return seen !== null && compareVersions(version, seen) > 0;

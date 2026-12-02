@@ -255,6 +255,14 @@ export const GROUPS = {
       { key: "agency.website", label: "Website", kind: "text" },
     ],
   },
+  updates: {
+    slug: "updates",
+    title: "What's new",
+    intro: "What people see after Signal 90 is updated. Coordinators and admins always see What's new; vendors never do.",
+    save: "Save What's new settings",
+    saved: "What's new settings saved.",
+    fields: [{ key: "deputiesSeeWhatsNew", label: "Show deputies the update banner and What's new", kind: "switch" }],
+  },
   "access-review": {
     slug: "access-review",
     title: "Review schedule",
@@ -284,7 +292,7 @@ export const GROUPS = {
 
 export type GroupSlug = keyof typeof GROUPS;
 /** Groups on the shared settings page route; the rest have their own pages. */
-export const PAGE_GROUPS = ["release", "signup", "billing", "reminders", "vendors", "ops-plans", "map"] as const satisfies readonly GroupSlug[];
+export const PAGE_GROUPS = ["release", "signup", "billing", "reminders", "vendors", "ops-plans", "map", "updates"] as const satisfies readonly GroupSlug[];
 
 type FieldValue = string | boolean | string[];
 export type GroupValues = Record<string, FieldValue>;

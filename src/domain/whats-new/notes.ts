@@ -1,7 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import pkg from "../../../package.json";
 
 /**
  * What's new: one Markdown file per version in src/content/whats-new/<version>.md, shipped with the update (owner
@@ -10,8 +9,7 @@ import pkg from "../../../package.json";
  */
 export type WhatsNew = { version: string; date: string; bullets: string[] };
 
-/** This install's version, from package.json. */
-export const APP_VERSION: string = pkg.version;
+export { APP_VERSION } from "@/lib/app-version";
 
 const VERSION_FILE = /^(\d+\.\d+\.\d+)\.md$/;
 const HEADER = /^# (\d+\.\d+\.\d+), (\d{4})-(\d{2})-(\d{2})$/;
