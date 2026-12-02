@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { backupTurnProblems, DEFAULT_BACKUP_TURNS, firstComeHours, sortTurns, turnAt, turnLabel, type BackupTurn } from "@/domain/settings/backup-turns";
+import { backupTurnProblems, DEFAULT_BACKUP_TURNS, firstComeHours, legacyTurnKeys, sortTurns, turnAt, turnLabel, turnsFromLegacy, type BackupTurn } from "@/domain/settings/backup-turns";
 
 const t = (fromHours: number, minutes: number | null): BackupTurn => ({ fromHours, minutes });
 
@@ -79,5 +79,25 @@ describe("backup turn ranges", () => {
 
   test("turnLabel says hours and minutes", () => {
     expect([turnLabel(30), turnLabel(60), turnLabel(120), turnLabel(90), turnLabel(10080)]).toEqual(["30 minutes", "1 hour", "2 hours", "1 hour 30 minutes", "168 hours"]);
+  });
+});
+
+/** Review finding (PR 8): a customized old backup window and first-come cutoff carry forward, and back for a rollback. */
+describe("the old backup settings", () => {
+  test("a customized old window and cutoff become ranges; the old defaults use the new default list", () => {
+    expect(turnsFromLegacy({ backupWindowMinutes: 45, backupFirstComeHours: 6 })).toEqual([t(6, 45), t(0, null)]);
+    expect(turnsFromLegacy({ backupWindowMinutes: 30, backupFirstComeHours: 0 })).toEqual([t(0, 30)]);
+    expect(turnsFromLegacy({ backupWindowMinutes: 30, backupFirstComeHours: 12 })).toBeNull();
+    expect(turnsFromLegacy({})).toBeNull();
+    expect(turnsFromLegacy({ backupWindowMinutes: "x", backupFirstComeHours: 6 })).toBeNull();
+  });
+
+  test("the ranges are written back as the old keys, so an earlier version reads a close policy", () => {
+    // The default list goes back as the old defaults, so it round-trips to the default list.
+    expect(legacyTurnKeys(DEFAULT_BACKUP_TURNS)).toEqual({ backupWindowMinutes: 30, backupFirstComeHours: 12 });
+    expect(turnsFromLegacy(legacyTurnKeys(DEFAULT_BACKUP_TURNS))).toBeNull();
+    expect(legacyTurnKeys([t(6, 45), t(0, null)])).toEqual({ backupWindowMinutes: 45, backupFirstComeHours: 6 });
+    expect(legacyTurnKeys([t(24, 2000), t(0, 30)])).toEqual({ backupWindowMinutes: 30, backupFirstComeHours: 0 });
+    expect(legacyTurnKeys([t(0, null)])).toEqual({ backupWindowMinutes: 30, backupFirstComeHours: 8760 });
   });
 });

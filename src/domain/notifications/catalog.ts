@@ -83,6 +83,7 @@ export const CATALOG: Record<CatalogKey, CatalogEntry> = {
   // Sign-ups
   "spot.offered": { category: "Sign-ups", label: "Backup spot offered", description: "A spot opens and is offered to backups, in turn or all at once.", groups: P },
   "spot.opened_first_come": { category: "Sign-ups", label: "Spot open to anyone", description: "A spot opens first come, first served close to the start.", groups: P },
+  "spot.turn_changed": { category: "Sign-ups", label: "Backup turn changed", description: "A coordinator gives a backup's turn a new deadline.", groups: P },
   "spot.offer_ended": { category: "Sign-ups", label: "Spot offer ended", description: "A coordinator fills a spot that was being offered to backups.", groups: P },
   "giveaway.taken_over": {
     category: "Sign-ups",

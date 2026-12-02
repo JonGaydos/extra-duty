@@ -30,6 +30,8 @@ export const NOTIFICATION_TYPES = [
   "message.received",
   // Already in use
   "spot.offer_ended",
+  // A coordinator changed a backup's deadline (owner decisions 2026-12-01)
+  "spot.turn_changed",
   "signup.short_confirmed",
   "signup.short_declined",
   "invoice.email_failed",

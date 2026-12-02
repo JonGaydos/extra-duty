@@ -193,7 +193,7 @@ test("a coordinator edits the All year season's week cap", async ({ page, contex
 
 test("a coordinator adds a backup turn range; an impossible turn is refused beside its row", async ({ page, context }) => {
   const saved = async () => (await one<{ v: Array<{ fromHours: number; minutes: number | null }> }>("select value->'backupTurns' as v from settings limit 1"))?.v ?? null;
-  const before = await saved();
+  const before = await one<{ id: string; value: unknown }>("select id, value from settings limit 1");
   try {
     await signInAs(context, "coordinator");
     await page.setViewportSize(DESKTOP);
@@ -215,9 +215,8 @@ test("a coordinator adds a backup turn range; an impossible turn is refused besi
     await expect(last.getByRole("alert")).toContainText("so a turn of 25 hours can't fit. Use 12 hours or less.");
     expect((await saved())?.at(-1)).toEqual({ fromHours: 0, minutes: null });
   } finally {
-    // Later specs time their backup turns by the default ranges.
-    if (before) await rows("update settings set value = jsonb_set(value, '{backupTurns}', $1::jsonb)", [JSON.stringify(before)]);
-    else await rows("update settings set value = value - 'backupTurns'");
+    // Later specs time their backup turns by the settings as they were.
+    await rows("update settings set value = $1::jsonb where id = $2", [JSON.stringify(before.value), before.id]);
   }
 });
 

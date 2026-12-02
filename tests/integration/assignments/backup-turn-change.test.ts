@@ -61,8 +61,10 @@ describe("a coordinator changes a backup turn", () => {
     const [o] = await offers(s.positionId);
     expect(o.endsAt.getTime()).toBe(later.getTime());
     const told = await inbox(s.backups[0].userId, "spot.offered");
-    expect(told.at(-1)?.title).toBe(`New deadline: #${s.job.number} Stadium security`);
-    expect(told.at(-1)?.body).toMatch(/^Claim it by [A-Z][a-z]{2}, /);
+    expect(told).toHaveLength(1);
+    const changed = await inbox(s.backups[0].userId, "spot.turn_changed");
+    expect(changed.at(-1)?.title).toBe(`New deadline: #${s.job.number} Stadium security`);
+    expect(changed.at(-1)?.body).toMatch(/^Claim it by [A-Z][a-z]{2}, /);
     const audit = await get().db.select().from(auditLog).where(and(eq(auditLog.action, "spot_offer.deadline_change"), eq(auditLog.entityId, s.offer.id)));
     expect(audit).toHaveLength(1);
     const tick = new Date(later.getTime() + MIN);
@@ -101,6 +103,14 @@ describe("a coordinator changes a backup turn", () => {
     expect(await refusal(change(new Date(over.getTime() + HOUR), over))).toBe("This turn has already ended.");
   });
 
+  test("once first come has begun, a deadline change says so plainly", async () => {
+    const s = await openTurn();
+    // Every range is first come now: the open turn ends on the next tick.
+    await f.run((tx) => updateSettings(f.coord, tx, { backupTurns: [{ fromHours: 0, minutes: null }] }));
+    const later = new Date(s.now.getTime() + HOUR);
+    expect(await refusal(f.run((tx) => changeTurnDeadline(f.coord, tx, s.offer.id, { endsAt: later }, s.now)))).toBe("First come has begun on this detail, so backups get no turns.");
+  });
+
   test("only coordinators and admins change a turn", async () => {
     const s = await openTurn();
     const e = await f.run((tx) => changeTurnDeadline(s.backups[0], tx, s.offer.id, { endNow: true }, s.now)).then(() => null, (err: unknown) => err);
@@ -130,7 +140,7 @@ describe("a coordinator changes a backup turn", () => {
     await f.run((tx) => setDetailTurnLength(f.coord, tx, s.job.id, 60, after));
     const [o] = await offers(s.positionId);
     expect(o.endsAt.getTime()).toBe(s.offer.endsAt.getTime());
-    expect((await inbox(s.backups[0].userId, "spot.offered")).filter((n) => n.title.startsWith("New deadline"))).toHaveLength(0);
+    expect(await inbox(s.backups[0].userId, "spot.turn_changed")).toHaveLength(0);
   });
 
   test("a turn that ends while the change waits for the detail's lock is not given more time", async () => {

@@ -64,6 +64,7 @@ export const ALERT_DEFAULTS: Partial<Record<NotificationType, AlertDefault>> = {
   // Sign-ups
   "spot.offered": detail(`A spot on ${D} is yours if you want it`, "You are next on the backup list, and a spot opened.", S("Backup spot offered: #1042 Stadium security", "Take it before the backup window ends at 3:00 PM.")),
   "spot.opened_first_come": detail(`A spot is open on ${D}`, "A spot is open to anyone eligible, first come, first served.", S("Spot open: #1042 Stadium security", "1 Deputy Sheriff spot is open.")),
+  "spot.turn_changed": detail(`Your turn on ${D} has a new deadline`, "A coordinator changed how long you have to claim the spot offered to you.", S("New deadline: #1042 Stadium security", "Claim it by Tue, Dec 2 at 3:00 PM.")),
   "spot.offer_ended": detail(`The spot offer on ${D} ended`, "The spot offered to you went to someone else or closed.", S("Spot offer ended: #1042 Stadium security", "The backup window closed.")),
   "giveaway.taken_over": detail(`Your spot on ${D} was taken over`, "Someone took over the spot you offered. You are no longer on the detail.", S("Spot taken over: #1042 Stadium security", "Taken over by Casey Example.")),
   "giveaway.reminder": detail(`Nobody has taken your spot on ${D} yet`, "You offered your spot, and nobody has taken it. You are still expected to work it until someone does.", S("Offered spot not taken: #1042 Stadium security", "It starts in less than 24 hours.")),

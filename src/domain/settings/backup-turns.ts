@@ -101,3 +101,38 @@ export function backupTurnProblems(input: readonly BackupTurn[]): BackupTurnProb
 
 /** Turn lengths offered first in the settings list and on a detail, in minutes; any other length is typed in. */
 export const TURN_PRESETS = [15, 30, 60, 120, 180, 240, 480, 720] as const;
+
+/** The settings these ranges replaced, and their defaults. */
+type LegacyTurns = { backupWindowMinutes?: unknown; backupFirstComeHours?: unknown };
+const LEGACY_DEFAULT = { backupWindowMinutes: 30, backupFirstComeHours: 12 };
+const LEGACY_MAX_WINDOW = 24 * 60;
+
+/**
+ * Ranges for an install that customized the old backup window (minutes) or first-come cutoff (hours): one turn of the
+ * old length before the cutoff, first come after it. Null when neither was customized (the new default list applies)
+ * or the old values cannot be read.
+ */
+export function turnsFromLegacy(stored: LegacyTurns): BackupTurn[] | null {
+  const w = stored.backupWindowMinutes ?? LEGACY_DEFAULT.backupWindowMinutes;
+  const fc = stored.backupFirstComeHours ?? LEGACY_DEFAULT.backupFirstComeHours;
+  if (!Number.isInteger(w) || !Number.isInteger(fc)) return null;
+  const window = w as number;
+  const cutoff = fc as number;
+  if (window === LEGACY_DEFAULT.backupWindowMinutes && cutoff === LEGACY_DEFAULT.backupFirstComeHours) return null;
+  const rows = cutoff > 0 ? [{ fromHours: cutoff, minutes: window }, { fromHours: 0, minutes: null }] : [{ fromHours: 0, minutes: window }];
+  return backupTurnProblems(rows).length ? null : rows;
+}
+
+/**
+ * The ranges as the old keys, stored beside them so an earlier version of the app reads a close policy: the turn nearest
+ * the start (kept to the old one-day limit) and where first come begins (a year when every range is first come).
+ */
+export function legacyTurnKeys(rows: readonly BackupTurn[]): { backupWindowMinutes: number; backupFirstComeHours: number } {
+  // The default list is the old defaults, so a round trip through an earlier version comes back to the default list.
+  const sorted = sortTurns(rows);
+  if (sorted.length === DEFAULT_BACKUP_TURNS.length && sorted.every((r, i) => r.fromHours === DEFAULT_BACKUP_TURNS[i].fromHours && r.minutes === DEFAULT_BACKUP_TURNS[i].minutes)) return { ...LEGACY_DEFAULT };
+  const turns = sortTurns(rows).filter((r) => r.minutes !== null);
+  const window = turns.at(-1)?.minutes ?? LEGACY_DEFAULT.backupWindowMinutes;
+  const cutoff = firstComeHours(rows);
+  return { backupWindowMinutes: Math.min(Math.max(window, 1), LEGACY_MAX_WINDOW), backupFirstComeHours: Number.isFinite(cutoff) ? cutoff : MAX_FROM_HOURS };
+}

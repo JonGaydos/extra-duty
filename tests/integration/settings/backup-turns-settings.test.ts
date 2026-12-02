@@ -30,6 +30,18 @@ describe("backup turn and given-away settings", () => {
     expect(after.backupTurns).toEqual(DEFAULT_BACKUP_TURNS);
   });
 
+  test("a customized old policy carries forward, and is kept as the old keys for an earlier version", async () => {
+    await get().db.delete(settings);
+    await get().db.insert(settings).values({ value: { backupWindowMinutes: 45, backupFirstComeHours: 6 } });
+    expect((await run((tx) => getSettings(tx))).backupTurns).toEqual([
+      { fromHours: 6, minutes: 45 },
+      { fromHours: 0, minutes: null },
+    ]);
+    await run((tx) => updateSettings(coordinator, tx, { rollingCapWindowHours: 24 }));
+    const [row] = await get().db.select().from(settings);
+    expect(row.value).toMatchObject({ backupTurns: [{ fromHours: 6, minutes: 45 }, { fromHours: 0, minutes: null }], backupWindowMinutes: 45, backupFirstComeHours: 6 });
+  });
+
   test("a coordinator saves a list, kept sorted, and the given-away rule", async () => {
     const after = await run((tx) =>
       updateSettings(coordinator, tx, {

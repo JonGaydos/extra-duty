@@ -13,6 +13,7 @@ import { backupsOf, deadlineText, firstComeAt, processJobOffers } from "./backup
 import { lockJob, type Job, type SpotOffer } from "./signup";
 
 const MINUTE_MS = 60_000;
+const FIRST_COME_BEGUN = "First come has begun on this detail, so backups get no turns.";
 
 /**
  * A backup turn is a coordinator's or admin's to change (owner decisions 2026-12-01), never a vendor manager's.
@@ -34,7 +35,7 @@ async function offeredTo(tx: Tx, offer: SpotOffer): Promise<string[]> {
 async function moveDeadline(actor: Actor, tx: Tx, job: Job, offer: SpotOffer, endsAt: Date): Promise<void> {
   const [after] = await tx.update(spotOffers).set({ endsAt }).where(eq(spotOffers.id, offer.id)).returning();
   await recordAudit(tx, { actor, action: "spot_offer.deadline_change", entityType: "spot_offer", entityId: offer.id, before: offer, after });
-  await emit(tx, { recipients: await offeredTo(tx, offer), type: "spot.offered", title: `New deadline: #${job.number} ${job.title}`, body: `Claim it by ${deadlineText(endsAt)}.`, link: jobHref(job) });
+  await emit(tx, { recipients: await offeredTo(tx, offer), type: "spot.turn_changed", title: `New deadline: #${job.number} ${job.title}`, body: `Claim it by ${deadlineText(endsAt)}.`, link: jobHref(job) });
 }
 
 /**
@@ -60,6 +61,7 @@ export async function changeTurnDeadline(actor: Actor, tx: Tx, offerId: string, 
   }
   const settings = await getSettings(tx);
   const firstCome = firstComeAt(job, settings);
+  if (firstCome.getTime() <= now.getTime()) throw new ValidationError(FIRST_COME_BEGUN);
   if (input.endsAt.getTime() <= now.getTime()) throw new ValidationError("The new deadline has passed.");
   if (input.endsAt.getTime() > job.startAt.getTime()) throw new ValidationError("The new deadline is after the detail starts.");
   if (input.endsAt.getTime() > firstCome.getTime()) throw new ValidationError(`The new deadline is after first come begins at ${deadlineText(firstCome)}.`);
@@ -83,7 +85,7 @@ export async function setDetailTurnLength(actor: Actor, tx: Tx, jobId: string, m
     if (minutes < MIN_TURN_MINUTES) throw new ValidationError(`A turn must be at least ${MIN_TURN_MINUTES} minutes.`);
     if (minutes > MAX_TURN_MINUTES) throw new ValidationError("A turn must be 7 days or less.");
     const max = Math.floor((until - now.getTime()) / MINUTE_MS);
-    if (minutes > max) throw new ValidationError(max < MIN_TURN_MINUTES ? "First come has begun on this detail, so backups get no turns." : `A turn on this detail can be at most ${turnLabel(max)} now.`);
+    if (minutes > max) throw new ValidationError(max < MIN_TURN_MINUTES ? FIRST_COME_BEGUN : `A turn on this detail can be at most ${turnLabel(max)} now.`);
   }
   const [after] = await tx.update(jobs).set({ backupTurnMinutes: minutes }).where(eq(jobs.id, jobId)).returning();
   await recordAudit(tx, { actor, action: "job.backup_turn_set", entityType: "job", entityId: jobId, before: { backupTurnMinutes: job.backupTurnMinutes }, after: { backupTurnMinutes: after.backupTurnMinutes } });
