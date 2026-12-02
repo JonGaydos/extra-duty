@@ -1,7 +1,7 @@
 import type { $ZodIssue } from "zod/v4/core";
 import type { Tx } from "@/db/client";
 import type { Actor } from "@/domain/actor";
-import { agencySettingsSchema, getSettings, mapTileUrlProblem, rateRangeProblems, saveSettings, type AgencySettings, type SettingsPatch } from "@/domain/settings/settings";
+import { agencySettingsSchema, changedTurnOrderProblems, getSettings, mapTileUrlProblem, rateRangeProblems, saveSettings, type AgencySettings, type SettingsPatch } from "@/domain/settings/settings";
 import { normalizePhone } from "@/lib/phone";
 import { PHONE_MESSAGE } from "@/domain/phone";
 import type { ActionResult } from "../../_personnel/result";
@@ -146,11 +146,13 @@ function addIssueMessages(group: Group, issues: readonly $ZodIssue[], fields: Re
   }
 }
 
-/** Rules across fields, beside the group's own fields: the rate range, then a changed tile address. */
-async function ruleProblems(tx: Tx, group: Group, before: AgencySettings, after: AgencySettings): Promise<Record<string, string>> {
+/** Rules across fields, beside the group's own fields: the rate range, the turn order, then a changed tile address. */
+async function ruleProblems(tx: Tx, group: Group, before: AgencySettings, after: AgencySettings, turnRows: number[]): Promise<Record<string, string>> {
   const keys = new Set(group.fields.map((f) => f.key));
   const rates = (await rateRangeProblems(tx, before, after)).filter((p) => keys.has(p.key));
   if (rates.length) return Object.fromEntries(rates.map((p) => [p.key, p.message]));
+  const order = keys.has("backupTurns") ? changedTurnOrderProblems(before, after) : [];
+  if (order.length) return { backupTurns: "Check the ranges below.", ...Object.fromEntries(order.map((p) => [`backupTurns.${turnRows[p.row] ?? p.row}`, p.message])) };
   const tile = keys.has("mapTileUrl") && after.mapTileUrl !== before.mapTileUrl ? mapTileUrlProblem(after.mapTileUrl) : null;
   return tile ? { mapTileUrl: tile } : {};
 }
@@ -186,7 +188,7 @@ export async function saveGroup(actor: Actor, tx: Tx, group: Group, values: Grou
     addIssueMessages(group, parsed.error.issues, fields, typedTurnRows(patch));
     if (Object.keys(fields).length) return { ok: false, error: CHECK_FIELDS, fields };
   } else {
-    const fields = await ruleProblems(tx, group, before, parsed.data);
+    const fields = await ruleProblems(tx, group, before, parsed.data, typedTurnRows(patch));
     if (Object.keys(fields).length) return { ok: false, error: CHECK_FIELDS, fields };
   }
 

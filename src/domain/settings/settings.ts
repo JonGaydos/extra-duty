@@ -12,7 +12,7 @@ import { encryptSecret } from "@/lib/crypto/secrets";
 import { agencyChannelsProblem, type AgencyChannels } from "../notifications/catalog";
 import { cleanChangedPhone } from "../phone";
 import { detailReminderHoursSchema } from "../jobs/reminder-choices";
-import { backupTurnProblems, legacyTurnKeys, sortTurns, turnsFromLegacy } from "./backup-turns";
+import { backupTurnProblems, legacyTurnKeys, sortTurns, turnOrderProblems, turnsFromLegacy } from "./backup-turns";
 import { DEFAULT_POSITION_TYPE_NAME, settingsDefaults } from "./defaults";
 
 const int = z.number().int();
@@ -178,6 +178,11 @@ const MAX_EARLIER_PREFIXES = 20;
  * security rule, so they are admins' too.
  */
 const ADMIN_SETTING_KEYS = ["email", "security", "mapProvider", "mapTileUrl", "mapAttribution", "inactivityLockDays"] as const satisfies readonly SettingKey[];
+
+/** The turn order rule, for a save that changes the backup turn ranges only (see turnOrderProblems). */
+export function changedTurnOrderProblems(before: AgencySettings, after: AgencySettings) {
+  return JSON.stringify(after.backupTurns) === JSON.stringify(before.backupTurns) ? [] : turnOrderProblems(after.backupTurns);
+}
 
 /**
  * Why a tile address cannot be saved: it must be an https address with {z}, {x} and {y} in it. Checked only when the
@@ -425,6 +430,8 @@ export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): 
   if (rateProblems.length) throw new ValidationError(rateProblems.map((p) => p.message).join(" "));
   const tileProblem = after.mapTileUrl === before.mapTileUrl ? null : mapTileUrlProblem(after.mapTileUrl);
   if (tileProblem) throw new ValidationError(tileProblem);
+  const orderProblems = changedTurnOrderProblems(before, after);
+  if (orderProblems.length) throw new ValidationError(orderProblems.map((p) => p.message).join(" "));
 
   let id = rowId;
   if (id) {

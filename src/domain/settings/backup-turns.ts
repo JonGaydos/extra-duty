@@ -99,6 +99,22 @@ export function backupTurnProblems(input: readonly BackupTurn[]): BackupTurnProb
   return out;
 }
 
+/**
+ * Turns stay the same or get shorter as the detail gets closer (owner decision 2026-12-02): a timed range may not give
+ * more time than the timed range before it (rows counted after sorting). Checked only when the ranges change, so a
+ * list saved before this rule still loads and never blocks saving other settings.
+ */
+export function turnOrderProblems(input: readonly BackupTurn[]): BackupTurnProblem[] {
+  const rows = sortTurns(input);
+  const out: BackupTurnProblem[] = [];
+  rows.forEach((r, i) => {
+    const prev = rows[i - 1]?.minutes;
+    if (i === 0 || r.minutes === null || prev == null || r.minutes <= prev) return;
+    out.push({ row: i, field: "minutes", message: `A range closer to the start can't give more time than the range before it (${turnLabel(prev)}). Use ${turnLabel(prev)} or less.` });
+  });
+  return out;
+}
+
 /** Turn lengths offered first in the settings list and on a detail, in minutes; any other length is typed in. */
 export const TURN_PRESETS = [15, 30, 60, 120, 180, 240, 480, 720] as const;
 

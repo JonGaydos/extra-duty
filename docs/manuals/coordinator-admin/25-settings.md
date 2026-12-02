@@ -30,7 +30,7 @@ The agency's rules are settings, so changing one needs no programmer. Every chan
 
 - Choose **Add a range** for another row, or **Remove** to drop one. Pick a length, **Other (minutes)** to type one, or **First come, first served** to open the spot to anyone eligible.
 - Each new turn is timed when it starts, so turns get shorter as the detail gets closer. A turn keeps its length past a range line, but it ends early when first come begins or the detail starts.
-- A list that cannot work is refused, with the reason beside the row: a turn longer than its range allows (for example 25 hours in a range under 24 hours), two ranges starting at the same hour, a turn under 5 minutes or over 7 days, more than 10 ranges, or turns closer to the start than a first-come range.
+- A list that cannot work is refused, with the reason beside the row: a turn longer than its range allows (for example 25 hours in a range under 24 hours), two ranges starting at the same hour, a turn under 5 minutes or over 7 days, more than 10 ranges, turns closer to the start than a first-come range, or a range that gives more time than the range farther from the start (turns stay the same or get shorter as the detail gets closer).
 
 **When someone signs up while a spot is being given away** chooses what a new sign-up does on a detail with empty spots and a deputy giving theirs away:
 

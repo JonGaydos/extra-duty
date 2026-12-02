@@ -50,6 +50,19 @@ describe("the Sign-up page's backup turn ranges", () => {
     });
   });
 
+  test("a closer range with a longer turn is refused beside its row as typed (owner decision 2026-12-02)", async () => {
+    const r = await get().db.transaction(async (tx) => saveGroup(coordinator, tx, GROUPS.signup, await values(["3|720", "24|120", "0|first"])));
+    expect(r).toEqual({
+      ok: false,
+      error: "Check the highlighted fields. Nothing was saved.",
+      fields: {
+        backupTurns: "Check the ranges below.",
+        "backupTurns.0": "A range closer to the start can't give more time than the range before it (2 hours). Use 2 hours or less.",
+      },
+    });
+    expect((await get().db.transaction((tx) => getSettings(tx))).backupTurns).toEqual(DEFAULT_BACKUP_TURNS);
+  });
+
   test("an unreadable number like Infinity is refused beside its own row", async () => {
     const r = await get().db.transaction(async (tx) => saveGroup(coordinator, tx, GROUPS.signup, await values(["12|60", "24|Infinity", "0|first"])));
     expect(!r.ok && r.fields).toEqual({ backupTurns: "Check the ranges below.", "backupTurns.1": "Enter how long a backup has, or choose first come." });
