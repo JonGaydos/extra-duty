@@ -2,12 +2,20 @@ import { NextResponse, type NextRequest } from "next/server";
 import { HSTS, pageCsp } from "@/lib/csp";
 
 /**
- * Whether the app's public address (APP_URL, else BETTER_AUTH_URL) is https. Then every page carries HSTS, whatever
- * runs in front of the app (Cloudflare, a cloud load balancer, Caddy with or without a domain), so no host needs a
- * setting of its own (owner decision 2026-12-02). A LAN install on plain HTTP sends none.
+ * Whether this request is for the app's public https address (APP_URL, else BETTER_AUTH_URL). Then the page carries
+ * HSTS, whatever runs in front of the app (Cloudflare, a cloud load balancer, Caddy with or without a domain), so no
+ * host needs a setting of its own (owner decision 2026-12-02). Only for that host: another name that reaches the app
+ * (an IP address, an alias) never gets a policy it did not opt into. A LAN install on plain HTTP sends none.
  */
-function publicSiteIsHttps(): boolean {
-  return (process.env.APP_URL ?? process.env.BETTER_AUTH_URL ?? "").startsWith("https://");
+function forPublicHttpsSite(request: NextRequest): boolean {
+  const base = process.env.APP_URL ?? process.env.BETTER_AUTH_URL ?? "";
+  if (!base.startsWith("https://")) return false;
+  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "").split(",")[0].trim().toLowerCase();
+  try {
+    return host === new URL(base).host.toLowerCase();
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -22,7 +30,7 @@ export function proxy(request: NextRequest): NextResponse {
   headers.set("content-security-policy", csp);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", csp);
-  if (publicSiteIsHttps()) response.headers.set("Strict-Transport-Security", HSTS);
+  if (forPublicHttpsSite(request)) response.headers.set("Strict-Transport-Security", HSTS);
   return response;
 }
 
