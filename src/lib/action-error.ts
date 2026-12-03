@@ -6,6 +6,6 @@
 export function failedCallMessage(e: unknown): string {
   const digest = (e as { digest?: unknown } | null)?.digest;
   return typeof digest === "string"
-    ? "Something went wrong on the server, so nothing was saved. Try again, and tell an admin if it keeps happening."
+    ? "Something went wrong on the server. Reload the page to see whether it saved before you try again, and tell an admin if it keeps happening."
     : "That did not go through. Check your connection and try again.";
 }
