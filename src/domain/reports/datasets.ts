@@ -322,7 +322,7 @@ export const DATASETS: Record<DatasetName, Dataset> = {
     // Not the job state alone: scheduled and active jobs are split into filled, open and expired (started with spots unfilled).
     statuses: ["requested", "declined", "canceled", "open", "filled", "expired"],
     async load(tx, spec, now) {
-      const needed = sql`coalesce((select sum(p.count) from job_positions p where p.job_id = ${jobs.id}), 0)::int`;
+      const needed = sql`coalesce((select sum(p.count) from job_positions p where p.job_id = ${jobs.id} and p.retired_at is null), 0)::int`;
       const filled = sql`(select count(*) from assignments a where a.job_id = ${jobs.id} and a.status in ('signed_up', 'billed', 'paid', 'no_show'))::int`;
       const status = sql<string>`case when ${jobs.state} in ('requested', 'declined', 'canceled') then ${jobs.state}::text when ${needed} > 0 and ${filled} >= ${needed} then 'filled' when ${jobs.startAt} < ${now.toISOString()}::timestamptz then 'expired' else 'open' end`;
       const wanted = spec.filters.statuses ?? [];

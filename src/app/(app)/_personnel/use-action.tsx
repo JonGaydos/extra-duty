@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Notice } from "@/ui/components/Notice";
-import { failedCallMessage } from "./action-error";
+import { failedCallMessage } from "@/lib/action-error";
 import type { ActionResult } from "./result";
 
 /**

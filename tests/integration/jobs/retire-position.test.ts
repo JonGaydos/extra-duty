@@ -3,12 +3,17 @@ import { eq } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { HOUR, setupFixture } from "../assignments/helpers";
-import { assignments, jobPositions } from "@/db/schema";
+import { and, isNull } from "drizzle-orm";
+import { assignments, jobPositions, positionTypes } from "@/db/schema";
+import { loadActiveActor } from "@/domain/auth/sign-in-policy";
+import { runReport } from "@/domain/reports/engine";
+import { managerOverview, setManagedVendors } from "@/domain/vendors/managers";
 import { signUp } from "@/domain/assignments/signup";
 import { jobAdmin } from "@/domain/coordinator/views";
 import { NotFoundError } from "@/domain/errors";
 import { copyJob } from "@/domain/jobs/copy";
 import { getJob, updateJob } from "@/domain/jobs/jobs";
+import { positionTypeUsage } from "@/domain/jobs/job-types";
 
 describe("removing a position that has sign-up history", () => {
   const get = useTestDb();
@@ -74,5 +79,35 @@ describe("removing a position that has sign-up history", () => {
     const copyId = res.jobs[0].id;
     const positions = await get().db.select().from(jobPositions).where(eq(jobPositions.jobId, copyId));
     expect(positions.map((p) => p.positionTypeId)).toEqual([f.pos["Incident Commander"]]);
+  });
+
+  test("the Jobs report and the vendor manager list count only the detail's live positions", async () => {
+    const { job } = await withHistory();
+    await swapToIc(job.id);
+    const [ic] = await get().db.select().from(jobPositions).where(and(eq(jobPositions.jobId, job.id), isNull(jobPositions.retiredAt)));
+    const deputy = await f.person();
+    await get().db.insert(assignments).values({ jobId: job.id, jobPositionId: ic.id, userId: deputy.userId, status: "signed_up" });
+    const now = new Date(job.startAt.getTime() - 30 * 24 * HOUR);
+    const day = { from: new Date(job.startAt.getTime() - 2 * HOUR), to: new Date(job.endAt.getTime() + 2 * HOUR) };
+    const report = await f.run((tx) => runReport(f.coord, tx, { dataset: "jobs", ...day, filters: { vendorIds: [f.vendorId] }, groupBy: ["status"], measures: ["count"] }, now));
+    expect(report.keys.flat()).toEqual(["filled"]);
+    const p = await f.person();
+    await f.run((tx) => setManagedVendors(f.coord, tx, p.userId, [f.vendorId]));
+    const manager = (await f.run((tx) => loadActiveActor(tx, p.userId)))!;
+    const overview = await f.run((tx) => managerOverview(manager, tx, now));
+    const row = overview.vendors.flatMap((v) => v.upcoming).find((r) => r.id === job.id);
+    expect(row).toMatchObject({ needed: 1, filled: 1 });
+  });
+
+  test("a position type used only on a retired position counts no details but is kept as past records", async () => {
+    const [type] = await get().db.insert(positionTypes).values({ name: `Retired Only ${Date.now()}` }).returning();
+    const { job } = await f.mkJob();
+    await f.run((tx) => updateJob(f.coord, tx, job.id, { positions: [{ positionTypeId: type.id, count: 1 }] }, "one"));
+    const [pos] = await get().db.select().from(jobPositions).where(and(eq(jobPositions.jobId, job.id), isNull(jobPositions.retiredAt)));
+    const p = await f.person();
+    await get().db.insert(assignments).values({ jobId: job.id, jobPositionId: pos.id, userId: p.userId, status: "removed" });
+    await swapToIc(job.id);
+    const usage = await f.run((tx) => positionTypeUsage(tx, type.id));
+    expect(usage).toEqual({ details: 0, records: true, reason: "Used in past records" });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { failedCallMessage } from "@/app/(app)/_personnel/action-error";
+import { failedCallMessage } from "@/lib/action-error";
 
 describe("failedCallMessage", () => {
   test("a server error (it carries a digest) says the server failed and nothing was saved", () => {

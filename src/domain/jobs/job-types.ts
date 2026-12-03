@@ -289,8 +289,12 @@ export async function setNotePresetActive(actor: Actor, tx: Tx, id: string, acti
 
 /** Where a position type is used; `reason` says why it cannot be deleted, in plain words. */
 export async function positionTypeUsage(tx: Tx, id: string): Promise<{ details: number; records: boolean; reason: string | null }> {
-  const [used] = await tx.select({ n: sql<number>`count(distinct ${jobPositions.jobId})::int` }).from(jobPositions).where(eq(jobPositions.positionTypeId, id));
-  const records = await mentionedElsewhere(tx, id, "position_type");
+  const [used] = await tx
+    .select({ n: sql<number>`count(distinct ${jobPositions.jobId}) filter (where ${jobPositions.retiredAt} is null)::int`, retired: sql<number>`count(*) filter (where ${jobPositions.retiredAt} is not null)::int` })
+    .from(jobPositions)
+    .where(eq(jobPositions.positionTypeId, id));
+  // A retired position keeps its type for the history, so it counts as a past record.
+  const records = used.retired > 0 || (await mentionedElsewhere(tx, id, "position_type"));
   let reason: string | null = null;
   if (used.n > 0) reason = used.n === 1 ? "Used on 1 detail" : `Used on ${used.n} details`;
   else if (records) reason = "Used in past records";
