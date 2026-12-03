@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: AgencySettings = {
   signupWarningVersion: 1,
   defaultPositionTypeId: null,
   shortShiftWindowHours: 24,
+  shiftRestHours: null,
   backupOfferMode: "sequential",
   backupTurns: DEFAULT_BACKUP_TURNS,
   giveawayTakeover: "fill_empty_first",

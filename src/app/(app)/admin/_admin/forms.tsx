@@ -75,10 +75,10 @@ export function CheckGroup({ legend, options, value, onChange, error }: Readonly
   );
 }
 
-const INPUT_MODE: Partial<Record<Field["kind"], React.HTMLAttributes<HTMLInputElement>["inputMode"]>> = { int: "numeric", float: "decimal", dollars: "decimal", dollarsOptional: "decimal", hours: "decimal" };
+const INPUT_MODE: Partial<Record<Field["kind"], React.HTMLAttributes<HTMLInputElement>["inputMode"]>> = { int: "numeric", intOptional: "numeric", float: "decimal", dollars: "decimal", dollarsOptional: "decimal", hours: "decimal" };
 const INPUT_TYPE: Partial<Record<Field["kind"], string>> = { time: "time", date: "date", email: "email" };
-const NUMERIC_KINDS = new Set<Field["kind"]>(["int", "float", "hours", "dollars", "dollarsOptional"]);
-const NARROW_KINDS = new Set<Field["kind"]>(["int", "hours", "dollars", "dollarsOptional"]);
+const NUMERIC_KINDS = new Set<Field["kind"]>(["int", "intOptional", "float", "hours", "dollars", "dollarsOptional"]);
+const NARROW_KINDS = new Set<Field["kind"]>(["int", "intOptional", "hours", "dollars", "dollarsOptional"]);
 
 type Choices = Partial<Record<Field["kind"], Array<{ id: string; name: string }>>>;
 type SetValue = (k: string, v: GroupValues[string]) => void;

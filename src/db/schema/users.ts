@@ -1,5 +1,7 @@
-import { boolean, date, index, integer, jsonb, pgEnum, pgTable, text, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, jsonb, pgEnum, pgTable, text, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { pk, timestamps, tstz } from "./common";
+import { shiftTeams, shiftTimes } from "./shifts";
 import { APP_VERSION } from "../../lib/app-version";
 
 export const userRole = pgEnum("user_role", ["admin", "coordinator", "personnel", "vendor"]);
@@ -59,9 +61,15 @@ export const users = pgTable(
      * the version it was made on, so it gets no banner for older updates; null shows no banner.
      */
     whatsNewSeen: text("whats_new_seen").$defaultFn(() => APP_VERSION),
+    /** The agency shift a coordinator put the person on; both set or both empty. Sign-up checks it. */
+    shiftTeamId: text("shift_team_id").references(() => shiftTeams.id),
+    shiftTimeId: text("shift_time_id").references(() => shiftTimes.id),
     ...timestamps,
   },
-  (t) => [index("users_rank_idx").on(t.rankId)],
+  (t) => [
+    index("users_rank_idx").on(t.rankId),
+    check("users_shift_check", sql`(${t.shiftTeamId} is null) = (${t.shiftTimeId} is null)`),
+  ],
 );
 
 export const accessReviews = pgTable("access_reviews", {

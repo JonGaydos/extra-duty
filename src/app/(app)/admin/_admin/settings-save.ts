@@ -40,6 +40,8 @@ function convert(f: Field, v: unknown): unknown {
   switch (f.kind) {
     case "int":
       return intValue(s);
+    case "intOptional":
+      return s === "" ? null : intValue(s);
     case "hours":
       return /^\d{1,4}(\.\d{1,2})?$/.test(s) ? Math.round(Number(s) * 60) : Number.NaN;
     case "float":
