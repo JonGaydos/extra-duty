@@ -170,16 +170,14 @@ async function endOthersIfFull(tx: Tx, actor: Actor, job: Job, position: Positio
 /**
  * The flags an approval may waive: the ones the deputy asked about. Null, which ends the request, when a flag is
  * missing now that the deputy did not ask about; fewer missing flags still pass. A request saved before flag IDs were
- * kept named only its first missing flag, so it passes only while that one flag is all that is missing.
+ * kept cannot show which flags it asked about, so it ends while any flag is still missing.
  */
 function flagWaiver(problems: CheckResult[], asked: CheckResult[]): string[] | null {
-  const before = asked.find((c) => c.check === "qualification");
+  const askedIds = asked.find((c) => c.check === "qualification")?.ids;
   const current = problems.find((c) => c.check === "qualification");
-  if (!current) return before?.ids ?? [];
-  if (!before) return null;
-  const ids = current.ids ?? [];
-  if (!before.ids) return current.message === before.message ? ids : null;
-  return ids.every((id) => before.ids?.includes(id)) ? before.ids : null;
+  if (!current) return askedIds ?? [];
+  if (!askedIds) return null;
+  return (current.ids ?? []).every((id) => askedIds.includes(id)) ? askedIds : null;
 }
 
 /** Whether the planned times still fit the detail. */

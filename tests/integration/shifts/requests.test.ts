@@ -165,7 +165,7 @@ describe("approval requests for the shift, rest and flag checks", () => {
     expect(out).toEqual({ outcome: "ended", reason: "rules" });
   });
 
-  test("a flag request saved before flag IDs were kept is still approved while the same flags are missing", async () => {
+  test("a flag request saved before flag IDs were kept ends while a flag is still missing", async () => {
     const d = await detail();
     await get().db.update(jobPositions).set({ requiredQualificationIdsOverride: [flagId] }).where(eq(jobPositions.id, d.positionId));
     const p = await deputy();
@@ -173,7 +173,7 @@ describe("approval requests for the shift, rest and flag checks", () => {
     const legacy = r.failedChecks.map(({ check, ok, message }) => ({ check, ok, message }));
     await get().db.update(signupRequests).set({ failedChecks: legacy }).where(eq(signupRequests.id, r.id));
     const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
-    expect(out).toMatchObject({ outcome: "approved" });
+    expect(out).toEqual({ outcome: "ended", reason: "rules" });
   });
 
   test("a request still missing only some of the flags asked about is approved", async () => {
@@ -185,18 +185,6 @@ describe("approval requests for the shift, rest and flag checks", () => {
     await get().db.insert(userQualifications).values({ userId: p.userId, qualificationId: other.id });
     const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
     expect(out).toMatchObject({ outcome: "approved" });
-  });
-
-  test("a flag request saved before flag IDs were kept names only its first flag, so with two missing it ends", async () => {
-    const d = await detail();
-    const [other] = await get().db.insert(qualifications).values({ name: `Unnamed flag ${seq++}` }).returning();
-    await get().db.update(jobPositions).set({ requiredQualificationIdsOverride: [flagId, other.id] }).where(eq(jobPositions.id, d.positionId));
-    const p = await deputy();
-    const r = await ask(p, d);
-    const legacy = [{ check: "qualification" as const, ok: false, message: "Requires the Shift request flag flag" }];
-    await get().db.update(signupRequests).set({ failedChecks: legacy }).where(eq(signupRequests.id, r.id));
-    const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
-    expect(out).toEqual({ outcome: "ended", reason: "rules" });
   });
 
   test("a flag added to the position while an approval runs ends the request as a rule change", async () => {
