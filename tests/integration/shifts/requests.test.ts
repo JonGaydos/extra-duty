@@ -201,6 +201,26 @@ describe("approval requests for the shift, rest and flag checks", () => {
     expect(row).toMatchObject({ status: "ended", endedReason: "rules" });
   });
 
+  test("a warning changed while an approval runs ends the request as a warning change", async () => {
+    const d = await detail();
+    const p = await deputy({ team: workTeam });
+    const r = await ask(p, d);
+    beforeSignUp.hook = (tx: never) => updateSettings(admin, tx, { signupWarningText: `Changed mid-approval ${seq++}` });
+    const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
+    expect(out).toEqual({ outcome: "ended", reason: "warning" });
+  });
+
+  test("a deputy already on the detail when the approval signs up gets that rule, and nothing is ended", async () => {
+    const d = await detail();
+    const p = await deputy({ team: workTeam });
+    const r = await ask(p, d);
+    beforeSignUp.hook = (tx: never) =>
+      (tx as Parameters<Parameters<typeof f.run>[0]>[0]).insert(assignments).values({ jobId: d.job.id, jobPositionId: d.positionId, userId: p.userId, status: "signed_up", requestedAt: d.now });
+    await expect(f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now))).rejects.toThrow(RuleViolation);
+    const [row] = await get().db.select().from(signupRequests).where(eq(signupRequests.id, r.id));
+    expect(row.status).toBe("open");
+  });
+
   test("an approval sign-up waives only the flags the deputy asked about", async () => {
     const d = await detail();
     const [other] = await get().db.insert(qualifications).values({ name: `Added flag ${seq++}` }).returning();

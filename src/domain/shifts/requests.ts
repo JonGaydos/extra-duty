@@ -25,6 +25,7 @@ import {
   settlePending,
   signedUpCount,
   signUpFor,
+  STALE_WARNING,
   type Assignment,
   type SignUpForInput,
   type Job,
@@ -191,13 +192,17 @@ function plannedTimesValid(job: Job, times: { startAt: Date; endAt: Date }): boo
   }
 }
 
-/** Signs the deputy up for an approval. Null when a rule changed after the approval's checks, such as a flag added to the position type. */
-async function signUpApproved(actor: Actor, tx: Tx, input: SignUpForInput, now: Date): Promise<Assignment | null> {
+/**
+ * Signs the deputy up for an approval, or names why the request ends when the warning or a rule changed after the
+ * approval's checks (such as a flag added to the position type). Being on the detail already is thrown as it is: it
+ * may come from the insert's unique backstop, which aborts the transaction.
+ */
+async function signUpApproved(actor: Actor, tx: Tx, input: SignUpForInput, now: Date): Promise<Assignment | EndReason> {
   try {
     return await signUpFor(actor, tx, input, now);
   } catch (e) {
-    if (e instanceof RuleViolation) return null;
-    throw e;
+    if (!(e instanceof RuleViolation) || e.checks.some((c) => c.check === "already_on_job")) throw e;
+    return e.checks.includes(STALE_WARNING) ? "warning" : "rules";
   }
 }
 
@@ -237,7 +242,7 @@ export async function approveSignupRequest(actor: Actor, tx: Tx, id: string, inp
   if (!waivedFlagIds) return end("rules");
 
   const assignment = await signUpApproved(actor, tx, { userId: request.userId, jobPositionId: position.id, planned, warningVersion: request.warningVersion, waive, waivedFlagIds, requestId: request.id }, now);
-  if (!assignment) return end("rules");
+  if (typeof assignment === "string") return end(assignment);
   const [after] = await tx
     .update(signupRequests)
     .set({ status: "approved", decidedBy: actor.userId, decidedAt: now, decisionNote, updatedAt: now })

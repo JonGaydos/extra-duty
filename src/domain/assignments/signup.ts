@@ -51,7 +51,7 @@ const readBillingLock: BillingLockReader = realBillingLockReader;
 
 const ALREADY_ON_JOB: CheckResult = { check: "already_on_job", ok: false, message: "You are already on this detail" };
 export const FULL_CHECK: CheckResult = { check: "state", ok: false, message: "This position is full" };
-const STALE_WARNING: CheckResult = { check: "state", ok: false, message: "Read and accept the current sign-up warning" };
+export const STALE_WARNING: CheckResult = { check: "state", ok: false, message: "Read and accept the current sign-up warning" };
 export const OFFER_GATE: CheckResult = { check: "state", ok: false, message: "Backups have first chance at this spot" };
 const SPOT_OPEN: CheckResult = { check: "state", ok: false, message: "This position has open spots. Sign up instead." };
 const SHORT_DECLINED = "Filled by full-length sign-ups";
