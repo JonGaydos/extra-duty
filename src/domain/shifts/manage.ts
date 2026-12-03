@@ -71,7 +71,8 @@ export async function addOppositeTeam(actor: Actor, tx: Tx, input: { name: strin
 
 export async function removeShiftTeam(actor: Actor, tx: Tx, id: string): Promise<void> {
   assertCan(actor, "shiftTeams.manage");
-  const [before] = await tx.select().from(shiftTeams).where(eq(shiftTeams.id, id));
+  // Locked first, so someone being put on the team right now is waited for and then counted.
+  const [before] = await tx.select().from(shiftTeams).where(eq(shiftTeams.id, id)).for("update");
   if (!before) throw new NotFoundError("Team not found.");
   const [{ n }] = await tx.select({ n: count() }).from(users).where(eq(users.shiftTeamId, id));
   if (n > 0) throw new ValidationError(peopleOn(n, "team"));
@@ -108,7 +109,7 @@ export async function saveShiftTime(actor: Actor, tx: Tx, input: { id?: string; 
 
 export async function removeShiftTime(actor: Actor, tx: Tx, id: string): Promise<void> {
   assertCan(actor, "shiftTeams.manage");
-  const [before] = await tx.select().from(shiftTimes).where(eq(shiftTimes.id, id));
+  const [before] = await tx.select().from(shiftTimes).where(eq(shiftTimes.id, id)).for("update");
   if (!before) throw new NotFoundError("Shift time not found.");
   const [{ n }] = await tx.select({ n: count() }).from(users).where(eq(users.shiftTimeId, id));
   if (n > 0) throw new ValidationError(peopleOn(n, "shift time"));
@@ -139,8 +140,9 @@ export async function shiftChoiceText(tx: Tx, s: ShiftChoice): Promise<string> {
   const neither = s?.shiftTeamId === null && s?.shiftTimeId === null;
   if (!both && !neither) throw new ValidationError("Choose both a team and a shift time, or None for both.");
   if (neither) return "No shift";
-  const [team] = await tx.select().from(shiftTeams).where(eq(shiftTeams.id, s.shiftTeamId!));
-  const [time] = await tx.select().from(shiftTimes).where(eq(shiftTimes.id, s.shiftTimeId!));
+  // Shared locks: a team or time being removed at the same moment is waited for, then reads as gone.
+  const [team] = await tx.select().from(shiftTeams).where(eq(shiftTeams.id, s.shiftTeamId!)).for("share");
+  const [time] = await tx.select().from(shiftTimes).where(eq(shiftTimes.id, s.shiftTimeId!)).for("share");
   if (!team || !time) throw new ValidationError("Choose a team and a shift time from the lists.");
   return `${team.name} ${time.label}`;
 }

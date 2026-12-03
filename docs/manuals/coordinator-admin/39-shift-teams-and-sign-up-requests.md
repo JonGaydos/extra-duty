@@ -28,9 +28,10 @@ The deputy sees "Your shift: Alpha, 6 AM to 6 PM. Set by a coordinator." on **Pr
 When the only checks that stop a deputy are their shift, the rest rule or a missing flag, and a spot is open to them, they can choose **Request approval** with a note. The request never holds the spot: others can still sign up.
 
 1. Open **To-do**. **Sign-up requests** lists them oldest first: the deputy, the detail, its date and time, the position, the checks that failed and the deputy's note. The same requests show on the detail under **Manage this detail**.
-2. Type a **Note** if you want the deputy to see one, then choose **Approve** or **Deny**. **Approve** signs them up with only the checks they asked about set aside. Every other rule still applies, and a later change to their planned times still sets aside only those checks.
+2. Type a **Note** if you want the deputy to see one, then choose **Approve** or **Deny**. **Approve** signs them up with only the checks they asked about that still stop them set aside. Every other rule still applies, and a later change to their planned times still sets aside only those checks.
 3. An approval does not go through when:
    - a backup has the spot on offer. "A backup has this spot on offer right now. Try again once the offer ends." The request stays open.
+   - the detail is on hold or not yet released. "This detail isn't open for sign-up right now. Try again once it is." The request stays open.
    - the spot filled, the detail closed or started, another rule now stops them (such as their rank, an hour cap or a flag removed since they asked), or the sign-up warning changed. The request ends, you see "This request ended:" and why, and the deputy is told.
 
-Open requests also end on their own when the position fills or the detail is canceled, declined or starts. A spot that opens again later does not reopen an ended request. The deputy can withdraw a request until you answer it.
+Open requests also end on their own when the position fills, the detail is canceled, declined or starts, the sign-up warning changes or another rule now stops the deputy. A detail on hold does not end them. A spot that opens again later does not reopen an ended request. The deputy can withdraw a request until you answer it.

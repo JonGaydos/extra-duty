@@ -65,7 +65,7 @@ function flagMessage(names: string[]): string | null {
   return `Requires the ${names.slice(0, -1).join(", ")} and ${names.at(-1)} flags`;
 }
 
-export const REQUESTABLE_CHECKS: ReadonlySet<CheckName> = new Set<CheckName>(["shift", "rest", "qualification"]);
+export { REQUESTABLE_CHECKS } from "./requestable";
 
 const HOUR_MS = 3_600_000;
 
@@ -112,6 +112,13 @@ function clockText(d: Date): string {
   return p.minute === 0 ? `${h} ${half}` : `${h}:${String(p.minute).padStart(2, "0")} ${half}`;
 }
 
+/** "Ends 5 hours before", "Ends 30 minutes before", or "Ends as" for a detail ending right at the shift start. */
+function restGap(ms: number): string {
+  if (ms <= 0) return "Ends as";
+  if (ms < HOUR_MS) return `Ends ${plural(Math.floor(ms / 60_000), "minute", "minutes")} before`;
+  return `Ends ${plural(Math.floor(ms / HOUR_MS), "hour", "hours")} before`;
+}
+
 /** Why the detail breaks the person's shift or the rest before it (null each when it does not). */
 function shiftMessages(ctx: EligibilityContext): { shift: string | null; rest: string | null } {
   const { job, shift, restHours } = ctx;
@@ -123,8 +130,7 @@ function shiftMessages(ctx: EligibilityContext): { shift: string | null; rest: s
   if (restHours) {
     const next = shift.intervals.find((i) => end > i.startAt.getTime() - restHours * HOUR_MS && end <= i.startAt.getTime());
     if (next) {
-      const gap = Math.floor((next.startAt.getTime() - end) / HOUR_MS);
-      rest = `Ends ${plural(gap, "hour", "hours")} before your ${clockText(next.startAt)} shift. The agency requires ${plural(restHours, "hour", "hours")} of rest.`;
+      rest = `${restGap(next.startAt.getTime() - end)} your ${clockText(next.startAt)} shift${next.startAt.getTime() === end ? " starts" : ""}. The agency requires ${plural(restHours, "hour", "hours")} of rest.`;
     }
   }
   return { shift: during ? `You work ${shift.label} that day` : null, rest };

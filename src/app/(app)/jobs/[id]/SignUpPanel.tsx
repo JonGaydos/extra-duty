@@ -19,7 +19,9 @@ import {
   withdrawSignupRequestAction,
 } from "../../_personnel/actions";
 import { signUpState } from "./sign-up-state";
+import { onlyApprovable } from "./approval";
 import { ActionStatus, useAction } from "../../_personnel/use-action";
+import type { ActionResult } from "../../_personnel/result";
 
 export type TimeOption = { value: string; label: string };
 
@@ -313,6 +315,22 @@ function buttonLabel(chosen: PositionChoice, backup: boolean, takeover: boolean)
   return takeover ? "Take over this spot" : `Sign up for ${chosen.name}`;
 }
 
+type SignUpInput = Parameters<typeof signUpAction>[0];
+
+/**
+ * A sign-up or an approval request. On a flexible detail the chosen times decide: a request tries a plain sign-up
+ * first (those times may need no approval), and a sign-up refused only on approvable checks turns the panel into a
+ * request.
+ */
+async function submitSignUp(s: { timed: SignUpInput; flex: boolean; request: boolean; askInstead: boolean; note: string; onApprovable: () => void }): Promise<ActionResult> {
+  if (s.request && !(s.flex && !s.askInstead)) return requestSignupAction({ ...s.timed, note: s.note });
+  const tried = await signUpAction(s.timed);
+  if (!s.flex || tried.ok || !onlyApprovable(tried)) return tried;
+  if (s.request) return requestSignupAction({ ...s.timed, note: s.note });
+  s.onApprovable();
+  return tried;
+}
+
 /** Sign-up for someone not on the detail, under the state their last sign-up here ended in, if any. */
 function SignUpForm(p: Readonly<Props & { stateText: string; act: ActionState }>) {
   const usable = p.positions.filter((x) => x.canSignUp || x.canBackup || x.canRequest);
@@ -322,8 +340,10 @@ function SignUpForm(p: Readonly<Props & { stateText: string; act: ActionState }>
   const { run, result } = p.act;
   const [start, setStart] = useState(p.flex?.start ?? "");
   const [end, setEnd] = useState(p.flex?.end ?? "");
+  // On a flexible detail the chosen times can need approval where the detail's own times do not: learnt from a sign-up.
+  const [askInstead, setAskInstead] = useState(false);
   const backup = !chosen.canSignUp && chosen.canBackup;
-  const request = !chosen.canSignUp && !chosen.canBackup && chosen.canRequest;
+  const request = (!chosen.canSignUp && !chosen.canBackup && chosen.canRequest) || askInstead;
   const [note, setNote] = useState("");
   // Every open spot is one its deputy offers: signing up takes it over.
   const takeover = !backup && chosen.offered > 0 && chosen.open <= chosen.offered;
@@ -336,8 +356,32 @@ function SignUpForm(p: Readonly<Props & { stateText: string; act: ActionState }>
     <div className="flex flex-col gap-3.5">
       {p.stateText ? <StateLine text={p.stateText} offered={false} /> : null}
       {takeover ? <p className="m-0 text-sm">A deputy offers this spot. Taking it over replaces them on the detail.</p> : null}
-      {usable.length > 1 ? <PositionPicker positions={p.positions} chosenId={chosenId} onChoose={setChosenId} /> : null}
-      {p.flex ? <FlexTimes flex={p.flex} start={start} end={end} onStart={setStart} onEnd={setEnd} timesOk={timesOk} /> : null}
+      {usable.length > 1 ? (
+        <PositionPicker
+          positions={p.positions}
+          chosenId={chosenId}
+          onChoose={(id) => {
+            setChosenId(id);
+            setAskInstead(false);
+          }}
+        />
+      ) : null}
+      {p.flex ? (
+        <FlexTimes
+          flex={p.flex}
+          start={start}
+          end={end}
+          onStart={(v) => {
+            setStart(v);
+            setAskInstead(false);
+          }}
+          onEnd={(v) => {
+            setEnd(v);
+            setAskInstead(false);
+          }}
+          timesOk={timesOk}
+        />
+      ) : null}
       <CheckList items={shown} />
       {folded.length > 0 ? (
         <Disclosure label={allMet ? `All checks passed (${chosen.checks.length})` : `${folded.length} other checks passed`}>
@@ -370,9 +414,8 @@ function SignUpForm(p: Readonly<Props & { stateText: string; act: ActionState }>
             e.preventDefault();
             dialog.current?.close();
             const base = { jobId: p.jobId, jobPositionId: chosen.id, warningVersion: p.warningVersion };
-            const timed = p.flex ? { ...base, plannedStartAt: start, plannedEndAt: end } : base;
-            if (request) run(() => requestSignupAction({ ...timed, note }));
-            else run(() => (backup ? joinBackupAction(base) : signUpAction(timed)));
+            if (backup && !request) run(() => joinBackupAction(base));
+            else run(() => submitSignUp({ timed: p.flex ? { ...base, plannedStartAt: start, plannedEndAt: end } : base, flex: !!p.flex, request, askInstead, note, onApprovable: () => setAskInstead(true) }));
           }}
         >
           <h2 id="warning-title" className="m-0 text-lg font-bold">

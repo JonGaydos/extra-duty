@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, test, vi } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { waitForLockWaits } from "../../setup/lock-wait";
@@ -8,7 +8,7 @@ import { HOUR, setupFixture } from "../assignments/helpers";
 import { assignments, jobPositions, jobs, notifications, qualifications, shiftTeams, shiftTimes, signupRequests, spotOffers, userQualifications, users } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { eligibilityByPosition, signedUpCount, signUp, signUpFor } from "@/domain/assignments/signup";
-import { ForbiddenError, RuleViolation } from "@/domain/errors";
+import { ForbiddenError, RuleViolation, ValidationError } from "@/domain/errors";
 import { getSettings, updateSettings } from "@/domain/settings/settings";
 import { approveSignupRequest, denySignupRequest, requestSignup, sweepSignupRequests, withdrawSignupRequest } from "@/domain/shifts/requests";
 import { coordinatorTodo } from "@/domain/coordinator/views";
@@ -239,6 +239,70 @@ describe("approval requests for the shift, rest and flag checks", () => {
     beforeSignUp.hook = (tx: never) =>
       (tx as Parameters<Parameters<typeof f.run>[0]>[0]).insert(spotOffers).values({ jobPositionId: d.positionId, mode: "all_backups", endsAt: new Date(d.job.startAt.getTime() - 2 * HOUR) });
     await expect(f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now))).rejects.toThrow("A backup has this spot on offer right now. Try again once the offer ends.");
+    const [row] = await get().db.select().from(signupRequests).where(eq(signupRequests.id, r.id));
+    expect(row.status).toBe("open");
+  });
+
+  test("approval waives only the checks that still fail", async () => {
+    const d = await detail();
+    const p = await deputy({ team: workTeam });
+    const r = await ask(p, d);
+    await get().db.update(users).set({ shiftTeamId: offTeam, shiftTimeId: morningTime }).where(eq(users.id, p.userId));
+    const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
+    expect(out.outcome).toBe("approved");
+    const [a] = await get().db.select().from(assignments).where(and(eq(assignments.jobId, d.job.id), eq(assignments.userId, p.userId)));
+    expect(a.waivedChecks).toBeNull();
+  });
+
+  test("approval on a detail put on hold keeps the request open and says to try again", async () => {
+    const d = await detail();
+    const p = await deputy({ team: workTeam });
+    const r = await ask(p, d);
+    await get().db.update(jobs).set({ held: true }).where(eq(jobs.id, d.job.id));
+    try {
+      await expect(f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now))).rejects.toThrow(ValidationError);
+      await expect(f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now))).rejects.toThrow("This detail isn't open for sign-up right now. Try again once it is.");
+      const [row] = await get().db.select().from(signupRequests).where(eq(signupRequests.id, r.id));
+      expect(row.status).toBe("open");
+    } finally {
+      await get().db.update(jobs).set({ held: false }).where(eq(jobs.id, d.job.id));
+    }
+  });
+
+  test("the sweep ends a request whose warning changed or whose other rules now fail, and leaves one on hold", async () => {
+    const changed = await detail();
+    const asked = await ask(await deputy({ team: workTeam }), changed);
+    const ruled = await detail();
+    const [other] = await get().db.insert(qualifications).values({ name: `Sweep flag ${seq++}` }).returning();
+    const blocked = await ask(await deputy({ team: workTeam }), ruled);
+    const held = await detail();
+    const waiting = await ask(await deputy({ team: workTeam }), held);
+    await get().db.update(jobPositions).set({ requiredQualificationIdsOverride: [other.id] }).where(eq(jobPositions.id, ruled.positionId));
+    await get().db.update(jobs).set({ held: true }).where(eq(jobs.id, held.job.id));
+    await get().db.update(signupRequests).set({ warningVersion: -1 }).where(eq(signupRequests.id, asked.id));
+    try {
+      await f.run((tx) => sweepSignupRequests(tx, changed.now));
+      const rows = await get().db.select().from(signupRequests);
+      expect(rows.find((x) => x.id === asked.id)).toMatchObject({ status: "ended", endedReason: "warning" });
+      expect(rows.find((x) => x.id === blocked.id)).toMatchObject({ status: "ended", endedReason: "rules" });
+      expect(rows.find((x) => x.id === waiting.id)).toMatchObject({ status: "open" });
+    } finally {
+      await get().db.update(jobs).set({ held: false }).where(eq(jobs.id, held.job.id));
+    }
+  });
+
+  test("the sweep locks only the details whose requests it ends", async () => {
+    const d = await detail();
+    const r = await ask(await deputy({ team: workTeam }), d);
+    const out = await f.run(async (tx) => {
+      await tx.execute(sql`set local lock_timeout = '2s'`);
+      // Another transaction holds this detail; a sweep that leaves its request open must not wait for it.
+      return get().db.transaction(async (other) => {
+        await other.select().from(jobs).where(eq(jobs.id, d.job.id)).for("update");
+        return sweepSignupRequests(tx, d.now);
+      });
+    });
+    expect(typeof out).toBe("number");
     const [row] = await get().db.select().from(signupRequests).where(eq(signupRequests.id, r.id));
     expect(row.status).toBe("open");
   });

@@ -38,6 +38,16 @@ describe("shift and rest checks", () => {
     expect(check(c, "rest")).toEqual({ check: "rest", ok: false, message: "Ends 5 hours before your 6 AM shift. The agency requires 8 hours of rest." });
   });
 
+  it("says minutes, not 0 hours, when the detail ends under an hour before the shift", () => {
+    const c = ctx(agencyInstant(2027, 1, 5, 1, 0), agencyInstant(2027, 1, 5, 5, 30), { shift: alpha, restHours: 8 });
+    expect(check(c, "rest")?.message).toBe("Ends 30 minutes before your 6 AM shift. The agency requires 8 hours of rest.");
+  });
+
+  it("says the detail ends as the shift starts when there is no gap", () => {
+    const c = ctx(agencyInstant(2027, 1, 5, 2, 0), agencyInstant(2027, 1, 5, 6, 0), { shift: alpha, restHours: 8 });
+    expect(check(c, "rest")?.message).toBe("Ends as your 6 AM shift starts. The agency requires 8 hours of rest.");
+  });
+
   it("allows a detail that ends exactly the rest window before the shift", () => {
     const end = new Date(dayShift.startAt.getTime() - 8 * HOUR);
     const c = ctx(new Date(end.getTime() - 4 * HOUR), end, { shift: alpha, restHours: 8 });

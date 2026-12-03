@@ -34,6 +34,8 @@ If a coordinator put you on an agency shift, two more checks show: **Not during 
 3. The card says "Approval requested. You'll be told when a coordinator answers. The spot stays open to others until then." Choose **Withdraw request** to take it back.
 4. You get an alert when a coordinator answers. Approved means you are signed up. Denied comes with their note if they wrote one. A request also ends if the spot fills, the detail closes, another rule now stops you or the sign-up warning changes; read the new warning and ask again if you still want the spot.
 
+On a detail where you pick your own times, the check uses the times you pick. If your times need no approval you are simply signed up; if a sign-up with your times is stopped only by your shift, the rest rule or a missing flag, the card turns into a request.
+
 Days off and leave are not entered with your shift. When you are off on a day your team works, ask for approval with a note.
 
 > A red cross names the rule that stops you and how to clear it. See [Locks](18-locks.md).
