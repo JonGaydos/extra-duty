@@ -26,6 +26,7 @@ import {
   signedUpCount,
   signUpFor,
   type Assignment,
+  type SignUpForInput,
   type Job,
   type PositionInfo,
 } from "../assignments/signup";
@@ -167,8 +168,9 @@ async function endOthersIfFull(tx: Tx, actor: Actor, job: Job, position: Positio
 }
 
 /**
- * The flags an approval may waive: the ones the deputy asked about. Null when the flags missing now differ from those,
- * which ends the request. A request made before flag IDs were stored compares its message instead.
+ * The flags an approval may waive: the ones the deputy asked about. Null, which ends the request, when a flag is
+ * missing now that the deputy did not ask about; fewer missing flags still pass. A request saved before flag IDs were
+ * kept named only its first missing flag, so it passes only while that one flag is all that is missing.
  */
 function flagWaiver(problems: CheckResult[], asked: CheckResult[]): string[] | null {
   const before = asked.find((c) => c.check === "qualification");
@@ -177,7 +179,28 @@ function flagWaiver(problems: CheckResult[], asked: CheckResult[]): string[] | n
   if (!before) return null;
   const ids = current.ids ?? [];
   if (!before.ids) return current.message === before.message ? ids : null;
-  return ids.length === before.ids.length && ids.every((id) => before.ids?.includes(id)) ? before.ids : null;
+  return ids.every((id) => before.ids?.includes(id)) ? before.ids : null;
+}
+
+/** Whether the planned times still fit the detail. */
+function plannedTimesValid(job: Job, times: { startAt: Date; endAt: Date }): boolean {
+  try {
+    validatePlannedTimes(job, times);
+    return true;
+  } catch (e) {
+    if (e instanceof ValidationError) return false;
+    throw e;
+  }
+}
+
+/** Signs the deputy up for an approval. Null when a rule changed after the approval's checks, such as a flag added to the position type. */
+async function signUpApproved(actor: Actor, tx: Tx, input: SignUpForInput, now: Date): Promise<Assignment | null> {
+  try {
+    return await signUpFor(actor, tx, input, now);
+  } catch (e) {
+    if (e instanceof RuleViolation) return null;
+    throw e;
+  }
 }
 
 /**
@@ -205,13 +228,9 @@ export async function approveSignupRequest(actor: Actor, tx: Tx, id: string, inp
   if (gone) return end(gone);
 
   const planned = request.plannedStartAt && request.plannedEndAt ? { startAt: request.plannedStartAt, endAt: request.plannedEndAt } : null;
-  try {
-    validatePlannedTimes(job, planned ?? { startAt: job.startAt, endAt: job.endAt });
-  } catch (e) {
-    if (e instanceof ValidationError) return end("rules");
-    throw e;
-  }
-  const { free, held, problems } = await standing(tx, request.userId, job, position, planned ?? { startAt: job.startAt, endAt: job.endAt }, now, settings);
+  const times = planned ?? { startAt: job.startAt, endAt: job.endAt };
+  if (!plannedTimesValid(job, times)) return end("rules");
+  const { free, held, problems } = await standing(tx, request.userId, job, position, times, now, settings);
   if (free - held <= 0) throw new ValidationError("A backup has this spot on offer right now. Try again once the offer ends.");
   const waive = [...new Set(request.failedChecks.map((c: CheckResult) => c.check as CheckName))];
   if (problems.some((c) => c.check === "state")) return end("closed");
@@ -219,7 +238,8 @@ export async function approveSignupRequest(actor: Actor, tx: Tx, id: string, inp
   const waivedFlagIds = flagWaiver(problems, request.failedChecks);
   if (!waivedFlagIds) return end("rules");
 
-  const assignment = await signUpFor(actor, tx, { userId: request.userId, jobPositionId: position.id, planned, warningVersion: request.warningVersion, waive, waivedFlagIds, requestId: request.id }, now);
+  const assignment = await signUpApproved(actor, tx, { userId: request.userId, jobPositionId: position.id, planned, warningVersion: request.warningVersion, waive, waivedFlagIds, requestId: request.id }, now);
+  if (!assignment) return end("rules");
   const [after] = await tx
     .update(signupRequests)
     .set({ status: "approved", decidedBy: actor.userId, decidedAt: now, decisionNote, updatedAt: now })

@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
@@ -12,6 +12,21 @@ import { ForbiddenError, RuleViolation } from "@/domain/errors";
 import { getSettings, updateSettings } from "@/domain/settings/settings";
 import { approveSignupRequest, denySignupRequest, requestSignup, sweepSignupRequests, withdrawSignupRequest } from "@/domain/shifts/requests";
 import { coordinatorTodo } from "@/domain/coordinator/views";
+
+// Lets a test change data inside an approval just before it signs the deputy up, as a concurrent edit would.
+const beforeSignUp = vi.hoisted(() => ({ hook: null as null | ((tx: never) => Promise<unknown>) }));
+vi.mock("@/domain/assignments/signup", async (load) => {
+  const real = await load<typeof import("@/domain/assignments/signup")>();
+  return {
+    ...real,
+    signUpFor: async (...args: Parameters<typeof real.signUpFor>) => {
+      const hook = beforeSignUp.hook;
+      beforeSignUp.hook = null;
+      if (hook) await hook(args[1] as never);
+      return real.signUpFor(...args);
+    },
+  };
+});
 
 describe("approval requests for the shift, rest and flag checks", () => {
   const get = useTestDb();
@@ -159,6 +174,43 @@ describe("approval requests for the shift, rest and flag checks", () => {
     await get().db.update(signupRequests).set({ failedChecks: legacy }).where(eq(signupRequests.id, r.id));
     const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
     expect(out).toMatchObject({ outcome: "approved" });
+  });
+
+  test("a request still missing only some of the flags asked about is approved", async () => {
+    const d = await detail();
+    const [other] = await get().db.insert(qualifications).values({ name: `Granted flag ${seq++}` }).returning();
+    await get().db.update(jobPositions).set({ requiredQualificationIdsOverride: [flagId, other.id] }).where(eq(jobPositions.id, d.positionId));
+    const p = await deputy();
+    const r = await ask(p, d);
+    await get().db.insert(userQualifications).values({ userId: p.userId, qualificationId: other.id });
+    const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
+    expect(out).toMatchObject({ outcome: "approved" });
+  });
+
+  test("a flag request saved before flag IDs were kept names only its first flag, so with two missing it ends", async () => {
+    const d = await detail();
+    const [other] = await get().db.insert(qualifications).values({ name: `Unnamed flag ${seq++}` }).returning();
+    await get().db.update(jobPositions).set({ requiredQualificationIdsOverride: [flagId, other.id] }).where(eq(jobPositions.id, d.positionId));
+    const p = await deputy();
+    const r = await ask(p, d);
+    const legacy = [{ check: "qualification" as const, ok: false, message: "Requires the Shift request flag flag" }];
+    await get().db.update(signupRequests).set({ failedChecks: legacy }).where(eq(signupRequests.id, r.id));
+    const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
+    expect(out).toEqual({ outcome: "ended", reason: "rules" });
+  });
+
+  test("a flag added to the position while an approval runs ends the request as a rule change", async () => {
+    const d = await detail();
+    const [other] = await get().db.insert(qualifications).values({ name: `Late flag ${seq++}` }).returning();
+    await get().db.update(jobPositions).set({ requiredQualificationIdsOverride: [flagId] }).where(eq(jobPositions.id, d.positionId));
+    const p = await deputy();
+    const r = await ask(p, d);
+    beforeSignUp.hook = (tx: never) =>
+      (tx as Parameters<Parameters<typeof f.run>[0]>[0]).update(jobPositions).set({ requiredQualificationIdsOverride: [flagId, other.id] }).where(eq(jobPositions.id, d.positionId));
+    const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
+    expect(out).toEqual({ outcome: "ended", reason: "rules" });
+    const [row] = await get().db.select().from(signupRequests).where(eq(signupRequests.id, r.id));
+    expect(row).toMatchObject({ status: "ended", endedReason: "rules" });
   });
 
   test("an approval sign-up waives only the flags the deputy asked about", async () => {
