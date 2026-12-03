@@ -65,6 +65,8 @@ export type PositionInfo = {
   eligibleRankNames: string[];
   requiredQualificationIds: string[];
   requiredQualificationNames: string[];
+  /** Set when an edit took the position off the detail; it keeps its history but takes no sign-ups. */
+  retiredAt: Date | null;
 };
 
 export async function loadPosition(tx: Tx, jobPositionId: string): Promise<PositionInfo> {
@@ -92,6 +94,7 @@ export async function loadPosition(tx: Tx, jobPositionId: string): Promise<Posit
     eligibleRankNames: rankRows.map((r) => r.name),
     requiredQualificationIds: qualIds,
     requiredQualificationNames: qualIds.map((id) => qualName.get(id) ?? id),
+    retiredAt: row.pos.retiredAt,
   };
 }
 
@@ -389,6 +392,8 @@ export async function loadLocked(tx: Tx, jobPositionId: string, expectJobId?: st
   // A confidential detail the actor may not see answers as a missing one.
   if (actor && !(await maySeeJob(tx, actor, job))) throw new NotFoundError("Position not found.");
   const position = await loadPosition(tx, jobPositionId);
+  // An edit holding the detail may have retired the position while this waited for the hold.
+  if (position.retiredAt) throw new NotFoundError("Position not found.");
   return { position, job };
 }
 

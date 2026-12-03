@@ -317,20 +317,28 @@ async function syncPositions(tx: Tx, jobId: string, wanted: Normalized[]): Promi
   }
   const gone = existing.filter((e) => !claimed.has(e.id)).map((e) => e.id);
   if (gone.length) {
-    // A position with sign-up history (past sign-ups, giveaways or offers) is retired so the history keeps it;
-    // one with none is deleted (owner decision 2026-12-02).
-    const used = new Set([
-      ...(await tx.select({ id: assignments.jobPositionId }).from(assignments).where(inArray(assignments.jobPositionId, gone))),
-      ...(await tx.select({ id: spotGiveaways.jobPositionId }).from(spotGiveaways).where(inArray(spotGiveaways.jobPositionId, gone))),
-      ...(await tx.select({ id: spotOffers.jobPositionId }).from(spotOffers).where(inArray(spotOffers.jobPositionId, gone))),
-    ].map((r) => r.id));
-    const retire = gone.filter((id) => used.has(id));
-    const remove = gone.filter((id) => !used.has(id));
-    if (retire.length) await tx.update(jobPositions).set({ retiredAt: new Date() }).where(inArray(jobPositions.id, retire));
-    if (remove.length) await tx.delete(jobPositions).where(inArray(jobPositions.id, remove));
+    await takeOffPositions(tx, gone);
     changed = true;
   }
   return changed;
+}
+
+/**
+ * Takes positions off a detail. One with sign-up history (past sign-ups, giveaways or offers) is retired so the
+ * history keeps it; one with none is deleted (owner decision 2026-12-02).
+ */
+async function takeOffPositions(tx: Tx, gone: string[]): Promise<void> {
+  const used = new Set(
+    [
+      ...(await tx.select({ id: assignments.jobPositionId }).from(assignments).where(inArray(assignments.jobPositionId, gone))),
+      ...(await tx.select({ id: spotGiveaways.jobPositionId }).from(spotGiveaways).where(inArray(spotGiveaways.jobPositionId, gone))),
+      ...(await tx.select({ id: spotOffers.jobPositionId }).from(spotOffers).where(inArray(spotOffers.jobPositionId, gone))),
+    ].map((r) => r.id),
+  );
+  const retire = gone.filter((id) => used.has(id));
+  const remove = gone.filter((id) => !used.has(id));
+  if (retire.length) await tx.update(jobPositions).set({ retiredAt: new Date() }).where(inArray(jobPositions.id, retire));
+  if (remove.length) await tx.delete(jobPositions).where(inArray(jobPositions.id, remove));
 }
 
 /** A saved change that the people on a detail are told about; bulk edits gather them into one alert per person. */

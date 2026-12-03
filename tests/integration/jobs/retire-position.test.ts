@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { HOUR, setupFixture } from "../assignments/helpers";
 import { and, isNull } from "drizzle-orm";
-import { assignments, jobPositions, positionTypes } from "@/db/schema";
+import { assignments, jobPositions, jobs, positionTypes } from "@/db/schema";
 import { loadActiveActor } from "@/domain/auth/sign-in-policy";
 import { runReport } from "@/domain/reports/engine";
 import { managerOverview, setManagedVendors } from "@/domain/vendors/managers";
@@ -58,6 +58,27 @@ describe("removing a position that has sign-up history", () => {
     const p = await f.person();
     const now = new Date(job.startAt.getTime() - 72 * HOUR);
     await expect(f.run((tx) => signUp(p, tx, positionId, { warningVersion: 1, now }))).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  test("a sign-up waiting on the detail while the position is retired is refused", async () => {
+    const { job, positionId } = await withHistory();
+    const p = await f.person();
+    const now = new Date(job.startAt.getTime() - 72 * HOUR);
+    let release!: () => void;
+    const locked = new Promise<void>((r) => (release = r));
+    // Hold the detail as an edit does, retire the position, and commit once the sign-up is waiting for the hold.
+    const edit = get().db.transaction(async (tx) => {
+      await tx.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, job.id)).for("update");
+      release();
+      await new Promise((r) => setTimeout(r, 300));
+      await tx.update(jobPositions).set({ retiredAt: new Date() }).where(eq(jobPositions.id, positionId));
+    });
+    await locked;
+    const signup = f.run((tx) => signUp(p, tx, positionId, { warningVersion: 1, now }));
+    await edit;
+    await expect(signup).rejects.toBeInstanceOf(NotFoundError);
+    const [n] = await get().db.select({ n: sql<number>`count(*)::int` }).from(assignments).where(eq(assignments.userId, p.userId));
+    expect(n.n).toBe(0);
   });
 
   test("adding the same type back makes a new position and leaves the retired one alone", async () => {

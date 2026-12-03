@@ -20,8 +20,16 @@ function forPublicHttpsSite(request: NextRequest): boolean {
   }
 }
 
-/** Next's static files and static files by their extension, as the third matcher entry below names them. */
-const STATIC_FILE = /^\/(?:_next\/static\/|_next\/image$|.*[.](?:js|mjs|css|map|png|jpe?g|gif|svg|webp|avif|ico|webmanifest|json|txt|xml|woff2?)$)/;
+/** Static files by their extension, as the third matcher entry below names them. */
+const STATIC_EXTENSIONS = new Set(["js", "mjs", "css", "map", "png", "jpg", "jpeg", "gif", "svg", "webp", "avif", "ico", "webmanifest", "json", "txt", "xml", "woff", "woff2"]);
+
+/** Next's static files and static files by their extension. */
+function isStaticFile(path: string): boolean {
+  if (path.startsWith("/_next/static/") || path === "/_next/image") return true;
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  return dot > 0 && STATIC_EXTENSIONS.has(name.slice(dot + 1));
+}
 /** Plain documents a browser may open on their own; nothing in them runs or loads. */
 const PLAIN_DOCUMENTS = new Set(["/robots.txt", "/sitemap.xml"]);
 const NOTHING_ALLOWED = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -34,7 +42,7 @@ export function proxy(request: NextRequest): NextResponse {
   const path = request.nextUrl.pathname;
   // API routes and static files: HSTS only, for the public host (security scan 2026-12-02). Their policies stay
   // their own (the W-9 file sets its own; a page policy would bind the service worker).
-  if (path.startsWith("/api/") || STATIC_FILE.test(path)) {
+  if (path.startsWith("/api/") || isStaticFile(path)) {
     const response = NextResponse.next();
     if (forPublicHttpsSite(request)) response.headers.set("Strict-Transport-Security", HSTS);
     if (PLAIN_DOCUMENTS.has(path)) response.headers.set("Content-Security-Policy", NOTHING_ALLOWED);

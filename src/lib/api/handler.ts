@@ -210,6 +210,16 @@ function fromOwnPage(req: Request): boolean {
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
+/** A cookie-signed write from another site is refused (403); one whose JSON body does not say so answers 415. */
+function refuseCrossSiteWrite(req: Request, def: RouteDef, principal: Principal | null): Response | null {
+  if (!viaCookie(req, principal) || SAFE_METHODS.has(req.method)) return null;
+  if (!fromOwnPage(req)) throw new ForbiddenError("This request did not come from the app. Open the app and try again.");
+  if (def.body && !/^application\/json\s*(;|$)/i.test(req.headers.get("content-type") ?? "")) {
+    return json(415, { error: { code: "unsupported_media_type", message: "Send the details as JSON." } });
+  }
+  return null;
+}
+
 /** The request body as JSON; an empty body is undefined. */
 async function readJson(req: Request): Promise<unknown> {
   const text = await req.text();
@@ -235,12 +245,8 @@ export function apiHandler<D extends RouteDef>(def: D, fn: (ctx: HandlerContext<
       if (!principal && !def.public) throw new UnauthenticatedError();
       if (principal) checkScopes(def, principal);
       if (principal && def.can) assertCan(principal.actor, def.can);
-      if (viaCookie(req, principal) && !SAFE_METHODS.has(req.method)) {
-        if (!fromOwnPage(req)) throw new ForbiddenError("This request did not come from the app. Open the app and try again.");
-        if (def.body && !/^application\/json\s*(;|$)/i.test(req.headers.get("content-type") ?? "")) {
-          return json(415, { error: { code: "unsupported_media_type", message: "Send the details as JSON." } });
-        }
-      }
+      const refused = refuseCrossSiteWrite(req, def, principal);
+      if (refused) return refused;
       assertWellFormedIds(params, def);
       const query = parse(def.query, Object.fromEntries(new URL(req.url).searchParams));
       const body = def.body ? parse(def.body, await readJson(req)) : undefined;

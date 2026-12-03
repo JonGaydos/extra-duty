@@ -46,5 +46,6 @@ export async function sessionToken(db: Db, userId: string, expiresAt = new Date(
 export async function sessionCookie(db: Db, userId: string): Promise<string> {
   const token = await sessionToken(db, userId);
   const signature = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(token).digest("base64");
-  return `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+  const value = `${token}.${signature}`;
+  return `better-auth.session_token=${encodeURIComponent(value)}`;
 }
