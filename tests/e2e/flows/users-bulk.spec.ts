@@ -86,6 +86,7 @@ test("users: filter W-9 Missing, add Motors to five, see the address, send a res
     await coordinator.getByRole("button", { name: "Keep all remaining" }).click();
     const leftOut = coordinator.getByRole("group", { name: /^Left out/ });
     await expect(leftOut).toBeVisible();
+    await expect(leftOut).toContainText("An account nobody uses is an easy way in for someone who should not have access.");
     for (const box of await leftOut.getByRole("checkbox").all()) await box.check();
     await coordinator.getByRole("button", { name: /^Keep \d+ accounts?$/ }).click();
     await expect(coordinator.getByRole("heading", { name: "No review open" })).toBeVisible();
