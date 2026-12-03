@@ -183,14 +183,17 @@ const VERSION_CHIP: Record<string, { tone: "success" | "danger" | "warning"; tex
 const PENDING_CHIP = { tone: "warning", text: "Pending" } as const;
 const SUPERSEDED_CHIP = { tone: "neutral", text: "Superseded" } as const;
 
-/** One ops plan version, newest first: its file, when it was submitted and its decision. */
+/** One ops plan version, newest first: its file, when it was submitted, the reviewer's notes and its decision. */
 function OpsVersionRow({ v, superseded }: Readonly<{ v: OpsVersion; superseded: boolean }>) {
   const chip = superseded ? SUPERSEDED_CHIP : (VERSION_CHIP[v.decision] ?? PENDING_CHIP);
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2.5">
       <span className="flex flex-col">
         <span className="font-medium">{v.filename}</span>
-        <span className="text-xs text-muted">Submitted {dateLabel(v.submittedAt)}</span>
+        <span className="text-xs text-muted">
+          Submitted {dateLabel(v.submittedAt)}
+          {v.comments ? `. Reviewer notes: ${v.comments}` : ""}
+        </span>
       </span>
       <span className="flex items-center gap-2">
         <Chip tone={chip.tone}>{chip.text}</Chip>

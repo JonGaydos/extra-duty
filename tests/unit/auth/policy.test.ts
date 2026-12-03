@@ -57,6 +57,7 @@ const unscoped: Array<[Action, boolean, boolean, boolean, boolean]> = [
   ["message.sendAll", true, true, true, false],
   ["message.requireAck", true, true, false, false],
   ["opsPlan.submit", true, true, true, false],
+  ["opsPlan.manage", true, true, false, false],
   ["deputyNote.submit", true, true, true, false],
   ["deputyNote.manage", true, true, false, false],
   ["apiKey.manage", true, false, false, false],
@@ -189,7 +190,7 @@ describe("vendor manager scope (owner decision 2026-11-27)", () => {
   test.each([
     "assignment.noShow", "assignment.writeOff", "invoice.review", "billing.overrideLock", "w9.uploadFor", "w9.review", "address.review",
     "user.manage", "vendor.manage", "vendor.paymentHold", "vendorRestriction.manage", "lateCancel.waive",
-    "audit.read", "settings.read", "report.run", "paymentIssue.manage", "training.switch",
+    "audit.read", "settings.read", "report.run", "paymentIssue.manage", "training.switch", "opsPlan.manage",
   ] as const)("%s stays with coordinators, even for a managed vendor", (action) => {
     expect(can(manager, action, { vendorId: "v1" })).toBe(false);
   });

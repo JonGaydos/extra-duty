@@ -972,7 +972,7 @@ export function OpsPlanReview({ opsPlanId, versionId }: Readonly<{ opsPlanId: st
   const { run, busy } = useCoordAction();
   return (
     <div className="flex flex-col gap-2.5">
-      <FormField label="Comments" hint="Required to deny.">
+      <FormField label="Notes" hint="Optional. The Incident Commander sees them.">
         <TextArea value={comments} onChange={(e) => setComments(e.target.value)} maxLength={4000} />
       </FormField>
       <div className="flex flex-wrap gap-2">
@@ -984,6 +984,64 @@ export function OpsPlanReview({ opsPlanId, versionId }: Readonly<{ opsPlanId: st
         </Button>
       </div>
     </div>
+  );
+}
+
+/** Posts an ops plan version to the upload API: for review, or as agreed with the approval note. */
+async function postOpsPlan(jobId: string, file: File, agreedNote: string | null): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
+  const body = new FormData();
+  body.set("file", file);
+  body.set("mode", agreedNote === null ? "review" : "agreed");
+  if (agreedNote !== null) body.set("notes", agreedNote);
+  const res = await fetch(`/api/v1/jobs/${jobId}/ops-plan`, { method: "POST", body });
+  if (res.ok) return { ok: true, message: agreedNote === null ? "Ops plan submitted for review." : "Ops plan added as agreed." };
+  const err = await res.json().catch(() => null);
+  return { ok: false, error: err?.error?.message ?? "The ops plan could not be saved. Use a PDF, DOCX or DOC under 20 MB." };
+}
+
+/**
+ * A coordinator or admin uploads the ops plan (owner decision 2026-12-02): Submit for review, or Add as agreed for a
+ * plan approved outside the app, which needs a note saying who approved it.
+ */
+export function OpsPlanAdd({ jobId, again }: Readonly<{ jobId: string; again: boolean }>) {
+  const [file, setFile] = useState<File | null>(null);
+  const [note, setNote] = useState("");
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [key, setKey] = useState(0);
+  const { run, busy } = useCoordAction();
+  const send = (agreed: boolean) => {
+    if (!file) return;
+    if (agreed && !note.trim()) {
+      setNoteError("Add a note saying who approved the plan.");
+      return;
+    }
+    setNoteError(null);
+    run(
+      () => postOpsPlan(jobId, file, agreed ? note.trim() : null),
+      () => {
+        setFile(null);
+        setNote("");
+        setKey((k) => k + 1);
+      },
+    );
+  };
+  return (
+    <form aria-label="Add ops plan" className="flex flex-col gap-3 border-t border-divider pt-3" onSubmit={(e) => e.preventDefault()}>
+      <FormField label={again ? "New version of the ops plan" : "Ops plan file"} hint="PDF, DOCX or DOC, up to 20 MB.">
+        <Input key={key} type="file" accept=".pdf,.docx,.doc,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="py-2" />
+      </FormField>
+      <FormField label="Approval note" hint="Required to add as agreed. For example, who approved it and how." error={noteError ?? undefined}>
+        <TextArea value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} />
+      </FormField>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" size="sm" variant="secondary" busy={busy} disabled={!file} onClick={() => send(false)}>
+          Submit for review
+        </Button>
+        <Button type="button" size="sm" busy={busy} disabled={!file} onClick={() => send(true)}>
+          Add as agreed
+        </Button>
+      </div>
+    </form>
   );
 }
 

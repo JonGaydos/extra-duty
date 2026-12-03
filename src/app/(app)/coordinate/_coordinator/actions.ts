@@ -370,7 +370,7 @@ export async function waiveLateCancelAction(input: { jobId: string; reason: stri
   });
 }
 
-export async function reviewOpsPlanAction(input: { opsPlanId: string; versionId: string; decision: "agreed" | "denied"; comments: string }): Promise<ActionResult> {
+export async function reviewOpsPlanAction(input: { opsPlanId: string; versionId: string; decision: "agreed" | "denied"; comments?: string }): Promise<ActionResult> {
   return act(async (actor, tx) => {
     await reviewOpsPlan(actor, tx, input.opsPlanId, { decision: input.decision, comments: input.comments, versionId: input.versionId });
     return { ok: true, message: input.decision === "agreed" ? "Ops plan agreed." : "Ops plan denied and sent back to the Incident Commander." };

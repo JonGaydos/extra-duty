@@ -15,7 +15,7 @@ import {
 } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { recordAudit } from "@/domain/audit/audit";
-import { assertCan } from "@/domain/auth/policy";
+import { assertCan, can } from "@/domain/auth/policy";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/domain/errors";
 import { putFile, readStoredFile, recordFile, type FileRow, type StoredObject } from "@/domain/files/files";
 import { coordinatorAudience } from "@/domain/notifications/audiences";
@@ -117,7 +117,17 @@ async function latestVersion(tx: Tx, planId: string): Promise<OpsPlanVersion | n
   return v ?? null;
 }
 
-/** Who may review a plan: the settings list, minus the person who submitted the version and the job's current IC. */
+/**
+ * Whether `actor` may agree to or deny a version: coordinators and admins always (owner decision 2026-12-02);
+ * personnel only when on the reviewer list and neither the version's submitter nor the detail's IC; vendors never.
+ */
+export function mayReview(actor: Actor, reviewerIds: readonly string[], submittedBy: string | null, icId: string | null): boolean {
+  if (can(actor, "opsPlan.manage")) return true;
+  if (actor.role !== "personnel") return false;
+  return reviewerIds.includes(actor.userId) && actor.userId !== submittedBy && actor.userId !== icId;
+}
+
+/** Who is alerted to review a plan: the settings list, minus the person who submitted the version and the job's current IC. */
 export async function eligibleReviewers(tx: Tx, jobId: string | null, submitterId: string | null): Promise<string[]> {
   const s = await getSettings(tx);
   const ic = jobId ? await currentIc(tx, jobId) : null;
@@ -125,57 +135,90 @@ export async function eligibleReviewers(tx: Tx, jobId: string | null, submitterI
 }
 
 /**
- * The current IC submits a plan file (PDF, DOCX or DOC, at most 20 MB). Creates the plan on first
+ * The current IC, a coordinator or an admin submits a plan file (PDF, DOCX or DOC, at most 20 MB). Creates the plan on first
  * submission and a new version each time; the plan becomes `submitted` and needs review again, also after
  * an earlier agreement. Reviewers are alerted; with none set, coordinators are told instead.
  */
 export async function submitOpsPlan(actor: Actor, tx: Tx, jobId: string, file: OpsPlanFile, storage: Storage = getStorage(), now: Date = new Date()): Promise<OpsPlanVersion> {
   assertCan(actor, "opsPlan.submit");
+  return storeAndSave(actor, tx, jobId, file, storage, now, null);
+}
+
+/**
+ * A coordinator or admin records a plan approved outside the app (owner decision 2026-12-02): the version is saved
+ * as agreed, decided by them, with `note` (who approved it and how, required) as its comments.
+ */
+export async function addAgreedOpsPlan(
+  actor: Actor,
+  tx: Tx,
+  jobId: string,
+  file: OpsPlanFile,
+  note: string,
+  storage: Storage = getStorage(),
+  now: Date = new Date(),
+): Promise<OpsPlanVersion> {
+  assertCan(actor, "opsPlan.manage");
+  const agreedNote = note.trim();
+  if (!agreedNote) throw new ValidationError("Add a note saying who approved the plan.");
+  return storeAndSave(actor, tx, jobId, file, storage, now, agreedNote);
+}
+
+async function storeAndSave(actor: Actor, tx: Tx, jobId: string, file: OpsPlanFile, storage: Storage, now: Date, agreedNote: string | null): Promise<OpsPlanVersion> {
   // Checked once before storing, so a refused person stores nothing, and again under the hold.
   await assertMaySubmit(actor, tx, jobId, false);
   // Stored before the detail is held, so the hold covers only the quick save; removed again if the save fails
   // (owner decision 2026-12-01).
   const obj = await putFile({ kind: "ops_plan", ...file }, { only: UPLOAD_TYPES }, storage);
   try {
-    return await saveSubmission(actor, tx, jobId, obj, now);
+    return await saveSubmission(actor, tx, jobId, obj, now, agreedNote);
   } catch (err) {
     await storage.remove(obj.storageKey).catch(() => undefined);
     throw err;
   }
 }
 
-/** The detail, when `actor` is its current Incident Commander and it takes a plan; `hold` locks its row. */
+/** The detail, when `actor` is its current Incident Commander, a coordinator or an admin, and it takes a plan; `hold` locks its row. */
 async function assertMaySubmit(actor: Actor, tx: Tx, jobId: string, hold: boolean) {
   const query = tx.select().from(jobs).where(eq(jobs.id, jobId));
   const [job] = hold ? await query.for("update") : await query;
   if (!job) throw new NotFoundError("Job not found.");
-  if ((await currentIc(tx, jobId)) !== actor.userId) throw new ForbiddenError("Only the Incident Commander can submit the ops plan.");
+  if (!can(actor, "opsPlan.manage") && (await currentIc(tx, jobId)) !== actor.userId) throw new ForbiddenError("Only the Incident Commander can submit the ops plan.");
   if (!job.opsPlanRequired) throw new ValidationError("This detail does not need an ops plan.");
   if (job.state === "canceled" || job.state === "declined") throw new ValidationError("This detail is closed.");
   return job;
 }
 
-/** submitOpsPlan once its file is in storage: holds the detail, checks it again and saves the new version. */
-async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredObject, now: Date): Promise<OpsPlanVersion> {
+/**
+ * A plan upload once its file is in storage: holds the detail, checks it again and saves the new version, waiting
+ * for review, or agreed with `agreedNote` when a coordinator or admin adds it as agreed.
+ */
+async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredObject, now: Date, agreedNote: string | null): Promise<OpsPlanVersion> {
   const job = await assertMaySubmit(actor, tx, jobId, true);
 
   const stored = await recordFile(actor, tx, obj);
 
+  const status = agreedNote === null ? "submitted" : "agreed";
   let [plan] = await tx.select().from(opsPlans).where(eq(opsPlans.jobId, jobId)).for("update");
   const before = plan ? { status: plan.status } : null;
   if (!plan) {
     const [loc] = job.locationId ? await tx.select({ name: vendorLocations.name }).from(vendorLocations).where(eq(vendorLocations.id, job.locationId)) : [];
     [plan] = await tx
       .insert(opsPlans)
-      .values({ jobId, vendorId: job.vendorId, eventName: job.title, year: agencyDateParts(job.startAt).year, location: loc?.name ?? null, status: "submitted" })
+      .values({ jobId, vendorId: job.vendorId, eventName: job.title, year: agencyDateParts(job.startAt).year, location: loc?.name ?? null, status })
       .returning();
   } else {
-    [plan] = await tx.update(opsPlans).set({ status: "submitted" }).where(eq(opsPlans.id, plan.id)).returning();
+    [plan] = await tx.update(opsPlans).set({ status }).where(eq(opsPlans.id, plan.id)).returning();
   }
   const prior = await tx.select({ id: opsPlanVersions.id }).from(opsPlanVersions).where(eq(opsPlanVersions.opsPlanId, plan.id));
   const [version] = await tx
     .insert(opsPlanVersions)
-    .values({ opsPlanId: plan.id, fileId: stored.id, submittedBy: actor.userId, submittedAt: now })
+    .values({
+      opsPlanId: plan.id,
+      fileId: stored.id,
+      submittedBy: actor.userId,
+      submittedAt: now,
+      ...(agreedNote === null ? {} : { decision: "agreed" as const, decidedBy: actor.userId, decidedAt: now, comments: agreedNote }),
+    })
     .returning();
   await recordAudit(tx, {
     actor,
@@ -183,10 +226,26 @@ async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredOb
     entityType: "ops_plan",
     entityId: plan.id,
     before,
-    after: { status: "submitted", versionId: version.id, version: prior.length + 1, fileId: stored.id },
+    after: { status, versionId: version.id, version: prior.length + 1, fileId: stored.id, ...(agreedNote === null ? {} : { agreed: true }) },
   });
 
   const link = await jobHrefById(tx, jobId);
+  if (agreedNote !== null) {
+    const ic = await currentIc(tx, jobId);
+    await emit(
+      tx,
+      {
+        recipients: [...new Set([...(ic ? [ic] : []), ...(await coordinatorAudience(tx))])],
+        ...(ic ? { ownWork: [ic] } : {}),
+        type: "ops_plan.agreed",
+        title: `Ops plan agreed: Detail #${job.number}`,
+        body: `${job.title}: the ops plan was added as agreed. ${agreedNote}`,
+        link,
+      },
+      now,
+    );
+    return version;
+  }
   const resubmitted = prior.length > 0;
   const reviewers = await eligibleReviewers(tx, jobId, actor.userId);
   if (reviewers.length > 0) {
@@ -208,7 +267,7 @@ async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredOb
         recipients: await coordinatorAudience(tx),
         type: "ops_plan.no_reviewers",
         title: `Ops plan needs a reviewer: Detail #${job.number}`,
-        body: `${job.title} has an ops plan, but no one is set to review ops plans. Add a reviewer in settings.`,
+        body: `${job.title} has an ops plan, but no one is set to review ops plans. A coordinator or admin can review it on the detail, or add a reviewer in settings.`,
         link,
       },
       now,
@@ -218,28 +277,29 @@ async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredOb
 }
 
 /**
- * A reviewer from the settings list agrees to or denies the plan's latest version. Never the person who
- * submitted it. Denying needs comments and sends the plan back to the IC.
+ * A coordinator, an admin, or a reviewer from the settings list agrees to or denies the plan's latest version
+ * (see `mayReview`). Notes are optional; denying sends the plan back to the IC.
  */
 export async function reviewOpsPlan(
   actor: Actor,
   tx: Tx,
   opsPlanId: string,
-  input: { decision: "agreed" | "denied"; comments: string; versionId?: string },
+  input: { decision: "agreed" | "denied"; comments?: string; versionId?: string },
   now: Date = new Date(),
 ): Promise<OpsPlanVersion> {
   if (actor.role === "vendor") throw new ForbiddenError();
   const [plan] = await tx.select().from(opsPlans).where(eq(opsPlans.id, opsPlanId)).for("update");
   if (!plan) throw new NotFoundError("Ops plan not found.");
-  const settings = await getSettings(tx);
-  if (!settings.opsPlanReviewerUserIds.includes(actor.userId)) throw new ForbiddenError("You are not set as an ops plan reviewer.");
   const version = await latestVersion(tx, plan.id);
   if (input.versionId && version && input.versionId !== version.id) throw new ValidationError("A newer version was submitted; review the latest version.");
   if (!version || plan.status !== "submitted" || version.decision !== "pending") throw new ValidationError("This ops plan has no version waiting for review.");
-  if (!(await eligibleReviewers(tx, plan.jobId, version.submittedBy)).includes(actor.userId)) throw new ForbiddenError("You cannot review your own ops plan.");
+  const settings = await getSettings(tx);
   const ic = plan.jobId ? await currentIc(tx, plan.jobId) : null;
+  if (!mayReview(actor, settings.opsPlanReviewerUserIds, version.submittedBy, ic)) {
+    if (!settings.opsPlanReviewerUserIds.includes(actor.userId)) throw new ForbiddenError("You are not set as an ops plan reviewer.");
+    throw new ForbiddenError("You cannot review your own ops plan.");
+  }
   const comments = input.comments?.trim() ?? "";
-  if (input.decision === "denied" && !comments) throw new ValidationError("Comments are required to deny an ops plan.");
 
   const [decided] = await tx
     .update(opsPlanVersions)
@@ -263,7 +323,7 @@ export async function reviewOpsPlan(
     if (input.decision === "denied") {
       await emit(
         tx,
-        { recipients: people, type: "ops_plan.denied", title: `Ops plan denied: Detail #${job.number}`, body: `${job.title}: ${comments} Submit a revised plan.`, link },
+        { recipients: people, type: "ops_plan.denied", title: `Ops plan denied: Detail #${job.number}`, body: comments ? `${job.title}: ${comments} Submit a revised plan.` : `${job.title}: the ops plan was denied. Submit a revised plan.`, link },
         now,
       );
     } else {

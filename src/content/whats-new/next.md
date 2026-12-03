@@ -2,5 +2,8 @@
 - When the server fails, the message now says so instead of asking you to check your connection.
 - The access review explains why Keep leaves some accounts out, and when to keep them anyway.
 - Your work schedule has a 4 on, 3 off rotation.
+- Coordinators and admins can add an ops plan to a detail, for review or as already agreed with a note on who approved it.
+- Coordinators and admins can agree to or deny any ops plan waiting for review.
+- Review notes are optional, and the Incident Commander sees them on the detail.
 - Security: changes sent to the app from another website are refused, and every file the app serves tells browsers to use HTTPS only.
 - Updates restart the web front end when its settings change, so new protections take effect right away.

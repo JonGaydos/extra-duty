@@ -44,7 +44,7 @@ import { cancelRequestReason } from "../vendor-portal/rules";
 import { billedInvoicesOf, listInvoicesForReview, sendableLater, type ReviewRow } from "../invoices/review";
 import { effectiveSchedule, scheduleText, sendDayLabel, type SendSchedule } from "../invoices/send-schedule";
 import { upcomingMissingContract } from "../jobs/contract-status";
-import { opsPlanDueAt } from "../ops-plans/ops-plans";
+import { mayReview, opsPlanDueAt } from "../ops-plans/ops-plans";
 import { scheduledPayCents } from "../planning/recommend";
 import { getSettings, type AgencySettings as AgencySettingsLike } from "../settings/settings";
 import { attachableW9, currentYearNotice, pendingW9Reviews, type PendingW9 } from "../w9/w9";
@@ -202,7 +202,6 @@ export async function opsPlanQueue(actor: Actor, tx: Tx, now: Date = new Date())
   const versions = planIds.length
     ? await tx.select().from(opsPlanVersions).where(inArray(opsPlanVersions.opsPlanId, planIds)).orderBy(desc(opsPlanVersions.submittedAt), desc(opsPlanVersions.id))
     : [];
-  const reviewer = settings.opsPlanReviewerUserIds.includes(actor.userId);
   for (const { job, vendorName, plan } of rows) {
     const ic = icOf(job.id);
     const dueAt = ic ? opsPlanDueAt(job, ic.icAssignedAt ?? ic.createdAt) : job.opsPlanDueAt;
@@ -210,8 +209,8 @@ export async function opsPlanQueue(actor: Actor, tx: Tx, now: Date = new Date())
     const latest = mine[0];
     const base = { jobId: job.id, jobNumber: job.number, opsPlanId: plan?.id ?? null, title: job.title, vendorName, startAt: job.startAt, dueAt, icName: ic?.name ?? null, version: mine.length };
     if (plan?.status === "submitted" && latest?.decision === "pending") {
-      // As eligibleReviewers: a reviewer from settings who neither submitted this version nor is the IC.
-      const canReview = reviewer && latest.submittedBy !== actor.userId && ic?.userId !== actor.userId;
+      // Coordinators and admins review any plan; a listed reviewer never their own upload or a detail they command.
+      const canReview = mayReview(actor, settings.opsPlanReviewerUserIds, latest.submittedBy, ic?.userId ?? null);
       waiting.push({ ...base, waitingSince: latest.submittedAt, canReview, versionId: latest.id });
     } else if (plan?.status !== "agreed" && plan?.status !== "submitted" && dueAt && dueAt.getTime() < now.getTime()) {
       overdue.push({ ...base, waitingSince: null, canReview: false, versionId: latest?.id ?? null });
