@@ -61,7 +61,7 @@ function toAction(d: Draft): BulkUserAction | null {
       return { kind: d.kind };
     case "shift":
       // Both or neither: None for both takes people off their shift.
-      return !d.teamId === !d.timeId ? { kind: "shift", shiftTeamId: d.teamId || null, shiftTimeId: d.timeId || null } : null;
+      return Boolean(d.teamId) === Boolean(d.timeId) ? { kind: "shift", shiftTeamId: d.teamId || null, shiftTimeId: d.timeId || null } : null;
     default:
       return null;
   }
