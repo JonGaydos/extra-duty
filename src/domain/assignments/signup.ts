@@ -21,7 +21,7 @@ import { assertCan } from "../auth/policy";
 import { realBillingLockReader } from "../billing/lock";
 import { evaluateCaps } from "../caps/caps";
 import { evaluateSignup, type EligibilityContext, type EligibilityResult } from "../eligibility/eligibility";
-import { ForbiddenError, NotFoundError, RuleViolation, ValidationError, type CheckResult } from "../errors";
+import { ForbiddenError, NotFoundError, RuleViolation, ValidationError, type CheckName, type CheckResult } from "../errors";
 import { emit } from "../notifications/notify";
 import { scheduleShiftsForCaps } from "../planning/schedule";
 import { getSettings, type AgencySettings } from "../settings/settings";
@@ -51,7 +51,7 @@ const readBillingLock: BillingLockReader = realBillingLockReader;
 const ALREADY_ON_JOB: CheckResult = { check: "already_on_job", ok: false, message: "You are already on this detail" };
 export const FULL_CHECK: CheckResult = { check: "state", ok: false, message: "This position is full" };
 const STALE_WARNING: CheckResult = { check: "state", ok: false, message: "Read and accept the current sign-up warning" };
-const OFFER_GATE: CheckResult = { check: "state", ok: false, message: "Backups have first chance at this spot" };
+export const OFFER_GATE: CheckResult = { check: "state", ok: false, message: "Backups have first chance at this spot" };
 const SPOT_OPEN: CheckResult = { check: "state", ok: false, message: "This position has open spots. Sign up instead." };
 const SHORT_DECLINED = "Filled by full-length sign-ups";
 const DAY_MS = 86_400_000;
@@ -434,23 +434,50 @@ export async function endOpenWatches(tx: Tx, actor: Actor, jobId: string, now: D
 export async function signUp(actor: Actor, tx: Tx, jobPositionId: string, input: SignUpInput): Promise<Assignment> {
   assertCan(actor, "job.signup");
   const now = input.now ?? new Date();
-  await lockUser(tx, actor.userId);
-  const { position, job } = await loadLocked(tx, jobPositionId, input.jobId, actor);
-  const settings = await getSettings(tx);
-  assertWarning(settings, input.warningVersion);
-  await settlePending(tx, job, settings, now);
-
   if ((input.plannedStartAt === undefined) !== (input.plannedEndAt === undefined)) {
     throw new ValidationError("Give both a planned start and a planned end.");
   }
-  const planned = { startAt: input.plannedStartAt ?? job.startAt, endAt: input.plannedEndAt ?? job.endAt };
+  const planned = input.plannedStartAt && input.plannedEndAt ? { startAt: input.plannedStartAt, endAt: input.plannedEndAt } : null;
+  return signUpBody(actor, tx, { userId: actor.userId, jobPositionId, jobId: input.jobId, planned, warningVersion: input.warningVersion, waive: [] }, now);
+}
+
+export type SignUpForInput = {
+  userId: string;
+  jobPositionId: string;
+  /** Planned times on a flexible detail; null for the detail's own times. */
+  planned: { startAt: Date; endAt: Date } | null;
+  warningVersion: number;
+  /** Checks to skip, by name (the ones an approved request waived). */
+  waive: CheckName[];
+  /** The approved request, named in the audit. */
+  requestId?: string;
+};
+
+/**
+ * Signs `req.userId` up the way `signUp` does, minus the checks named in `waive`, for a coordinator approving a
+ * sign-up request. The assignment stores the waived checks so later planned-time checks skip them too.
+ */
+export async function signUpFor(actor: Actor, tx: Tx, req: SignUpForInput, now: Date): Promise<Assignment> {
+  assertCan(actor, "signupRequest.decide");
+  return signUpBody(actor, tx, req, now);
+}
+
+async function signUpBody(actor: Actor, tx: Tx, req: SignUpForInput & { jobId?: string }, now: Date): Promise<Assignment> {
+  const { userId, waive } = req;
+  await lockUser(tx, userId);
+  const { position, job } = await loadLocked(tx, req.jobPositionId, req.jobId, actor);
+  const settings = await getSettings(tx);
+  assertWarning(settings, req.warningVersion);
+  await settlePending(tx, job, settings, now);
+
+  const planned = req.planned ?? { startAt: job.startAt, endAt: job.endAt };
   const { shorter } = validatePlannedTimes(job, planned);
 
   const free = position.count - (await signedUpCount(tx, position.id));
-  const result = evaluateSignup(await buildContext(tx, { userId: actor.userId, job, position, free, planned, now, settings, includePending: true }));
-  const problems = failing(result);
+  const result = evaluateSignup(await buildContext(tx, { userId, job, position, free, planned, now, settings, includePending: true }));
+  const problems = failing(result).filter((c) => !waive.includes(c.check as CheckName));
   if (free <= 0) problems.push(FULL_CHECK);
-  else if (free - (await heldByOffers(tx, position.id, actor.userId)) <= 0) problems.push(OFFER_GATE);
+  else if (free - (await heldByOffers(tx, position.id, userId)) <= 0) problems.push(OFFER_GATE);
   if (problems.length > 0) throw new RuleViolation(problems);
 
   const windowOpensAt = job.startAt.getTime() - settings.shortShiftWindowHours * HOUR_MS;
@@ -458,16 +485,18 @@ export async function signUp(actor: Actor, tx: Tx, jobPositionId: string, input:
   const row = await insertAssignment(tx, {
       jobId: job.id,
       jobPositionId: position.id,
-      userId: actor.userId,
+      userId,
       status,
       requestedAt: now,
-      warningVersion: String(input.warningVersion),
+      warningVersion: String(req.warningVersion),
       warningAcceptedAt: now,
       plannedStartAt: planned.startAt,
       plannedEndAt: planned.endAt,
+      waivedChecks: waive.length ? waive : null,
     });
-  await endOpenWatches(tx, actor, job.id, now);
-  await recordAudit(tx, { actor, action: "assignment.signup", entityType: "assignment", entityId: row.id, before: null, after: row });
+  await endOpenWatches(tx, actor, job.id, now, userId);
+  const after = req.requestId ? { ...row, requestId: req.requestId, waived: waive } : row;
+  await recordAudit(tx, { actor, action: "assignment.signup", entityType: "assignment", entityId: row.id, before: null, after });
   await takeOverOffered(actor, tx, job, position, row, now);
   return row;
 }

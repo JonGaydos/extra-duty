@@ -61,6 +61,10 @@ export const ALERT_DEFAULTS: Partial<Record<NotificationType, AlertDefault>> = {
   "deputyNote.submitted": detail(`Deputy note to review on ${D}`, "A deputy sent a note about a vendor for review.", S("Deputy note submitted: #1042 Stadium security", "Jordan Example wrote about parking at the site.")),
   "deputyNote.approved": detail(`Your note on ${D} was approved`, "Your note about the vendor was approved and is shared with the people who work its details.", S("Deputy note approved: #1042 Stadium security", "Thank you for the note.")),
   "deputyNote.denied": detail(`Your note on ${D} was not approved`, "Your note about the vendor was not approved.", S("Deputy note denied: #1042 Stadium security", "Reason: it repeats an earlier note.")),
+  "signup_request.new": detail(`Sign-up request on ${D}`, "A deputy asks you to approve a sign-up. Approve or deny it on To-do.", S("Sign-up request: Detail #1042", "Jordan Example: You work Alpha 6 AM to 6 PM that day. Note: on leave that day.")),
+  "signup_request.approved": detail(`You're signed up for ${D}`, "A coordinator approved your sign-up request. You are on the detail.", S("You're signed up for Detail #1042", "A coordinator approved your request.")),
+  "signup_request.denied": detail(`Your sign-up request for ${D} was denied`, "A coordinator denied your sign-up request.", S("Your request for Detail #1042 was denied", "Note: we need you on shift.")),
+  "signup_request.ended": detail(`Your sign-up request for ${D} ended`, "Your sign-up request ended before a coordinator answered it.", S("Your request for Detail #1042 ended: the spot filled", "Sign up again if a spot opens.")),
   // Sign-ups
   "spot.offered": detail(`A spot on ${D} is yours if you want it`, "You are next on the backup list, and a spot opened.", S("Backup spot offered: #1042 Stadium security", "Take it before the backup window ends at 3:00 PM.")),
   "spot.opened_first_come": detail(`A spot is open on ${D}`, "A spot is open to anyone eligible, first come, first served.", S("Spot open: #1042 Stadium security", "1 Deputy Sheriff spot is open.")),

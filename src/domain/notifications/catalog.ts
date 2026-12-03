@@ -79,6 +79,15 @@ export const CATALOG: Record<CatalogKey, CatalogEntry> = {
   "deputyNote.submitted": { category: "Details", label: "Deputy note submitted", description: "A deputy submits a note about a vendor or location for review.", groups: S },
   "deputyNote.approved": { category: "Details", label: "Deputy note approved", description: "A coordinator approves the note a person submitted.", groups: P },
   "deputyNote.denied": { category: "Details", label: "Deputy note denied", description: "A coordinator denies the note a person submitted.", groups: P },
+  "signup_request.new": { category: "Details", label: "Sign-up request", description: "A deputy asks to sign up for a spot that only their shift, the rest rule or a missing flag blocks.", groups: S },
+  "signup_request.approved": { category: "Details", label: "Sign-up request approved", description: "A coordinator approves the person's sign-up request and signs them up.", groups: P },
+  "signup_request.denied": { category: "Details", label: "Sign-up request denied", description: "A coordinator denies the person's sign-up request.", groups: P },
+  "signup_request.ended": {
+    category: "Details",
+    label: "Sign-up request ended",
+    description: "The person's sign-up request ends because the spot filled, the detail closed, a rule changed or the sign-up warning changed.",
+    groups: P,
+  },
 
   // Sign-ups
   "spot.offered": { category: "Sign-ups", label: "Backup spot offered", description: "A spot opens and is offered to backups, in turn or all at once.", groups: P },

@@ -84,6 +84,11 @@ export const NOTIFICATION_TYPES = [
   "job.cancel_request_decided",
   // Address review (owner, 2026-11-29)
   "address.corrected",
+  // Sign-up requests for the shift, rest and flag checks (owner, 2026-12-02)
+  "signup_request.new",
+  "signup_request.approved",
+  "signup_request.denied",
+  "signup_request.ended",
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

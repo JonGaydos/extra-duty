@@ -10,6 +10,7 @@ import { accessReviewReminderRecipients, accessReviewTick } from "@/domain/users
 import { inactivityLockTick, liftExpiredSuspensions } from "@/domain/users/suspension";
 import { contractExpiryTick } from "@/domain/vendors/vendors";
 import { w9RenewalRemindersTick } from "@/domain/w9/requests";
+import { sweepSignupRequests } from "@/domain/shifts/requests";
 import { AGENCY_TZ } from "@/domain/time/agency-time";
 import { errorForLog } from "@/lib/log-error";
 import { opsPlanRemindersTick } from "./ops-plan-reminders";
@@ -36,6 +37,8 @@ function tickModes(t: Pick<ScheduledTick, "modes">): DataMode[] {
 }
 
 const EVERY_MINUTE = "* * * * *";
+/** Every 15 minutes. */
+const EVERY_15_MINUTES = "*/15 * * * *";
 /** 2:00 AM every day, agency time. */
 const DAILY_2_00 = "0 2 * * *";
 /** 2:10 AM every day, agency time. */
@@ -78,6 +81,7 @@ export const SCHEDULE: readonly ScheduledTick[] = [
   { name: "giveaway-reminders", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => giveawayRemindersTick(now) },
   { name: "detail-reminders", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => detailRemindersTick(now) },
   { name: "billing-ready", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => billingReadyTick(now) },
+  { name: "signup-requests", cron: EVERY_15_MINUTES, tz: AGENCY_TZ, run: (now) => withTx((tx) => sweepSignupRequests(tx, now)) },
   { name: "response-deadlines", cron: DAILY_7_10, tz: AGENCY_TZ, run: (now) => responseDeadlinesTick(now) },
   { name: "invoice-batches-due", cron: DAILY_7_20, tz: AGENCY_TZ, run: (now) => invoiceBatchesDueTick(now) },
   { name: "ops-plan-reminders", cron: DAILY_7_40, tz: AGENCY_TZ, run: (now) => opsPlanRemindersTick(now) },
