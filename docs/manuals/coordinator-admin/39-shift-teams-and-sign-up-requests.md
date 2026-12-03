@@ -1,0 +1,36 @@
+# Shift teams and sign-up requests
+
+Shift teams tell Signal 90 when each deputy works for the agency. Sign-up is refused during a deputy's shift and, if the agency sets a rest rule, when a detail ends too close to the next shift. A deputy can ask you to approve a sign-up that only their shift, the rest rule or a missing flag stops.
+
+## Teams and shift times
+
+1. Open **Management**, then **Shift teams**.
+2. Choose **Add team**. Enter the **Name** (such as Alpha), pick the **Pattern** (such as **2-2-3 (14 days)**) and the **First work day**, day 1 of the pattern. For any other rotation pick **Custom** and type the **Custom pattern**, one digit per day: 1 works, 0 off. Choose **Add team**.
+3. Choose **Add the opposite team** beside a team, enter the new team's name and save. The new team has the same pattern and starts on the first team's first day off, so the two cover each other.
+4. Under **Shift times**, choose **Add shift time**. Set the **Start** and **End**. An end at or before the start ends the next day, so 6 PM to 6 AM is a night shift. Leave **Label** blank to use the times, such as "6 AM to 6 PM".
+5. **Edit** changes a team or a shift time. **Remove** asks first. A team or shift time people are on cannot be removed until you move them to another one.
+
+> Shift times can be close enough rather than exact. If the agency lists only 6 AM to 6 PM and 6 PM to 6 AM, a deputy who really works 5 AM to 5 PM is checked against 6 to 6. When that blocks a detail they could work, they ask you for approval.
+
+## Putting deputies on a shift
+
+1. Open a person under **Management**, **Users**. In the **Shift** card pick a **Team** and a **Shift time**, then choose **Save shift**. Choose **None** for both to take them off their shift. A team always needs a shift time, and a shift time a team.
+2. For many people at once, tick them on **Users**, choose **Change selected**, then **Set shift**. Pick the **Team** and **Shift time** and choose **Review change**. People already on that shift are skipped. See [Users and ranks](24-users-and-ranks.md).
+
+The deputy sees "Your shift: Alpha, 6 AM to 6 PM. Set by a coordinator." on **Profile** and cannot change it. Their own **My schedule** stays private to them and is not used for these checks.
+
+## Rest before a shift
+
+**Management**, **Sign-up**, **Rest before a shift (hours)**: no detail may end within this many hours before a deputy's shift starts. For example, with 8 hours a detail ending at 1 AM is refused for someone starting at 6 AM. Leave it blank for no rest rule. The **Shift teams** page shows the current setting with a link to change it.
+
+## Sign-up requests
+
+When the only checks that stop a deputy are their shift, the rest rule or a missing flag, and a spot is open to them, they can choose **Request approval** with a note. The request never holds the spot: others can still sign up.
+
+1. Open **To-do**. **Sign-up requests** lists them oldest first: the deputy, the detail, its date and time, the position, the checks that failed and the deputy's note. The same requests show on the detail under **Manage this detail**.
+2. Type a **Note** if you want the deputy to see one, then choose **Approve** or **Deny**. **Approve** signs them up with only the checks they asked about set aside. Every other rule still applies, and a later change to their planned times still sets aside only those checks.
+3. An approval does not go through when:
+   - a backup has the spot on offer. "A backup has this spot on offer right now. Try again once the offer ends." The request stays open.
+   - the spot filled, the detail closed or started, another rule now stops them (such as their rank, an hour cap or a flag removed since they asked), or the sign-up warning changed. The request ends, you see "This request ended:" and why, and the deputy is told.
+
+Open requests also end on their own when the position fills or the detail is canceled, declined or starts. A spot that opens again later does not reopen an ended request. The deputy can withdraw a request until you answer it.

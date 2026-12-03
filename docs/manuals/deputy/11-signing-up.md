@@ -25,4 +25,15 @@ When a detail is **Full**, choose **Join backup list**. If a spot opens, backups
 
 ![Join backup list on a full detail](../images/deputy/11-signing-up-3-phone.webp)
 
+## Your agency shift and approval requests
+
+If a coordinator put you on an agency shift, two more checks show: **Not during your shift** and, when the agency has a rest rule, **Rest before your next shift**. A cross reads, for example, "You work Alpha 6 AM to 6 PM that day" or "Ends 5 hours before your 6 AM shift. The agency requires 8 hours of rest." Your shift shows on **Profile**; only a coordinator can change it.
+
+1. When only your shift, the rest rule or a missing flag stops you and a spot is open, the card says "You can ask a coordinator to approve this."
+2. Type a **Note**, for example that you are on leave that day, and choose **Request approval**. Read the warning and choose **Accept and request approval**.
+3. The card says "Approval requested. You'll be told when a coordinator answers. The spot stays open to others until then." Choose **Withdraw request** to take it back.
+4. You get an alert when a coordinator answers. Approved means you are signed up. Denied comes with their note if they wrote one. A request also ends if the spot fills, the detail closes, another rule now stops you or the sign-up warning changes; read the new warning and ask again if you still want the spot.
+
+Days off and leave are not entered with your shift. When you are off on a day your team works, ask for approval with a note.
+
 > A red cross names the rule that stops you and how to clear it. See [Locks](18-locks.md).
