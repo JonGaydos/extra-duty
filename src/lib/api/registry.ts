@@ -274,9 +274,9 @@ export const routes = define({
   },
   "POST /jobs/{id}/ops-plan": {
     tag: "Jobs",
-    summary: "Submit the detail's ops plan",
-    description: "The detail's Incident Commander only. Each submission is a new version that waits for review.",
-    form: { file: "A PDF, DOCX or DOC up to 20 MB." },
+    summary: "Submit or add the detail's ops plan",
+    description: "The detail's Incident Commander, or a coordinator or admin. Each upload is a new version. With mode agreed (coordinators and admins only, notes required) the version is saved as agreed.",
+    form: { file: "A PDF, DOCX or DOC up to 20 MB.", mode: "review (default) or agreed.", notes: "Who approved the plan and how. Required with mode agreed." },
     response: record("The version."),
     status: 201,
   },

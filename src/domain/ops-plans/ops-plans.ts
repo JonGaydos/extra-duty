@@ -141,13 +141,36 @@ export async function eligibleReviewers(tx: Tx, jobId: string | null, submitterI
  */
 export async function submitOpsPlan(actor: Actor, tx: Tx, jobId: string, file: OpsPlanFile, storage: Storage = getStorage(), now: Date = new Date()): Promise<OpsPlanVersion> {
   assertCan(actor, "opsPlan.submit");
+  return storeAndSave(actor, tx, jobId, file, storage, now, null);
+}
+
+/**
+ * A coordinator or admin records a plan approved outside the app (owner decision 2026-12-02): the version is saved
+ * as agreed, decided by them, with `note` (who approved it and how, required) as its comments.
+ */
+export async function addAgreedOpsPlan(
+  actor: Actor,
+  tx: Tx,
+  jobId: string,
+  file: OpsPlanFile,
+  note: string,
+  storage: Storage = getStorage(),
+  now: Date = new Date(),
+): Promise<OpsPlanVersion> {
+  assertCan(actor, "opsPlan.manage");
+  const agreedNote = note.trim();
+  if (!agreedNote) throw new ValidationError("Add a note saying who approved the plan.");
+  return storeAndSave(actor, tx, jobId, file, storage, now, agreedNote);
+}
+
+async function storeAndSave(actor: Actor, tx: Tx, jobId: string, file: OpsPlanFile, storage: Storage, now: Date, agreedNote: string | null): Promise<OpsPlanVersion> {
   // Checked once before storing, so a refused person stores nothing, and again under the hold.
   await assertMaySubmit(actor, tx, jobId, false);
   // Stored before the detail is held, so the hold covers only the quick save; removed again if the save fails
   // (owner decision 2026-12-01).
   const obj = await putFile({ kind: "ops_plan", ...file }, { only: UPLOAD_TYPES }, storage);
   try {
-    return await saveSubmission(actor, tx, jobId, obj, now);
+    return await saveSubmission(actor, tx, jobId, obj, now, agreedNote);
   } catch (err) {
     await storage.remove(obj.storageKey).catch(() => undefined);
     throw err;
@@ -165,27 +188,37 @@ async function assertMaySubmit(actor: Actor, tx: Tx, jobId: string, hold: boolea
   return job;
 }
 
-/** submitOpsPlan once its file is in storage: holds the detail, checks it again and saves the new version. */
-async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredObject, now: Date): Promise<OpsPlanVersion> {
+/**
+ * A plan upload once its file is in storage: holds the detail, checks it again and saves the new version, waiting
+ * for review, or agreed with `agreedNote` when a coordinator or admin adds it as agreed.
+ */
+async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredObject, now: Date, agreedNote: string | null): Promise<OpsPlanVersion> {
   const job = await assertMaySubmit(actor, tx, jobId, true);
 
   const stored = await recordFile(actor, tx, obj);
 
+  const status = agreedNote === null ? "submitted" : "agreed";
   let [plan] = await tx.select().from(opsPlans).where(eq(opsPlans.jobId, jobId)).for("update");
   const before = plan ? { status: plan.status } : null;
   if (!plan) {
     const [loc] = job.locationId ? await tx.select({ name: vendorLocations.name }).from(vendorLocations).where(eq(vendorLocations.id, job.locationId)) : [];
     [plan] = await tx
       .insert(opsPlans)
-      .values({ jobId, vendorId: job.vendorId, eventName: job.title, year: agencyDateParts(job.startAt).year, location: loc?.name ?? null, status: "submitted" })
+      .values({ jobId, vendorId: job.vendorId, eventName: job.title, year: agencyDateParts(job.startAt).year, location: loc?.name ?? null, status })
       .returning();
   } else {
-    [plan] = await tx.update(opsPlans).set({ status: "submitted" }).where(eq(opsPlans.id, plan.id)).returning();
+    [plan] = await tx.update(opsPlans).set({ status }).where(eq(opsPlans.id, plan.id)).returning();
   }
   const prior = await tx.select({ id: opsPlanVersions.id }).from(opsPlanVersions).where(eq(opsPlanVersions.opsPlanId, plan.id));
   const [version] = await tx
     .insert(opsPlanVersions)
-    .values({ opsPlanId: plan.id, fileId: stored.id, submittedBy: actor.userId, submittedAt: now })
+    .values({
+      opsPlanId: plan.id,
+      fileId: stored.id,
+      submittedBy: actor.userId,
+      submittedAt: now,
+      ...(agreedNote === null ? {} : { decision: "agreed" as const, decidedBy: actor.userId, decidedAt: now, comments: agreedNote }),
+    })
     .returning();
   await recordAudit(tx, {
     actor,
@@ -193,10 +226,26 @@ async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredOb
     entityType: "ops_plan",
     entityId: plan.id,
     before,
-    after: { status: "submitted", versionId: version.id, version: prior.length + 1, fileId: stored.id },
+    after: { status, versionId: version.id, version: prior.length + 1, fileId: stored.id, ...(agreedNote === null ? {} : { agreed: true }) },
   });
 
   const link = await jobHrefById(tx, jobId);
+  if (agreedNote !== null) {
+    const ic = await currentIc(tx, jobId);
+    await emit(
+      tx,
+      {
+        recipients: [...new Set([...(ic ? [ic] : []), ...(await coordinatorAudience(tx))])],
+        ...(ic ? { ownWork: [ic] } : {}),
+        type: "ops_plan.agreed",
+        title: `Ops plan agreed: Detail #${job.number}`,
+        body: `${job.title}: the ops plan was added as agreed. ${agreedNote}`,
+        link,
+      },
+      now,
+    );
+    return version;
+  }
   const resubmitted = prior.length > 0;
   const reviewers = await eligibleReviewers(tx, jobId, actor.userId);
   if (reviewers.length > 0) {
