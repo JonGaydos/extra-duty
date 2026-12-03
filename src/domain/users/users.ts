@@ -13,6 +13,7 @@ import { forgetTrustedDevices, normalizeEmail, revokeResetTokens } from "../auth
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { cleanChangedPhone, cleanPhone } from "../phone";
 import { shiftChoiceText } from "../shifts/manage";
+import { endOpenShiftRequests } from "../shifts/shift-requests";
 import { parseLastDay, signupsAfter, unbilledWork, unpaidInvoices, type DepartureChecklist, type DepartureInvoice, type DepartureSignup, type DepartureUnbilled } from "./departure";
 
 export type User = typeof users.$inferSelect;
@@ -160,7 +161,13 @@ export async function updateUser(actor: Actor, tx: Tx, id: string, input: Update
 
   const [after] = await tx.update(users).set(patch).where(eq(users.id, id)).returning();
   await recordAudit(tx, { actor, action: "user.update", entityType: "user", entityId: id, before, ...auditExtras(after, audit) });
+  await endShiftRequestOffPersonnel(actor, tx, before, after);
   return after;
+}
+
+/** Only deputies ask for a shift: a role change away from personnel ends an open request. */
+async function endShiftRequestOffPersonnel(actor: Actor, tx: Tx, before: User, after: User): Promise<void> {
+  if (before.role === "personnel" && after.role !== "personnel") await endOpenShiftRequests(tx, { userId: after.id }, "inactive", new Date(), actor);
 }
 
 /**
@@ -219,6 +226,7 @@ export async function deactivateUser(actor: Actor, tx: Tx, id: string, input: De
     .returning();
   await recordAudit(tx, { actor, action: "user.deactivate", entityType: "user", entityId: id, before, after, reason });
   await revokeCalendarTokensFor(tx, actor, id, now);
+  await endOpenShiftRequests(tx, { userId: id }, "inactive", now, actor);
   const keys = await tx.update(apiKeys).set({ revokedAt: now }).where(and(eq(apiKeys.createdBy, id), isNull(apiKeys.revokedAt))).returning({ id: apiKeys.id, name: apiKeys.name, prefix: apiKeys.prefix });
   // Sequential: audit writes in this transaction.
   for (const k of keys) await recordAudit(tx, { actor, action: "api_key.revoke", entityType: "api_key", entityId: k.id, after: { name: k.name, prefix: k.prefix, revokedAt: now }, reason: "Account deactivated" });

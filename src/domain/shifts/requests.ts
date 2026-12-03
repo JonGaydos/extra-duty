@@ -51,7 +51,7 @@ const ENDED_BODY: Record<EndReason, string> = {
   warning: "Read the new sign-up warning on the detail, then ask again.",
 };
 
-function cleanNote(note: string | undefined): string | null {
+export function cleanNote(note: string | undefined): string | null {
   const text = note?.trim() ?? "";
   if (text.length > NOTE_MAX) throw new ValidationError("Keep the note to 1,000 characters or fewer.");
   return text || null;

@@ -18,3 +18,4 @@ export * from "./training";
 export * from "./address-reviews";
 export * from "./shifts";
 export * from "./signup-requests";
+export * from "./shift-requests";

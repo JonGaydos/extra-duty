@@ -65,6 +65,7 @@ const EXPORTED = [
   "schedule_exceptions",
   "seasons",
   "settings",
+  "shift_requests",
   "shift_teams",
   "shift_times",
   "signup_requests",

@@ -124,5 +124,9 @@ export const ALERT_DEFAULTS: Partial<Record<NotificationType, AlertDefault>> = {
   "w9.rejected": plain("Your W-9 was not approved", "Your W-9 was not approved. Upload a new one from Profile.", S("W-9 not approved", "Reason: line 2 is missing.")),
   "w9.renewal_requested": plain("A new W-9 is due", "The agency asks for a new W-9. Upload it from Profile by the due date.", S("New W-9 due Jan 31", "Note: new IRS revision.")),
   "w9.renewal_reminder": plain("Reminder: your new W-9 is due soon", "Your new W-9 is due soon. Upload it from Profile.", S("New W-9 due Jan 31", "Due in 7 days.")),
+  "shift_request.new": plain("Shift request to review", "A deputy asks for a shift. Approve or deny it on To-do.", S("Shift request: Jordan Example", "Jordan Example asks for Bravo 6 PM to 6 AM, starting Jan 4, 2027. Note: moving to nights.")),
+  "shift_request.approved": plain("Your shift request was approved", "A coordinator approved your shift request. Your shift is set from today.", S("Your shift request was approved", "You are on Bravo 6 PM to 6 AM from today.")),
+  "shift_request.denied": plain("Your shift request was denied", "A coordinator denied your shift request.", S("Your shift request was denied", "Your request for Bravo 6 PM to 6 AM was denied. Note: we need you on days.")),
+  "shift_request.ended": plain("Your shift request ended", "Your shift request ended before a coordinator answered it.", S("Your shift request ended: a coordinator set your shift", "Your shift is now Alpha 6 AM to 6 PM. Open Profile to see it.")),
   "access_review.reminder": plain("The access review is open", "Accounts are waiting for a decision in the access review.", S("Access review reminder", "12 accounts left to decide.")),
 };

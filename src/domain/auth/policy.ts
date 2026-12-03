@@ -54,6 +54,7 @@ const RULES = {
   "shiftTeams.manage": { min: "coordinator" },
   /** Approve or deny a deputy's sign-up request (shift, rest or missing flag). */
   "signupRequest.decide": { min: "coordinator" },
+  "shiftRequest.decide": { min: "coordinator" },
   "qualification.request": { min: "personnel" },
   "vendor.manage": { min: "coordinator" },
   "vendor.read": { min: "coordinator", vendorScoped: true, managerScoped: true },

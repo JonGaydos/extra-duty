@@ -6,6 +6,7 @@ import { recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { agencyDateOnly } from "../time/agency-time";
+import { endOpenShiftRequests } from "./shift-requests";
 import { clockLabel, type TeamPattern } from "./shifts";
 
 /**
@@ -76,6 +77,7 @@ export async function removeShiftTeam(actor: Actor, tx: Tx, id: string): Promise
   if (!before) throw new NotFoundError("Team not found.");
   const [{ n }] = await tx.select({ n: count() }).from(users).where(eq(users.shiftTeamId, id));
   if (n > 0) throw new ValidationError(peopleOn(n, "team"));
+  await endOpenShiftRequests(tx, { shiftTeamId: id }, "removed", new Date(), actor);
   await tx.delete(shiftTeams).where(eq(shiftTeams.id, id));
   await recordAudit(tx, { actor, action: "shift_team.delete", entityType: "shift_team", entityId: id, before, after: null });
 }
@@ -113,6 +115,7 @@ export async function removeShiftTime(actor: Actor, tx: Tx, id: string): Promise
   if (!before) throw new NotFoundError("Shift time not found.");
   const [{ n }] = await tx.select({ n: count() }).from(users).where(eq(users.shiftTimeId, id));
   if (n > 0) throw new ValidationError(peopleOn(n, "shift time"));
+  await endOpenShiftRequests(tx, { shiftTimeId: id }, "removed", new Date(), actor);
   await tx.delete(shiftTimes).where(eq(shiftTimes.id, id));
   await recordAudit(tx, { actor, action: "shift_time.delete", entityType: "shift_time", entityId: id, before, after: null });
 }
@@ -155,7 +158,7 @@ export async function currentShiftText(tx: Tx, u: { shiftTeamId: string | null; 
   return team && time ? `${team.name} ${time.label}` : "No shift";
 }
 
-/** Puts a deputy on a team and shift time, or on none; audited as `user.shift`. */
+/** Puts a deputy on a team and shift time, or on none; audited as `user.shift`. Ends their open shift request as replaced. */
 export async function setUserShift(actor: Actor, tx: Tx, userId: string, s: ShiftChoice, tag: { bulkId?: string } = {}): Promise<void> {
   assertCan(actor, "shiftTeams.manage");
   await shiftChoiceText(tx, s);
@@ -172,4 +175,5 @@ export async function setUserShift(actor: Actor, tx: Tx, userId: string, s: Shif
     before: { shiftTeamId: before.shiftTeamId, shiftTimeId: before.shiftTimeId },
     after: { shiftTeamId: after.shiftTeamId, shiftTimeId: after.shiftTimeId, ...tag },
   });
+  await endOpenShiftRequests(tx, { userId }, "replaced", new Date(), actor);
 }
