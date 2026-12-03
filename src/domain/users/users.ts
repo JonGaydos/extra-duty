@@ -12,6 +12,7 @@ import { assertCan } from "../auth/policy";
 import { forgetTrustedDevices, normalizeEmail, revokeResetTokens } from "../auth/sign-in-policy";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { cleanChangedPhone, cleanPhone } from "../phone";
+import { shiftChoiceText } from "../shifts/manage";
 import { parseLastDay, signupsAfter, unbilledWork, unpaidInvoices, type DepartureChecklist, type DepartureInvoice, type DepartureSignup, type DepartureUnbilled } from "./departure";
 
 export type User = typeof users.$inferSelect;
@@ -26,6 +27,9 @@ export type CreateUserInput = {
   rankId: string | null;
   badgeNumber: string | null;
   qualificationIds?: string[];
+  /** The agency shift, both or neither; left out is none. */
+  shiftTeamId?: string | null;
+  shiftTimeId?: string | null;
 };
 
 export type UpdateUserInput = Partial<
@@ -57,6 +61,15 @@ export async function listUsers(actor: Actor, tx: Tx): Promise<User[]> {
   return rows;
 }
 
+/** The shift a new account starts on: both a team and a time, or neither. Vendor accounts have none. */
+async function shiftOnCreate(tx: Tx, input: CreateUserInput): Promise<{ shiftTeamId: string | null; shiftTimeId: string | null }> {
+  const shift = { shiftTeamId: input.shiftTeamId ?? null, shiftTimeId: input.shiftTimeId ?? null };
+  if (shift.shiftTeamId === null && shift.shiftTimeId === null) return shift;
+  if (input.role === "vendor") throw new ValidationError("Vendor accounts have no shift.");
+  await shiftChoiceText(tx, shift);
+  return shift;
+}
+
 /** Creates the account and emails an invite. Optional qualifications are granted by the creator. */
 export async function createUser(actor: Actor, tx: Tx, input: CreateUserInput): Promise<User> {
   assertCan(actor, "user.manage");
@@ -69,6 +82,7 @@ export async function createUser(actor: Actor, tx: Tx, input: CreateUserInput): 
   const [dup] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
   if (dup) throw new ValidationError("An account with this email already exists.");
   await assertRankExists(tx, input.rankId);
+  const shift = await shiftOnCreate(tx, input);
 
   const qualificationIds = [...new Set(input.qualificationIds ?? [])];
   if (qualificationIds.length) {
@@ -88,6 +102,7 @@ export async function createUser(actor: Actor, tx: Tx, input: CreateUserInput): 
       role: input.role,
       rankId: input.rankId,
       badgeNumber: input.badgeNumber,
+      ...shift,
     })
     .returning();
   await recordAudit(tx, { actor, action: "user.create", entityType: "user", entityId: row.id, before: null, after: row });

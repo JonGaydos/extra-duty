@@ -169,7 +169,12 @@ export default async function UsersPage({ searchParams }: Readonly<Props>) {
   return (
     <div className="flex flex-col gap-4.5">
       <PageTitle>Users</PageTitle>
-      <InviteUser canInviteAdmins={actor.role === "admin"} ranks={ranks.map((r) => ({ id: r.id, name: r.name }))} flags={flags.map((x) => ({ id: x.id, name: x.name }))} />
+      <InviteUser
+        canInviteAdmins={actor.role === "admin"}
+        ranks={ranks.map((r) => ({ id: r.id, name: r.name }))}
+        flags={flags.map((x) => ({ id: x.id, name: x.name }))}
+        shifts={{ teams: shifts.teams.map((t) => ({ id: t.id, name: t.name })), times: shifts.times.map((t) => ({ id: t.id, name: t.label })) }}
+      />
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <TabLinks
           label="Which accounts"

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { eq } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { makeUser } from "./helpers";
-import { invites, qualifications, userQualifications, users } from "@/db/schema";
+import { invites, qualifications, shiftTeams, shiftTimes, userQualifications, users } from "@/db/schema";
 import { seed } from "@/db/seed";
 import type { Actor } from "@/domain/actor";
 import { ForbiddenError, ValidationError } from "@/domain/errors";
@@ -12,6 +12,7 @@ import { createMemorySender } from "@/lib/email/types";
 import { useEmailQueue } from "../../setup/email-queue";
 import { createUser, deactivateUser, updateUser } from "@/domain/users/users";
 import { byText } from "@/lib/sort";
+import { routes } from "@/lib/api/registry";
 
 describe("users", () => {
   const get = useTestDb();
@@ -54,6 +55,23 @@ describe("users", () => {
     expect(q).toMatchObject([{ qualificationId: qualId, grantedBy: coordinator.userId }]);
     const audit = await db.transaction((tx) => listAudit(coordinator, tx, { entityId: u.id }, 1));
     expect(audit.map((a) => a.action).sort(byText)).toEqual(["user.create", "user.invite", "user.qualification_grant"]);
+  });
+
+  test("a shift team and shift time can be set when the user is created, both or neither", async () => {
+    const { db } = get();
+    const [team] = await db.insert(shiftTeams).values({ name: "Create Alpha", cycle: "1100", anchorDate: "2027-01-01" }).returning();
+    const [time] = await db.insert(shiftTimes).values({ label: "Create 6 AM to 6 PM", startTime: "06:00", endTime: "18:00" }).returning();
+    const shifted = await db.transaction((tx) => createUser(coordinator, tx, { ...input, email: "shifted@example.test", shiftTeamId: team.id, shiftTimeId: time.id }));
+    expect(shifted).toMatchObject({ shiftTeamId: team.id, shiftTimeId: time.id });
+    const plain = await db.transaction((tx) => createUser(coordinator, tx, { ...input, email: "plain@example.test" }));
+    expect(plain).toMatchObject({ shiftTeamId: null, shiftTimeId: null });
+    await expect(db.transaction((tx) => createUser(coordinator, tx, { ...input, email: "half@example.test", shiftTeamId: team.id }))).rejects.toThrow(
+      "Choose both a team and a shift time, or None for both.",
+    );
+    await expect(
+      db.transaction((tx) => createUser(coordinator, tx, { ...input, email: "vendorshift@example.test", role: "vendor", shiftTeamId: team.id, shiftTimeId: time.id })),
+    ).rejects.toThrow("Vendor accounts have no shift.");
+    expect(routes["POST /users"].body?.safeParse({ ...input, email: "api@example.test", shiftTeamId: team.id, shiftTimeId: time.id }).data).toMatchObject({ shiftTeamId: team.id, shiftTimeId: time.id });
   });
 
   test("duplicate email is refused", async () => {

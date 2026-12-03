@@ -72,12 +72,42 @@ function AccountFields({ value, onChange, ranks, canPickAdmin, email }: Readonly
   );
 }
 
-export function InviteUser({ canInviteAdmins, ranks, flags }: Readonly<{ canInviteAdmins: boolean; ranks: Option[]; flags: Option[] }>) {
+/** Team and Shift time for a new account, both or None. */
+function ShiftFields({ shifts, team, time, onTeam, onTime }: Readonly<{ shifts: { teams: Option[]; times: Option[] }; team: string; time: string; onTeam: (v: string) => void; onTime: (v: string) => void }>) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <FormField label="Team" hint="Optional. Set later from the person's Shift card.">
+        <Select value={team} onChange={(e) => onTeam(e.target.value)}>
+          <option value="">None</option>
+          {shifts.teams.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </Select>
+      </FormField>
+      <FormField label="Shift time">
+        <Select value={time} onChange={(e) => onTime(e.target.value)}>
+          <option value="">None</option>
+          {shifts.times.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </Select>
+      </FormField>
+    </div>
+  );
+}
+
+export function InviteUser({ canInviteAdmins, ranks, flags, shifts }: Readonly<{ canInviteAdmins: boolean; ranks: Option[]; flags: Option[]; shifts: { teams: Option[]; times: Option[] } }>) {
   const empty: Account = { name: "", phone: "", role: "personnel", rankId: "", badgeNumber: "" };
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<Account>(empty);
   const [email, setEmail] = useState("");
   const [flagIds, setFlagIds] = useState<string[]>([]);
+  const [team, setTeam] = useState("");
+  const [time, setTime] = useState("");
   const { run, busy } = useCoordAction();
   if (!open)
     return (
@@ -94,11 +124,13 @@ export function InviteUser({ canInviteAdmins, ranks, flags }: Readonly<{ canInvi
         onSubmit={(e) => {
           e.preventDefault();
           run(
-            () => inviteUserAction({ ...v, email, qualificationIds: flagIds }),
+            () => inviteUserAction({ ...v, email, qualificationIds: flagIds, shiftTeamId: team, shiftTimeId: time }),
             () => {
               setV(empty);
               setEmail("");
               setFlagIds([]);
+              setTeam("");
+              setTime("");
               setOpen(false);
             },
           );
@@ -106,6 +138,7 @@ export function InviteUser({ canInviteAdmins, ranks, flags }: Readonly<{ canInvi
       >
         <AccountFields value={v} onChange={setV} ranks={ranks} canPickAdmin={canInviteAdmins} email={{ value: email, set: setEmail }} />
         {flags.length ? <CheckGroup legend="Special flags" options={flags} value={flagIds} onChange={setFlagIds} /> : null}
+        {shifts.teams.length && shifts.times.length ? <ShiftFields shifts={shifts} team={team} time={time} onTeam={setTeam} onTime={setTime} /> : null}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" busy={busy}>
             Send invite

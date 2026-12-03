@@ -14,7 +14,7 @@ Shift teams tell Signal 90 when each deputy works for the agency. Sign-up is ref
 
 ## Putting deputies on a shift
 
-1. Open a person under **Management**, **Users**. In the **Shift** card pick a **Team** and a **Shift time**, then choose **Save shift**. Choose **None** for both to take them off their shift. A team always needs a shift time, and a shift time a team.
+1. When you invite someone, pick their **Team** and **Shift time** on the invite form. For someone already added, open them under **Management**, **Users**. In the **Shift** card pick a **Team** and a **Shift time**, then choose **Save shift**. Choose **None** for both to take them off their shift. A team always needs a shift time, and a shift time a team.
 2. For many people at once, tick them on **Users**, choose **Change selected**, then **Set shift**. Pick the **Team** and **Shift time** and choose **Review change**. People already on that shift are skipped. See [Users and ranks](24-users-and-ranks.md).
 
 The deputy sees "Your shift: Alpha, 6 AM to 6 PM. Set by a coordinator." on **Profile** and cannot change it. Their own **My schedule** stays private to them and is not used for these checks.

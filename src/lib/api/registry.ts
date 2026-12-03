@@ -493,7 +493,8 @@ export const routes = define({
   "POST /users": {
     tag: "Users",
     summary: "Invite a user",
-    body: z.object({ email: text, name: text, phone: z.string().nullable().default(null), role: z.enum(["admin", "coordinator", "personnel", "vendor"]), rankId: z.string().nullable().default(null), badgeNumber: z.string().nullable().default(null), qualificationIds: ids.optional() }),
+    description: "Optional `shiftTeamId` and `shiftTimeId` put a staff member on an agency shift: give both or neither. Vendor accounts have no shift.",
+    body: z.object({ email: text, name: text, phone: z.string().nullable().default(null), role: z.enum(["admin", "coordinator", "personnel", "vendor"]), rankId: z.string().nullable().default(null), badgeNumber: z.string().nullable().default(null), qualificationIds: ids.optional(), shiftTeamId: z.string().nullable().optional(), shiftTimeId: z.string().nullable().optional() }),
     response: record("The user."),
     status: 201,
   },
