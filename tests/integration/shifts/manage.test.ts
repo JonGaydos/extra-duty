@@ -97,6 +97,12 @@ describe("shift teams and times in Management", () => {
     expect(row).toMatchObject({ shiftTeamId: alphaId, shiftTimeId: dayId });
   });
 
+  test("a turned-off account's shift cannot be changed", async () => {
+    const gone = await newDeputy();
+    await get().db.update(users).set({ active: false }).where(eq(users.id, gone.userId));
+    await expect(run((tx) => setUserShift(coord, tx, gone.userId, { shiftTeamId: alphaId, shiftTimeId: dayId }))).rejects.toThrow("The account is turned off.");
+  });
+
   test("editing a shift time's hours renews a label that was made from the old hours, and keeps a typed one", async () => {
     const t = await run((tx) => saveShiftTime(coord, tx, { startTime: "07:00", endTime: "15:00" }));
     expect(t.label).toBe("7 AM to 3 PM");

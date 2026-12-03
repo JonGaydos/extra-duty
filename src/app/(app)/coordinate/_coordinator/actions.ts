@@ -426,7 +426,8 @@ export async function approveSignupRequestAction(input: { requestId: string; not
   return act(async (actor, tx) => {
     const out = await approveSignupRequest(actor, tx, input.requestId, { note: input.note });
     if (out.outcome === "ended") return { ok: false, error: `This request ended: ${ENDED[out.reason]}.`, fields: { ended: out.reason } };
-    return { ok: true, message: "Signed up." };
+    const pending = out.assignment.status === "pending_short";
+    return { ok: true, message: pending ? "Approved. The shorter shift stays pending until the shorter-shift window opens." : "Signed up." };
   });
 }
 
