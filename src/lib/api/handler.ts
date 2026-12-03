@@ -182,9 +182,9 @@ function assertWellFormedIds(params: Record<string, string>, def: Pick<RouteDef,
   }
 }
 
-/** Whether the request was signed in by the browser's session cookie (no Authorization header), not a token or key. */
+/** Whether the request was signed in by the browser's session cookie (no bearer token), not a token or key. */
 function viaCookie(req: Request, principal: Principal | null): boolean {
-  return principal?.kind === "session" && !req.headers.get("authorization");
+  return principal?.kind === "session" && !/^Bearer\s+\S+$/i.test((req.headers.get("authorization") ?? "").trim());
 }
 
 /**

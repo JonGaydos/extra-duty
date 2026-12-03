@@ -36,6 +36,8 @@ describe("cookie-signed API writes", () => {
     }
     expect((await post({ cookie, ...JSON_TYPE, "sec-fetch-site": "same-site", origin: "http://localhost" })).status).toBe(403);
     expect((await post({ cookie, ...JSON_TYPE })).status).toBe(403);
+    // An Authorization header that is not a bearer token leaves the cookie as the credential, so it is still checked.
+    expect((await post({ cookie, ...JSON_TYPE, authorization: "Basic eDp5", origin: "https://evil.example" })).status).toBe(403);
   });
 
   test("a JSON body must say it is JSON", async () => {
