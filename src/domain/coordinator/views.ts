@@ -4,6 +4,7 @@ import type { Tx } from "@/db/client";
 import {
   accessReviewItems,
   assignments,
+  auditLog,
   deputyNotes,
   invoiceEvents,
   invoices,
@@ -852,7 +853,46 @@ export type JobAdmin = {
   backupTurns: BackupTurnRow[];
   /** The detail's own turn length for every backup turn, in minutes; null uses the agency ranges. */
   backupTurnMinutes: number | null;
+  /** Coordinators and admins: who entered the detail and who last changed it, and when. Null for others. */
+  authors: DetailAuthors | null;
 };
+
+/** A name is null for an entry the system made or one whose account no longer has a name on record. */
+export type DetailAuthors = { enteredBy: string | null; enteredAt: Date; editedBy: string | null; editedAt: Date | null };
+
+/** The audit actions that change a detail itself; watches, requests and their declines do not. */
+const EDIT_ACTIONS = [
+  "job.update",
+  "job.cancel",
+  "job.reactivate",
+  "job.hold",
+  "job.release_hold",
+  "job.release_now",
+  "job.rate_override",
+  "job.safety_changed",
+  "job.wait_for_all_deputies",
+  "job.change_approve",
+  "job.request_approve",
+  "job.request_decline",
+  "job.backup_turn_set",
+  "job.late_cancel_waive",
+  "job.series_attached",
+];
+
+/** Who entered the detail (from its creation entry) and who last changed it, from the audit log. */
+async function detailAuthors(tx: Tx, job: { id: string; createdAt: Date }): Promise<DetailAuthors> {
+  const entries = (actions: string[]) =>
+    tx
+      .select({ name: users.name, at: auditLog.at })
+      .from(auditLog)
+      .leftJoin(users, eq(users.id, auditLog.actorUserId))
+      .where(and(eq(auditLog.entityType, "job"), eq(auditLog.entityId, job.id), inArray(auditLog.action, actions)))
+      .orderBy(desc(auditLog.at), desc(auditLog.id))
+      .limit(1);
+  const [created] = await entries(["job.create"]);
+  const [edited] = await entries(EDIT_ACTIONS);
+  return { enteredBy: created?.name ?? null, enteredAt: job.createdAt, editedBy: edited?.name ?? null, editedAt: edited?.at ?? null };
+}
 
 /** An open backup turn on a detail: whose it is (null: every backup at once) and when it ends. */
 export type BackupTurnRow = { offerId: string; positionName: string; backupName: string | null; endsAt: Date };
@@ -978,6 +1018,7 @@ export async function jobAdmin(actor: Actor, tx: Tx, jobId: string): Promise<Job
     billedInvoices: actor.role === "coordinator" || actor.role === "admin" ? await billedInvoicesOf(tx, jobId) : [],
     backupTurns: actor.role === "coordinator" || actor.role === "admin" ? await backupTurnsOf(tx, jobId) : [],
     backupTurnMinutes: row.job.backupTurnMinutes,
+    authors: actor.role === "coordinator" || actor.role === "admin" ? await detailAuthors(tx, row.job) : null,
   };
 }
 

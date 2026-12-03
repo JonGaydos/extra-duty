@@ -8,4 +8,8 @@ Coordinators and admins see every sign-up on a detail, including canceled ones: 
 
    ![Sign-up history](../images/coordinator-admin/14-sign-up-history-1-desktop.webp)
 
+## Who entered and last edited the detail
+
+The facts at the top of **Manage this detail** end with **Entered**, the person who entered the detail and when, and **Last edited**, the person who last changed it (an edit, a cancel or reactivation, a hold or release, a rate override or an approved vendor change) and when. Details made by the system read "Automatically". Only coordinators and admins see these two lines.
+
 Deputies see only the current roster. Vendors see names only once every spot is filled.

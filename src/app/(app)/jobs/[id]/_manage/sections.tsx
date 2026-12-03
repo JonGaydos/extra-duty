@@ -260,6 +260,16 @@ function flexFacts(job: Job): Array<[string, string]> {
 }
 
 /** When, pay, type, place, site contact and release, then the description, notes and cancel reason. */
+/** Who entered the detail and who last changed it, for coordinators and admins (the view leaves it null for others). */
+function authorFacts(a: DetailContext["d"]["admin"]["authors"]): Array<[string, string]> {
+  if (!a) return [];
+  const by = (name: string | null, at: Date) => `${name ?? "Automatically"}, ${dateTime(at)}`;
+  return [
+    ["Entered", by(a.enteredBy, a.enteredAt)],
+    ["Last edited", a.editedAt ? by(a.editedBy, a.editedAt) : "Not edited since"],
+  ];
+}
+
 export function FactsCard({ c }: Readonly<{ c: DetailContext }>) {
   const { job, admin } = c.d;
   return (
@@ -295,6 +305,7 @@ export function FactsCard({ c }: Readonly<{ c: DetailContext }>) {
           ],
           ["Contact on site", job.contactName || job.contactPhone ? <SiteContact key="contact" name={job.contactName} phone={job.contactPhone} staff /> : "None given"],
           ["Release", c.releaseStatus],
+          ...authorFacts(admin.authors),
         ]}
       />
       {job.description ? <p className="m-0 max-w-[70ch] whitespace-pre-line">{job.description}</p> : null}
