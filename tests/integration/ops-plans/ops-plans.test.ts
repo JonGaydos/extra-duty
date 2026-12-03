@@ -421,6 +421,31 @@ describe("ops plans", () => {
       expect(plan.status).toBe("agreed");
       await expect(run((tx) => reviewOpsPlan(reviewer, tx, plan.id, { decision: "agreed", versionId: v1.id }))).rejects.toThrow("newer version");
     });
+
+    test("an upload that started before an add as agreed but saved after it is the newest version and can be reviewed", async () => {
+      const m = await mkOpsJob();
+      const { ic } = await mkIc(m);
+      const later = new Date();
+      const earlier = new Date(later.getTime() - 60_000);
+      await run((tx) => addAgreedOpsPlan(fx.coord, tx, m.job.id, pdf(), "Approved by phone", storage, later));
+      const v = await run((tx) => submitOpsPlan(ic, tx, m.job.id, pdf(), storage, earlier));
+      const plan = await planOf(m.job.id);
+      expect(plan.status).toBe("submitted");
+      await run((tx) => reviewOpsPlan(reviewer, tx, plan.id, { decision: "agreed", versionId: v.id }));
+      expect((await planOf(m.job.id)).status).toBe("agreed");
+    });
+
+    test("an add as agreed that started before an upload but saved after it is the newest version", async () => {
+      const m = await mkOpsJob();
+      const { ic } = await mkIc(m);
+      const later = new Date();
+      const earlier = new Date(later.getTime() - 60_000);
+      const v1 = await run((tx) => submitOpsPlan(ic, tx, m.job.id, pdf(), storage, later));
+      await run((tx) => addAgreedOpsPlan(fx.coord, tx, m.job.id, pdf(), "Approved by phone", storage, earlier));
+      const plan = await planOf(m.job.id);
+      expect(plan.status).toBe("agreed");
+      await expect(run((tx) => reviewOpsPlan(reviewer, tx, plan.id, { decision: "agreed", versionId: v1.id }))).rejects.toThrow("newer version");
+    });
   });
 
   describe("reminders", () => {

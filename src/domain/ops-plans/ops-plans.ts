@@ -210,14 +210,17 @@ async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredOb
     [plan] = await tx.update(opsPlans).set({ status }).where(eq(opsPlans.id, plan.id)).returning();
   }
   const prior = await tx.select({ id: opsPlanVersions.id }).from(opsPlanVersions).where(eq(opsPlanVersions.opsPlanId, plan.id));
+  // Saved last is newest: an upload whose file took longer to store may have started before the newest version.
+  const newest = await latestVersion(tx, plan.id);
+  const at = newest && newest.submittedAt.getTime() >= now.getTime() ? new Date(newest.submittedAt.getTime() + 1) : now;
   const [version] = await tx
     .insert(opsPlanVersions)
     .values({
       opsPlanId: plan.id,
       fileId: stored.id,
       submittedBy: actor.userId,
-      submittedAt: now,
-      ...(agreedNote === null ? {} : { decision: "agreed" as const, decidedBy: actor.userId, decidedAt: now, comments: agreedNote }),
+      submittedAt: at,
+      ...(agreedNote === null ? {} : { decision: "agreed" as const, decidedBy: actor.userId, decidedAt: at, comments: agreedNote }),
     })
     .returning();
   await recordAudit(tx, {
