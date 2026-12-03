@@ -6,7 +6,7 @@ import { NotFoundError } from "@/domain/errors";
 import { loadJobStatus } from "@/domain/jobs/status";
 import { openJob, reactivationPreview } from "@/domain/jobs/jobs";
 import { confidentialViews, seesAllConfidential } from "@/domain/jobs/confidential";
-import { eligibleReviewers, getJobOpsPlan } from "@/domain/ops-plans/ops-plans";
+import { getJobOpsPlan, mayReview } from "@/domain/ops-plans/ops-plans";
 import { jobActivity } from "@/domain/personnel/views";
 import { getSettings } from "@/domain/settings/settings";
 import { outsideRange } from "@/domain/jobs/rate";
@@ -26,8 +26,7 @@ export async function loadDetail(actor: Actor, id: string, now: Date) {
     const ops = job.opsPlanRequired ? await getJobOpsPlan(actor, tx, id) : null;
     const latest = ops?.versions.at(-1);
     const settings = await getSettings(tx);
-    const canReview =
-      !!ops?.opsPlanId && !!latest && latest.decision === "pending" && settings.opsPlanReviewerUserIds.includes(actor.userId) && (await eligibleReviewers(tx, id, latest.submittedBy)).includes(actor.userId);
+    const canReview = !!ops?.opsPlanId && !!latest && latest.decision === "pending" && mayReview(actor, settings.opsPlanReviewerUserIds, latest.submittedBy, ops.incidentCommanderId);
     const people = await staffDirectory(actor, tx);
     return {
       job,

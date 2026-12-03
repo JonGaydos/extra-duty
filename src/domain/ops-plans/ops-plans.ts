@@ -15,7 +15,7 @@ import {
 } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { recordAudit } from "@/domain/audit/audit";
-import { assertCan } from "@/domain/auth/policy";
+import { assertCan, can } from "@/domain/auth/policy";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/domain/errors";
 import { putFile, readStoredFile, recordFile, type FileRow, type StoredObject } from "@/domain/files/files";
 import { coordinatorAudience } from "@/domain/notifications/audiences";
@@ -117,7 +117,17 @@ async function latestVersion(tx: Tx, planId: string): Promise<OpsPlanVersion | n
   return v ?? null;
 }
 
-/** Who may review a plan: the settings list, minus the person who submitted the version and the job's current IC. */
+/**
+ * Whether `actor` may agree to or deny a version: coordinators and admins always (owner decision 2026-12-02);
+ * personnel only when on the reviewer list and neither the version's submitter nor the detail's IC; vendors never.
+ */
+export function mayReview(actor: Actor, reviewerIds: readonly string[], submittedBy: string | null, icId: string | null): boolean {
+  if (can(actor, "opsPlan.manage")) return true;
+  if (actor.role !== "personnel") return false;
+  return reviewerIds.includes(actor.userId) && actor.userId !== submittedBy && actor.userId !== icId;
+}
+
+/** Who is alerted to review a plan: the settings list, minus the person who submitted the version and the job's current IC. */
 export async function eligibleReviewers(tx: Tx, jobId: string | null, submitterId: string | null): Promise<string[]> {
   const s = await getSettings(tx);
   const ic = jobId ? await currentIc(tx, jobId) : null;
@@ -125,7 +135,7 @@ export async function eligibleReviewers(tx: Tx, jobId: string | null, submitterI
 }
 
 /**
- * The current IC submits a plan file (PDF, DOCX or DOC, at most 20 MB). Creates the plan on first
+ * The current IC, a coordinator or an admin submits a plan file (PDF, DOCX or DOC, at most 20 MB). Creates the plan on first
  * submission and a new version each time; the plan becomes `submitted` and needs review again, also after
  * an earlier agreement. Reviewers are alerted; with none set, coordinators are told instead.
  */
@@ -144,12 +154,12 @@ export async function submitOpsPlan(actor: Actor, tx: Tx, jobId: string, file: O
   }
 }
 
-/** The detail, when `actor` is its current Incident Commander and it takes a plan; `hold` locks its row. */
+/** The detail, when `actor` is its current Incident Commander, a coordinator or an admin, and it takes a plan; `hold` locks its row. */
 async function assertMaySubmit(actor: Actor, tx: Tx, jobId: string, hold: boolean) {
   const query = tx.select().from(jobs).where(eq(jobs.id, jobId));
   const [job] = hold ? await query.for("update") : await query;
   if (!job) throw new NotFoundError("Job not found.");
-  if ((await currentIc(tx, jobId)) !== actor.userId) throw new ForbiddenError("Only the Incident Commander can submit the ops plan.");
+  if (!can(actor, "opsPlan.manage") && (await currentIc(tx, jobId)) !== actor.userId) throw new ForbiddenError("Only the Incident Commander can submit the ops plan.");
   if (!job.opsPlanRequired) throw new ValidationError("This detail does not need an ops plan.");
   if (job.state === "canceled" || job.state === "declined") throw new ValidationError("This detail is closed.");
   return job;
@@ -208,7 +218,7 @@ async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredOb
         recipients: await coordinatorAudience(tx),
         type: "ops_plan.no_reviewers",
         title: `Ops plan needs a reviewer: Detail #${job.number}`,
-        body: `${job.title} has an ops plan, but no one is set to review ops plans. Add a reviewer in settings.`,
+        body: `${job.title} has an ops plan, but no one is set to review ops plans. A coordinator or admin can review it on the detail, or add a reviewer in settings.`,
         link,
       },
       now,
@@ -218,28 +228,29 @@ async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredOb
 }
 
 /**
- * A reviewer from the settings list agrees to or denies the plan's latest version. Never the person who
- * submitted it. Denying needs comments and sends the plan back to the IC.
+ * A coordinator, an admin, or a reviewer from the settings list agrees to or denies the plan's latest version
+ * (see `mayReview`). Notes are optional; denying sends the plan back to the IC.
  */
 export async function reviewOpsPlan(
   actor: Actor,
   tx: Tx,
   opsPlanId: string,
-  input: { decision: "agreed" | "denied"; comments: string; versionId?: string },
+  input: { decision: "agreed" | "denied"; comments?: string; versionId?: string },
   now: Date = new Date(),
 ): Promise<OpsPlanVersion> {
   if (actor.role === "vendor") throw new ForbiddenError();
   const [plan] = await tx.select().from(opsPlans).where(eq(opsPlans.id, opsPlanId)).for("update");
   if (!plan) throw new NotFoundError("Ops plan not found.");
-  const settings = await getSettings(tx);
-  if (!settings.opsPlanReviewerUserIds.includes(actor.userId)) throw new ForbiddenError("You are not set as an ops plan reviewer.");
   const version = await latestVersion(tx, plan.id);
   if (input.versionId && version && input.versionId !== version.id) throw new ValidationError("A newer version was submitted; review the latest version.");
   if (!version || plan.status !== "submitted" || version.decision !== "pending") throw new ValidationError("This ops plan has no version waiting for review.");
-  if (!(await eligibleReviewers(tx, plan.jobId, version.submittedBy)).includes(actor.userId)) throw new ForbiddenError("You cannot review your own ops plan.");
+  const settings = await getSettings(tx);
   const ic = plan.jobId ? await currentIc(tx, plan.jobId) : null;
+  if (!mayReview(actor, settings.opsPlanReviewerUserIds, version.submittedBy, ic)) {
+    if (!settings.opsPlanReviewerUserIds.includes(actor.userId)) throw new ForbiddenError("You are not set as an ops plan reviewer.");
+    throw new ForbiddenError("You cannot review your own ops plan.");
+  }
   const comments = input.comments?.trim() ?? "";
-  if (input.decision === "denied" && !comments) throw new ValidationError("Comments are required to deny an ops plan.");
 
   const [decided] = await tx
     .update(opsPlanVersions)
@@ -263,7 +274,7 @@ export async function reviewOpsPlan(
     if (input.decision === "denied") {
       await emit(
         tx,
-        { recipients: people, type: "ops_plan.denied", title: `Ops plan denied: Detail #${job.number}`, body: `${job.title}: ${comments} Submit a revised plan.`, link },
+        { recipients: people, type: "ops_plan.denied", title: `Ops plan denied: Detail #${job.number}`, body: comments ? `${job.title}: ${comments} Submit a revised plan.` : `${job.title}: the ops plan was denied. Submit a revised plan.`, link },
         now,
       );
     } else {

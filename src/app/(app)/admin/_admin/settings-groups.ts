@@ -212,7 +212,7 @@ export const GROUPS = {
     save: "Save ops plan settings",
     saved: "Ops plan settings saved.",
     fields: [
-      { key: "opsPlanReviewerUserIds", label: "Reviewers", kind: "reviewers", hint: "Nobody reviews their own plan or a plan for a detail they command." },
+      { key: "opsPlanReviewerUserIds", label: "Reviewers", kind: "reviewers", hint: "Coordinators and admins can review any plan. Others never review their own plan or a plan for a detail they command." },
       { key: "opsPlanDefaultDueHours", label: "Plans are due (hours before the detail)", kind: "int" },
     ],
   },
