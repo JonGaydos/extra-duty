@@ -61,6 +61,12 @@ describe("evaluateSignup: W-9 lock", () => {
     const names = r.checks.map((c) => c.check);
     expect(names.indexOf("w9")).toBe(names.indexOf("billing_lock") + 1);
   });
+
+  it("has no w9 row at all when the agency does not use W-9s", () => {
+    const r = evaluateSignup(ctx({ w9Lock: null }));
+    expect(r.canSignUp).toBe(true);
+    expect(r.checks.some((c) => c.check === "w9")).toBe(false);
+  });
 });
 
 describe("evaluateSignup", () => {

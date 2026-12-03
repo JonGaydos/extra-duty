@@ -341,7 +341,7 @@ export async function buildContext(tx: Tx, a: ContextArgs): Promise<EligibilityC
       status: m.status,
     })),
     billingLock: await readBillingLock(tx, a.userId, a.now),
-    w9Lock: await readW9Lock(tx, a.userId, a.now),
+    w9Lock: settings.w9Enabled ? await readW9Lock(tx, a.userId, a.now) : null,
     ackLock: await readAckLock(tx, a.userId, a.now),
     caps,
     restrictedFromVendor: await isRestricted(tx, a.userId, job.vendorId),

@@ -10,6 +10,7 @@ import { emit } from "@/domain/notifications/notify";
 import { agencyDateParts, agencyDayKey } from "@/domain/time/agency-time";
 import { decryptFile, masterKeyFromEnv } from "@/lib/crypto/envelope";
 import { getStorage, type Storage } from "@/lib/storage";
+import { assertW9sInUse } from "./in-use";
 
 export type W9Row = typeof w9s.$inferSelect;
 
@@ -125,12 +126,14 @@ async function saveW9(actor: Actor, tx: Tx, userId: string, obj: StoredObject): 
 /** Uploads the actor's own W-9 (PDF only, encrypted). It waits for staff review. */
 export async function uploadW9(actor: Actor, tx: Tx, body: Buffer, _filename: string, storage?: Storage): Promise<W9Row> {
   assertCan(actor, "w9.uploadOwn", { ownerUserId: actor.userId });
+  await assertW9sInUse(tx);
   return storeW9(actor, tx, actor.userId, body, storage);
 }
 
 /** Staff upload a W-9 for a person (same storage and encryption). It waits for review like any other. */
 export async function uploadW9For(actor: Actor, tx: Tx, userId: string, body: Buffer, storage?: Storage): Promise<W9Row> {
   assertCan(actor, "w9.uploadFor");
+  await assertW9sInUse(tx);
   return storeW9(actor, tx, userId, body, storage);
 }
 
@@ -157,6 +160,7 @@ export function dayText(key: string): string {
  */
 export async function reviewW9(actor: Actor, tx: Tx, w9Id: string, input: W9Review, now: Date = new Date()): Promise<W9Row> {
   assertCan(actor, "w9.review");
+  await assertW9sInUse(tx);
   const [w9] = typeof w9Id === "string" ? await tx.select().from(w9s).where(eq(w9s.id, w9Id)).for("update") : [];
   if (!w9) throw new NotFoundError("W-9 not found.");
   if (w9.status !== "pending") throw new ValidationError("This W-9 was already reviewed.");

@@ -20,6 +20,7 @@ import type { Cents, Minutes } from "@/domain/types";
 import { isEmail } from "@/lib/is-email";
 import { jobHrefById } from "@/domain/link-lookup";
 import { vendorEmail } from "@/domain/payment-issues/issues";
+import { assertW9sInUse } from "../w9/in-use";
 
 export type EditInvoiceInput = {
   startAt?: Date;
@@ -126,6 +127,7 @@ export async function approveInvoice(actor: Actor, tx: Tx, id: string, now: Date
   const original = inv;
   if (inv.status !== "pending_review") throw violation("not_pending", "Only an invoice waiting for review can be approved.");
   if (opts.send !== undefined && typeof opts.send !== "boolean") throw new ValidationError("Choose whether to send the invoice.");
+  if (opts.attachW9) await assertW9sInUse(tx);
   if (opts.attachW9 && !inv.attachW9) {
     if (!(await approvedW9(tx, inv.payeeUserId))) {
       const [payee] = await tx.select({ name: users.name }).from(users).where(eq(users.id, inv.payeeUserId));

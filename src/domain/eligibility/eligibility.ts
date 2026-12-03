@@ -42,7 +42,8 @@ export type EligibilityContext = {
   personAssignments: Array<{ jobId: string; jobNumber: number; startAt: Date; endAt: Date; status: AssignmentStatus }>;
   billingLock: { locked: boolean; unbilledCount: number; unacknowledgedCount: number };
   /** The W-9 sign-up lock: no approved W-9, or a requested renewal past due. */
-  w9Lock: { locked: boolean; message: string };
+  /** Null when the agency does not use W-9s: no w9 check at all. */
+  w9Lock: { locked: boolean; message: string } | null;
   /** A message sent with "Lock sign-ups if not acknowledged by the due date", past due and not acknowledged. */
   ackLock?: { locked: boolean; message: string };
   caps: CapResult[];
@@ -158,6 +159,12 @@ function flagCheck(position: EligibilityContext["position"], person: Eligibility
   return message === null ? { check: "qualification", ok: true, message: "" } : { check: "qualification", ok: false, message, ids: missing.map((q) => q.id) };
 }
 
+/** The w9 check row, or none when the agency does not use W-9s. */
+function w9Rows(lock: EligibilityContext["w9Lock"]): CheckResult[] {
+  if (!lock) return [];
+  return [{ check: "w9", ok: !lock.locked, message: lock.locked ? lock.message : "" }];
+}
+
 export function evaluateSignup(ctx: EligibilityContext): EligibilityResult {
   const { now, job, position, person, billingLock } = ctx;
   const checks: CheckResult[] = [];
@@ -181,7 +188,7 @@ export function evaluateSignup(ctx: EligibilityContext): EligibilityResult {
     "billing_lock",
     billingLock.locked ? billingMessage(billingLock.unbilledCount, billingLock.unacknowledgedCount) : null,
   );
-  add("w9", ctx.w9Lock.locked ? ctx.w9Lock.message : null);
+  checks.push(...w9Rows(ctx.w9Lock));
   add("message_ack", ctx.ackLock?.locked ? ctx.ackLock.message : null);
   const overlapping = ctx.personAssignments.find(
     (a) =>
