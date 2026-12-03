@@ -2,3 +2,5 @@
 - When the server fails, the message now says so instead of asking you to check your connection.
 - The access review explains why Keep leaves some accounts out, and when to keep them anyway.
 - Your work schedule has a 4 on, 3 off rotation.
+- Security: changes sent to the app from another website are refused, and every file the app serves tells browsers to use HTTPS only.
+- Updates restart the web front end when its settings change, so new protections take effect right away.

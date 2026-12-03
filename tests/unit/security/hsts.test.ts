@@ -42,6 +42,24 @@ describe("HSTS from the app", () => {
     expect(unstable_doesMiddlewareMatch({ config, url: "/api/v1/me/w9" })).toBe(true);
   });
 
+  test("static files on the public host carry it too, without the page policy (security scan 2026-12-02)", () => {
+    process.env.APP_URL = "https://signal90.example.org";
+    for (const path of ["/_next/static/chunks/main.js", "/icons/icon-192.png", "/manifest.webmanifest", "/sw.js", "/robots.txt", "/sitemap.xml"]) {
+      expect(unstable_doesMiddlewareMatch({ config, url: path }), path).toBe(true);
+      const res = proxy(new NextRequest(`http://web:3000${path}`, { headers: { host: "signal90.example.org" } }));
+      expect(res.headers.get("strict-transport-security"), path).toBe("max-age=31536000; includeSubDomains");
+    }
+    const sw = proxy(new NextRequest("http://web:3000/sw.js", { headers: { host: "signal90.example.org" } }));
+    expect(sw.headers.get("content-security-policy")).toBeNull();
+  });
+
+  test("robots.txt and sitemap.xml, plain documents, get a policy that allows nothing", () => {
+    for (const path of ["/robots.txt", "/sitemap.xml"]) {
+      const res = proxy(new NextRequest(`http://web:3000${path}`, { headers: { host: "signal90.example.org" } }));
+      expect(res.headers.get("content-security-policy"), path).toBe("default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    }
+  });
+
   test("a plain-HTTP or unset public address sends none (a LAN-only install)", () => {
     process.env.APP_URL = "http://192.168.1.20";
     expect(hsts()).toBeNull();

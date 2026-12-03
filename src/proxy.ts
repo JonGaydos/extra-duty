@@ -20,15 +20,24 @@ function forPublicHttpsSite(request: NextRequest): boolean {
   }
 }
 
+/** Next's static files and static files by their extension, as the third matcher entry below names them. */
+const STATIC_FILE = /^\/(?:_next\/static\/|_next\/image$|.*[.](?:js|mjs|css|map|png|jpe?g|gif|svg|webp|avif|ico|webmanifest|json|txt|xml|woff2?)$)/;
+/** Plain documents a browser may open on their own; nothing in them runs or loads. */
+const PLAIN_DOCUMENTS = new Set(["/robots.txt", "/sitemap.xml"]);
+const NOTHING_ALLOWED = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 /**
  * A fresh nonce and the page Content-Security-Policy (src/lib/csp.ts) for every page. The policy goes on the request
  * too: Next.js reads the nonce from it and puts it on its own scripts, and layouts read it from `x-nonce`.
  */
 export function proxy(request: NextRequest): NextResponse {
-  // API routes: HSTS only, for the public host. Their policies stay their own (the W-9 file sets its own).
-  if (request.nextUrl.pathname.startsWith("/api/")) {
+  const path = request.nextUrl.pathname;
+  // API routes and static files: HSTS only, for the public host (security scan 2026-12-02). Their policies stay
+  // their own (the W-9 file sets its own; a page policy would bind the service worker).
+  if (path.startsWith("/api/") || STATIC_FILE.test(path)) {
     const response = NextResponse.next();
     if (forPublicHttpsSite(request)) response.headers.set("Strict-Transport-Security", HSTS);
+    if (PLAIN_DOCUMENTS.has(path)) response.headers.set("Content-Security-Policy", NOTHING_ALLOWED);
     return response;
   }
   const nonce = btoa(crypto.randomUUID());
@@ -43,8 +52,8 @@ export function proxy(request: NextRequest): NextResponse {
 }
 
 /**
- * Pages, for the policy and HSTS; and API routes, for HSTS only. Next's static files, static files by their extension
- * (icons, the service worker, help images, the manifest) and prefetches are left alone. Only those extensions: a page
+ * Pages, for the policy and HSTS; API routes and static files (Next's, and icons, the service worker, help images
+ * and the manifest by their extension), for HSTS only. Prefetches are left alone. Only those extensions: a page
  * address may hold a dot too, such as an email message key (job.reminder).
  */
 export const config = {
@@ -57,5 +66,6 @@ export const config = {
         { type: "header", key: "purpose", value: "prefetch" },
       ],
     },
+    "/(_next/static/.*|_next/image|.*[.](?:js|mjs|css|map|png|jpe?g|gif|svg|webp|avif|ico|webmanifest|json|txt|xml|woff2?))",
   ],
 };

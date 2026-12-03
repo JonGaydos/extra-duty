@@ -185,4 +185,13 @@ describe("full data access", () => {
     expect((await call(dataGet, "/api/v1/data/vendors", { headers: bearer(token), params: { entity: "vendors" } })).status).toBe(403);
     expect((await call(exportGet, "/api/v1/export?format=json", { headers: bearer(token) })).status).toBe(403);
   });
+
+  test("a refused caller gets 403 before the query is checked, so the query rules are not shown (security scan 2026-12-02)", async () => {
+    const { db } = get();
+    const coord = await makeUser(db, "coordinator", "data-coord@example.test");
+    const token = await sessionToken(db, coord.row.id);
+    expect((await call(exportGet, "/api/v1/export", { headers: bearer(token) })).status).toBe(403);
+    expect((await call(exportGet, "/api/v1/export?format=xml", { headers: bearer(token) })).status).toBe(403);
+    expect((await call(dataGet, "/api/v1/data/vendors?limit=9999", { headers: bearer(token), params: { entity: "vendors" } })).status).toBe(403);
+  });
 });

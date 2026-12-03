@@ -1,7 +1,7 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { afterAll, beforeAll } from "vitest";
 import { useTestDb } from "../../setup/test-db";
 import { sessions } from "@/db/schema";
@@ -40,4 +40,11 @@ export async function sessionToken(db: Db, userId: string, expiresAt = new Date(
   const token = randomBytes(24).toString("base64url");
   await db.insert(sessions).values({ token, userId, expiresAt });
   return token;
+}
+
+/** The browser's signed session cookie for the user, as a Cookie header value (a live session, like a sign-in). */
+export async function sessionCookie(db: Db, userId: string): Promise<string> {
+  const token = await sessionToken(db, userId);
+  const signature = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(token).digest("base64");
+  return `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
 }

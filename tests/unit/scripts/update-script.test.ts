@@ -207,6 +207,15 @@ describe("scripts/update.sh", () => {
     expect(r.out).not.toMatch(/down|-v\b/);
   });
 
+  test("a release that changes the Caddy config restarts Caddy, which reads it only when it starts", () => {
+    makeInstall();
+    put(install, { "docker/caddy/Caddyfile.lan": "old rules\n" });
+    const r = run(["--yes", "--source", makeTarball({ "docker/caddy/Caddyfile.lan": "new rules\n" })]);
+    expect(r.code, r.out).toBe(0);
+    expect(read("docker/caddy/Caddyfile.lan")).toBe("new rules\n");
+    expect(dockerCalls()).toEqual(["compose up -d --build", "compose restart caddy"]);
+  });
+
   test("--yes skips the question", () => {
     makeInstall();
     const r = run(["--yes", "--source", makeTarball()]);

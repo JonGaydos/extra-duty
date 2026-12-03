@@ -375,6 +375,16 @@ main() {
   fi
   echo "Files updated. Rebuilding and restarting (docker compose up -d --build)."
   (cd "$dir" && docker compose up -d --build)
+  # Caddy reads its config only when it starts, and Compose does not recreate it for a changed file in its mounted
+  # folder, so a release that changes docker/caddy restarts it (security scan 2026-12-02).
+  local caddy=0 q
+  for q in "${added[@]}" "${changed[@]}" "${removed[@]}"; do
+    if [[ "$q" == docker/caddy/* ]]; then caddy=1; fi
+  done
+  if [[ $caddy -eq 1 ]]; then
+    echo "The Caddy config changed. Restarting Caddy (docker compose restart caddy)."
+    (cd "$dir" && docker compose restart caddy)
+  fi
   echo "Done. Check: docker compose ps, and docker compose logs migrate."
 }
 

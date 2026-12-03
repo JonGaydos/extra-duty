@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { runInMode, runnerFor, type DataMode, type TxRunner } from "@/db/client";
 import type { Actor } from "@/domain/actor";
 import { RateLimitedError, authenticateApiKey, type ApiKeyScope } from "@/domain/api-keys/api-keys";
+import { assertCan } from "@/domain/auth/policy";
 import { getRequestContext } from "@/domain/auth/session";
 import { contextForSession, type RequestContext } from "@/domain/training/mode";
 import { DomainError, ForbiddenError, NotFoundError, RuleViolation, UnauthenticatedError, ValidationError } from "@/domain/errors";
@@ -181,6 +182,34 @@ function assertWellFormedIds(params: Record<string, string>, def: Pick<RouteDef,
   }
 }
 
+/** Whether the request was signed in by the browser's session cookie (no Authorization header), not a token or key. */
+function viaCookie(req: Request, principal: Principal | null): boolean {
+  return principal?.kind === "session" && !req.headers.get("authorization");
+}
+
+/**
+ * Whether a cookie-signed write came from the app's own pages. A page on a sibling host is the same site, so the
+ * SameSite=Lax cookie goes with its text/plain POST, which needs no preflight (security scan 2026-12-02). The
+ * browser's Sec-Fetch-Site decides when sent; else the Origin must be the host the request was sent to, or the
+ * app's public address. No origin at all is refused: a browser always sends one with a write.
+ */
+function fromOwnPage(req: Request): boolean {
+  const site = req.headers.get("sec-fetch-site");
+  if (site) return site === "same-origin";
+  const origin = req.headers.get("origin");
+  if (!origin || origin === "null") return false;
+  try {
+    const from = new URL(origin);
+    if (from.host === (req.headers.get("host") ?? new URL(req.url).host)) return true;
+    const base = process.env.APP_URL ?? process.env.BETTER_AUTH_URL;
+    return !!base && from.origin === new URL(base).origin;
+  } catch {
+    return false;
+  }
+}
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
 /** The request body as JSON; an empty body is undefined. */
 async function readJson(req: Request): Promise<unknown> {
   const text = await req.text();
@@ -193,7 +222,7 @@ async function readJson(req: Request): Promise<unknown> {
 
 /**
  * The one handler every /api/v1 route uses. It authenticates (session cookie, a session token as a bearer token,
- * or an API key), checks the key's scopes, answers 404 for a malformed id in the path, validates the JSON body and
+ * or an API key), checks the key's scopes, refuses a cookie-signed write from another site, answers 404 for a malformed id in the path, validates the JSON body and
  * query with the route's Zod schemas, runs `fn` and maps errors (see errorResponse). `fn` returns the `data` of a
  * JSON answer, or a Response of its own (files). The schemas also build the OpenAPI document.
  */
@@ -205,6 +234,13 @@ export function apiHandler<D extends RouteDef>(def: D, fn: (ctx: HandlerContext<
       const principal = def.public ? null : await authenticate(req, new URL(req.url).pathname);
       if (!principal && !def.public) throw new UnauthenticatedError();
       if (principal) checkScopes(def, principal);
+      if (principal && def.can) assertCan(principal.actor, def.can);
+      if (viaCookie(req, principal) && !SAFE_METHODS.has(req.method)) {
+        if (!fromOwnPage(req)) throw new ForbiddenError("This request did not come from the app. Open the app and try again.");
+        if (def.body && !/^application\/json\s*(;|$)/i.test(req.headers.get("content-type") ?? "")) {
+          return json(415, { error: { code: "unsupported_media_type", message: "Send the details as JSON." } });
+        }
+      }
       assertWellFormedIds(params, def);
       const query = parse(def.query, Object.fromEntries(new URL(req.url).searchParams));
       const body = def.body ? parse(def.body, await readJson(req)) : undefined;

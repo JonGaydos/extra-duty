@@ -38,8 +38,11 @@ describe("the page Content-Security-Policy", () => {
     const matches = (url: string, headers = {}) => unstable_doesMiddlewareMatch({ config, url, headers });
     // An email message key holds dots (job.reminder): its editor is still a page, not a static file.
     for (const page of ["/", "/sign-in", "/jobs/9", "/admin/settings/map", "/coordinate/outbox", "/admin/settings/reminders/email/job.reminder"]) expect(matches(page), page).toBe(true);
+    // Static files pass through the proxy for HSTS only (security scan 2026-12-02): no page policy, so the service
+    // worker and help images are not bound by it (hsts.test.ts).
     for (const other of ["/_next/static/chunks/main.js", "/_next/image", "/sw.js", "/manifest.webmanifest", "/icons/icon-192.png", "/help-images/deputy/01.webp"]) {
-      expect(matches(other), other).toBe(false);
+      expect(matches(other), other).toBe(true);
+      expect(proxy(new NextRequest(`http://localhost:3000${other}`)).headers.get("content-security-policy"), other).toBeNull();
     }
     expect(matches("/jobs", { "next-router-prefetch": "1" })).toBe(false);
     // API routes pass through the proxy for HSTS only: no page policy (hsts.test.ts).
