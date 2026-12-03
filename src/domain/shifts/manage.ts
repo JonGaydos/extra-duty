@@ -106,12 +106,21 @@ export async function removeShiftTime(actor: Actor, tx: Tx, id: string): Promise
   await recordAudit(tx, { actor, action: "shift_time.delete", entityType: "shift_time", entityId: id, before, after: null });
 }
 
-/** The first work day of the team that works this team's days off: the first off day after its first work day. */
+/**
+ * The first work day of the team that works exactly this team's days off: the same pattern started `k` days later,
+ * for the smallest `k` that turns every work day into a day off and back (7 days for 2-2-3). A pattern with no such
+ * shift (4 on, 3 off) has no opposite team.
+ */
 export function oppositeAnchor(team: TeamPattern): string {
-  const off = team.cycle.indexOf("0");
-  if (off === -1) throw new ValidationError("This team works every day, so it has no opposite team.");
+  const c = team.cycle;
+  const n = c.length;
+  let shift = 0;
+  for (let k = 1; k < n && shift === 0; k++) {
+    if ([...c].every((day, j) => c[(j - k + n) % n] !== day)) shift = k;
+  }
+  if (shift === 0) throw new ValidationError("This pattern has no exact opposite. Add the other team with its own first work day.");
   const [y, m, d] = team.anchorDate.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + off)).toISOString().slice(0, 10);
+  return new Date(Date.UTC(y, m - 1, d + shift)).toISOString().slice(0, 10);
 }
 
 /** The text of a shift choice ("Alpha 6 AM to 6 PM", or "No shift"); unknown ids are a ValidationError. */

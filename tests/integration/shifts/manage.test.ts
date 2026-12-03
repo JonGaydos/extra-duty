@@ -41,8 +41,11 @@ describe("shift teams and times in Management", () => {
     expect(setup.times.map((t) => t.label)).toEqual(["6 AM to 6 PM"]);
   });
 
-  test("the opposite team starts on the first day off", () => {
-    expect(oppositeAnchor({ cycle: "11001110011000", anchorDate: "2027-01-01" })).toBe("2027-01-03");
+  test("the opposite team works exactly the first team's days off", () => {
+    // 2-2-3: Alpha from Jan 1 works Jan 1-2, 5-7, 10-11; Charlie from Jan 8 works Jan 3-4, 8-9, 12-14.
+    expect(oppositeAnchor({ cycle: "11001110011000", anchorDate: "2027-01-01" })).toBe("2027-01-08");
+    expect(oppositeAnchor({ cycle: "11110000", anchorDate: "2027-01-01" })).toBe("2027-01-05");
+    expect(() => oppositeAnchor({ cycle: "1111000", anchorDate: "2027-01-01" })).toThrow(ValidationError);
   });
 
   test("a team people are on cannot be removed", async () => {
