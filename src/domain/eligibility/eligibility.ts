@@ -161,7 +161,9 @@ export function evaluateSignup(ctx: EligibilityContext): EligibilityResult {
   add("vendor_hold", job.vendorOnPaymentHold ? "Vendor on payment hold" : null);
   add("vendor_restricted", ctx.restrictedFromVendor ? "Not available to you. Contact a coordinator." : null);
   add("rank", position.eligibleRankIds.includes(person.rankId) ? null : rankMessage(position.eligibleRankNames));
-  add("qualification", flagMessage(position.requiredQualificationNames.filter((_, i) => !person.qualificationIds.includes(position.requiredQualificationIds[i]))));
+  const missing = position.requiredQualificationIds.flatMap((id, i) => (person.qualificationIds.includes(id) ? [] : [{ id, name: position.requiredQualificationNames[i] }]));
+  add("qualification", flagMessage(missing.map((q) => q.name)));
+  if (missing.length > 0) checks[checks.length - 1].ids = missing.map((q) => q.id);
   add("active", person.active ? null : "Your account is inactive. Contact a coordinator.");
   add("suspended", suspensionMessage(person, now));
   add(

@@ -167,6 +167,20 @@ async function endOthersIfFull(tx: Tx, actor: Actor, job: Job, position: Positio
 }
 
 /**
+ * The flags an approval may waive: the ones the deputy asked about. Null when the flags missing now differ from those,
+ * which ends the request. A request made before flag IDs were stored compares its message instead.
+ */
+function flagWaiver(problems: CheckResult[], asked: CheckResult[]): string[] | null {
+  const before = asked.find((c) => c.check === "qualification");
+  const current = problems.find((c) => c.check === "qualification");
+  if (!current) return before?.ids ?? [];
+  if (!before) return null;
+  const ids = current.ids ?? [];
+  if (!before.ids) return current.message === before.message ? ids : null;
+  return ids.length === before.ids.length && ids.every((id) => before.ids?.includes(id)) ? before.ids : null;
+}
+
+/**
  * Approves a request: signs the deputy up through the sign-up path with only the checks stored on the request
  * waived. Ends it instead when the warning changed, the detail closed, the spot filled or another rule now fails.
  */
@@ -202,11 +216,10 @@ export async function approveSignupRequest(actor: Actor, tx: Tx, id: string, inp
   const waive = [...new Set(request.failedChecks.map((c: CheckResult) => c.check as CheckName))];
   if (problems.some((c) => c.check === "state")) return end("closed");
   if (problems.some((c) => !waive.includes(c.check as CheckName))) return end("rules");
-  // A flag waiver covers only the flags the deputy asked about: any change in which flags are missing ends it.
-  const askedFlags = request.failedChecks.find((c: CheckResult) => c.check === "qualification")?.message;
-  if (problems.some((c) => c.check === "qualification" && c.message !== askedFlags)) return end("rules");
+  const waivedFlagIds = flagWaiver(problems, request.failedChecks);
+  if (!waivedFlagIds) return end("rules");
 
-  const assignment = await signUpFor(actor, tx, { userId: request.userId, jobPositionId: position.id, planned, warningVersion: request.warningVersion, waive, requestId: request.id }, now);
+  const assignment = await signUpFor(actor, tx, { userId: request.userId, jobPositionId: position.id, planned, warningVersion: request.warningVersion, waive, waivedFlagIds, requestId: request.id }, now);
   const [after] = await tx
     .update(signupRequests)
     .set({ status: "approved", decidedBy: actor.userId, decidedAt: now, decisionNote, updatedAt: now })

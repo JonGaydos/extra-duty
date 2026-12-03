@@ -450,6 +450,8 @@ export type SignUpForInput = {
   warningVersion: number;
   /** Checks to skip, by name (the ones an approved request waived). */
   waive: CheckName[];
+  /** The flags a waived qualification check may name; a flag missing beyond these still blocks. */
+  waivedFlagIds?: string[];
   /** The approved request, named in the audit. */
   requestId?: string;
 };
@@ -476,7 +478,8 @@ async function signUpBody(actor: Actor, tx: Tx, req: SignUpForInput & { jobId?: 
 
   const free = position.count - (await signedUpCount(tx, position.id));
   const result = evaluateSignup(await buildContext(tx, { userId, job, position, free, planned, now, settings, includePending: true }));
-  const problems = failing(result).filter((c) => !waive.includes(c.check as CheckName));
+  const waived = (c: CheckResult) => waive.includes(c.check as CheckName) && (c.check !== "qualification" || (c.ids ?? []).every((id) => req.waivedFlagIds?.includes(id)));
+  const problems = failing(result).filter((c) => !waived(c));
   if (free <= 0) problems.push(FULL_CHECK);
   else if (free - (await heldByOffers(tx, position.id, userId)) <= 0) problems.push(OFFER_GATE);
   if (problems.length > 0) throw new RuleViolation(problems);

@@ -7,8 +7,8 @@ import { makeUser } from "../users/helpers";
 import { HOUR, setupFixture } from "../assignments/helpers";
 import { assignments, jobPositions, jobs, notifications, qualifications, shiftTeams, shiftTimes, signupRequests, userQualifications, users } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
-import { eligibilityByPosition, signedUpCount, signUp } from "@/domain/assignments/signup";
-import { ForbiddenError } from "@/domain/errors";
+import { eligibilityByPosition, signedUpCount, signUp, signUpFor } from "@/domain/assignments/signup";
+import { ForbiddenError, RuleViolation } from "@/domain/errors";
 import { getSettings, updateSettings } from "@/domain/settings/settings";
 import { approveSignupRequest, denySignupRequest, requestSignup, sweepSignupRequests, withdrawSignupRequest } from "@/domain/shifts/requests";
 import { coordinatorTodo } from "@/domain/coordinator/views";
@@ -134,6 +134,42 @@ describe("approval requests for the shift, rest and flag checks", () => {
     await get().db.update(jobPositions).set({ requiredQualificationIdsOverride: [flagId, other.id] }).where(eq(jobPositions.id, d.positionId));
     const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
     expect(out).toEqual({ outcome: "ended", reason: "rules" });
+  });
+
+  test("different missing flags that read the same end the request as a rule change", async () => {
+    const d = await detail();
+    const n = seq++;
+    const [a, bc, ab, c] = await get().db.insert(qualifications).values([
+      { name: `A${n}` }, { name: `B and C${n}` }, { name: `A${n} and B` }, { name: `C${n}` },
+    ]).returning();
+    await get().db.update(jobPositions).set({ requiredQualificationIdsOverride: [a.id, bc.id] }).where(eq(jobPositions.id, d.positionId));
+    const p = await deputy();
+    const r = await ask(p, d);
+    await get().db.update(jobPositions).set({ requiredQualificationIdsOverride: [ab.id, c.id] }).where(eq(jobPositions.id, d.positionId));
+    const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
+    expect(out).toEqual({ outcome: "ended", reason: "rules" });
+  });
+
+  test("a flag request saved before flag IDs were kept is still approved while the same flags are missing", async () => {
+    const d = await detail();
+    await get().db.update(jobPositions).set({ requiredQualificationIdsOverride: [flagId] }).where(eq(jobPositions.id, d.positionId));
+    const p = await deputy();
+    const r = await ask(p, d);
+    const legacy = r.failedChecks.map(({ check, ok, message }) => ({ check, ok, message }));
+    await get().db.update(signupRequests).set({ failedChecks: legacy }).where(eq(signupRequests.id, r.id));
+    const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
+    expect(out).toMatchObject({ outcome: "approved" });
+  });
+
+  test("an approval sign-up waives only the flags the deputy asked about", async () => {
+    const d = await detail();
+    const [other] = await get().db.insert(qualifications).values({ name: `Added flag ${seq++}` }).returning();
+    await get().db.update(jobPositions).set({ requiredQualificationIdsOverride: [flagId, other.id] }).where(eq(jobPositions.id, d.positionId));
+    const p = await deputy();
+    const input = { userId: p.userId, jobPositionId: d.positionId, planned: null, warningVersion: await wv(), waive: ["qualification" as const] };
+    await expect(f.run((tx) => signUpFor(f.coord, tx, { ...input, waivedFlagIds: [flagId] }, d.now))).rejects.toThrow(RuleViolation);
+    const a = await f.run((tx) => signUpFor(f.coord, tx, { ...input, waivedFlagIds: [flagId, other.id] }, d.now));
+    expect(a.status).toBe("signed_up");
   });
 
   test("a flag revoked after the request ends it as a rule change", async () => {

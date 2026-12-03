@@ -20,7 +20,8 @@ export type CheckName =
   | "already_on_job";
 
 /** Eligibility checks use `CheckName`; other services use dotted names such as "rank.reorder.complete". */
-export type CheckResult = { check: CheckName | `${string}.${string}`; ok: boolean; message: string };
+/** `ids` lists the missing flags on a failing qualification check, so an approval can waive exactly those. */
+export type CheckResult = { check: CheckName | `${string}.${string}`; ok: boolean; message: string; ids?: string[] };
 
 export class DomainError extends Error {
   readonly code: string;

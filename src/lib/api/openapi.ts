@@ -17,7 +17,7 @@ const ERROR: Json = {
       properties: {
         code: { type: "string" },
         message: { type: "string" },
-        checks: { type: "array", items: { type: "object", properties: { check: { type: "string" }, ok: { type: "boolean" }, message: { type: "string" } } } },
+        checks: { type: "array", items: { type: "object", properties: { check: { type: "string" }, ok: { type: "boolean" }, message: { type: "string" }, ids: { type: "array", items: { type: "string" }, description: "The missing flags, on a failing qualification check." } } } },
       },
       required: ["code", "message"],
     },

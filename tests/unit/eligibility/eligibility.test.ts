@@ -133,7 +133,7 @@ describe("evaluateSignup", () => {
       ...ctx().position, name: "SRO", requiredQualificationIds: ["sro"], requiredQualificationNames: ["School Resource Deputy"],
     };
     expect(failing(ctx({ position }))).toEqual([
-      { check: "qualification", ok: false, message: "Requires the School Resource Deputy flag" },
+      { check: "qualification", ok: false, message: "Requires the School Resource Deputy flag", ids: ["sro"] },
     ]);
     expect(evaluateSignup(ctx({ position, person: { ...ctx().person, qualificationIds: ["sro"] } })).canSignUp).toBe(true);
   });
@@ -144,6 +144,14 @@ describe("evaluateSignup", () => {
     };
     const person = { ...ctx().person, qualificationIds: ["sro"] };
     expect(failing(ctx({ position, person }))[0].message).toBe("Requires the Incident Commander and K9 flags");
+  });
+
+  it("lists the IDs of the missing flags on the flag check", () => {
+    const position = {
+      ...ctx().position, requiredQualificationIds: ["ic", "sro", "k9"], requiredQualificationNames: ["Incident Commander", "School Resource Deputy", "K9"],
+    };
+    const person = { ...ctx().person, qualificationIds: ["sro"] };
+    expect(failing(ctx({ position, person }))[0].ids).toEqual(["ic", "k9"]);
   });
 
   it("Incident Commander flag gates the IC position", () => {
