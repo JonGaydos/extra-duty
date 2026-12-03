@@ -33,6 +33,7 @@ import { assertMaySeeJob, maySeeJob } from "../jobs/confidential";
 import { vendorAudience } from "../notifications/audiences";
 import { AGENCY_TZ } from "../time/agency-time";
 import { jobHref } from "@/domain/links";
+import { livePosition, livePositionsOf } from "@/domain/jobs/live-position";
 
 export type Assignment = typeof assignments.$inferSelect;
 export type JobWatch = typeof jobWatches.$inferSelect;
@@ -382,7 +383,7 @@ export type SignUpInput = {
 
 /** Resolves the job with a light query, locks it, then reads the position so its count is read under the lock. */
 export async function loadLocked(tx: Tx, jobPositionId: string, expectJobId?: string, actor?: Actor) {
-  const [ref] = await tx.select({ jobId: jobPositions.jobId }).from(jobPositions).where(eq(jobPositions.id, jobPositionId));
+  const [ref] = await tx.select({ jobId: jobPositions.jobId }).from(jobPositions).where(and(eq(jobPositions.id, jobPositionId), livePosition()));
   if (!ref || (expectJobId !== undefined && ref.jobId !== expectJobId)) throw new NotFoundError("Position not found.");
   const job = await lockJob(tx, ref.jobId);
   // A confidential detail the actor may not see answers as a missing one.
@@ -510,7 +511,7 @@ export async function eligibilityByPosition(actor: Actor, tx: Tx, jobId: string,
   const positions = await tx
     .select({ id: jobPositions.id })
     .from(jobPositions)
-    .where(eq(jobPositions.jobId, jobId))
+    .where(livePositionsOf(jobId))
     .orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
   if (positions.length === 0) throw new NotFoundError("This job has no positions.");
   const settings = await getSettings(tx);

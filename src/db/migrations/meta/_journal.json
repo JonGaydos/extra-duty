@@ -393,6 +393,13 @@
       "when": 1796217436214,
       "tag": "0055_whats_new_seen",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1796259915131,
+      "tag": "0056_retired_positions",
+      "breakpoints": true
     }
   ]
 }

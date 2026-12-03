@@ -8,6 +8,7 @@ import { emit } from "@/domain/notifications/notify";
 import { evaluateSignup } from "@/domain/eligibility/eligibility";
 import { getSettings } from "@/domain/settings/settings";
 import { jobHref } from "@/domain/links";
+import { livePositionsOf } from "@/domain/jobs/live-position";
 
 const inOwnTx = <T>(tx: Tx | undefined, fn: (t: Tx) => Promise<T>): Promise<T> => (tx ? fn(tx) : withTx(fn));
 
@@ -62,7 +63,7 @@ export async function watchReleaseTick(now: Date, tx?: Tx): Promise<{ alerted: n
         .orderBy(asc(jobWatches.createdAt), asc(jobWatches.id));
       if (watches.length === 0) return 0;
       const settings = await getSettings(t);
-      const positions = await t.select({ id: jobPositions.id }).from(jobPositions).where(eq(jobPositions.jobId, id)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
+      const positions = await t.select({ id: jobPositions.id }).from(jobPositions).where(livePositionsOf(id)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
       const planned = { startAt: job.startAt, endAt: job.endAt };
       let n = 0;
       // A hidden vendor's release alerts are discovery alerts: skipped, and the watch stays open.

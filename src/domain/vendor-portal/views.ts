@@ -10,6 +10,7 @@ import { vendorNotConfirmed } from "../billing/payments";
 import { getSettings } from "../settings/settings";
 import type { Cents, Minutes } from "../types";
 import { cancelRequestReason, VENDOR_FILLED, vendorEditAllowed, type EditDecision } from "./rules";
+import { livePosition, livePositionsOf } from "@/domain/jobs/live-position";
 
 /** Read models for the vendor portal screens. Vendor users only, and only their own vendor's rows. */
 
@@ -78,7 +79,7 @@ export async function vendorDetails(actor: Actor, tx: Tx, range: { from: Date; t
     .orderBy(asc(jobs.startAt), asc(jobs.number));
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.job.id);
-  const positions = await tx.select({ jobId: jobPositions.jobId, count: jobPositions.count }).from(jobPositions).where(inArray(jobPositions.jobId, ids));
+  const positions = await tx.select({ jobId: jobPositions.jobId, count: jobPositions.count }).from(jobPositions).where(and(inArray(jobPositions.jobId, ids), livePosition()));
   const people = await tx.select({ jobId: assignments.jobId }).from(assignments).where(and(inArray(assignments.jobId, ids), inArray(assignments.status, [...VENDOR_FILLED])));
   const waitingRows = await tx
     .select({ jobId: jobChangeRequests.jobId, cancel: sql<boolean>`jsonb_exists(${jobChangeRequests.patch}, 'cancel')` })
@@ -143,7 +144,7 @@ export async function vendorJobControls(actor: Actor, tx: Tx, jobId: string, now
     .select({ positionTypeId: jobPositions.positionTypeId, name: positionTypes.name, count: jobPositions.count })
     .from(jobPositions)
     .innerJoin(positionTypes, eq(positionTypes.id, jobPositions.positionTypeId))
-    .where(eq(jobPositions.jobId, jobId))
+    .where(livePositionsOf(jobId))
     .orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
   const positions: VendorJobControls["positions"] = [];
   for (const p of posRows) {

@@ -12,6 +12,7 @@ import { createJobInSeries, type CreateOptions, type Job, type JobInput } from "
 import { expandDates, MAX_BULK_DATES, previewBulk, type DateSelection, type Recurrence, type TimeOverrides } from "./recurrence";
 import { loadSafety, resolveSafetyPins } from "./safety";
 import { byText } from "@/lib/sort";
+import { livePositionsOf } from "@/domain/jobs/live-position";
 
 export type BulkOptions = {
   /** Copy this job's attachments (contract included) onto every new job. */
@@ -100,7 +101,7 @@ export async function createJobsOnDates(actor: Actor, tx: Tx, input: JobInput, d
 async function loadSource(tx: Tx, id: string): Promise<{ job: Job; input: JobInput }> {
   const [job] = await tx.select().from(jobs).where(eq(jobs.id, id));
   if (!job) throw new NotFoundError("Job not found.");
-  const positions = await tx.select().from(jobPositions).where(eq(jobPositions.jobId, id)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
+  const positions = await tx.select().from(jobPositions).where(livePositionsOf(id)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
   const safety = await loadSafety(tx, id);
   return {
     job,
@@ -181,7 +182,7 @@ function refusePastDates(dates: string[], now: Date): void {
  * whatever the type says today. Positions are created in the source's order.
  */
 async function keepDifferentials(tx: Tx, sourceId: string, copies: Job[]): Promise<void> {
-  const ordered = (jobId: string) => tx.select().from(jobPositions).where(eq(jobPositions.jobId, jobId)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
+  const ordered = (jobId: string) => tx.select().from(jobPositions).where(livePositionsOf(jobId)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
   const source = await ordered(sourceId);
   // Sequential: writes in this transaction.
   for (const c of copies) {

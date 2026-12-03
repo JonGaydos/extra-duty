@@ -55,6 +55,7 @@ import { releaseAt } from "../release/release";
 import { positionRateCents } from "../jobs/rate";
 import { agencyDateParts, agencyDayKey, agencyInstant } from "../time/agency-time";
 import type { Cents } from "../types";
+import { livePosition, livePositionsOf } from "@/domain/jobs/live-position";
 
 /**
  * Read models for the coordinator screens. Each one asserts a coordinator-level policy action; everything they
@@ -165,7 +166,7 @@ async function positionSummary(tx: Tx, jobIds: string[]): Promise<Map<string, st
     .select({ jobId: jobPositions.jobId, name: positionTypes.name, count: jobPositions.count })
     .from(jobPositions)
     .innerJoin(positionTypes, eq(positionTypes.id, jobPositions.positionTypeId))
-    .where(inArray(jobPositions.jobId, jobIds))
+    .where(and(inArray(jobPositions.jobId, jobIds), livePosition()))
     .orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
   const out = new Map<string, string[]>();
   for (const r of rows) out.set(r.jobId, [...(out.get(r.jobId) ?? []), `${r.name} ${r.count}`]);
@@ -370,7 +371,7 @@ export async function coordinatorTodo(actor: Actor, tx: Tx, now: Date = new Date
           await tx
             .select({ jobId: jobPositions.jobId, n: sql<number>`sum(${jobPositions.count})::int` })
             .from(jobPositions)
-            .where(inArray(jobPositions.jobId, soon.map((j) => j.id)))
+            .where(and(inArray(jobPositions.jobId, soon.map((j) => j.id)), livePosition()))
             .groupBy(jobPositions.jobId)
         ).map((r) => [r.jobId, r.n]),
       )
@@ -875,7 +876,7 @@ async function requestDatesOf(tx: Tx, job: typeof jobs.$inferSelect, vendorMin: 
   const set = job.seriesId
     ? await tx.select().from(jobs).where(and(eq(jobs.seriesId, job.seriesId), eq(jobs.state, "requested"))).orderBy(asc(jobs.startAt), asc(jobs.id))
     : [job];
-  const pos = await tx.select().from(jobPositions).where(inArray(jobPositions.jobId, set.map((j) => j.id)));
+  const pos = await tx.select().from(jobPositions).where(and(inArray(jobPositions.jobId, set.map((j) => j.id)), livePosition()));
   return set.map((j) => ({
     id: j.id,
     number: j.number,
@@ -902,7 +903,7 @@ export async function jobAdmin(actor: Actor, tx: Tx, jobId: string): Promise<Job
     .select({ p: jobPositions, name: positionTypes.name, ic: positionTypes.isIncidentCommander })
     .from(jobPositions)
     .innerJoin(positionTypes, eq(positionTypes.id, jobPositions.positionTypeId))
-    .where(eq(jobPositions.jobId, jobId))
+    .where(livePositionsOf(jobId))
     .orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
   const people = await tx
     .select({ a: assignments, name: users.name, position: positionTypes.name })

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useState, useTransition } from "react";
 import { Notice } from "@/ui/components/Notice";
+import { failedCallMessage } from "../../_personnel/action-error";
 import type { ActionResult } from "../../_personnel/result";
 
 type Report = (r: ActionResult | null) => void;
@@ -70,7 +71,7 @@ export function useCoordAction() {
           const digest = (e as { digest?: unknown } | null)?.digest;
           r = typeof digest === "string" && digest.endsWith(";403")
             ? { ok: false, error: "Only admins can do that." }
-            : { ok: false, error: "That did not go through. Check your connection and try again." };
+            : { ok: false, error: failedCallMessage(e) };
         }
         setError(r.ok ? null : r);
         if (!opts.quiet || !r.ok) report?.(r);

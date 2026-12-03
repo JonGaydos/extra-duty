@@ -1,0 +1,2 @@
+- Removing a position that people signed up for before no longer fails. The position leaves the detail and its sign-up history is kept.
+- When the server fails, the message now says so instead of asking you to check your connection.

@@ -43,6 +43,7 @@ import { queuedSendFor } from "../invoices/batch";
 import { getSettings, type AgencySettings } from "../settings/settings";
 import { agencyDateOnly, agencyDateParts, agencyInstant, agencyWeekKey } from "../time/agency-time";
 import type { Cents, Minutes } from "../types";
+import { livePosition } from "@/domain/jobs/live-position";
 
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
@@ -131,7 +132,7 @@ export async function loadJobCards(actor: Actor, tx: Tx, rows: Job[], now: Date 
     .select({ id: jobPositions.id, jobId: jobPositions.jobId, count: jobPositions.count, name: positionTypes.name, sort: positionTypes.sortOrder, differential: jobPositions.rateDifferentialCents })
     .from(jobPositions)
     .innerJoin(positionTypes, eq(positionTypes.id, jobPositions.positionTypeId))
-    .where(inArray(jobPositions.jobId, ids))
+    .where(and(inArray(jobPositions.jobId, ids), livePosition()))
     .orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
   const people = await tx
     .select({ id: assignments.id, jobId: assignments.jobId, positionId: assignments.jobPositionId, status: assignments.status, userId: assignments.userId })

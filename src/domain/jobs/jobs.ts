@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, getTableColumns, gt, gte, ilike, inArray, isNull, lt, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { assignments, auditLog, hiddenVendors, invoices, jobAttachments, jobChangeRequests, jobPositions, jobs, jobTypes, positionTypes, qualifications, ranks, spotGiveaways, vendorLocations, users, vendorRestrictions, vendors } from "@/db/schema";
+import { assignments, auditLog, hiddenVendors, invoices, jobAttachments, jobChangeRequests, jobPositions, jobs, jobTypes, positionTypes, qualifications, ranks, spotGiveaways, spotOffers, vendorLocations, users, vendorRestrictions, vendors } from "@/db/schema";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { jobAudience, vendorAudience } from "../notifications/audiences";
@@ -30,6 +30,7 @@ import { conflictsAt, overrideReason, ScheduleConflictError, type ConflictOverri
 import { jobHref } from "@/domain/links";
 import { jobHrefById } from "@/domain/link-lookup";
 import { containsPattern } from "@/lib/like";
+import { livePositionsOf } from "./live-position";
 
 export type Job = typeof jobs.$inferSelect;
 type JobPosition = typeof jobPositions.$inferSelect;
@@ -275,7 +276,7 @@ export async function createJobInSeries(actor: Actor, tx: Tx, input: JobInput, s
 }
 
 async function syncPositions(tx: Tx, jobId: string, wanted: Normalized[]): Promise<boolean> {
-  const existing = await tx.select().from(jobPositions).where(eq(jobPositions.jobId, jobId)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
+  const existing = await positionRows(tx, jobId);
   const held = await tx
     .select({ positionId: assignments.jobPositionId })
     .from(assignments)
@@ -316,7 +317,17 @@ async function syncPositions(tx: Tx, jobId: string, wanted: Normalized[]): Promi
   }
   const gone = existing.filter((e) => !claimed.has(e.id)).map((e) => e.id);
   if (gone.length) {
-    await tx.delete(jobPositions).where(inArray(jobPositions.id, gone));
+    // A position with sign-up history (past sign-ups, giveaways or offers) is retired so the history keeps it;
+    // one with none is deleted (owner decision 2026-12-02).
+    const used = new Set([
+      ...(await tx.select({ id: assignments.jobPositionId }).from(assignments).where(inArray(assignments.jobPositionId, gone))),
+      ...(await tx.select({ id: spotGiveaways.jobPositionId }).from(spotGiveaways).where(inArray(spotGiveaways.jobPositionId, gone))),
+      ...(await tx.select({ id: spotOffers.jobPositionId }).from(spotOffers).where(inArray(spotOffers.jobPositionId, gone))),
+    ].map((r) => r.id));
+    const retire = gone.filter((id) => used.has(id));
+    const remove = gone.filter((id) => !used.has(id));
+    if (retire.length) await tx.update(jobPositions).set({ retiredAt: new Date() }).where(inArray(jobPositions.id, retire));
+    if (remove.length) await tx.delete(jobPositions).where(inArray(jobPositions.id, remove));
     changed = true;
   }
   return changed;
@@ -468,7 +479,7 @@ async function carryPlannedTimes(tx: Tx, before: Job, after: Job, flex: Flex, ti
   }
 }
 
-const positionRows = (tx: Tx, jobId: string) => tx.select().from(jobPositions).where(eq(jobPositions.jobId, jobId)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
+const positionRows = (tx: Tx, jobId: string) => tx.select().from(jobPositions).where(livePositionsOf(jobId)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
 
 /** The rate override audit rows: set or cleared, and a changed rate on a detail people signed up for. */
 async function auditRate(actor: Actor, tx: Tx, before: Job, after: Job, rateChanged: boolean, hasSignups: boolean): Promise<void> {
@@ -1052,7 +1063,7 @@ export async function getJob(actor: Actor, tx: Tx, id: string): Promise<JobDetai
   if (await hiddenByRestriction(tx, actor, job)) throw new NotFoundError("Job not found.");
   await assertMaySeeJob(tx, actor, job);
   assertCan(actor, "job.read", { vendorId: job.vendorId });
-  const positions = await tx.select().from(jobPositions).where(eq(jobPositions.jobId, id)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
+  const positions = await positionRows(tx, id);
   const attachments = await tx.select().from(jobAttachments).where(eq(jobAttachments.jobId, id)).orderBy(asc(jobAttachments.createdAt), asc(jobAttachments.id));
   const staff = actor.role === "admin" || actor.role === "coordinator" || managesJob(actor, job);
   const seesContracts = staff || actor.role === "vendor";

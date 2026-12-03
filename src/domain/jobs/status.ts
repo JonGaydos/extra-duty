@@ -3,6 +3,7 @@ import type { Tx } from "@/db/client";
 import { assignments, invoices, jobPositions, jobs, vendors, type assignmentStatus, type invoiceStatus } from "@/db/schema";
 import { NotFoundError, ValidationError } from "../errors";
 import { isReleased, type JobState } from "../release/release";
+import { livePositionsOf } from "@/domain/jobs/live-position";
 
 export type JobDisplayStatus =
   | "requested"
@@ -70,7 +71,7 @@ export async function loadJobStatus(tx: Tx, jobId: string, now: Date): Promise<J
   const [job] = await tx.select().from(jobs).where(eq(jobs.id, jobId));
   if (!job) throw new NotFoundError("Job not found.");
   const [vendor] = await tx.select({ paymentHold: vendors.paymentHold }).from(vendors).where(eq(vendors.id, job.vendorId));
-  const spots = (await tx.select({ count: jobPositions.count }).from(jobPositions).where(eq(jobPositions.jobId, jobId))).reduce((n, p) => n + p.count, 0);
+  const spots = (await tx.select({ count: jobPositions.count }).from(jobPositions).where(livePositionsOf(jobId))).reduce((n, p) => n + p.count, 0);
   const rows = await tx.select({ id: assignments.id, status: assignments.status }).from(assignments).where(eq(assignments.jobId, jobId));
   const invs = rows.length
     ? await tx

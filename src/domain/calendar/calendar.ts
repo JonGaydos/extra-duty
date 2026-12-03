@@ -14,6 +14,7 @@ import { isReleased } from "../release/release";
 import { getSettings } from "../settings/settings";
 import { keepForYou } from "./for-you";
 import type { Cents } from "../types";
+import { livePosition } from "@/domain/jobs/live-position";
 
 /**
  * Every detail a person may see, for the agency Calendar and the coordinator Details list, with the shared
@@ -205,7 +206,7 @@ export async function calendarEntries(actor: Actor, tx: Tx, range: DetailRange, 
   const vendorById = new Map(vendorRows.map((v) => [v.id, v]));
   const locIds = [...new Set(rows.map((j) => j.locationId).filter((x): x is string => !!x))];
   const locById = new Map((locIds.length ? await tx.select({ id: vendorLocations.id, name: vendorLocations.name, address: vendorLocations.address, lat: vendorLocations.lat, lng: vendorLocations.lng }).from(vendorLocations).where(inArray(vendorLocations.id, locIds)) : []).map((l) => [l.id, l]));
-  const posRows = await tx.select({ id: jobPositions.id, jobId: jobPositions.jobId, count: jobPositions.count, diff: jobPositions.rateDifferentialCents }).from(jobPositions).where(inArray(jobPositions.jobId, ids));
+  const posRows = await tx.select({ id: jobPositions.id, jobId: jobPositions.jobId, count: jobPositions.count, diff: jobPositions.rateDifferentialCents }).from(jobPositions).where(and(inArray(jobPositions.jobId, ids), livePosition()));
   const people = await tx
     .select({ jobId: assignments.jobId, positionId: assignments.jobPositionId, userId: assignments.userId, status: assignments.status })
     .from(assignments)
