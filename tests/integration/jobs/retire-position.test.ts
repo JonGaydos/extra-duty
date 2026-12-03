@@ -4,7 +4,8 @@ import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { HOUR, setupFixture } from "../assignments/helpers";
 import { and, isNull } from "drizzle-orm";
-import { assignments, jobPositions, jobs, positionTypes } from "@/db/schema";
+import { assignments, jobPositions, jobs, jobWatches, notifications, positionTypes, spotOffers } from "@/db/schema";
+import { processJobOffers } from "@/domain/assignments/backups";
 import { loadActiveActor } from "@/domain/auth/sign-in-policy";
 import { runReport } from "@/domain/reports/engine";
 import { managerOverview, setManagedVendors } from "@/domain/vendors/managers";
@@ -44,6 +45,19 @@ describe("removing a position that has sign-up history", () => {
     expect(detail.personnelTotal).toBe(1);
     const admin = await f.run((tx) => jobAdmin(f.coord, tx, job.id));
     expect(admin.positions.map((p) => p.name)).toEqual(["Incident Commander"]);
+  });
+
+  test("an open offer on a retired position is ended without announcing an opening or ending watches", async () => {
+    const { job, positionId } = await withHistory();
+    const [offer] = await get().db.insert(spotOffers).values({ jobPositionId: positionId, mode: "all_backups", endsAt: new Date(job.startAt.getTime() - 2 * HOUR) }).returning();
+    const watcher = await f.person();
+    const [watch] = await get().db.insert(jobWatches).values({ userId: watcher.userId, jobId: job.id }).returning();
+    await swapToIc(job.id);
+    const now = new Date(job.startAt.getTime() - HOUR);
+    await f.run(async (tx) => processJobOffers(tx, (await tx.select().from(jobs).where(eq(jobs.id, job.id)))[0], now));
+    expect((await get().db.select().from(spotOffers).where(eq(spotOffers.id, offer.id)))[0].status).toBe("expired");
+    expect((await get().db.select().from(jobWatches).where(eq(jobWatches.id, watch.id)))[0].endedAt).toBeNull();
+    expect(await get().db.select().from(notifications).where(and(eq(notifications.userId, watcher.userId), eq(notifications.type, "job.watch_opened")))).toHaveLength(0);
   });
 
   test("a position with no history is still deleted", async () => {
