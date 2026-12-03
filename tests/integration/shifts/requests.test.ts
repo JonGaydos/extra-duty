@@ -5,7 +5,7 @@ import { useEmailQueue } from "../../setup/email-queue";
 import { waitForLockWaits } from "../../setup/lock-wait";
 import { makeUser } from "../users/helpers";
 import { HOUR, setupFixture } from "../assignments/helpers";
-import { assignments, jobPositions, jobs, notifications, qualifications, shiftTeams, shiftTimes, signupRequests, userQualifications, users } from "@/db/schema";
+import { assignments, jobPositions, jobs, notifications, qualifications, shiftTeams, shiftTimes, signupRequests, spotOffers, userQualifications, users } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { eligibilityByPosition, signedUpCount, signUp, signUpFor } from "@/domain/assignments/signup";
 import { ForbiddenError, RuleViolation } from "@/domain/errors";
@@ -217,6 +217,28 @@ describe("approval requests for the shift, rest and flag checks", () => {
     beforeSignUp.hook = (tx: never) =>
       (tx as Parameters<Parameters<typeof f.run>[0]>[0]).insert(assignments).values({ jobId: d.job.id, jobPositionId: d.positionId, userId: p.userId, status: "signed_up", requestedAt: d.now });
     await expect(f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now))).rejects.toThrow(RuleViolation);
+    const [row] = await get().db.select().from(signupRequests).where(eq(signupRequests.id, r.id));
+    expect(row.status).toBe("open");
+  });
+
+  test("a spot filled while an approval runs ends the request as filled", async () => {
+    const d = await detail();
+    const p = await deputy({ team: workTeam });
+    const r = await ask(p, d);
+    const other = await deputy();
+    beforeSignUp.hook = (tx: never) =>
+      (tx as Parameters<Parameters<typeof f.run>[0]>[0]).insert(assignments).values({ jobId: d.job.id, jobPositionId: d.positionId, userId: other.userId, status: "signed_up", requestedAt: d.now });
+    const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
+    expect(out).toEqual({ outcome: "ended", reason: "filled" });
+  });
+
+  test("a backup offer opened while an approval runs keeps the request open and says so", async () => {
+    const d = await detail();
+    const p = await deputy({ team: workTeam });
+    const r = await ask(p, d);
+    beforeSignUp.hook = (tx: never) =>
+      (tx as Parameters<Parameters<typeof f.run>[0]>[0]).insert(spotOffers).values({ jobPositionId: d.positionId, mode: "all_backups", endsAt: new Date(d.job.startAt.getTime() - 2 * HOUR) });
+    await expect(f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now))).rejects.toThrow("A backup has this spot on offer right now. Try again once the offer ends.");
     const [row] = await get().db.select().from(signupRequests).where(eq(signupRequests.id, r.id));
     expect(row.status).toBe("open");
   });

@@ -192,16 +192,21 @@ function plannedTimesValid(job: Job, times: { startAt: Date; endAt: Date }): boo
   }
 }
 
+const OFFER_HOLDS_SPOT = "A backup has this spot on offer right now. Try again once the offer ends.";
+
 /**
- * Signs the deputy up for an approval, or names why the request ends when the warning or a rule changed after the
- * approval's checks (such as a flag added to the position type). Being on the detail already is thrown as it is: it
- * may come from the insert's unique backstop, which aborts the transaction.
+ * Signs the deputy up for an approval, or names why the request ends when something changed after the approval's
+ * checks: the spot filled, the warning changed or a rule changed (such as a flag added to the position type). A backup
+ * offer leaves the request open. Being on the detail already is thrown as it is: it may come from the insert's unique
+ * backstop, which aborts the transaction.
  */
 async function signUpApproved(actor: Actor, tx: Tx, input: SignUpForInput, now: Date): Promise<Assignment | EndReason> {
   try {
     return await signUpFor(actor, tx, input, now);
   } catch (e) {
     if (!(e instanceof RuleViolation) || e.checks.some((c) => c.check === "already_on_job")) throw e;
+    if (e.checks.includes(OFFER_GATE)) throw new ValidationError(OFFER_HOLDS_SPOT);
+    if (e.checks.includes(FULL_CHECK)) return "filled";
     return e.checks.includes(STALE_WARNING) ? "warning" : "rules";
   }
 }
@@ -234,7 +239,7 @@ export async function approveSignupRequest(actor: Actor, tx: Tx, id: string, inp
   const times = planned ?? { startAt: job.startAt, endAt: job.endAt };
   if (!plannedTimesValid(job, times)) return end("rules");
   const { free, held, problems } = await standing(tx, request.userId, job, position, times, now, settings);
-  if (free - held <= 0) throw new ValidationError("A backup has this spot on offer right now. Try again once the offer ends.");
+  if (free - held <= 0) throw new ValidationError(OFFER_HOLDS_SPOT);
   const waive = [...new Set(request.failedChecks.map((c: CheckResult) => c.check as CheckName))];
   if (problems.some((c) => c.check === "state")) return end("closed");
   if (problems.some((c) => !waive.includes(c.check as CheckName))) return end("rules");
