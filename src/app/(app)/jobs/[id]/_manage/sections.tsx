@@ -28,6 +28,7 @@ import {
   CopyDetail,
   EditDetail,
   HoldRelease,
+  OpsPlanAdd,
   OpsPlanReview,
   ReactivateDetail,
   RepeatDetail,
@@ -436,7 +437,7 @@ const VERSION_CHIP: Record<string, { tone: "success" | "danger" | "warning"; tex
 const PENDING_CHIP = { tone: "warning", text: "Pending" } as const;
 const SUPERSEDED_CHIP = { tone: "neutral", text: "Superseded" } as const;
 
-/** One ops plan version, newest first: its file, the reviewer's comments and its decision. */
+/** One ops plan version, newest first: its file, the reviewer's notes and its decision. */
 function OpsVersionRow({ v, number, superseded }: Readonly<{ v: OpsVersion; number: number; superseded: boolean }>) {
   const chip = superseded ? SUPERSEDED_CHIP : (VERSION_CHIP[v.decision] ?? PENDING_CHIP);
   return (
@@ -447,7 +448,7 @@ function OpsVersionRow({ v, number, superseded }: Readonly<{ v: OpsVersion; numb
         </span>
         <span className="text-xs text-muted">
           Submitted {dateTime(v.submittedAt)}
-          {v.comments ? `. Reviewer: ${v.comments}` : ""}
+          {v.comments ? `. Reviewer notes: ${v.comments}` : ""}
         </span>
       </span>
       <span className="flex items-center gap-2">
@@ -465,11 +466,11 @@ function OpsVersionRow({ v, number, superseded }: Readonly<{ v: OpsVersion; numb
 function OpsReview({ c, ops }: Readonly<{ c: DetailContext; ops: OpsPlan }>) {
   const latest = ops.versions.at(-1);
   if (c.d.canReview && ops.opsPlanId && latest) return <OpsPlanReview opsPlanId={ops.opsPlanId} versionId={latest.id} />;
-  if (ops.status === "submitted") return <p className="m-0 text-xs text-muted">Only a reviewer named in settings, other than the submitter and the Incident Commander, can review it.</p>;
+  if (ops.status === "submitted") return <p className="m-0 text-xs text-muted">Only a coordinator, an admin, or a reviewer named in settings can review it.</p>;
   return null;
 }
 
-/** The ops plan: whether it is overdue, its status and due time, every version, and review. */
+/** The ops plan: whether it is overdue, its status and due time, every version, review, and the coordinator upload. */
 export function OpsPlanCard({ c, ops }: Readonly<{ c: DetailContext; ops: OpsPlan }>) {
   const latest = ops.versions.at(-1);
   return (
@@ -491,6 +492,7 @@ export function OpsPlanCard({ c, ops }: Readonly<{ c: DetailContext; ops: OpsPla
         </ul>
       ) : null}
       <OpsReview c={c} ops={ops} />
+      {c.coordinator && !c.closed ? <OpsPlanAdd jobId={c.d.job.id} again={ops.versions.length > 0} /> : null}
     </Card>
   );
 }
