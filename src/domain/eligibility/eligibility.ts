@@ -145,6 +145,13 @@ export function shownChecks(checks: CheckResult[]): CheckResult[] {
   return checks.filter((c) => (c.check !== "suspended" && c.check !== "message_ack") || !c.ok);
 }
 
+/** The flag check, with the IDs of the missing flags when it fails. */
+function flagCheck(position: EligibilityContext["position"], person: EligibilityContext["person"]): CheckResult {
+  const missing = position.requiredQualificationIds.flatMap((id, i) => (person.qualificationIds.includes(id) ? [] : [{ id, name: position.requiredQualificationNames[i] }]));
+  const message = flagMessage(missing.map((q) => q.name));
+  return message === null ? { check: "qualification", ok: true, message: "" } : { check: "qualification", ok: false, message, ids: missing.map((q) => q.id) };
+}
+
 export function evaluateSignup(ctx: EligibilityContext): EligibilityResult {
   const { now, job, position, person, billingLock } = ctx;
   const checks: CheckResult[] = [];
@@ -161,9 +168,7 @@ export function evaluateSignup(ctx: EligibilityContext): EligibilityResult {
   add("vendor_hold", job.vendorOnPaymentHold ? "Vendor on payment hold" : null);
   add("vendor_restricted", ctx.restrictedFromVendor ? "Not available to you. Contact a coordinator." : null);
   add("rank", position.eligibleRankIds.includes(person.rankId) ? null : rankMessage(position.eligibleRankNames));
-  const missing = position.requiredQualificationIds.flatMap((id, i) => (person.qualificationIds.includes(id) ? [] : [{ id, name: position.requiredQualificationNames[i] }]));
-  add("qualification", flagMessage(missing.map((q) => q.name)));
-  if (missing.length > 0) checks[checks.length - 1].ids = missing.map((q) => q.id);
+  checks.push(flagCheck(position, person));
   add("active", person.active ? null : "Your account is inactive. Contact a coordinator.");
   add("suspended", suspensionMessage(person, now));
   add(
