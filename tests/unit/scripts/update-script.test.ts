@@ -95,12 +95,12 @@ function fakeCurl(web: string): void {
   chmodSync(join(fakeBin, "curl"), 0o755);
 }
 
-function run(args: string[], input = "", cwd = install) {
+function run(args: string[], input = "", cwd = install, env: Record<string, string> = {}) {
   const r = spawnSync("bash", [join(cwd, "scripts/update.sh"), ...args], {
     cwd,
     input,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}`, FAKE_DOCKER_LOG: dockerLog, FAKE_COMPOSE_CONFIG: composeConfig },
+    env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}`, FAKE_DOCKER_LOG: dockerLog, FAKE_COMPOSE_CONFIG: composeConfig, ...env },
   });
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 }
@@ -118,7 +118,7 @@ beforeEach(() => {
   mkdirSync(fakeBin);
   writeFileSync(
     join(fakeBin, "docker"),
-    '#!/bin/sh\nif [ "$1 $2" = "compose config" ]; then cat "$FAKE_COMPOSE_CONFIG" 2>/dev/null; exit; fi\necho "$*" >> "$FAKE_DOCKER_LOG"\n',
+    '#!/bin/sh\nif [ "$1 $2" = "compose config" ]; then cat "$FAKE_COMPOSE_CONFIG" 2>/dev/null; exit; fi\necho "$*" >> "$FAKE_DOCKER_LOG"\nif [ -n "$FAKE_DOCKER_FAIL" ] && [ "$*" = "$FAKE_DOCKER_FAIL" ]; then exit 1; fi\n',
   );
   chmodSync(join(fakeBin, "docker"), 0o755);
 });
@@ -214,6 +214,28 @@ describe("scripts/update.sh", () => {
     expect(r.code, r.out).toBe(0);
     expect(read("docker/caddy/Caddyfile.lan")).toBe("new rules\n");
     expect(dockerCalls()).toEqual(["compose up -d --build", "compose restart caddy"]);
+  });
+
+  test("a Caddy restart that failed, or never ran because the rebuild failed, is done by the next update", () => {
+    for (const failing of ["compose restart caddy", "compose up -d --build"]) {
+      rmSync(install, { recursive: true, force: true });
+      rmSync(dockerLog, { force: true });
+      mkdirSync(install);
+      makeInstall();
+      put(install, { "docker/caddy/Caddyfile.lan": "old rules\n" });
+      const tarball = makeTarball({ "docker/caddy/Caddyfile.lan": "new rules\n" });
+      const first = run(["--yes", "--source", tarball], "", install, { FAKE_DOCKER_FAIL: failing });
+      expect(first.code, first.out).not.toBe(0);
+      rmSync(dockerLog, { force: true });
+      // The files already match the release, so this run changes nothing but still restarts Caddy.
+      const again = run(["--yes", "--source", tarball]);
+      expect(again.code, again.out).toBe(0);
+      expect(dockerCalls(), failing).toEqual(["compose up -d --build", "compose restart caddy"]);
+      rmSync(dockerLog, { force: true });
+      const third = run(["--yes", "--source", tarball]);
+      expect(third.code, third.out).toBe(0);
+      expect(dockerCalls(), failing).toEqual(["compose up -d --build"]);
+    }
   });
 
   test("--yes skips the question", () => {
