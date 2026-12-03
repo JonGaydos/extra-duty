@@ -55,6 +55,7 @@ export const agencySettingsSchema = z.object({
   shortShiftWindowHours: hours,
   /** No detail may end within this many hours before a deputy's shift starts; null is no rule. */
   shiftRestHours: int.min(1).max(72).nullable(),
+  shiftRequired: z.boolean(),
   backupOfferMode: z.enum(["sequential", "all_backups", "everyone"]),
   /** How long a backup has to claim a spot, by how far away the detail is when their turn starts. */
   backupTurns: backupTurnsSchema,
@@ -104,6 +105,7 @@ export const agencySettingsSchema = z.object({
   unbilledReminderFrequency: z.enum(["daily", "every_other_day", "weekly"]),
   unbilledGraceHours: hours,
   billingLockEnabled: z.boolean(),
+  w9Enabled: z.boolean(),
   responseDays: z.object({
     vendor: int.min(0).max(365),
     deputy: int.min(0).max(365),

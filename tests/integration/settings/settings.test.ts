@@ -117,4 +117,22 @@ describe("settings", () => {
     expect(json).not.toContain("s3cret");
     expect(json).not.toContain(s.email.smtp.passwordEnc);
   });
+
+  test("w9Enabled defaults to true and saves false", async () => {
+    const { db } = get();
+    expect((await db.transaction((tx) => getSettings(tx))).w9Enabled).toBe(true);
+    await db.transaction((tx) => updateSettings(coordinator, tx, { w9Enabled: false }));
+    expect((await db.transaction((tx) => getSettings(tx))).w9Enabled).toBe(false);
+    const audit = await db.transaction((tx) => listAudit(coordinator, tx, { entityType: "settings" }, 1));
+    expect(JSON.stringify(audit[0].after)).toContain("w9Enabled");
+    await db.transaction((tx) => updateSettings(coordinator, tx, { w9Enabled: true }));
+  });
+
+  test("shiftRequired defaults to false and saves true", async () => {
+    const { db } = get();
+    expect((await db.transaction((tx) => getSettings(tx))).shiftRequired).toBe(false);
+    await db.transaction((tx) => updateSettings(coordinator, tx, { shiftRequired: true }));
+    expect((await db.transaction((tx) => getSettings(tx))).shiftRequired).toBe(true);
+    await db.transaction((tx) => updateSettings(coordinator, tx, { shiftRequired: false }));
+  });
 });

@@ -58,6 +58,7 @@ export const GROUPS = {
       },
       { key: "shortShiftWindowHours", label: "Shorter sign-ups need approval until (hours before)", kind: "int", hint: "Inside this window, someone can sign up for part of a detail without approval." },
       { key: "shiftRestHours", label: "Rest before a shift (hours)", kind: "intOptional", hint: "No detail may end within this many hours before a deputy's shift starts. Blank for no rule.", formatHint: "Enter whole hours, such as 8, or leave it blank." },
+      { key: "shiftRequired", label: "Require a shift to sign up", kind: "switch", hint: "Everyone who signs up needs a shift team and shift time, set by a coordinator or approved from their request." },
       {
         key: "backupOfferMode",
         label: "When a spot opens",
@@ -169,6 +170,7 @@ export const GROUPS = {
       },
       { key: "unbilledGraceHours", label: "Time to bill after a detail ends (hours)", kind: "int", hint: "After this, reminders start and the billing lock can apply." },
       { key: "billingLockEnabled", label: "Lock sign-up while a deputy has unbilled details", kind: "switch" },
+      { key: "w9Enabled", label: "Use W-9s", kind: "switch", hint: "Deputies need an approved W-9 to sign up. Off hides W-9s everywhere; stored W-9s are kept." },
       {
         key: "paymentAckLockMode",
         label: "Lock sign-up until a deputy confirms payment",
