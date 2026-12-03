@@ -62,6 +62,6 @@ describe("shift and rest checks", () => {
   });
 
   it("lets only the shift, rest and flag checks be requested", () => {
-    expect([...REQUESTABLE_CHECKS].sort()).toEqual(["qualification", "rest", "shift"]);
+    expect([...REQUESTABLE_CHECKS].sort((a, b) => a.localeCompare(b))).toEqual(["qualification", "rest", "shift"]);
   });
 });

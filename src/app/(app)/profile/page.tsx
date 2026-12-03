@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { withTx } from "@/ui/shell/request";
+import { personShift } from "@/domain/shifts/shifts";
 import { alertSettings } from "@/domain/personnel/views";
 import { getCalendarFeedStatus } from "@/domain/planning/calendar";
 import { getEarningsGoal, listHiddenVendors } from "@/domain/planning/preferences";
@@ -191,6 +192,16 @@ function W9Card({ w9 }: Readonly<{ w9: { latest: W9Row | null; approved: W9Row |
 }
 
 /** Profile: contact, W-9, schedule and its preview, calendar link, goal, hidden vendors, alerts, theme. */
+/** The agency shift a coordinator put the person on, read-only; nothing when they are on none. */
+function YourShift({ shift }: Readonly<{ shift: { teamName: string; timeLabel: string } | null }>) {
+  if (!shift) return null;
+  return (
+    <p className="m-0">
+      Your shift: {shift.teamName}, {shift.timeLabel}. Set by a coordinator.
+    </p>
+  );
+}
+
 export default async function ProfilePage() {
   const shell = await loadShell();
   if (!shell) redirect("/sign-in");
@@ -226,6 +237,7 @@ export default async function ProfilePage() {
             lock: await readW9Lock(tx, actor.userId, now),
           },
           schedule,
+          shift: await personShift(tx, actor.userId),
           exceptions,
           dutyDays: new Set(duty.map((d) => agencyDayKey(d.startAt))),
           calendar: await getCalendarFeedStatus(actor, tx, actor.userId),
@@ -268,6 +280,7 @@ export default async function ProfilePage() {
             <>
               <Card id="schedule">
                 <CardTitle>My schedule</CardTitle>
+                <YourShift shift={data.shift} />
                 <p className="m-0 text-sm text-muted">Private to you. Used to show only details you can work and to recommend details.</p>
                 <ScheduleEditor
                   initial={{

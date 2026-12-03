@@ -7,6 +7,7 @@ import { createInvite } from "../auth/invites";
 import { assertCan } from "../auth/policy";
 import { DomainError, NotFoundError, ValidationError } from "../errors";
 import { grantQualification, revokeQualification } from "../jobs/qualifications";
+import { currentShiftText, setUserShift, shiftChoiceText } from "../shifts/manage";
 import { sendStaffPasswordReset } from "./staff-access";
 import { updateUser, type User } from "./users";
 
@@ -23,7 +24,8 @@ export type BulkUserAction =
   | { kind: "rank"; rankId: string | null; reason: string }
   | { kind: "role"; role: StaffRole; reason: string }
   | { kind: "password_reset" }
-  | { kind: "resend_invite" };
+  | { kind: "resend_invite" }
+  | { kind: "shift"; shiftTeamId: string | null; shiftTimeId: string | null };
 
 export type BulkPerson = { id: string; name: string; email: string };
 export type BulkPlan = { summary: string; apply: Array<BulkPerson & { change: string }>; skip: Array<BulkPerson & { reason: string }> };
@@ -36,7 +38,7 @@ const STAFF_ROLES: ReadonlySet<StaffRole> = new Set<StaffRole>(["personnel", "co
 const ROLE_WORD: Record<string, string> = { personnel: "Personnel", coordinator: "Coordinator", admin: "Admin", vendor: "Vendor" };
 
 /** What the action needs to know once, for every person. */
-type Ctx = { flagName?: string; rankName?: string | null; ranks: Map<string, string> };
+type Ctx = { flagName?: string; rankName?: string | null; shiftText?: string; ranks: Map<string, string> };
 
 /** Checks the action itself (not the people): known kind, a flag or rank that exists, a reason where one is required. */
 async function checkAction(tx: Tx, a: BulkUserAction): Promise<Ctx> {
@@ -60,6 +62,8 @@ async function checkAction(tx: Tx, a: BulkUserAction): Promise<Ctx> {
     case "password_reset":
     case "resend_invite":
       return { ranks: ranksById };
+    case "shift":
+      return { shiftText: await shiftChoiceText(tx, a), ranks: ranksById };
     default:
       throw new ValidationError("Choose what to change.");
   }
@@ -85,6 +89,8 @@ export function actionSummary(a: BulkUserAction, ctx: Ctx): string {
       return "Send a password reset email";
     case "resend_invite":
       return "Resend the invite";
+    case "shift":
+      return ctx.shiftText === "No shift" ? "Take off their shift" : `Set shift to ${ctx.shiftText}`;
   }
 }
 
@@ -120,6 +126,10 @@ const SKIP: Record<BulkUserAction["kind"], SkipCheck> = {
   },
   password_reset: () => null,
   resend_invite: async (_actor, tx, u) => ((await hasSignedIn(tx, u)) ? "Has already signed in, so there is no invite to resend." : null),
+  shift: (_actor, _tx, u, a) => {
+    const s = a as { shiftTeamId: string | null; shiftTimeId: string | null };
+    return u.shiftTeamId === s.shiftTeamId && u.shiftTimeId === s.shiftTimeId ? "Already on this shift." : null;
+  },
 };
 
 /** Why the action does not apply to this person (or a rule blocks it), or null when it does. No writes. */
@@ -129,7 +139,8 @@ async function skipReason(actor: Actor, tx: Tx, u: User, a: BulkUserAction, ctx:
   return SKIP[a.kind](actor, tx, u, a, ctx);
 }
 
-function changeText(a: BulkUserAction, u: User, ctx: Ctx): string {
+async function changeText(tx: Tx, a: BulkUserAction, u: User, ctx: Ctx): Promise<string> {
+  if (a.kind === "shift") return `${await currentShiftText(tx, u)} to ${ctx.shiftText}`;
   if (a.kind === "rank") return `${(u.rankId && ctx.ranks.get(u.rankId)) || "No rank"} to ${ctx.rankName ?? "No rank"}`;
   if (a.kind === "role") return `${ROLE_WORD[u.role]} to ${ROLE_WORD[a.role]}`;
   return actionSummary(a, ctx);
@@ -160,7 +171,7 @@ export async function planBulk(actor: Actor, tx: Tx, ids: unknown, action: BulkU
   for (const u of await staffAccounts(tx, list)) {
     const reason = await skipReason(actor, tx, u, action, ctx);
     if (reason) plan.skip.push({ ...person(u), reason });
-    else plan.apply.push({ ...person(u), change: changeText(action, u, ctx) });
+    else plan.apply.push({ ...person(u), change: await changeText(tx, action, u, ctx) });
   }
   return plan;
 }
@@ -186,6 +197,9 @@ async function applyOne(actor: Actor, tx: Tx, u: User, a: BulkUserAction, bulkId
     case "resend_invite":
       await createInvite(actor, tx, u.id, tag);
       return;
+    case "shift":
+      await setUserShift(actor, tx, u.id, { shiftTeamId: a.shiftTeamId, shiftTimeId: a.shiftTimeId }, tag);
+      return;
   }
 }
 
@@ -203,7 +217,7 @@ async function runOne(actor: Actor, runTx: <T>(fn: (tx: Tx) => Promise<T>) => Pr
       who = person(u);
       const reason = await skipReason(actor, tx, u, action, ctx);
       if (reason) throw new Skip(reason);
-      const text = changeText(action, u, ctx);
+      const text = await changeText(tx, action, u, ctx);
       await applyOne(actor, tx, u, action, result.bulkId, now);
       return text;
     });

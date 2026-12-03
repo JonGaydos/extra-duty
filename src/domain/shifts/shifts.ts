@@ -32,7 +32,7 @@ export function clockLabel(hhmm: string): string {
   return m === 0 ? `${hour} ${half}` : `${hour}:${String(m).padStart(2, "0")} ${half}`;
 }
 
-export type PersonShift = { label: string; teamName: string; team: TeamPattern; time: ShiftClock };
+export type PersonShift = { label: string; teamName: string; timeLabel: string; team: TeamPattern; time: ShiftClock };
 
 /** The agency shift a coordinator put the person on ("Alpha 6 AM to 6 PM"), or null when they are on none. */
 export async function personShift(tx: Tx, userId: string): Promise<PersonShift | null> {
@@ -46,6 +46,7 @@ export async function personShift(tx: Tx, userId: string): Promise<PersonShift |
   return {
     label: `${row.team.name} ${row.time.label}`,
     teamName: row.team.name,
+    timeLabel: row.time.label,
     team: { cycle: row.team.cycle, anchorDate: row.team.anchorDate },
     time: { startTime: row.time.startTime, endTime: row.time.endTime },
   };

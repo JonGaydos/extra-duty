@@ -33,6 +33,8 @@ import { vendorDirectory } from "@/domain/coordinator/views";
 import { addressStatus } from "@/domain/users/account-status";
 import { AddressChip } from "../status-chips";
 import { invoicePath, jobHref } from "@/domain/links";
+import { currentShiftText, listShiftSetup } from "@/domain/shifts/manage";
+import { ShiftPicker } from "../../shifts/ShiftPicker";
 
 export const metadata: Metadata = { title: "User" };
 
@@ -171,6 +173,31 @@ function AccountCard({ rec, ranks, canPickAdmin }: Readonly<{ rec: UserRec; rank
 }
 
 /** The person's special flags, with Revoke and Grant for those who may change them. */
+type ShiftSetup = { teams: Array<{ id: string; name: string }>; times: Array<{ id: string; name: string }>; current: string };
+
+/** The agency shift the person is on (the sign-up checks use it), with Team and Shift time for those who may change it. */
+function ShiftCard({ rec, shift }: Readonly<{ rec: UserRec; shift: ShiftSetup }>) {
+  const u = rec.user;
+  const lists = shift.teams.length > 0 && shift.times.length > 0;
+  let change: React.ReactNode = null;
+  if (rec.canChange && u.active && lists) {
+    change = <ShiftPicker key={`${u.shiftTeamId}-${u.shiftTimeId}`} userId={u.id} teams={shift.teams} times={shift.times} teamId={u.shiftTeamId} timeId={u.shiftTimeId} />;
+  } else if (rec.canChange && u.active) {
+    change = (
+      <p className="m-0 text-sm text-muted">
+        Add teams and shift times in <Link href="/admin/shifts">Shift teams</Link> first.
+      </p>
+    );
+  }
+  return (
+    <Card>
+      <CardTitle>Shift</CardTitle>
+      <p className="m-0">{shift.current === "No shift" ? "Not on a shift. Sign-up does not check one." : shift.current}</p>
+      {change}
+    </Card>
+  );
+}
+
 function FlagsCard({ rec, flags }: Readonly<{ rec: UserRec; flags: Array<{ id: string; name: string }> }>) {
   const u = rec.user;
   const held = new Set(rec.flags.map((f) => f.qualificationId));
@@ -321,14 +348,20 @@ export default async function UserPage({ params }: Readonly<Props>) {
       const w9 = rec.user.role === "vendor" ? [] : await w9History(actor, tx, id);
       const vendorList = rec.user.role === "personnel" ? await vendorDirectory(actor, tx, now) : [];
       const managed = rec.user.role === "personnel" ? await managedVendorIdsOf(tx, id) : [];
-      return { rec, apiKeys, w9, vendorList, managed, ranks: (await listRanks(tx)).filter((r) => r.active), flags: (await listQualifications(actor, tx)).filter((f) => f.active) };
+      const setup = await listShiftSetup(actor, tx);
+      const shift = {
+        teams: setup.teams.map((t) => ({ id: t.id, name: t.name })),
+        times: setup.times.map((t) => ({ id: t.id, name: t.label })),
+        current: await currentShiftText(tx, rec.user),
+      };
+      return { rec, apiKeys, w9, vendorList, managed, shift, ranks: (await listRanks(tx)).filter((r) => r.active), flags: (await listQualifications(actor, tx)).filter((f) => f.active) };
     } catch (e) {
       if (e instanceof NotFoundError) return null;
       throw e;
     }
   });
   if (!data || data.rec.user.role === "vendor") notFound();
-  const { rec, apiKeys, ranks, flags, w9, vendorList, managed } = data;
+  const { rec, apiKeys, ranks, flags, w9, vendorList, managed, shift } = data;
   const u = rec.user;
 
   return (
@@ -344,6 +377,7 @@ export default async function UserPage({ params }: Readonly<Props>) {
         <div className="flex flex-col gap-4.5">
           <AccountCard rec={rec} ranks={ranks} canPickAdmin={actor.role === "admin"} />
           <FlagsCard rec={rec} flags={flags} />
+          <ShiftCard rec={rec} shift={shift} />
           {u.role === "personnel" ? <ManagedVendorsCard rec={rec} vendors={vendorList} managed={managed} /> : null}
         </div>
         {rec.canChange && u.active && u.id !== actor.userId ? <ManageCards rec={rec} today={agencyDayKey(now)} apiKeys={apiKeys} /> : null}

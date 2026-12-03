@@ -40,6 +40,7 @@ const unscoped: Array<[Action, boolean, boolean, boolean, boolean]> = [
   ["user.suspend", true, true, false, false],
   ["rank.manage", true, true, false, false],
   ["qualification.manage", true, true, false, false],
+  ["shiftTeams.manage", true, true, false, false],
   ["qualification.request", true, true, true, false],
   ["vendor.manage", true, true, false, false],
   ["vendor.paymentHold", true, true, false, false],

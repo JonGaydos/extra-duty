@@ -3,6 +3,7 @@ import Link from "next/link";
 import { withTx } from "@/ui/shell/request";
 import { userDirectory } from "@/domain/admin/views";
 import { listQualifications } from "@/domain/jobs/qualifications";
+import { listShiftSetup } from "@/domain/shifts/manage";
 import { listRanks } from "@/domain/ranks/ranks";
 import { ADDRESS_STATUS_LABEL, SIGN_IN_STATUS_LABEL, W9_STATUS_LABEL } from "@/domain/users/account-labels";
 import { NO_USER_FILTERS, activeUserFilters, applyUserFilters, parseUserFilters, savedUserFilters, userFilterParams, type UserListFilters, type UserSort } from "@/domain/users/directory-filters";
@@ -117,8 +118,9 @@ export default async function UsersPage({ searchParams }: Readonly<Props>) {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().toLowerCase() : "";
   const show: Show = sp.show === "suspended" || sp.show === "inactive" ? sp.show : "active";
-  const { all, ranks, flags, remembered } = await withTx(async (tx) => ({
+  const { all, ranks, flags, shifts, remembered } = await withTx(async (tx) => ({
     all: await userDirectory(actor, tx),
+    shifts: await listShiftSetup(actor, tx),
     ranks: (await listRanks(tx)).filter((r) => r.active),
     flags: (await listQualifications(actor, tx)).filter((f) => f.active),
     remembered: await savedUserFilters(actor, tx),
@@ -206,6 +208,7 @@ export default async function UsersPage({ searchParams }: Readonly<Props>) {
           headers={headers}
           flags={flags.map((x) => ({ id: x.id, name: x.name }))}
           ranks={ranks.map((r) => ({ id: r.id, name: r.name }))}
+          shifts={{ teams: shifts.teams.map((t) => ({ id: t.id, name: t.name })), times: shifts.times.map((t) => ({ id: t.id, name: t.label })) }}
           canAdmin={actor.role === "admin"}
         />
       )}
