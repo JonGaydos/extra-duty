@@ -58,6 +58,13 @@ export type EligibilityContext = {
 export type EligibilityResult = { canSignUp: boolean; canBackup: boolean; checks: CheckResult[] };
 
 /** The checks a deputy may ask a coordinator to approve past; nothing else is ever waived by a request. */
+/** "Requires the A flag", "Requires the A and B flags", "Requires the A, B and C flags"; null when none is missing. */
+function flagMessage(names: string[]): string | null {
+  if (names.length === 0) return null;
+  if (names.length === 1) return `Requires the ${names[0]} flag`;
+  return `Requires the ${names.slice(0, -1).join(", ")} and ${names.at(-1)} flags`;
+}
+
 export const REQUESTABLE_CHECKS: ReadonlySet<CheckName> = new Set<CheckName>(["shift", "rest", "qualification"]);
 
 const HOUR_MS = 3_600_000;
@@ -154,8 +161,7 @@ export function evaluateSignup(ctx: EligibilityContext): EligibilityResult {
   add("vendor_hold", job.vendorOnPaymentHold ? "Vendor on payment hold" : null);
   add("vendor_restricted", ctx.restrictedFromVendor ? "Not available to you. Contact a coordinator." : null);
   add("rank", position.eligibleRankIds.includes(person.rankId) ? null : rankMessage(position.eligibleRankNames));
-  const missing = position.requiredQualificationIds.findIndex((id) => !person.qualificationIds.includes(id));
-  add("qualification", missing === -1 ? null : `Requires the ${position.requiredQualificationNames[missing]} flag`);
+  add("qualification", flagMessage(position.requiredQualificationNames.filter((_, i) => !person.qualificationIds.includes(position.requiredQualificationIds[i]))));
   add("active", person.active ? null : "Your account is inactive. Contact a coordinator.");
   add("suspended", suspensionMessage(person, now));
   add(

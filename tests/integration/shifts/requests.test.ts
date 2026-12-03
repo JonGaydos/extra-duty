@@ -124,6 +124,18 @@ describe("approval requests for the shift, rest and flag checks", () => {
     expect(out.outcome).toBe("approved");
   });
 
+  test("a flag missing now that was not missing when the deputy asked ends the request as a rule change", async () => {
+    const d = await detail();
+    const [other] = await get().db.insert(qualifications).values({ name: `Second flag ${seq++}` }).returning();
+    await get().db.update(jobPositions).set({ requiredQualificationIdsOverride: [flagId] }).where(eq(jobPositions.id, d.positionId));
+    const p = await deputy();
+    const r = await ask(p, d);
+    expect(r.failedChecks.map((c) => c.check)).toEqual(["qualification"]);
+    await get().db.update(jobPositions).set({ requiredQualificationIdsOverride: [flagId, other.id] }).where(eq(jobPositions.id, d.positionId));
+    const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
+    expect(out).toEqual({ outcome: "ended", reason: "rules" });
+  });
+
   test("a flag revoked after the request ends it as a rule change", async () => {
     const d = await detail();
     await get().db.update(jobPositions).set({ requiredQualificationIdsOverride: [flagId] }).where(eq(jobPositions.id, d.positionId));

@@ -202,6 +202,9 @@ export async function approveSignupRequest(actor: Actor, tx: Tx, id: string, inp
   const waive = [...new Set(request.failedChecks.map((c: CheckResult) => c.check as CheckName))];
   if (problems.some((c) => c.check === "state")) return end("closed");
   if (problems.some((c) => !waive.includes(c.check as CheckName))) return end("rules");
+  // A flag waiver covers only the flags the deputy asked about: any change in which flags are missing ends it.
+  const askedFlags = request.failedChecks.find((c: CheckResult) => c.check === "qualification")?.message;
+  if (problems.some((c) => c.check === "qualification" && c.message !== askedFlags)) return end("rules");
 
   const assignment = await signUpFor(actor, tx, { userId: request.userId, jobPositionId: position.id, planned, warningVersion: request.warningVersion, waive, requestId: request.id }, now);
   const [after] = await tx
