@@ -24,7 +24,8 @@ export type UserRowView = {
   rankName: string | null;
   flags: Array<{ id: string; name: string }>;
   address: AddressStatus;
-  w9: W9Status;
+  /** Null when the agency does not use W-9s: no W-9 column. */
+  w9: W9Status | null;
   signIn: SignInStatus;
   lastSignIn: string;
   suspended: boolean;
@@ -382,9 +383,11 @@ export function UsersTable({
                 <td className="px-3 py-3 align-top">
                   <AddressChip status={u.address} />
                 </td>
-                <td className="px-3 py-3 align-top">
-                  <W9HealthChip status={u.w9} />
-                </td>
+                {u.w9 ? (
+                  <td className="px-3 py-3 align-top">
+                    <W9HealthChip status={u.w9} />
+                  </td>
+                ) : null}
                 <td className="px-3 py-3 align-top">
                   <SignInChip status={u.signIn} />
                 </td>
@@ -418,10 +421,14 @@ export function UsersTable({
                 <dd className="m-0">
                   <AddressChip status={u.address} />
                 </dd>
-                <dt className="text-muted">W-9</dt>
-                <dd className="m-0">
-                  <W9HealthChip status={u.w9} />
-                </dd>
+                {u.w9 ? (
+                  <>
+                    <dt className="text-muted">W-9</dt>
+                    <dd className="m-0">
+                      <W9HealthChip status={u.w9} />
+                    </dd>
+                  </>
+                ) : null}
                 <dt className="text-muted">Sign-in</dt>
                 <dd className="m-0 flex flex-wrap items-center gap-2">
                   <SignInChip status={u.signIn} />

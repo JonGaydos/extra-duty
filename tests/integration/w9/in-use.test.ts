@@ -6,6 +6,7 @@ import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { setupFixture } from "../assignments/helpers";
 import { signUp } from "@/domain/assignments/signup";
+import { coordinatorTodo } from "@/domain/coordinator/views";
 import { ValidationError } from "@/domain/errors";
 import { updateSettings } from "@/domain/settings/settings";
 import { agencyInstant } from "@/domain/time/agency-time";
@@ -60,6 +61,15 @@ describe("W-9s turned off", () => {
     await setW9s(false);
     // The day before the due date is a reminder day.
     expect(await f.run((tx) => w9RenewalRemindersTick(tx, agencyInstant(2030, 1, 7, 9, 0)))).toBe(0);
+  });
+
+  test("To-do lists no W-9 to review while W-9s are off", async () => {
+    const me = await f.person("Deputy Sheriff", { w9: false });
+    await f.run((tx) => uploadW9(me, tx, PDF, "w9.pdf", storage));
+    const pendingFor = async () => (await f.run((tx) => coordinatorTodo(f.coord, tx))).w9Reviews.filter((w) => w.userId === me.userId);
+    expect(await pendingFor()).toHaveLength(1);
+    await setW9s(false);
+    expect(await pendingFor()).toHaveLength(0);
   });
 
   test("turning W-9s back on locks a deputy whose renewal fell due while off", async () => {

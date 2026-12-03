@@ -380,6 +380,9 @@ describe("batched invoice sending", () => {
     try {
       const [b] = await db.transaction((tx) => listInvoiceBatches(fx.coord, tx, FRIDAY));
       expect(b.missingW9).toEqual([]);
+      expect(b.invoices.find((i) => i.id === inv.id)?.attachW9).toBe(false);
+      const staff = await db.transaction((tx) => staffInvoice(fx.coord, tx, inv.id, FRIDAY));
+      expect(staff).toMatchObject({ w9s: false, attachW9: false, payeeHasW9: false, w9Notice: null });
       await expect(
         db.transaction((tx) => sendInvoiceBatch(fx.coord, tx, fx.vendorId, { attachW9ForAll: true, missingW9: "send", includeWaiting: false }, FRIDAY)),
       ).rejects.toThrow("This agency does not use W-9s.");

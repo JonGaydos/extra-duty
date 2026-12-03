@@ -24,6 +24,8 @@ type Props = {
   minimum: number;
   reviewMode: "immediate" | "changed_hours_only" | "all";
   w9: string | null;
+  /** False when the agency does not use W-9s: no attach option. */
+  w9s: boolean;
   /** This vendor needs a W-9 signed this year and the approved one is older: it will not be attached. */
   w9Notice?: string | null;
   sendsTo: string[];
@@ -99,6 +101,23 @@ function BillPreview({ p, worked, billed, valid, total }: Readonly<{ p: Readonly
 /** A vendor that needs a W-9 signed this year, when the approved one is older. */
 function W9Notice({ text }: Readonly<{ text?: string | null }>) {
   return text ? <Notice tone="warning">{text}</Notice> : null;
+}
+
+/** The W-9 notice and "Attach my W-9" choice, or nothing when the agency does not use W-9s. */
+function AttachW9({ p, checked, onChange }: Readonly<{ p: Readonly<Props>; checked: boolean; onChange: (v: boolean) => void }>) {
+  if (!p.w9s) return null;
+  return (
+    <>
+      <W9Notice text={p.w9Notice} />
+      <label className="flex min-h-11 items-center gap-2.5">
+        <input type="checkbox" checked={checked} disabled={p.w9 === null} onChange={(e) => onChange(e.target.checked)} className="size-4.5 accent-accent" />
+        <span className="flex flex-col">
+          {p.onBehalf ? "Attach their W-9" : "Attach my W-9"}
+          <span className="text-xs text-muted">{w9Note(p)}</span>
+        </span>
+      </label>
+    </>
+  );
 }
 
 function w9Note(p: Readonly<Props>): string {
@@ -200,14 +219,7 @@ export function BillForm(p: Readonly<Props>) {
 
       <Card>
         <CardTitle>Invoice</CardTitle>
-        <W9Notice text={p.w9Notice} />
-        <label className="flex min-h-11 items-center gap-2.5">
-          <input type="checkbox" checked={attachW9} disabled={p.w9 === null} onChange={(e) => setAttachW9(e.target.checked)} className="size-4.5 accent-accent" />
-          <span className="flex flex-col">
-            {p.onBehalf ? "Attach their W-9" : "Attach my W-9"}
-            <span className="text-xs text-muted">{w9Note(p)}</span>
-          </span>
-        </label>
+        <AttachW9 p={p} checked={attachW9} onChange={setAttachW9} />
         <p className="m-0 text-sm text-muted">
           Sends to {p.sendsTo.length ? p.sendsTo.join(", ") : "the vendor's billing email"}. Pay to: {p.payee}, {p.onBehalf ? "their" : "your"} mailing address and email. Questions go to the extra duty office.
         </p>

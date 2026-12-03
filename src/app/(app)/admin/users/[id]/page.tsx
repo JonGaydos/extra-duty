@@ -24,6 +24,7 @@ import { CountSection, Row, Rows } from "../../../coordinate/_coordinator/ui";
 import { Disclosure } from "@/ui/components/Disclosure";
 import { Icon } from "@/ui/icons";
 import { w9History, type W9HistoryRow } from "@/domain/w9/w9";
+import { w9sInUse } from "@/domain/w9/in-use";
 import { signedText, W9StatusChip } from "../../../_shared/w9";
 import { W9Upload } from "../../../profile/forms";
 import { W9Review } from "../W9Review";
@@ -345,7 +346,8 @@ export default async function UserPage({ params }: Readonly<Props>) {
       const rec = await userRecord(actor, tx, id, now);
       // Turning an admin off stops the API keys they made: an admin deactivating them sees which.
       const apiKeys = actor.role === "admin" && rec.user.role === "admin" && rec.user.active ? await activeApiKeysOf(actor, tx, id, now) : [];
-      const w9 = rec.user.role === "vendor" ? [] : await w9History(actor, tx, id);
+      const w9s = await w9sInUse(tx);
+      const w9 = rec.user.role === "vendor" || !w9s ? [] : await w9History(actor, tx, id);
       const vendorList = rec.user.role === "personnel" ? await vendorDirectory(actor, tx, now) : [];
       const managed = rec.user.role === "personnel" ? await managedVendorIdsOf(tx, id) : [];
       const setup = await listShiftSetup(actor, tx);
@@ -354,14 +356,14 @@ export default async function UserPage({ params }: Readonly<Props>) {
         times: setup.times.map((t) => ({ id: t.id, name: t.label })),
         current: await currentShiftText(tx, rec.user),
       };
-      return { rec, apiKeys, w9, vendorList, managed, shift, ranks: (await listRanks(tx)).filter((r) => r.active), flags: (await listQualifications(actor, tx)).filter((f) => f.active) };
+      return { rec, apiKeys, w9, w9s, vendorList, managed, shift, ranks: (await listRanks(tx)).filter((r) => r.active), flags: (await listQualifications(actor, tx)).filter((f) => f.active) };
     } catch (e) {
       if (e instanceof NotFoundError) return null;
       throw e;
     }
   });
   if (!data || data.rec.user.role === "vendor") notFound();
-  const { rec, apiKeys, ranks, flags, w9, vendorList, managed, shift } = data;
+  const { rec, apiKeys, ranks, flags, w9, w9s, vendorList, managed, shift } = data;
   const u = rec.user;
 
   return (
@@ -384,7 +386,7 @@ export default async function UserPage({ params }: Readonly<Props>) {
       </div>
       {/* Full width, always in this one place (so an upload's result survives the refresh), so a W-9 waiting for review
           sits beside Approve and Reject. */}
-      <W9Card rec={rec} history={w9} today={agencyDayKey(now)} />
+      {w9s ? <W9Card rec={rec} history={w9} today={agencyDayKey(now)} /> : null}
     </div>
   );
 }

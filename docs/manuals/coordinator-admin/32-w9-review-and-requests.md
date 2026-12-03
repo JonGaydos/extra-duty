@@ -2,6 +2,18 @@
 
 W-9s hold Social Security numbers. Every W-9 is stored encrypted, and every time anyone opens one, approves one or rejects one, it is recorded in the audit log.
 
+## Turning W-9s off
+
+If your agency does not collect W-9s, an admin can turn them off: **Management**, **Settings**, **Reminders and locks**, then turn off **Use W-9s**.
+
+While W-9s are off:
+
+- Nobody needs a W-9 to sign up.
+- W-9 cards, columns, filters, To-do items, reminders and requests are hidden, and **W-9 requests** says "This agency does not use W-9s."
+- Bills, invoice approval and batch sends offer no W-9, and no invoice email carries one.
+
+Stored W-9s are kept. Turning **Use W-9s** back on brings everything back as it was: anyone without an approved W-9 is locked out of sign-ups again at once, and so is anyone whose renewal fell due while W-9s were off. Send a new request with a later due date if they need time.
+
 ## Reviewing a W-9
 
 Every new W-9 starts as **Pending review**, whether the person uploaded it in **Profile** or staff uploaded it for them. Until a W-9 is approved, it is never attached to an invoice and it does not count for sign-ups.

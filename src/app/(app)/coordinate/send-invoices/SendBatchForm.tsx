@@ -42,8 +42,20 @@ function MissingW9Choice({ id, names, value, onChange }: Readonly<{ id: string; 
   );
 }
 
+/** "Attach W-9s for every deputy", or nothing when the agency does not use W-9s. */
+function AttachAllSwitch({ show, checked, onChange }: Readonly<{ show: boolean; checked: boolean; onChange: (v: boolean) => void }>) {
+  if (!show) return null;
+  return <Switch label="Attach W-9s for every deputy in this batch" hint="Each deputy's current W-9 goes with their invoice, whatever they chose." checked={checked} onChange={onChange} />;
+}
+
+/** The W-9 part of the confirm line, or nothing when the agency does not use W-9s. */
+function w9Clause(show: boolean, w9s: number): string {
+  if (!show) return "";
+  return w9s ? `, with ${plural(w9s, "W-9")} attached` : ", with no W-9s attached";
+}
+
 /** The last check before sending: how many invoices, the total, the vendor and the W-9s, with Send now and Back. */
-function ConfirmSend({ id, count, total, vendorName, w9s, busy, onBack }: Readonly<{ id: string; count: number; total: number; vendorName: string; w9s: number; busy: boolean; onBack: () => void }>) {
+function ConfirmSend({ id, count, total, vendorName, showW9s, w9s, busy, onBack }: Readonly<{ id: string; count: number; total: number; vendorName: string; showW9s: boolean; w9s: number; busy: boolean; onBack: () => void }>) {
   return (
     <fieldset aria-labelledby={`${id}-confirm`} className="min-w-0 flex flex-col gap-2.5 rounded-md border border-accent-outline bg-accent-soft px-3.5 py-3">
       <p id={`${id}-confirm`} className="m-0 text-body text-ink">
@@ -51,7 +63,8 @@ function ConfirmSend({ id, count, total, vendorName, w9s, busy, onBack }: Readon
         <strong className="font-semibold" data-numeric>
           {dollars(total)}
         </strong>{" "}
-        to <strong className="font-semibold">{vendorName}</strong>, {w9s ? `with ${plural(w9s, "W-9")} attached` : "with no W-9s attached"}?
+        to <strong className="font-semibold">{vendorName}</strong>
+        {w9Clause(showW9s, w9s)}?
       </p>
       <p className="m-0 text-sm text-muted">This cannot be undone. The vendor&apos;s time to pay starts now.</p>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -79,6 +92,7 @@ export function SendBatchForm({
   hasWaiting,
   missingW9,
   askedMissing,
+  useW9s,
 }: Readonly<{
   vendorId: string;
   vendorName: string;
@@ -87,6 +101,8 @@ export function SendBatchForm({
   hasWaiting: boolean;
   missingW9: string[];
   askedMissing: boolean;
+  /** False when the agency does not use W-9s: no attach-for-all switch. */
+  useW9s: boolean;
 }>) {
   const id = useId();
   const [attachAll, setAttachAll] = useState(false);
@@ -124,7 +140,7 @@ export function SendBatchForm({
         run(() => sendInvoiceBatchAction({ vendorId, attachW9ForAll: attachAll, missingW9: missing, includeWaiting, reason }), () => setConfirming(false));
       }}
     >
-      <Switch label="Attach W-9s for every deputy in this batch" hint="Each deputy's current W-9 goes with their invoice, whatever they chose." checked={attachAll} onChange={change(setAttachAll)} />
+      <AttachAllSwitch show={useW9s} checked={attachAll} onChange={change(setAttachAll)} />
       {showMissing ? <MissingW9Choice id={id} names={missingW9} value={missing} onChange={change(setMissing)} /> : null}
       {hasWaiting ? (
         <Switch label="Also send the invoices on hold" hint="They go now instead of waiting for the rest of their detail to bill or be reviewed." checked={includeWaiting} onChange={change(setIncludeWaiting)} />
@@ -134,7 +150,7 @@ export function SendBatchForm({
         <Notice tone="info">Nothing can go yet. Send the invoices on hold with a reason, or wait for their details to be complete.</Notice>
       ) : null}
       {confirming ? (
-        <ConfirmSend id={id} count={count} total={total} vendorName={vendorName} w9s={w9s} busy={busy} onBack={() => setConfirming(false)} />
+        <ConfirmSend id={id} count={count} total={total} vendorName={vendorName} showW9s={useW9s} w9s={w9s} busy={busy} onBack={() => setConfirming(false)} />
       ) : (
         <Button type="submit" disabled={count === 0 || reasonMissing} className="w-full md:w-fit">
           {early ? "Send early" : "Send"} {plural(count, "invoice")} to {vendorName}

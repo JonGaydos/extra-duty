@@ -54,6 +54,19 @@ function Group({ title, links }: Readonly<{ title: string; links: Link[] }>) {
   );
 }
 
+/** The W-9s tile, only for an agency that uses W-9s (Reminders and locks, Use W-9s). */
+function w9Links(on: boolean, w9: { pending: number; open: number }): Link[] {
+  if (!on) return [];
+  return [
+    {
+      title: "W-9s",
+      href: "/admin/w9",
+      meta: w9.open ? `${plural(w9.open, "open request")}. Ask for new W-9s` : "Review W-9s and ask for new ones",
+      flag: w9.pending ? <Chip tone="attention">{w9.pending} to review</Chip> : undefined,
+    },
+  ];
+}
+
 /** Every rule, list and person the agency manages, each with its current state in one line. */
 export default async function ManagementPage() {
   const actor = await managementActor();
@@ -102,12 +115,7 @@ export default async function ManagementPage() {
                 meta: plural(flags.flags.filter((f) => f.active).length, "flag"),
                 flag: flags.requests.length ? <Chip tone="attention">{plural(flags.requests.length, "request")} waiting</Chip> : undefined,
               },
-              {
-                title: "W-9s",
-                href: "/admin/w9",
-                meta: w9.open ? `${plural(w9.open, "open request")}. Ask for new W-9s` : "Review W-9s and ask for new ones",
-                flag: w9.pending ? <Chip tone="attention">{w9.pending} to review</Chip> : undefined,
-              },
+              ...w9Links(s.w9Enabled, w9),
               {
                 title: "Access review",
                 href: "/admin/access-review",

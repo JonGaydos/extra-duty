@@ -59,6 +59,11 @@ export function parseUserFilters(raw: Record<string, unknown>): UserListFilters 
   };
 }
 
+/** The filters with any W-9 filter or W-9 sort dropped, for an agency that does not use W-9s. */
+export function withoutW9(f: UserListFilters): UserListFilters {
+  return f.sort === "w9" ? { ...f, w9: "", sort: "name", dir: "asc" } : { ...f, w9: "" };
+}
+
 /** The filters as address-bar parameters, leaving out defaults. */
 export function userFilterParams(f: UserListFilters): URLSearchParams {
   const q = new URLSearchParams();

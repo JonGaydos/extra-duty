@@ -274,17 +274,18 @@ function ApproveStep({
   sendByDefault,
   approveLine,
   attachW9,
+  w9s,
   payeeName,
   payeeHasW9,
   withW9,
   setWithW9,
   children,
-}: Readonly<{ vendorName: string; sendByDefault: boolean; approveLine?: string; attachW9: boolean; payeeName: string; payeeHasW9: boolean; withW9: boolean; setWithW9: (v: boolean) => void; children: React.ReactNode }>) {
+}: Readonly<{ vendorName: string; sendByDefault: boolean; approveLine?: string; attachW9: boolean; w9s: boolean; payeeName: string; payeeHasW9: boolean; withW9: boolean; setWithW9: (v: boolean) => void; children: React.ReactNode }>) {
   return (
     <div className="flex flex-col gap-1">
       {approveLine ? <p className="m-0 text-sm" data-testid="approve-line">{approveLine}</p> : null}
       {!sendByDefault ? <p className="m-0 text-sm text-muted">{vendorName} is set to not get approved invoices by email. You can still send this one.</p> : null}
-      {attachW9 ? null : (
+      {attachW9 || !w9s ? null : (
         <Check
           label={`Attach ${payeeName}'s W-9`}
           hint={payeeHasW9 ? "Sent with this invoice. The W-9 read is logged under your name." : "No W-9 that can go: none is approved, or this vendor needs one signed this year."}
@@ -313,6 +314,7 @@ export function StaffInvoiceActions({
   lateCancel,
   batched = false,
   attachW9 = false,
+  w9s = true,
   payeeHasW9 = false,
   sendByDefault = true,
   vendorName = "the vendor",
@@ -333,6 +335,8 @@ export function StaffInvoiceActions({
   /** Approving queues the invoice for the vendor's next send instead of emailing it. */
   batched?: boolean;
   attachW9?: boolean;
+  /** False when the agency does not use W-9s: no Attach W-9 choice. */
+  w9s?: boolean;
   payeeHasW9?: boolean;
   /** The vendor's "Email approved invoices" setting: which approve choice is the primary one. */
   sendByDefault?: boolean;
@@ -385,7 +389,7 @@ export function StaffInvoiceActions({
   if (mode === null) {
     if (status !== "pending_review") return buttons;
     return (
-      <ApproveStep vendorName={vendorName} sendByDefault={sendByDefault} approveLine={approveLine} attachW9={attachW9} payeeName={payeeName} payeeHasW9={payeeHasW9} withW9={withW9} setWithW9={setWithW9}>
+      <ApproveStep vendorName={vendorName} sendByDefault={sendByDefault} approveLine={approveLine} attachW9={attachW9} w9s={w9s} payeeName={payeeName} payeeHasW9={payeeHasW9} withW9={withW9} setWithW9={setWithW9}>
         {buttons}
       </ApproveStep>
     );

@@ -220,6 +220,11 @@ function YourShift({ shift }: Readonly<{ shift: { teamName: string; timeLabel: s
   );
 }
 
+/** The W-9 card, only for an agency that uses W-9s. */
+function ProfileW9({ on, w9 }: Readonly<{ on: boolean; w9: React.ComponentProps<typeof W9Card>["w9"] }>) {
+  return on ? <W9Card w9={w9} /> : null;
+}
+
 export default async function ProfilePage() {
   const shell = await loadShell();
   if (!shell) redirect("/sign-in");
@@ -234,7 +239,7 @@ export default async function ProfilePage() {
   const pushEndpoints = pushKey ? await withTx((tx) => ownPushEndpoints(actor, tx)) : [];
   const now = new Date();
   const p = agencyDateParts(now);
-  const { weekStartsOn } = await withTx((tx) => getSettings(tx));
+  const { weekStartsOn, w9Enabled } = await withTx((tx) => getSettings(tx));
   // The preview starts on the agency's first day of the week.
   const back = (new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay() - weekStartsOn + 7) % 7;
   const weeksFrom = agencyInstant(p.year, p.month, p.day - back, 0, 0);
@@ -341,7 +346,7 @@ export default async function ProfilePage() {
                 <ContactForm phone={data.contact.phone ?? ""} mailingAddress={data.contact.mailingAddress ?? ""} />
               </Card>
 
-              <W9Card w9={data.w9} />
+              <ProfileW9 on={w9Enabled} w9={data.w9} />
 
               <Card id="goal">
                 <CardTitle>Goal and hidden vendors</CardTitle>

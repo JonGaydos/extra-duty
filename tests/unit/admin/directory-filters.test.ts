@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { UserListRow } from "@/domain/admin/views";
-import { NO_USER_FILTERS, PAGE_SIZE, applyUserFilters, parseUserFilters, userFilterParams } from "@/domain/users/directory-filters";
+import { NO_USER_FILTERS, PAGE_SIZE, applyUserFilters, parseUserFilters, userFilterParams, withoutW9 } from "@/domain/users/directory-filters";
 
 const row = (over: Partial<UserListRow>): UserListRow => ({
   id: over.name ?? "x",
@@ -57,5 +57,12 @@ describe("Users list filters", () => {
     const f = parseUserFilters({ w9: "missing", flag: "k9", flagMode: "lacks", sort: "rank", dir: "desc", role: "vendor", rank: "<script>" });
     expect(f).toMatchObject({ w9: "missing", flag: "k9", flagMode: "lacks", sort: "rank", dir: "desc", role: "", rank: "" });
     expect(parseUserFilters(Object.fromEntries(userFilterParams(f)))).toEqual(f);
+  });
+
+  test("withoutW9 drops a W-9 filter and a W-9 sort when the agency does not use W-9s", () => {
+    const f = parseUserFilters({ w9: "missing", sort: "w9", dir: "desc", role: "personnel" });
+    expect(withoutW9(f)).toEqual({ ...f, w9: "", sort: "name", dir: "asc" });
+    const plain = parseUserFilters({ role: "personnel", sort: "rank" });
+    expect(withoutW9(plain)).toEqual(plain);
   });
 });

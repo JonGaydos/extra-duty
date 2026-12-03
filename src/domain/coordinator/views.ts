@@ -404,7 +404,7 @@ export async function coordinatorTodo(actor: Actor, tx: Tx, now: Date = new Date
     ratesOutOfRange: await ratesOutsideRange(tx, settings, now),
     sendInvoices: await dueInvoiceBatches(tx, settings, now),
     departed: isStaff(actor) ? await departedUnbilled(tx, now) : [],
-    w9Reviews: await pendingW9Reviews(tx),
+    w9Reviews: settings.w9Enabled ? await pendingW9Reviews(tx) : [],
     addressReviews: isStaff(actor) ? await openAddressReviews(actor, tx) : [],
     offeredNotTaken: await offeredNotTaken(tx, now),
     overdueAcks: await overdueAcknowledgements(tx, now),
@@ -695,6 +695,8 @@ export type StaffInvoice = {
   canSendNow: boolean;
   /** "Send paid invoice" applies: paid and never sent or queued. */
   canSendPaid: boolean;
+  /** False when the agency does not use W-9s: no W-9 choice, notice or attachment. */
+  w9s: boolean;
   attachW9: boolean;
   /** Whether a W-9 can go with this invoice: approved and, for a vendor that needs it, signed this year. */
   payeeHasW9: boolean;
@@ -780,9 +782,10 @@ export async function staffInvoice(actor: Actor, tx: Tx, id: string, now: Date =
     sendByDefault: r.sendByDefault,
     canSendNow: sendableLater(r.inv) === "unsent",
     canSendPaid: sendableLater(r.inv) === "paid",
-    attachW9: r.inv.attachW9,
-    payeeHasW9: w9.w9 !== null,
-    w9Notice: currentYearNotice(w9, r.payeeName, now),
+    w9s: s.w9Enabled,
+    attachW9: s.w9Enabled && r.inv.attachW9,
+    payeeHasW9: s.w9Enabled && w9.w9 !== null,
+    w9Notice: s.w9Enabled ? currentYearNotice(w9, r.payeeName, now) : null,
     party: r.inv.status === "paid" || r.inv.status === "written_off" ? null : party,
     dueAt: party && since ? responsibleDueAt(party, since, s) : null,
     overdue: party ? isOverdue({ responsibleParty: party, responsibleSince: since }, now, s) : false,

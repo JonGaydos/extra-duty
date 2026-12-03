@@ -226,7 +226,7 @@ function addToBatch(
     payeeUserId: inv.payeeUserId,
     payeeName,
     totalCents: inv.totalCents,
-    attachW9: inv.attachW9,
+    attachW9: s.w9Enabled && inv.attachW9,
     hasW9,
     waiting,
     paid: inv.status === "paid",

@@ -165,6 +165,7 @@ export function StaffInvoice({ inv, issue, payeeActions }: Readonly<{ inv: Invoi
             billingEmails={inv.vendorBillingEmails}
             vendorName={inv.vendorName}
             attachW9={inv.attachW9}
+            w9s={inv.w9s}
             payeeHasW9={inv.payeeHasW9}
             approveLine={inv.approveLine}
           />

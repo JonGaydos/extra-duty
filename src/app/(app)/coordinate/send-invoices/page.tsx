@@ -4,6 +4,7 @@ import { InvoicePdfLink } from "../../invoices/[id]/InvoicePdfLink";
 import { withTx } from "@/ui/shell/request";
 import { batchedVendors, listInvoiceBatches, waitingText, type VendorBatch } from "@/domain/invoices/batch";
 import { SCHEDULE_LABEL, sendDayLabel } from "@/domain/invoices/send-schedule";
+import { getSettings } from "@/domain/settings/settings";
 import { Card } from "@/ui/components/Card";
 import { Chip } from "@/ui/components/Chip";
 import { EmptyState } from "@/ui/components/EmptyState";
@@ -29,7 +30,7 @@ const SCHEDULE_TEXT: Record<VendorBatch["schedule"], string> = {
   monthly: "Monthly send",
 };
 
-function BatchCard({ b }: Readonly<{ b: VendorBatch }>) {
+function BatchCard({ b, w9s }: Readonly<{ b: VendorBatch; w9s: boolean }>) {
   const headingId = `vendor-${b.vendorId}-heading`;
   const ready = b.invoices.filter((i) => !i.waiting);
   const held = b.invoices.length - ready.length;
@@ -113,6 +114,7 @@ function BatchCard({ b }: Readonly<{ b: VendorBatch }>) {
         hasWaiting={b.waiting.length > 0}
         missingW9={b.missingW9.map((m) => m.name)}
         askedMissing={askedMissing}
+        useW9s={w9s}
       />
     </Card>
   );
@@ -125,7 +127,11 @@ function BatchCard({ b }: Readonly<{ b: VendorBatch }>) {
  */
 export default async function SendInvoicesPage() {
   const actor = await coordinatorActor();
-  const { batches, batched } = await withTx(async (tx) => ({ batches: await listInvoiceBatches(actor, tx), batched: await batchedVendors(actor, tx) }));
+  const { batches, batched, w9s } = await withTx(async (tx) => ({
+    batches: await listInvoiceBatches(actor, tx),
+    batched: await batchedVendors(actor, tx),
+    w9s: (await getSettings(tx)).w9Enabled,
+  }));
   const due = batches.filter((b) => b.due).length;
   return (
     <div className="flex flex-col gap-4.5">
@@ -164,7 +170,7 @@ export default async function SendInvoicesPage() {
       ) : (
         <div className="grid gap-4.5 lg:grid-cols-2 lg:items-start">
           {batches.map((b) => (
-            <BatchCard key={b.vendorId} b={b} />
+            <BatchCard key={b.vendorId} b={b} w9s={w9s} />
           ))}
         </div>
       )}

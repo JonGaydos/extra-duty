@@ -2,6 +2,8 @@
 
 You need an approved W-9 on file to sign up for details. Vendors also often ask for one with your first invoice.
 
+If your agency does not use W-9s, Profile has no **W-9** card and you can skip this page.
+
 1. Open **Profile**.
 2. Find the **W-9** card. It says whether a W-9 is on file and where its review stands.
 3. Under **Upload your W-9**, choose your W-9 file. It must be a PDF.
