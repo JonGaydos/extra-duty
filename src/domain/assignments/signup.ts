@@ -549,7 +549,8 @@ export async function watchJob(actor: Actor, tx: Tx, jobId: string, now: Date = 
     .from(jobWatches)
     .where(and(eq(jobWatches.userId, actor.userId), eq(jobWatches.jobId, jobId), isNull(jobWatches.endedAt)));
   if (existing) return existing;
-  const [row] = await tx.insert(jobWatches).values({ userId: actor.userId, jobId }).returning();
+  // Started at `now`, the clock the release check compares with (the worker's, or a test's).
+  const [row] = await tx.insert(jobWatches).values({ userId: actor.userId, jobId, createdAt: now }).returning();
   await recordAudit(tx, { actor, action: "job.watch", entityType: "job_watch", entityId: row.id, before: null, after: row });
   return row;
 }
