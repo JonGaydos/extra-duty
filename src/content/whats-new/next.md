@@ -1,3 +1,4 @@
 - Removing a position that people signed up for before no longer fails. The position leaves the detail and its sign-up history is kept.
 - When the server fails, the message now says so instead of asking you to check your connection.
 - The access review explains why Keep leaves some accounts out, and when to keep them anyway.
+- Your work schedule has a 4 on, 3 off rotation.
