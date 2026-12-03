@@ -1,0 +1,3 @@
+- Coordinators and admins can add an ops plan to a detail, for review or as already agreed with a note on who approved it.
+- Coordinators and admins can agree to or deny any ops plan waiting for review.
+- Review notes are optional, and the Incident Commander sees them on the detail.
