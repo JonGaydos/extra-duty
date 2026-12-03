@@ -9,6 +9,7 @@ import {
   qualifications,
   ranks,
   seasons,
+  signupRequests,
   userQualifications,
   spotGiveaways,
   spotOffers,
@@ -20,7 +21,7 @@ import { recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
 import { realBillingLockReader } from "../billing/lock";
 import { evaluateCaps } from "../caps/caps";
-import { evaluateSignup, type EligibilityContext, type EligibilityResult } from "../eligibility/eligibility";
+import { evaluateSignup, REQUESTABLE_CHECKS, type EligibilityContext, type EligibilityResult } from "../eligibility/eligibility";
 import { ForbiddenError, NotFoundError, RuleViolation, ValidationError, type CheckName, type CheckResult } from "../errors";
 import { emit } from "../notifications/notify";
 import { scheduleShiftsForCaps } from "../planning/schedule";
@@ -545,7 +546,11 @@ function withOfferGate(r: EligibilityResult): EligibilityResult {
   return { ...r, checks, canSignUp: false };
 }
 
-export type JobEligibility = EligibilityResult & { jobPositionId: string; backupPosition: number };
+/**
+ * `canRequest`: a deputy can ask a coordinator to approve this spot (it is open to them by count and only the shift,
+ * rest or flag checks fail). `openRequestId`: their open request on the detail, if any.
+ */
+export type JobEligibility = EligibilityResult & { jobPositionId: string; backupPosition: number; canRequest: boolean; openRequestId: string | null };
 
 /** First position the person can sign up for, else the first they can back up, else the first position. */
 export async function eligibilityFor(actor: Actor, tx: Tx, jobId: string, now: Date = new Date()): Promise<JobEligibility> {
@@ -567,6 +572,11 @@ export async function eligibilityByPosition(actor: Actor, tx: Tx, jobId: string,
   if (positions.length === 0) throw new NotFoundError("This job has no positions.");
   const settings = await getSettings(tx);
   const planned = { startAt: job.startAt, endAt: job.endAt };
+  const [open] = await tx
+    .select({ id: signupRequests.id })
+    .from(signupRequests)
+    .where(and(eq(signupRequests.jobId, jobId), eq(signupRequests.userId, actor.userId), eq(signupRequests.status, "open")));
+  const openRequestId = open?.id ?? null;
 
   const evaluated: Array<JobEligibility> = [];
   // Sequential: reads in this transaction (one connection), in position order.
@@ -576,7 +586,10 @@ export async function eligibilityByPosition(actor: Actor, tx: Tx, jobId: string,
     let r = evaluateSignup(await buildContext(tx, { userId: actor.userId, job, position, free, planned, now, settings, includePending: true }));
     // While open offers hold every free spot, it is a backup's turn: shown as the failing check signUp would give.
     if (free > 0 && free - (await heldByOffers(tx, position.id, actor.userId)) <= 0) r = withOfferGate(r);
-    evaluated.push({ ...r, jobPositionId: position.id, backupPosition: r.canBackup ? await nextBackupPosition(tx, position.id) : 0 });
+    const problems = failing(r);
+    const canRequest =
+      actor.role === "personnel" && !openRequestId && free > 0 && problems.length > 0 && problems.every((c) => REQUESTABLE_CHECKS.has(c.check as CheckName));
+    evaluated.push({ ...r, jobPositionId: position.id, backupPosition: r.canBackup ? await nextBackupPosition(tx, position.id) : 0, canRequest, openRequestId });
   }
   return evaluated;
 }

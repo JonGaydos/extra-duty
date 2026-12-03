@@ -7,6 +7,7 @@ import { joinBackup, signUp, unwatchJob, watchJob } from "@/domain/assignments/s
 import { billAssignment } from "@/domain/billing/bill";
 import { markPaid } from "@/domain/billing/payments";
 import { submitDeputyNote } from "@/domain/deputy-notes/deputy-notes";
+import { requestSignup, withdrawSignupRequest } from "@/domain/shifts/requests";
 import { ValidationError } from "@/domain/errors";
 import { hideMessages, markRead, sendMessage, type Audience } from "@/domain/messages/messages";
 import { acknowledgeMessage, remindUnacknowledged, type AckOptions } from "@/domain/messages/acknowledgements";
@@ -42,6 +43,25 @@ export async function signUpAction(input: { jobId: string; jobPositionId: string
       ok: true,
       message: row.status === "pending_short" ? "Request sent. A shorter shift stays pending until the shorter-shift window opens." : "You are signed up.",
     };
+  });
+}
+
+/** Asks a coordinator to approve a sign-up that only the shift, rest or flag checks block. */
+export async function requestSignupAction(input: { jobId: string; jobPositionId: string; warningVersion: number; note: string; plannedStartAt?: string; plannedEndAt?: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    const planned =
+      input.plannedStartAt && input.plannedEndAt
+        ? { plannedStartAt: isoDate(input.plannedStartAt, "Start"), plannedEndAt: isoDate(input.plannedEndAt, "End") }
+        : {};
+    await requestSignup(actor, tx, input.jobPositionId, { warningVersion: input.warningVersion, jobId: input.jobId, note: input.note, ...planned });
+    return { ok: true, message: "Request sent." };
+  });
+}
+
+export async function withdrawSignupRequestAction(input: { requestId: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await withdrawSignupRequest(actor, tx, input.requestId);
+    return { ok: true, message: "Request withdrawn." };
   });
 }
 

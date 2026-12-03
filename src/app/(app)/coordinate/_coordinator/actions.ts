@@ -8,6 +8,7 @@ import { overrideBillingLock } from "@/domain/billing/lock";
 import { coordinatorCloseInvoice } from "@/domain/billing/payments";
 import { editDeputyNote, retireDeputyNote, reviewDeputyNote } from "@/domain/deputy-notes/deputy-notes";
 import { ValidationError } from "@/domain/errors";
+import { approveSignupRequest, denySignupRequest, type EndReason } from "@/domain/shifts/requests";
 import { sendInvoiceBatch, setWaitForAllDeputies } from "@/domain/invoices/batch";
 import { approveInvoice, editInvoice, resendInvoice, sendApprovedInvoice, sendBackInvoice } from "@/domain/invoices/review";
 import type { SendSchedule } from "@/domain/invoices/send-schedule";
@@ -410,6 +411,29 @@ export async function decideFlagAction(input: { requestId: string; approve: bool
   return act(async (actor, tx) => {
     await decideQualificationRequest(actor, tx, input.requestId, { approve: input.approve, reason: input.reason });
     return { ok: true, message: input.approve ? "Flag granted." : "Request denied." };
+  });
+}
+
+const ENDED: Record<EndReason, string> = {
+  filled: "the spot filled",
+  closed: "the detail closed or started",
+  rules: "another rule now stops this sign-up",
+  warning: "the sign-up warning changed since the deputy asked",
+};
+
+/** Approves a sign-up request; one that ended instead comes back as an error naming why (`fields.ended`). */
+export async function approveSignupRequestAction(input: { requestId: string; note: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    const out = await approveSignupRequest(actor, tx, input.requestId, { note: input.note });
+    if (out.outcome === "ended") return { ok: false, error: `This request ended: ${ENDED[out.reason]}.`, fields: { ended: out.reason } };
+    return { ok: true, message: "Signed up." };
+  });
+}
+
+export async function denySignupRequestAction(input: { requestId: string; note: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await denySignupRequest(actor, tx, input.requestId, { note: input.note });
+    return { ok: true, message: "Request denied." };
   });
 }
 

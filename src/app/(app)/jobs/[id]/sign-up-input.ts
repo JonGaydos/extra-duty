@@ -66,6 +66,7 @@ export function positionChoices(d: JobPageData): PositionChoice[] {
       offered: pos?.offered ?? 0,
       canSignUp: e.canSignUp,
       canBackup: e.canBackup,
+      canRequest: e.canRequest,
       checks: shownChecks(e.checks).map((c) => ({ label: c.ok ? passLabel(c, settings.rollingCapWindowHours) : c.message, ok: c.ok, cap: c.check in capUse, detail: capDetail(c) })),
     };
   });

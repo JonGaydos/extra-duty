@@ -38,6 +38,7 @@ import {
   WaiveLateCancel,
 } from "./DetailActions";
 import { BackupTurns } from "./BackupTurns";
+import { SignupRequestDecision } from "../../../coordinate/TodoActions";
 import type { DetailData } from "./load";
 
 /** The loaded detail and what the page works out from it once, shared by every section. */
@@ -391,6 +392,30 @@ function HistoryRow({ r, c, canNameIc }: Readonly<{ r: RosterRow; c: DetailConte
 type HistoryItem = { at: number; row: RosterRow; event?: undefined } | { at: number; event: DetailEvent; row?: undefined };
 
 /** The staffing grid, the sign-up history (with the detail's cancels and reactivations) and Assign. */
+/** Open sign-up requests on this detail, oldest first, with Approve and Deny (the same as on To-do). */
+export function SignupRequestsCard({ c }: Readonly<{ c: DetailContext }>) {
+  const rows = c.d.signupRequests;
+  if (rows.length === 0) return null;
+  return (
+    <Card tone="warning">
+      <CardTitle>Sign-up requests</CardTitle>
+      <ul className="m-0 flex list-none flex-col gap-3.5 p-0">
+        {rows.map((r) => (
+          <li key={r.id} className="flex flex-col gap-2">
+            <p className="m-0 font-semibold">
+              {r.userName}, {r.positionName}
+            </p>
+            <p className="m-0 text-sm">{r.checks.map((m) => (m.endsWith(".") ? m : `${m}.`)).join(" ")}</p>
+            {r.note ? <p className="m-0 text-sm">Note: {r.note}</p> : null}
+            <p className="m-0 text-sm text-muted">Asked {dateTime(r.requestedAt)}</p>
+            <SignupRequestDecision requestId={r.id} who={r.userName} />
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 export function StaffingCard({ c }: Readonly<{ c: DetailContext }>) {
   const { job, admin } = c.d;
   const icPosition = admin.positions.some((p) => p.isIncidentCommander);

@@ -171,6 +171,7 @@ function DetailView({ data, staff, manages, userId, now }: Readonly<{ data: NonN
                     : null
                 }
                 ended={data.ended}
+                openRequestId={data.eligibility[0]?.openRequestId ?? null}
               />
             ) : (
               <p className="m-0 text-muted">This detail has no positions to sign up for.</p>

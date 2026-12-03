@@ -8,7 +8,16 @@ import { ActionLink, Button } from "@/ui/components/Button";
 import { Chip } from "@/ui/components/Chip";
 import { Notice } from "@/ui/components/Notice";
 import { GIVE_AWAY_TERMS } from "@/domain/assignments/terms";
-import { cancelSignupAction, claimSpotAction, joinBackupAction, offerSpotAction, signUpAction, withdrawOfferAction } from "../../_personnel/actions";
+import {
+  cancelSignupAction,
+  claimSpotAction,
+  joinBackupAction,
+  offerSpotAction,
+  requestSignupAction,
+  signUpAction,
+  withdrawOfferAction,
+  withdrawSignupRequestAction,
+} from "../../_personnel/actions";
 import { signUpState } from "./sign-up-state";
 import { ActionStatus, useAction } from "../../_personnel/use-action";
 
@@ -22,6 +31,8 @@ export type PositionChoice = {
   offered: number;
   canSignUp: boolean;
   canBackup: boolean;
+  /** Only the shift, rest or flag checks fail on an open spot: the person can ask a coordinator to approve it. */
+  canRequest: boolean;
   /** `cap` rules stay in view with the person's hours; other met rules fold away. */
   checks: Array<CheckItem & { cap: boolean }>;
 };
@@ -40,9 +51,12 @@ type Props = {
   mine: { assignmentId: string; label: string; status: string; started: boolean; claimPositionId: string | null; offered: boolean; confidential: boolean; messageHref: string } | null;
   /** The person's sign-up here ended (taken over, removed or canceled) and they hold no other: its status and why. */
   ended: { status: string; reason: string | null } | null;
+  /** The person's open approval request on this detail, if any. */
+  openRequestId: string | null;
 };
 
-function acceptLabel(backup: boolean, takeover: boolean): string {
+function acceptLabel(backup: boolean, takeover: boolean, request: boolean): string {
+  if (request) return "Accept and request approval";
   if (backup) return "Accept and join backup list";
   return takeover ? "Accept and take over" : "Accept and sign up";
 }
@@ -60,7 +74,7 @@ function PositionPicker({ positions, chosenId, onChoose }: Readonly<{ positions:
       <legend className="mb-1.5 text-sm font-medium text-muted">Position</legend>
       {positions.map((x) => {
         const on = x.id === chosenId;
-        const off = !x.canSignUp && !x.canBackup;
+        const off = !x.canSignUp && !x.canBackup && !x.canRequest;
         return (
           <label key={x.id} className={`flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2 ${on ? "border-2 border-accent" : "border border-line"} ${off ? "text-muted" : ""}`}>
             <input type="radio" name="position" value={x.id} checked={on} onChange={() => onChoose(x.id)} className="size-4.5 accent-accent" />
@@ -246,21 +260,73 @@ export function SignUpPanel(p: Readonly<Props>) {
   return <SignUpForm {...p} stateText={state.text} act={act} />;
 }
 
+const REQUESTED = "Approval requested. You'll be told when a coordinator answers. The spot stays open to others until then.";
+
+/** The person's open approval request: what happens next and Withdraw request. */
+function RequestPending({ requestId, act }: Readonly<{ requestId: string; act: ActionState }>) {
+  return (
+    <div className="flex flex-col gap-2.5">
+      <p className="m-0 font-medium">{REQUESTED}</p>
+      <Button variant="secondary" className="w-fit" busy={act.busy} onClick={() => act.run(() => withdrawSignupRequestAction({ requestId }))}>
+        Withdraw request
+      </Button>
+    </div>
+  );
+}
+
+type MainActionProps = {
+  chosen: PositionChoice;
+  label: string;
+  request: boolean;
+  openRequestId: string | null;
+  timesOk: boolean;
+  note: string;
+  onNote: (v: string) => void;
+  onOpen: () => void;
+  act: ActionState;
+};
+
+/** The card's one action: the open request with Withdraw, Request approval with a note, or sign up or join backup. */
+function MainAction(a: Readonly<MainActionProps>) {
+  if (a.openRequestId) return <RequestPending requestId={a.openRequestId} act={a.act} />;
+  if (a.request)
+    return (
+      <>
+        <p className="m-0">You can ask a coordinator to approve this.</p>
+        <FormField label="Note" hint="For example, on leave that day">
+          <TextArea value={a.note} onChange={(e) => a.onNote(e.target.value)} maxLength={1000} className="min-h-16" />
+        </FormField>
+        <Button size="lg" full disabled={!a.timesOk} busy={a.act.busy} onClick={a.onOpen}>
+          Request approval
+        </Button>
+      </>
+    );
+  return (
+    <Button size="lg" full disabled={(!a.chosen.canSignUp && !a.chosen.canBackup) || !a.timesOk} busy={a.act.busy} onClick={a.onOpen}>
+      {a.label}
+    </Button>
+  );
+}
+
+function buttonLabel(chosen: PositionChoice, backup: boolean, takeover: boolean): string {
+  if (backup) return "Join backup list";
+  return takeover ? "Take over this spot" : `Sign up for ${chosen.name}`;
+}
+
 /** Sign-up for someone not on the detail, under the state their last sign-up here ended in, if any. */
 function SignUpForm(p: Readonly<Props & { stateText: string; act: ActionState }>) {
-  const usable = p.positions.filter((x) => x.canSignUp || x.canBackup);
+  const usable = p.positions.filter((x) => x.canSignUp || x.canBackup || x.canRequest);
   const [chosenId, setChosenId] = useState((p.positions.find((x) => x.canSignUp) ?? usable[0] ?? p.positions[0]).id);
   const chosen = p.positions.find((x) => x.id === chosenId) ?? p.positions[0];
   const dialog = useRef<HTMLDialogElement>(null);
-  const { run, busy, result } = p.act;
+  const { run, result } = p.act;
   const [start, setStart] = useState(p.flex?.start ?? "");
   const [end, setEnd] = useState(p.flex?.end ?? "");
   const backup = !chosen.canSignUp && chosen.canBackup;
+  const request = !chosen.canSignUp && !chosen.canBackup && chosen.canRequest;
+  const [note, setNote] = useState("");
   // Every open spot is one its deputy offers: signing up takes it over.
   const takeover = !backup && chosen.offered > 0 && chosen.open <= chosen.offered;
-  let label = `Sign up for ${chosen.name}`;
-  if (backup) label = "Join backup list";
-  else if (takeover) label = "Take over this spot";
   const shown = chosen.checks.filter((c) => !c.ok || c.cap);
   const folded = chosen.checks.filter((c) => c.ok && !c.cap);
   const allMet = chosen.checks.every((c) => c.ok);
@@ -280,15 +346,17 @@ function SignUpForm(p: Readonly<Props & { stateText: string; act: ActionState }>
           </div>
         </Disclosure>
       ) : null}
-      <Button
-        size="lg"
-        full
-        disabled={(!chosen.canSignUp && !chosen.canBackup) || !timesOk}
-        busy={busy}
-        onClick={() => dialog.current?.showModal()}
-      >
-        {label}
-      </Button>
+      <MainAction
+        chosen={chosen}
+        label={buttonLabel(chosen, backup, takeover)}
+        request={request}
+        openRequestId={p.openRequestId}
+        timesOk={timesOk}
+        note={note}
+        onNote={setNote}
+        onOpen={() => dialog.current?.showModal()}
+        act={p.act}
+      />
       <ActionStatus result={result} />
       <dialog
         ref={dialog}
@@ -302,8 +370,9 @@ function SignUpForm(p: Readonly<Props & { stateText: string; act: ActionState }>
             e.preventDefault();
             dialog.current?.close();
             const base = { jobId: p.jobId, jobPositionId: chosen.id, warningVersion: p.warningVersion };
-            const signUp = p.flex ? { ...base, plannedStartAt: start, plannedEndAt: end } : base;
-            run(() => (backup ? joinBackupAction(base) : signUpAction(signUp)));
+            const timed = p.flex ? { ...base, plannedStartAt: start, plannedEndAt: end } : base;
+            if (request) run(() => requestSignupAction({ ...timed, note }));
+            else run(() => (backup ? joinBackupAction(base) : signUpAction(timed)));
           }}
         >
           <h2 id="warning-title" className="m-0 text-lg font-bold">
@@ -315,7 +384,7 @@ function SignUpForm(p: Readonly<Props & { stateText: string; act: ActionState }>
               Not now
             </Button>
             <Button type="submit" autoFocus>
-              {acceptLabel(backup, takeover)}
+              {acceptLabel(backup, takeover, request)}
             </Button>
           </div>
         </form>

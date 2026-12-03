@@ -7,7 +7,7 @@ import { makeUser } from "../users/helpers";
 import { HOUR, setupFixture } from "../assignments/helpers";
 import { assignments, jobPositions, jobs, notifications, qualifications, shiftTeams, shiftTimes, signupRequests, userQualifications, users } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
-import { signedUpCount, signUp } from "@/domain/assignments/signup";
+import { eligibilityByPosition, signedUpCount, signUp } from "@/domain/assignments/signup";
 import { ForbiddenError } from "@/domain/errors";
 import { getSettings, updateSettings } from "@/domain/settings/settings";
 import { approveSignupRequest, denySignupRequest, requestSignup, sweepSignupRequests, withdrawSignupRequest } from "@/domain/shifts/requests";
@@ -70,6 +70,20 @@ describe("approval requests for the shift, rest and flag checks", () => {
     expect(told.map((n) => n.title)).toContain(`Sign-up request: Detail #${d.job.number}`);
     expect(await get().db.select().from(assignments).where(eq(assignments.jobId, d.job.id))).toHaveLength(0);
     expect(await f.run((tx) => signedUpCount(tx, d.positionId))).toBe(0);
+  });
+
+  test("the sign-up card offers a request only when every failing check can be approved, and names an open one", async () => {
+    const d = await detail();
+    const p = await deputy({ team: workTeam });
+    const before = await f.run((tx) => eligibilityByPosition(p, tx, d.job.id, d.now));
+    expect(before.map((e) => [e.canRequest, e.openRequestId])).toEqual([[true, null]]);
+    const r = await ask(p, d);
+    const after = await f.run((tx) => eligibilityByPosition(p, tx, d.job.id, d.now));
+    expect(after.map((e) => [e.canRequest, e.openRequestId])).toEqual([[false, r.id]]);
+    const posse = await deputy({ team: workTeam, rank: "Posse" });
+    expect((await f.run((tx) => eligibilityByPosition(posse, tx, d.job.id, d.now))).map((e) => e.canRequest)).toEqual([false]);
+    const free = await deputy({ team: offTeam });
+    expect((await f.run((tx) => eligibilityByPosition(free, tx, d.job.id, d.now))).map((e) => e.canRequest)).toEqual([false]);
   });
 
   test("a rank problem cannot be requested, and neither can a spot the deputy can just sign up for", async () => {
