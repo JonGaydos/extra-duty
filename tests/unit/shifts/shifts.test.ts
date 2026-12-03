@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { agencyDateParts, agencyInstant } from "@/domain/time/agency-time";
 import { clockLabel, shiftIntervals } from "@/domain/shifts/shifts";
+import { PATTERNS } from "@/app/(app)/profile/patterns";
 
 const alpha = { cycle: "11001110011000", anchorDate: "2027-01-01" };
 const day = { startTime: "06:00", endTime: "18:00" };
@@ -16,6 +17,14 @@ describe("shiftIntervals", () => {
     const bravo = { cycle: "11001110011000", anchorDate: "2027-01-01" };
     const got = shiftIntervals(bravo, { startTime: "18:00", endTime: "06:00" }, agencyInstant(2027, 1, 1, 0, 0), agencyInstant(2027, 1, 2, 0, 0));
     expect(got[0]).toEqual({ startAt: agencyInstant(2027, 1, 1, 18, 0), endAt: agencyInstant(2027, 1, 2, 6, 0) });
+  });
+
+  it("offers a Monday to Friday pattern that works weekdays from a Monday first work day", () => {
+    const weekdays = PATTERNS.find((p) => p.label === "Monday to Friday (7 days)");
+    expect(weekdays?.value).toBe("1111100");
+    // 2027-01-04 is a Monday.
+    const got = shiftIntervals({ cycle: weekdays?.value ?? "", anchorDate: "2027-01-04" }, day, agencyInstant(2027, 1, 4, 0, 0), agencyInstant(2027, 1, 18, 0, 0));
+    expect(got.map((i) => agencyDateParts(i.startAt).day)).toEqual([4, 5, 6, 7, 8, 11, 12, 13, 14, 15]);
   });
 
   it("finds the right days before the first work day too", () => {

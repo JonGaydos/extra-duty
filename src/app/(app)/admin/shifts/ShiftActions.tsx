@@ -44,7 +44,7 @@ function TeamForm({ id, initial, submit, onDone }: Readonly<{ id?: string; initi
             ))}
           </Select>
         </FormField>
-        <FormField label="First work day" hint="Day 1 of the pattern.">
+        <FormField label="First work day" hint={pattern === "1111100" ? "Day 1 of the pattern: pick a Monday." : "Day 1 of the pattern."}>
           <Input type="date" value={v.anchorDate} onChange={(e) => setV({ ...v, anchorDate: e.target.value })} required />
         </FormField>
       </div>
