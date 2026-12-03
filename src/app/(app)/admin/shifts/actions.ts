@@ -1,6 +1,6 @@
 "use server";
 
-import { oppositeAnchor, removeShiftTeam, removeShiftTime, saveShiftTeam, saveShiftTime, setUserShift, type ShiftChoice } from "@/domain/shifts/manage";
+import { addOppositeTeam, removeShiftTeam, removeShiftTime, saveShiftTeam, saveShiftTime, setUserShift, type ShiftChoice } from "@/domain/shifts/manage";
 import { act, type ActionResult } from "../../_personnel/result";
 
 export async function saveShiftTeamAction(input: { id?: string; name: string; cycle: string; anchorDate: string }): Promise<ActionResult> {
@@ -13,7 +13,7 @@ export async function saveShiftTeamAction(input: { id?: string; name: string; cy
 /** Adds the team that works this one's days off, named as the coordinator typed it. */
 export async function addOppositeTeamAction(input: { name: string; cycle: string; anchorDate: string }): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    await saveShiftTeam(actor, tx, { name: input.name, cycle: input.cycle, anchorDate: oppositeAnchor(input) });
+    await addOppositeTeam(actor, tx, input);
     return { ok: true, message: "Opposite team added." };
   });
 }

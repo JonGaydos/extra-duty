@@ -6,7 +6,7 @@ import { auditLog, users } from "@/db/schema";
 import type { Db } from "@/db/client";
 import type { Actor } from "@/domain/actor";
 import { ForbiddenError, ValidationError } from "@/domain/errors";
-import { listShiftSetup, oppositeAnchor, removeShiftTeam, saveShiftTeam, saveShiftTime, setUserShift } from "@/domain/shifts/manage";
+import { addOppositeTeam, listShiftSetup, oppositeAnchor, removeShiftTeam, saveShiftTeam, saveShiftTime, setUserShift } from "@/domain/shifts/manage";
 import { planBulk, runBulk } from "@/domain/users/bulk";
 
 describe("shift teams and times in Management", () => {
@@ -80,5 +80,30 @@ describe("shift teams and times in Management", () => {
     expect(result.changed.map((c) => c.id).sort(byText)).toEqual(fresh.map((p) => p.userId).sort(byText));
     const audits = await get().db.select().from(auditLog).where(and(eq(auditLog.action, "user.shift"), inArray(auditLog.entityId, fresh.map((p) => p.userId))));
     expect(audits).toHaveLength(2);
+  });
+  test("adding the opposite team checks the actor and the pattern before working out its first day", async () => {
+    await expect(run((tx) => addOppositeTeam(deputy, tx, { name: "Golf", cycle: "1100", anchorDate: "2027-01-01" }))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(run((tx) => addOppositeTeam(coord, tx, { name: "Golf", cycle: undefined as unknown as string, anchorDate: "2027-01-01" }))).rejects.toBeInstanceOf(ValidationError);
+    await expect(run((tx) => addOppositeTeam(coord, tx, { name: "Golf", cycle: "1".repeat(61) + "0", anchorDate: "2027-01-01" }))).rejects.toBeInstanceOf(ValidationError);
+    const golf = await run((tx) => addOppositeTeam(coord, tx, { name: "Golf", cycle: "11001110011000", anchorDate: "2027-01-01" }));
+    expect(golf).toMatchObject({ name: "Golf", cycle: "11001110011000", anchorDate: "2027-01-08" });
+  });
+
+  test("only an admin can change an admin's shift", async () => {
+    const boss = (await makeUser(get().db, "admin", "shiftmanage-admin@example.test")).actor;
+    await expect(run((tx) => setUserShift(coord, tx, boss.userId, { shiftTeamId: alphaId, shiftTimeId: dayId }))).rejects.toThrow("Only admins can change admin accounts.");
+    await run((tx) => setUserShift(boss, tx, boss.userId, { shiftTeamId: alphaId, shiftTimeId: dayId }));
+    const [row] = await get().db.select().from(users).where(eq(users.id, boss.userId));
+    expect(row).toMatchObject({ shiftTeamId: alphaId, shiftTimeId: dayId });
+  });
+
+  test("editing a shift time's hours renews a label that was made from the old hours, and keeps a typed one", async () => {
+    const t = await run((tx) => saveShiftTime(coord, tx, { startTime: "07:00", endTime: "15:00" }));
+    expect(t.label).toBe("7 AM to 3 PM");
+    const moved = await run((tx) => saveShiftTime(coord, tx, { id: t.id, label: "7 AM to 3 PM", startTime: "08:00", endTime: "16:00" }));
+    expect(moved.label).toBe("8 AM to 4 PM");
+    const named = await run((tx) => saveShiftTime(coord, tx, { id: t.id, label: "Days", startTime: "08:00", endTime: "16:00" }));
+    const kept = await run((tx) => saveShiftTime(coord, tx, { id: t.id, label: "Days", startTime: "09:00", endTime: "17:00" }));
+    expect([named.label, kept.label]).toEqual(["Days", "Days"]);
   });
 });

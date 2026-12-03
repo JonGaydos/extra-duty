@@ -229,4 +229,17 @@ describe("approval requests for the shift, rest and flag checks", () => {
       `Your request for Detail #${d.job.number} ended: the sign-up warning changed. Read it and ask again.`,
     ]);
   });
+  test("approving a shorter shift leaves it pending and says so", async () => {
+    const d = await detail();
+    await get().db.update(jobs).set({ flexEarliestStartAt: d.job.startAt, flexLatestEndAt: d.job.endAt, flexAllowShorter: true }).where(eq(jobs.id, d.job.id));
+    const p = await deputy({ team: workTeam });
+    const r = await f.run(async (tx) =>
+      requestSignup(p, tx, d.positionId, { warningVersion: await wv(), now: d.now, plannedStartAt: d.job.startAt, plannedEndAt: new Date(d.job.startAt.getTime() + 2 * HOUR) }),
+    );
+    const out = await f.run((tx) => approveSignupRequest(f.coord, tx, r.id, {}, d.now));
+    expect(out.outcome === "approved" && out.assignment.status).toBe("pending_short");
+    const [n] = await inbox(p.userId, "signup_request.approved");
+    expect(n.title).toBe(`Shorter shift pending: Detail #${d.job.number}`);
+    expect(n.body).toBe("A coordinator approved your request. Your shorter shift is confirmed or declined 24 hours before the detail starts.");
+  });
 });

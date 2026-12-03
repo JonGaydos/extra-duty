@@ -209,14 +209,21 @@ export async function approveSignupRequest(actor: Actor, tx: Tx, id: string, inp
     .set({ status: "approved", decidedBy: actor.userId, decidedAt: now, decisionNote, updatedAt: now })
     .where(eq(signupRequests.id, request.id))
     .returning();
+  const pending = assignment.status === "pending_short";
   await recordAudit(tx, { actor, action: "signup_request.approve", entityType: "signup_request", entityId: request.id, before: request, after });
   await emit(
     tx,
     {
       recipients: [request.userId],
       type: "signup_request.approved",
-      title: `You're signed up for Detail #${job.number}`,
-      body: decisionNote ? `A coordinator approved your request. Note: ${decisionNote}` : "A coordinator approved your request.",
+      title: pending ? `Shorter shift pending: Detail #${job.number}` : `You're signed up for Detail #${job.number}`,
+      body: [
+        "A coordinator approved your request.",
+        pending ? `Your shorter shift is confirmed or declined ${settings.shortShiftWindowHours} hours before the detail starts.` : null,
+        decisionNote ? `Note: ${decisionNote}` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
       link: jobHref(job),
     },
     now,

@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, getTableColumns, gt, gte, ilike, inArray, isNull, lt, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { assignments, auditLog, hiddenVendors, invoices, jobAttachments, jobChangeRequests, jobPositions, jobs, jobTypes, positionTypes, qualifications, ranks, spotGiveaways, spotOffers, vendorLocations, users, vendorRestrictions, vendors } from "@/db/schema";
+import { assignments, auditLog, hiddenVendors, invoices, jobAttachments, jobChangeRequests, jobPositions, jobs, jobTypes, positionTypes, qualifications, ranks, signupRequests, spotGiveaways, spotOffers, vendorLocations, users, vendorRestrictions, vendors } from "@/db/schema";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { jobAudience, vendorAudience } from "../notifications/audiences";
@@ -324,7 +324,7 @@ async function syncPositions(tx: Tx, jobId: string, wanted: Normalized[]): Promi
 }
 
 /**
- * Takes positions off a detail. One with sign-up history (past sign-ups, giveaways or offers) is retired so the
+ * Takes positions off a detail. One with sign-up history (past sign-ups, giveaways, offers or sign-up requests) is retired so the
  * history keeps it; one with none is deleted (owner decision 2026-12-02).
  */
 async function takeOffPositions(tx: Tx, gone: string[]): Promise<void> {
@@ -333,6 +333,7 @@ async function takeOffPositions(tx: Tx, gone: string[]): Promise<void> {
       ...(await tx.select({ id: assignments.jobPositionId }).from(assignments).where(inArray(assignments.jobPositionId, gone))),
       ...(await tx.select({ id: spotGiveaways.jobPositionId }).from(spotGiveaways).where(inArray(spotGiveaways.jobPositionId, gone))),
       ...(await tx.select({ id: spotOffers.jobPositionId }).from(spotOffers).where(inArray(spotOffers.jobPositionId, gone))),
+      ...(await tx.select({ id: signupRequests.jobPositionId }).from(signupRequests).where(inArray(signupRequests.jobPositionId, gone))),
     ].map((r) => r.id),
   );
   const retire = gone.filter((id) => used.has(id));

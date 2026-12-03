@@ -21,7 +21,7 @@ export const shiftTeams = pgTable(
   (t) => [check("shift_teams_cycle_check", sql`${t.cycle} ~ '^[01]+$' and ${t.cycle} like '%1%'`)],
 );
 
-/** An agency shift time ("6 AM to 6 PM"). An end at or before the start ends the next day. */
+/** An agency shift time ("6 AM to 6 PM"). An end before the start ends the next day; equal times are refused. */
 export const shiftTimes = pgTable(
   "shift_times",
   {

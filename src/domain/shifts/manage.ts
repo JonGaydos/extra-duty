@@ -4,7 +4,7 @@ import { shiftTeams, shiftTimes, users } from "@/db/schema";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
-import { NotFoundError, ValidationError } from "../errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { agencyDateOnly } from "../time/agency-time";
 import { clockLabel, type TeamPattern } from "./shifts";
 
@@ -62,6 +62,13 @@ function peopleOn(n: number, what: string): string {
   return `${who} on this ${what}. Move them first.`;
 }
 
+/** Adds the team that works the given team's days off, with the pattern checked before its first day is worked out. */
+export async function addOppositeTeam(actor: Actor, tx: Tx, input: { name: string; cycle: string; anchorDate: string }): Promise<ShiftTeam> {
+  assertCan(actor, "shiftTeams.manage");
+  const v = cleanTeam(input);
+  return saveShiftTeam(actor, tx, { ...v, anchorDate: oppositeAnchor(v) });
+}
+
 export async function removeShiftTeam(actor: Actor, tx: Tx, id: string): Promise<void> {
   assertCan(actor, "shiftTeams.manage");
   const [before] = await tx.select().from(shiftTeams).where(eq(shiftTeams.id, id));
@@ -81,18 +88,21 @@ export async function saveShiftTime(actor: Actor, tx: Tx, input: { id?: string; 
   assertCan(actor, "shiftTeams.manage");
   if (!TIME.test(input.startTime ?? "") || !TIME.test(input.endTime ?? "")) throw new ValidationError("Enter a start and an end time.");
   if (input.startTime === input.endTime) throw new ValidationError("A shift cannot start and end at the same time.");
-  const label = input.label?.trim() || shiftTimeLabel(input.startTime, input.endTime);
+  const before = input.id ? (await tx.select().from(shiftTimes).where(eq(shiftTimes.id, input.id)))[0] : undefined;
+  if (input.id && !before) throw new NotFoundError("Shift time not found.");
+  // A label left as the one made from the old hours is renewed from the new hours.
+  const typed = input.label?.trim();
+  const generated = before && typed === shiftTimeLabel(before.startTime, before.endTime);
+  const label = (!generated && typed) || shiftTimeLabel(input.startTime, input.endTime);
   if (label.length > MAX_NAME) throw new ValidationError(`The label must be ${MAX_NAME} characters or fewer.`);
   const v = { label, startTime: input.startTime, endTime: input.endTime };
-  if (!input.id) {
+  if (!before) {
     const [row] = await tx.insert(shiftTimes).values(v).returning();
     await recordAudit(tx, { actor, action: "shift_time.create", entityType: "shift_time", entityId: row.id, before: null, after: row });
     return row;
   }
-  const [before] = await tx.select().from(shiftTimes).where(eq(shiftTimes.id, input.id));
-  if (!before) throw new NotFoundError("Shift time not found.");
-  const [after] = await tx.update(shiftTimes).set(v).where(eq(shiftTimes.id, input.id)).returning();
-  await recordAudit(tx, { actor, action: "shift_time.update", entityType: "shift_time", entityId: input.id, before, after });
+  const [after] = await tx.update(shiftTimes).set(v).where(eq(shiftTimes.id, before.id)).returning();
+  await recordAudit(tx, { actor, action: "shift_time.update", entityType: "shift_time", entityId: before.id, before, after });
   return after;
 }
 
@@ -149,6 +159,7 @@ export async function setUserShift(actor: Actor, tx: Tx, userId: string, s: Shif
   await shiftChoiceText(tx, s);
   const [before] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
   if (!before || before.role === "vendor") throw new NotFoundError("User not found.");
+  if (before.role === "admin" && actor.role !== "admin") throw new ForbiddenError("Only admins can change admin accounts.");
   const [after] = await tx.update(users).set({ shiftTeamId: s.shiftTeamId, shiftTimeId: s.shiftTimeId }).where(eq(users.id, userId)).returning();
   await recordAudit(tx, {
     actor,

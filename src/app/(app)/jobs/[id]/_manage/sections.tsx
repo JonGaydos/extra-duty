@@ -405,6 +405,7 @@ export function SignupRequestsCard({ c }: Readonly<{ c: DetailContext }>) {
             <p className="m-0 font-semibold">
               {r.userName}, {r.positionName}
             </p>
+            <p className="m-0 text-sm">{timeRange(r.plannedStartAt ?? r.startAt, r.plannedEndAt ?? r.endAt)}</p>
             <p className="m-0 text-sm">{r.checks.map((m) => (m.endsWith(".") ? m : `${m}.`)).join(" ")}</p>
             {r.note ? <p className="m-0 text-sm">Note: {r.note}</p> : null}
             <p className="m-0 text-sm text-muted">Asked {dateTime(r.requestedAt)}</p>

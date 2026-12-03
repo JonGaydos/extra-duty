@@ -7,7 +7,7 @@ Shift teams tell Signal 90 when each deputy works for the agency. Sign-up is ref
 1. Open **Management**, then **Shift teams**.
 2. Choose **Add team**. Enter the **Name** (such as Alpha), pick the **Pattern** (such as **2-2-3 (14 days)**) and the **First work day**, day 1 of the pattern. For any other rotation pick **Custom** and type the **Custom pattern**, one digit per day: 1 works, 0 off. Choose **Add team**.
 3. Choose **Add the opposite team** beside a team, enter the new team's name and save. The new team has the same pattern, started so it works exactly the first team's days off (7 days later for 2-2-3). A pattern with no exact opposite, such as 4 on, 3 off, is refused; add that team with its own first work day.
-4. Under **Shift times**, choose **Add shift time**. Set the **Start** and **End**. An end at or before the start ends the next day, so 6 PM to 6 AM is a night shift. Leave **Label** blank to use the times, such as "6 AM to 6 PM".
+4. Under **Shift times**, choose **Add shift time**. Set the **Start** and **End**. An end before the start ends the next day, so 6 PM to 6 AM is a night shift. Leave **Label** blank to use the times, such as "6 AM to 6 PM".
 5. **Edit** changes a team or a shift time. **Remove** asks first. A team or shift time people are on cannot be removed until you move them to another one.
 
 > Shift times can be close enough rather than exact. If the agency lists only 6 AM to 6 PM and 6 PM to 6 AM, a deputy who really works 5 AM to 5 PM is checked against 6 to 6. When that blocks a detail they could work, they ask you for approval.

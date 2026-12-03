@@ -169,7 +169,7 @@ function TimeForm({ id, initial, submit, onDone }: Readonly<{ id?: string; initi
         <FormField label="Start">
           <Input type="time" value={v.startTime} onChange={(e) => setV({ ...v, startTime: e.target.value })} required />
         </FormField>
-        <FormField label="End" hint="An end at or before the start ends the next day.">
+        <FormField label="End" hint="An end before the start ends the next day.">
           <Input type="time" value={v.endTime} onChange={(e) => setV({ ...v, endTime: e.target.value })} required />
         </FormField>
         <FormField label="Label" hint="Blank to use the times, such as 6 AM to 6 PM.">
