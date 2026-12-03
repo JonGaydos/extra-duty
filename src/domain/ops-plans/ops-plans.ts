@@ -229,6 +229,13 @@ async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredOb
     after: { status, versionId: version.id, version: prior.length + 1, fileId: stored.id, ...(agreedNote === null ? {} : { agreed: true }) },
   });
 
+  await notifySubmission(tx, job, actor, prior.length > 0, agreedNote, now);
+  return version;
+}
+
+/** Tells the IC and coordinators about a plan added as agreed, or the reviewers (else coordinators) about one to review. */
+async function notifySubmission(tx: Tx, job: typeof jobs.$inferSelect, actor: Actor, resubmitted: boolean, agreedNote: string | null, now: Date): Promise<void> {
+  const jobId = job.id;
   const link = await jobHrefById(tx, jobId);
   if (agreedNote !== null) {
     const ic = await currentIc(tx, jobId);
@@ -244,9 +251,8 @@ async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredOb
       },
       now,
     );
-    return version;
+    return;
   }
-  const resubmitted = prior.length > 0;
   const reviewers = await eligibleReviewers(tx, jobId, actor.userId);
   if (reviewers.length > 0) {
     await emit(
@@ -273,7 +279,6 @@ async function saveSubmission(actor: Actor, tx: Tx, jobId: string, obj: StoredOb
       now,
     );
   }
-  return version;
 }
 
 /**
@@ -316,32 +321,35 @@ export async function reviewOpsPlan(
     after: { status: input.decision, decision: input.decision, versionId: version.id, comments: comments || null },
   });
 
-  if (plan.jobId) {
-    const [job] = await tx.select({ number: jobs.number, title: jobs.title }).from(jobs).where(eq(jobs.id, plan.jobId));
-    const link = await jobHrefById(tx, plan.jobId);
-    const people = [...new Set([version.submittedBy, ic].filter((x): x is string => !!x))];
-    if (input.decision === "denied") {
-      await emit(
-        tx,
-        { recipients: people, type: "ops_plan.denied", title: `Ops plan denied: Detail #${job.number}`, body: comments ? `${job.title}: ${comments} Submit a revised plan.` : `${job.title}: the ops plan was denied. Submit a revised plan.`, link },
-        now,
-      );
-    } else {
-      await emit(
-        tx,
-        {
-          recipients: [...new Set([...people, ...(await coordinatorAudience(tx))])],
-          ownWork: people,
-          type: "ops_plan.agreed",
-          title: `Ops plan agreed: Detail #${job.number}`,
-          body: `${job.title}: the ops plan was agreed.`,
-          link,
-        },
-        now,
-      );
-    }
-  }
+  if (plan.jobId) await notifyReview(tx, plan.jobId, [version.submittedBy, ic], input.decision, comments, now);
   return decided;
+}
+
+/** Tells the submitter and IC about a decision, and coordinators too when the plan is agreed. */
+async function notifyReview(tx: Tx, jobId: string, submitterAndIc: (string | null)[], decision: "agreed" | "denied", comments: string, now: Date): Promise<void> {
+  const [job] = await tx.select({ number: jobs.number, title: jobs.title }).from(jobs).where(eq(jobs.id, jobId));
+  const link = await jobHrefById(tx, jobId);
+  const people = [...new Set(submitterAndIc.filter((x): x is string => !!x))];
+  if (decision === "denied") {
+    await emit(
+      tx,
+      { recipients: people, type: "ops_plan.denied", title: `Ops plan denied: Detail #${job.number}`, body: comments ? `${job.title}: ${comments} Submit a revised plan.` : `${job.title}: the ops plan was denied. Submit a revised plan.`, link },
+      now,
+    );
+  } else {
+    await emit(
+      tx,
+      {
+        recipients: [...new Set([...people, ...(await coordinatorAudience(tx))])],
+        ownWork: people,
+        type: "ops_plan.agreed",
+        title: `Ops plan agreed: Detail #${job.number}`,
+        body: `${job.title}: the ops plan was agreed.`,
+        link,
+      },
+      now,
+    );
+  }
 }
 
 export type JobOpsPlan = {
