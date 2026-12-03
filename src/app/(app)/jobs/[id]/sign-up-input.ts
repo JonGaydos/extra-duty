@@ -30,6 +30,10 @@ function passLabel(c: CheckResult, windowHours: number): string {
       return "Messages acknowledged";
     case "overlap":
       return "No overlap with your other details";
+    case "shift":
+      return "Not during your shift";
+    case "rest":
+      return "Rest before your next shift";
     case "cap_rolling":
       return `Within the ${windowHours}-hour cap`;
     case "cap_week":

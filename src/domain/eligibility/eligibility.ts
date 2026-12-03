@@ -49,9 +49,18 @@ export type EligibilityContext = {
   /** Coordinator vendor restriction for this person and this job's vendor, computed by the caller. */
   restrictedFromVendor: boolean;
   rollingWindowHours: number;
+  /** The agency shift a coordinator put the person on, with its shifts around the detail; null when on none. */
+  shift?: { label: string; intervals: Array<{ startAt: Date; endAt: Date }> } | null;
+  /** The agency rest rule: no detail may end within this many hours before a shift starts; null is no rule. */
+  restHours?: number | null;
 };
 
 export type EligibilityResult = { canSignUp: boolean; canBackup: boolean; checks: CheckResult[] };
+
+/** The checks a deputy may ask a coordinator to approve past; nothing else is ever waived by a request. */
+export const REQUESTABLE_CHECKS: ReadonlySet<CheckName> = new Set<CheckName>(["shift", "rest", "qualification"]);
+
+const HOUR_MS = 3_600_000;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -86,6 +95,32 @@ function suspensionMessage(person: EligibilityContext["person"], now: Date): str
   if (person.suspensionReason === null) return null;
   if (person.suspendedUntil === null) return "Suspended until lifted";
   return person.suspendedUntil.getTime() > now.getTime() ? `Suspended until ${formatDate(person.suspendedUntil)}` : null;
+}
+
+/** "6 AM" or "6:30 AM", agency time. */
+function clockText(d: Date): string {
+  const p = agencyDateParts(d);
+  const h = p.hour % 12 === 0 ? 12 : p.hour % 12;
+  const half = p.hour < 12 ? "AM" : "PM";
+  return p.minute === 0 ? `${h} ${half}` : `${h}:${String(p.minute).padStart(2, "0")} ${half}`;
+}
+
+/** Why the detail breaks the person's shift or the rest before it (null each when it does not). */
+function shiftMessages(ctx: EligibilityContext): { shift: string | null; rest: string | null } {
+  const { job, shift, restHours } = ctx;
+  if (!shift) return { shift: null, rest: null };
+  const start = job.startAt.getTime();
+  const end = job.endAt.getTime();
+  const during = shift.intervals.some((i) => i.startAt.getTime() < end && i.endAt.getTime() > start);
+  let rest: string | null = null;
+  if (restHours) {
+    const next = shift.intervals.find((i) => end > i.startAt.getTime() - restHours * HOUR_MS && end <= i.startAt.getTime());
+    if (next) {
+      const gap = Math.floor((next.startAt.getTime() - end) / HOUR_MS);
+      rest = `Ends ${plural(gap, "hour", "hours")} before your ${clockText(next.startAt)} shift. The agency requires ${plural(restHours, "hour", "hours")} of rest.`;
+    }
+  }
+  return { shift: during ? `You work ${shift.label} that day` : null, rest };
 }
 
 function stateMessage(released: boolean, started: boolean, confidential: boolean): string | null {
@@ -137,6 +172,12 @@ export function evaluateSignup(ctx: EligibilityContext): EligibilityResult {
       a.endAt.getTime() > job.startAt.getTime(),
   );
   add("overlap", overlapping ? `Overlaps Detail #${overlapping.jobNumber}` : null);
+  // Only for someone on an agency shift; the rest check only when the agency has a rest rule.
+  if (ctx.shift) {
+    const shiftCheck = shiftMessages(ctx);
+    add("shift", shiftCheck.shift);
+    if (ctx.restHours) add("rest", shiftCheck.rest);
+  }
   const n = ctx.rollingWindowHours;
   addCap(
     "cap_rolling",

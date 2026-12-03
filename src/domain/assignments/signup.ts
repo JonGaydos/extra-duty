@@ -25,6 +25,7 @@ import { ForbiddenError, NotFoundError, RuleViolation, ValidationError, type Che
 import { emit } from "../notifications/notify";
 import { scheduleShiftsForCaps } from "../planning/schedule";
 import { getSettings, type AgencySettings } from "../settings/settings";
+import { personShift, shiftIntervals } from "../shifts/shifts";
 import { validatePlannedTimes } from "../jobs/status";
 import { readW9Lock } from "../w9/requests";
 import { readAckLock } from "../messages/acknowledgements";
@@ -279,6 +280,20 @@ export async function buildContext(tx: Tx, a: ContextArgs): Promise<EligibilityC
   // Agency setting: the person's own work-schedule shifts (not calendar events, not buffers) count too. They stay private.
   if (settings.capHoursMode === "details_plus_schedule") existing.push(...(await scheduleShiftsForCaps(tx, a.userId, lo, hi)));
   const seasonRows = await tx.select().from(seasons);
+  // The agency shift a coordinator set, with its shifts from a day before the detail to a day after it plus the rest.
+  const assigned = await personShift(tx, a.userId);
+  const restHours = settings.shiftRestHours;
+  const shift = assigned
+    ? {
+        label: assigned.label,
+        intervals: shiftIntervals(
+          assigned.team,
+          assigned.time,
+          new Date(planned.startAt.getTime() - DAY_MS),
+          new Date(planned.endAt.getTime() + DAY_MS + (restHours ?? 0) * HOUR_MS),
+        ),
+      }
+    : null;
   const caps = evaluateCaps({
     existing,
     candidate: planned,
@@ -330,6 +345,8 @@ export async function buildContext(tx: Tx, a: ContextArgs): Promise<EligibilityC
     caps,
     restrictedFromVendor: await isRestricted(tx, a.userId, job.vendorId),
     rollingWindowHours: settings.rollingCapWindowHours,
+    shift,
+    restHours,
   };
 }
 
@@ -578,7 +595,10 @@ export async function listOpenWatches(tx: Tx, jobId: string, now: Date = new Dat
   return rows.map((r) => r.w);
 }
 
-const TIME_CHECKS = new Set<string>(["overlap", "cap_rolling", "cap_week", "cap_month"]);
+const TIME_CHECKS = new Set<string>(["overlap", "cap_rolling", "cap_week", "cap_month", "shift", "rest"]);
+
+/** The time checks a sign-up must still pass when its times change: all of them but those an approval waived. */
+const timeProblems = (checks: CheckResult[], waived: string[] | null) => checks.filter((c) => TIME_CHECKS.has(c.check) && !waived?.includes(c.check));
 
 export async function changePlannedTimes(
   actor: Actor,
@@ -620,7 +640,8 @@ export async function changePlannedTimes(
     await buildContext(tx, { userId: before.userId, job, position, free: 1, planned, now, settings, excludeAssignmentId: before.id, includePending: true }),
   );
   const promoted = status !== before.status;
-  const problems = failing(result).filter((c) => TIME_CHECKS.has(c.check) || (promoted && c.check === "suspended"));
+  const timed = new Set(timeProblems(failing(result), before.waivedChecks));
+  const problems = failing(result).filter((c) => timed.has(c) || (promoted && c.check === "suspended"));
   if (problems.length > 0) throw new RuleViolation(problems);
 
   const [after] = await tx
@@ -660,7 +681,7 @@ async function shortCheck(
       await buildContext(tx, { userId: a.userId, job, position, free, planned, now, settings, excludeAssignmentId: a.id, includePending: false }),
     ),
   );
-  const problems = failed.filter((c) => TIME_CHECKS.has(c.check));
+  const problems = timeProblems(failed, a.waivedChecks);
   return { suspended: failed.some((c) => c.check === "suspended"), problems: problems.length > 0 ? problems.map((c) => c.message).join(" ") : null };
 }
 
