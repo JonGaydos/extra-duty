@@ -164,6 +164,11 @@ export const jobPositions = pgTable(
     rateDifferentialCents: integer("rate_differential_cents").notNull().default(0),
     eligibleRankIdsOverride: text("eligible_rank_ids_override").array(),
     requiredQualificationIdsOverride: text("required_qualification_ids_override").array(),
+    /**
+     * Set when a coordinator removes a position that has sign-up history: the row stays so the history keeps its
+     * position, but the detail no longer has it (owner decision 2026-12-02). Positions with no history are deleted.
+     */
+    retiredAt: tstz("retired_at"),
     ...timestamps,
   },
   (t) => [index("job_positions_job_idx").on(t.jobId)],

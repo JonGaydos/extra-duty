@@ -44,6 +44,7 @@ import { isJobLocked } from "./holds";
 import { cancelRequestReason, VENDOR_FILLED, vendorEditAllowed, type VendorChange } from "./rules";
 import { jobHref } from "@/domain/links";
 import { jobHrefById } from "@/domain/link-lookup";
+import { livePositionsOf } from "@/domain/jobs/live-position";
 
 export { isJobLocked, lockedDetailsForTodo } from "./holds";
 
@@ -320,7 +321,7 @@ const fromStored = (p: StoredPatch): Partial<JobInput> => ({
 });
 
 function currentPositions(tx: Tx, jobId: string) {
-  return tx.select().from(jobPositions).where(eq(jobPositions.jobId, jobId)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
+  return tx.select().from(jobPositions).where(livePositionsOf(jobId)).orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
 }
 
 async function classify(tx: Tx, job: Job, patch: VendorEditPatch): Promise<VendorChange[]> {
@@ -679,7 +680,7 @@ export async function vendorViewJob(actor: Actor, tx: Tx, jobId: string, now: Da
     .select({ p: jobPositions, name: positionTypes.name })
     .from(jobPositions)
     .innerJoin(positionTypes, eq(positionTypes.id, jobPositions.positionTypeId))
-    .where(eq(jobPositions.jobId, jobId))
+    .where(livePositionsOf(jobId))
     .orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
   const people = await tx
     .select({ a: assignments, name: users.name })

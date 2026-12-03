@@ -79,6 +79,8 @@ const RULES = {
   /** Asking recipients to acknowledge a message, tracking it and reminding them (owner decision 2026-11-27). */
   "message.requireAck": { min: "coordinator" },
   "opsPlan.submit": { min: "personnel" },
+  /** Coordinators and admins upload, add as agreed and review any ops plan (owner decision 2026-12-02). */
+  "opsPlan.manage": { min: "coordinator" },
   "deputyNote.submit": { min: "personnel" },
   "deputyNote.manage": { min: "coordinator" },
   "apiKey.manage": { min: "admin" },

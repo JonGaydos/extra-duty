@@ -435,7 +435,8 @@ export async function processJobOffers(tx: Tx, job: Job, now: Date): Promise<num
     const position = await loadPosition(tx, offer.jobPositionId);
     const free = position.count - (await signedUpCount(tx, position.id));
     const firstComeTime = firstComeAt(job, settings).getTime();
-    if (!openForSignup(job, now) || free <= 0) {
+    // A position taken off the detail keeps its offers as history, but they open nothing.
+    if (position.retiredAt || !openForSignup(job, now) || free <= 0) {
       await expireOffer(tx, offer, "expired");
       ended++;
     } else if (now.getTime() >= firstComeTime) {

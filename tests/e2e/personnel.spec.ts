@@ -331,6 +331,7 @@ test("Enter on a schedule chip picks it and never saves the half-edited schedule
   await page.keyboard.press("Enter");
   await expect(rotation).toBeChecked();
   await expect(page.getByLabel("First work day")).toBeVisible();
+  await expect(page.getByLabel("Pattern").getByRole("option", { name: "4 on, 3 off (7 days)" })).toHaveCount(1);
 
   const buffer = page.getByRole("radio", { name: "30 min" });
   await buffer.focus();

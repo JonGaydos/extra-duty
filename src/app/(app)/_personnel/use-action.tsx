@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Notice } from "@/ui/components/Notice";
+import { failedCallMessage } from "@/lib/action-error";
 import type { ActionResult } from "./result";
 
 /**
@@ -22,8 +23,8 @@ export function useAction() {
           onOk?.(r);
           if (refresh) router.refresh();
         }
-      } catch {
-        setResult({ ok: false, error: "That did not go through. Check your connection and try again." });
+      } catch (e) {
+        setResult({ ok: false, error: failedCallMessage(e) });
       }
     });
   return { run, busy, result, clear: () => setResult(null) };

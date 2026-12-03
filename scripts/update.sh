@@ -352,6 +352,19 @@ main() {
     fi
   fi
 
+  # Caddy reads its config only when it starts, and Compose does not recreate it for a changed file in its mounted
+  # folder, so a release that changes docker/caddy restarts it (security scan 2026-12-02). The marker is written before
+  # any file changes and removed only after the restart, so a run that stops on the way (a failed rebuild or restart)
+  # leaves the restart to the next one, even when that one has no files to change.
+  local q pending="$dir/var/caddy-restart-pending"
+  for q in "${added[@]}" "${changed[@]}" "${removed[@]}"; do
+    if [[ "$q" == docker/caddy/* ]]; then
+      mkdir -p "$dir/var"
+      : > "$pending"
+      break
+    fi
+  done
+
   # Removals first, so a file the release turns into a folder (or the other way round) is out of the way. A run
   # stopped part way is finished by running the update again.
   local d
@@ -375,6 +388,11 @@ main() {
   fi
   echo "Files updated. Rebuilding and restarting (docker compose up -d --build)."
   (cd "$dir" && docker compose up -d --build)
+  if [[ -e "$pending" ]]; then
+    echo "The Caddy config changed. Restarting Caddy (docker compose restart caddy)."
+    (cd "$dir" && docker compose restart caddy)
+    rm -f "$pending"
+  fi
   echo "Done. Check: docker compose ps, and docker compose logs migrate."
 }
 

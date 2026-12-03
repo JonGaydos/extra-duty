@@ -12,6 +12,7 @@ import { isJobLocked } from "../vendor-portal/holds";
 import { editOne, normalizeForEdit, type Job, type JobChange, type PositionInput } from "./jobs";
 import { conflictFingerprint, ScheduleConflictError, type ScheduleConflict } from "./schedule-conflicts";
 import { jobHrefById } from "@/domain/link-lookup";
+import { livePositionsOf } from "@/domain/jobs/live-position";
 
 /**
  * Quick edit (one detail, or this and the later details of its series) and bulk edit (any details a coordinator
@@ -71,7 +72,7 @@ async function snapshot(tx: Tx, job: Job): Promise<EditSnapshot> {
     .select({ name: positionTypes.name, count: jobPositions.count })
     .from(jobPositions)
     .innerJoin(positionTypes, eq(positionTypes.id, jobPositions.positionTypeId))
-    .where(eq(jobPositions.jobId, job.id))
+    .where(livePositionsOf(job.id))
     .orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
   return { startAt: job.startAt, endAt: job.endAt, rateCents: job.rateCents, description: job.description, positions: rows };
 }

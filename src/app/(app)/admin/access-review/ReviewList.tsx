@@ -39,6 +39,11 @@ function KeepConfirm({ ids, plan, onDone }: Readonly<{ ids: string[]; plan: Keep
       {plan.excluded.length ? (
         <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
           <legend className="mb-1 text-sm font-semibold">Left out ({plan.excluded.length}). Tick any to keep them anyway.</legend>
+          <p className="m-0 mb-1 max-w-[65ch] text-sm text-muted">
+            Keeping many at once leaves out accounts that need a closer look: accounts that never signed in, accounts with no sign-in in 90 days or more, and
+            admin accounts when a coordinator reviews. An account nobody uses is an easy way in for someone who should not have access. Tick one only if you know it is
+            still needed, for example a new deputy who has not signed in yet. Ticked accounts are kept and recorded the same way as the others.
+          </p>
           {plan.excluded.map((e) => (
             <label key={e.itemId} className="flex min-h-11 items-center gap-2 text-sm">
               <input

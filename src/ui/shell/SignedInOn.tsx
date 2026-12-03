@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
+import { failedCallMessage } from "@/lib/action-error";
 import { Notice } from "../components/Notice";
 import { Icon } from "../icons";
 import { currentPushEndpoint } from "./push-device";
@@ -33,8 +34,8 @@ export function SignedInOn({ rows, signOutOthers }: Readonly<{ rows: SignInRow[]
           setMessage({ ok: true, text: `Signed out ${r.sessionsEnded} other ${r.sessionsEnded === 1 ? "device" : "devices"}.` });
           router.refresh();
         } else setMessage({ ok: false, text: r.error });
-      } catch {
-        setMessage({ ok: false, text: "That did not go through. Check your connection and try again." });
+      } catch (e) {
+        setMessage({ ok: false, text: failedCallMessage(e) });
       }
     });
   };

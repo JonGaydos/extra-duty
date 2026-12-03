@@ -105,6 +105,7 @@ export function W9Upload({ hasW9, url = "/api/v1/me/w9", forName }: Readonly<{ h
 const PATTERNS = [
   { value: "11001110011000", label: "2-2-3 (14 days)" },
   { value: "11110000", label: "4 on, 4 off (8 days)" },
+  { value: "1111000", label: "4 on, 3 off (7 days)" },
   { value: "111000", label: "3 on, 3 off (6 days)" },
   { value: "custom", label: "Custom" },
 ];

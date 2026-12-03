@@ -44,7 +44,7 @@ import { cancelRequestReason } from "../vendor-portal/rules";
 import { billedInvoicesOf, listInvoicesForReview, sendableLater, type ReviewRow } from "../invoices/review";
 import { effectiveSchedule, scheduleText, sendDayLabel, type SendSchedule } from "../invoices/send-schedule";
 import { upcomingMissingContract } from "../jobs/contract-status";
-import { opsPlanDueAt } from "../ops-plans/ops-plans";
+import { mayReview, opsPlanDueAt } from "../ops-plans/ops-plans";
 import { scheduledPayCents } from "../planning/recommend";
 import { getSettings, type AgencySettings as AgencySettingsLike } from "../settings/settings";
 import { attachableW9, currentYearNotice, pendingW9Reviews, type PendingW9 } from "../w9/w9";
@@ -55,6 +55,7 @@ import { releaseAt } from "../release/release";
 import { positionRateCents } from "../jobs/rate";
 import { agencyDateParts, agencyDayKey, agencyInstant } from "../time/agency-time";
 import type { Cents } from "../types";
+import { livePosition, livePositionsOf } from "@/domain/jobs/live-position";
 
 /**
  * Read models for the coordinator screens. Each one asserts a coordinator-level policy action; everything they
@@ -165,7 +166,7 @@ async function positionSummary(tx: Tx, jobIds: string[]): Promise<Map<string, st
     .select({ jobId: jobPositions.jobId, name: positionTypes.name, count: jobPositions.count })
     .from(jobPositions)
     .innerJoin(positionTypes, eq(positionTypes.id, jobPositions.positionTypeId))
-    .where(inArray(jobPositions.jobId, jobIds))
+    .where(and(inArray(jobPositions.jobId, jobIds), livePosition()))
     .orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
   const out = new Map<string, string[]>();
   for (const r of rows) out.set(r.jobId, [...(out.get(r.jobId) ?? []), `${r.name} ${r.count}`]);
@@ -201,7 +202,6 @@ export async function opsPlanQueue(actor: Actor, tx: Tx, now: Date = new Date())
   const versions = planIds.length
     ? await tx.select().from(opsPlanVersions).where(inArray(opsPlanVersions.opsPlanId, planIds)).orderBy(desc(opsPlanVersions.submittedAt), desc(opsPlanVersions.id))
     : [];
-  const reviewer = settings.opsPlanReviewerUserIds.includes(actor.userId);
   for (const { job, vendorName, plan } of rows) {
     const ic = icOf(job.id);
     const dueAt = ic ? opsPlanDueAt(job, ic.icAssignedAt ?? ic.createdAt) : job.opsPlanDueAt;
@@ -209,8 +209,8 @@ export async function opsPlanQueue(actor: Actor, tx: Tx, now: Date = new Date())
     const latest = mine[0];
     const base = { jobId: job.id, jobNumber: job.number, opsPlanId: plan?.id ?? null, title: job.title, vendorName, startAt: job.startAt, dueAt, icName: ic?.name ?? null, version: mine.length };
     if (plan?.status === "submitted" && latest?.decision === "pending") {
-      // As eligibleReviewers: a reviewer from settings who neither submitted this version nor is the IC.
-      const canReview = reviewer && latest.submittedBy !== actor.userId && ic?.userId !== actor.userId;
+      // Coordinators and admins review any plan; a listed reviewer never their own upload or a detail they command.
+      const canReview = mayReview(actor, settings.opsPlanReviewerUserIds, latest.submittedBy, ic?.userId ?? null);
       waiting.push({ ...base, waitingSince: latest.submittedAt, canReview, versionId: latest.id });
     } else if (plan?.status !== "agreed" && plan?.status !== "submitted" && dueAt && dueAt.getTime() < now.getTime()) {
       overdue.push({ ...base, waitingSince: null, canReview: false, versionId: latest?.id ?? null });
@@ -370,7 +370,7 @@ export async function coordinatorTodo(actor: Actor, tx: Tx, now: Date = new Date
           await tx
             .select({ jobId: jobPositions.jobId, n: sql<number>`sum(${jobPositions.count})::int` })
             .from(jobPositions)
-            .where(inArray(jobPositions.jobId, soon.map((j) => j.id)))
+            .where(and(inArray(jobPositions.jobId, soon.map((j) => j.id)), livePosition()))
             .groupBy(jobPositions.jobId)
         ).map((r) => [r.jobId, r.n]),
       )
@@ -875,7 +875,7 @@ async function requestDatesOf(tx: Tx, job: typeof jobs.$inferSelect, vendorMin: 
   const set = job.seriesId
     ? await tx.select().from(jobs).where(and(eq(jobs.seriesId, job.seriesId), eq(jobs.state, "requested"))).orderBy(asc(jobs.startAt), asc(jobs.id))
     : [job];
-  const pos = await tx.select().from(jobPositions).where(inArray(jobPositions.jobId, set.map((j) => j.id)));
+  const pos = await tx.select().from(jobPositions).where(and(inArray(jobPositions.jobId, set.map((j) => j.id)), livePosition()));
   return set.map((j) => ({
     id: j.id,
     number: j.number,
@@ -902,7 +902,7 @@ export async function jobAdmin(actor: Actor, tx: Tx, jobId: string): Promise<Job
     .select({ p: jobPositions, name: positionTypes.name, ic: positionTypes.isIncidentCommander })
     .from(jobPositions)
     .innerJoin(positionTypes, eq(positionTypes.id, jobPositions.positionTypeId))
-    .where(eq(jobPositions.jobId, jobId))
+    .where(livePositionsOf(jobId))
     .orderBy(asc(jobPositions.createdAt), asc(jobPositions.id));
   const people = await tx
     .select({ a: assignments, name: users.name, position: positionTypes.name })

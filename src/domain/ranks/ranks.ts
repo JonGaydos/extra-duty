@@ -5,6 +5,7 @@ import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { NotFoundError, RuleViolation, ValidationError } from "../errors";
 import { assertCan } from "../auth/policy";
+import { livePosition } from "@/domain/jobs/live-position";
 
 export type Rank = typeof ranks.$inferSelect;
 
@@ -167,7 +168,7 @@ async function positionChanges(tx: Tx, before: Rank[], after: Rank[], now: Date)
       .select({ n: sql<number>`count(distinct ${jobs.id})::int` })
       .from(jobPositions)
       .innerJoin(jobs, eq(jobs.id, jobPositions.jobId))
-      .where(and(eq(jobPositions.positionTypeId, t.id), isNull(jobPositions.eligibleRankIdsOverride), inArray(jobs.state, ["requested", "scheduled", "active"]), gt(jobs.endAt, now)));
+      .where(and(eq(jobPositions.positionTypeId, t.id), isNull(jobPositions.eligibleRankIdsOverride), livePosition(), inArray(jobs.state, ["requested", "scheduled", "active"]), gt(jobs.endAt, now)));
     out.push({
       positionTypeId: t.id,
       name: t.name,

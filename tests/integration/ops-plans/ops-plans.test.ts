@@ -22,6 +22,7 @@ import {
 import type { Actor } from "@/domain/actor";
 import { ForbiddenError, NotFoundError, ValidationError } from "@/domain/errors";
 import {
+  addAgreedOpsPlan,
   currentIc,
   getJobOpsPlan,
   nameIc,
@@ -107,14 +108,17 @@ describe("ops plans", () => {
   const submit = (actor: Actor, jobId: string, file = pdf()) => run((tx) => submitOpsPlan(actor, tx, jobId, file, storage));
   const planOf = async (jobId: string) => (await get().db.select().from(opsPlans).where(eq(opsPlans.jobId, jobId)))[0];
 
-  test("a person who is not the Incident Commander cannot submit", async () => {
+  test("a deputy who is not the Incident Commander cannot submit; coordinators and admins can", async () => {
     const m = await mkOpsJob();
     const { ic } = await mkIc(m);
     const other = await fx.person();
     await expect(submit(other, m.job.id)).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(submit(fx.coord, m.job.id)).rejects.toBeInstanceOf(ForbiddenError);
     expect(await planOf(m.job.id)).toBeUndefined();
+    await submit(fx.coord, m.job.id);
+    await submit(admin, m.job.id);
     await submit(ic, m.job.id);
+    const plan = await planOf(m.job.id);
+    expect(await get().db.select().from(opsPlanVersions).where(eq(opsPlanVersions.opsPlanId, plan.id))).toHaveLength(3);
   });
 
   test("the file is stored before the detail is held; someone who is not the commander stores nothing", async () => {
@@ -261,7 +265,7 @@ describe("ops plans", () => {
     expect(after.find((v) => v.id === v1.id)!.decision).toBe("pending");
   });
 
-  test("a reviewer who is the submitting IC is refused; a non-reviewer coordinator is refused", async () => {
+  test("a reviewer who is the submitting IC is refused; coordinators and admins may review any plan", async () => {
     const m = await mkOpsJob();
     const ic = await fx.person();
     await get().db.insert(userQualifications).values({ userId: ic.userId, qualificationId: icQualId });
@@ -271,37 +275,60 @@ describe("ops plans", () => {
       await submit(ic, m.job.id);
       const plan = await planOf(m.job.id);
       await expect(run((tx) => reviewOpsPlan(ic, tx, plan.id, { decision: "agreed", comments: "" }))).rejects.toBeInstanceOf(ForbiddenError);
-      await expect(run((tx) => reviewOpsPlan(fx.coord, tx, plan.id, { decision: "agreed", comments: "" }))).rejects.toBeInstanceOf(ForbiddenError);
-      await expect(run((tx) => reviewOpsPlan(admin, tx, plan.id, { decision: "agreed", comments: "" }))).rejects.toBeInstanceOf(ForbiddenError);
       expect((await planOf(m.job.id)).status).toBe("submitted");
       // the IC, though a reviewer, gets no reviewer alert for their own plan
       expect(await inbox(ic.userId, "ops_plan.submitted")).toHaveLength(0);
+      // a coordinator not on the reviewer list may still review (owner decision 2026-12-02)
+      await run((tx) => reviewOpsPlan(fx.coord, tx, plan.id, { decision: "agreed" }));
+      expect((await planOf(m.job.id)).status).toBe("agreed");
     } finally {
       await setReviewers([reviewer.userId, reviewer2.userId]);
     }
   });
 
-  test("denying needs comments, alerts the IC and sends the plan back; agreeing records who and when", async () => {
+  test("a coordinator on the reviewer list who is also the detail's IC may review", async () => {
+    const m = await mkOpsJob();
+    await get().db.insert(userQualifications).values({ userId: coord2.userId, qualificationId: icQualId });
+    await get().db.insert(assignments).values({ jobId: m.job.id, jobPositionId: m.icSpot, userId: coord2.userId, status: "signed_up" });
+    await setReviewers([reviewer.userId, reviewer2.userId, coord2.userId]);
+    try {
+      await submit(coord2, m.job.id);
+      const plan = await planOf(m.job.id);
+      await run((tx) => reviewOpsPlan(coord2, tx, plan.id, { decision: "agreed" }));
+      expect((await planOf(m.job.id)).status).toBe("agreed");
+    } finally {
+      await setReviewers([reviewer.userId, reviewer2.userId]);
+    }
+  });
+
+  test("denying without notes alerts the IC and sends the plan back; agreeing records who and when", async () => {
     const m = await mkOpsJob();
     const { ic } = await mkIc(m);
-    await submit(ic, m.job.id);
+    const first = await submit(ic, m.job.id);
     const plan = await planOf(m.job.id);
-    await expect(run((tx) => reviewOpsPlan(reviewer, tx, plan.id, { decision: "denied", comments: "  " }))).rejects.toBeInstanceOf(ValidationError);
+    await run((tx) => reviewOpsPlan(reviewer, tx, plan.id, { decision: "denied", comments: "  " }));
+    expect((await planOf(m.job.id)).status).toBe("denied");
+    expect((await get().db.select().from(opsPlanVersions).where(eq(opsPlanVersions.id, first.id)))[0].comments).toBeNull();
+    const [bare] = await inbox(ic.userId, "ops_plan.denied", `/jobs/${m.job.number}`);
+    expect(bare.body).toBe(`${m.job.title}: the ops plan was denied. Submit a revised plan.`);
+    await submit(ic, m.job.id);
     await run((tx) => reviewOpsPlan(reviewer, tx, plan.id, { decision: "denied", comments: "Add a medical plan." }));
     expect((await planOf(m.job.id)).status).toBe("denied");
-    expect(await inbox(ic.userId, "ops_plan.denied", `/jobs/${m.job.number}`)).toHaveLength(1);
+    const denials = await inbox(ic.userId, "ops_plan.denied", `/jobs/${m.job.number}`);
+    expect(denials).toHaveLength(2);
+    expect(denials.some((n) => n.body?.includes("Add a medical plan."))).toBe(true);
     // a decided version cannot be decided again
     await expect(run((tx) => reviewOpsPlan(reviewer, tx, plan.id, { decision: "agreed", comments: "" }))).rejects.toBeInstanceOf(ValidationError);
     await submit(ic, m.job.id);
-    expect(await inbox(reviewer.userId, "ops_plan.resubmitted", `/jobs/${m.job.number}`)).toHaveLength(1);
+    expect(await inbox(reviewer.userId, "ops_plan.resubmitted", `/jobs/${m.job.number}`)).toHaveLength(2);
     expect((await planOf(m.job.id)).status).toBe("submitted");
     await run((tx) => reviewOpsPlan(reviewer2, tx, plan.id, { decision: "agreed", comments: "Looks good." }));
     expect((await planOf(m.job.id)).status).toBe("agreed");
     const versions = await get().db.select().from(opsPlanVersions).where(eq(opsPlanVersions.opsPlanId, plan.id)).orderBy(opsPlanVersions.submittedAt, opsPlanVersions.id);
-    expect(versions.map((v) => v.decision)).toEqual(["denied", "agreed"]);
-    expect(versions[0]).toMatchObject({ decidedBy: reviewer.userId, comments: "Add a medical plan." });
-    expect(versions[1]).toMatchObject({ decidedBy: reviewer2.userId });
-    expect(versions[1].decidedAt).toBeInstanceOf(Date);
+    expect(versions.map((v) => v.decision)).toEqual(["denied", "denied", "agreed"]);
+    expect(versions[1]).toMatchObject({ decidedBy: reviewer.userId, comments: "Add a medical plan." });
+    expect(versions[2]).toMatchObject({ decidedBy: reviewer2.userId });
+    expect(versions[2].decidedAt).toBeInstanceOf(Date);
     expect(await inbox(ic.userId, "ops_plan.agreed", `/jobs/${m.job.number}`)).toHaveLength(1);
     expect((await get().db.select().from(auditLog).where(eq(auditLog.entityId, plan.id))).map((r) => r.action)).toContain("ops_plan.review");
   });
@@ -328,6 +355,97 @@ describe("ops plans", () => {
     expect(opsPlanDueAt(job, new Date(dueAt.getTime() - HOUR))).toEqual(dueAt);
     expect(opsPlanDueAt(job, dueAt)).toEqual(dueAt);
     expect(opsPlanDueAt(job, new Date(dueAt.getTime() + HOUR))).toEqual(startAt);
+  });
+
+  describe("add as agreed (owner decision 2026-12-02)", () => {
+    const addAgreed = (actor: Actor, jobId: string, note: string, file = pdf(), st: Storage = storage) => run((tx) => addAgreedOpsPlan(actor, tx, jobId, file, note, st));
+    const counting = () => {
+      const puts: string[] = [];
+      const st: Storage = { put: async (k, b, t) => { puts.push(k); await storage.put(k, b, t); }, get: (k) => storage.get(k), remove: (k) => storage.remove(k) };
+      return { puts, st };
+    };
+
+    test("a coordinator adds a plan as agreed with a note, with no Incident Commander", async () => {
+      const m = await mkOpsJob();
+      const link = `/jobs/${m.job.number}`;
+      const v = await addAgreed(fx.coord, m.job.id, "Approved by the Captain by email, Dec 2");
+      expect(v).toMatchObject({ decision: "agreed", decidedBy: fx.coord.userId, comments: "Approved by the Captain by email, Dec 2" });
+      expect(v.decidedAt).toBeInstanceOf(Date);
+      const plan = await planOf(m.job.id);
+      expect(plan.status).toBe("agreed");
+      const [audit] = await get().db.select().from(auditLog).where(and(eq(auditLog.entityId, plan.id), eq(auditLog.action, "ops_plan.submit")));
+      expect(audit.after).toMatchObject({ agreed: true, status: "agreed" });
+      expect(await inbox(coord2.userId, "ops_plan.agreed", link)).toHaveLength(1);
+      expect(await inbox(reviewer.userId, "ops_plan.submitted", link)).toHaveLength(0);
+    });
+
+    test("adding as agreed alerts the Incident Commander", async () => {
+      const m = await mkOpsJob();
+      const { ic } = await mkIc(m);
+      await addAgreed(admin, m.job.id, "Approved at the planning meeting");
+      expect(await inbox(ic.userId, "ops_plan.agreed", `/jobs/${m.job.number}`)).toHaveLength(1);
+    });
+
+    test("adding as agreed needs a note and stores nothing without one", async () => {
+      const m = await mkOpsJob();
+      const { puts, st } = counting();
+      await expect(addAgreed(fx.coord, m.job.id, "   ", pdf(), st)).rejects.toThrow("Add a note saying who approved the plan.");
+      await expect(addAgreed(fx.coord, m.job.id, "   ", pdf(), st)).rejects.toBeInstanceOf(ValidationError);
+      expect(puts).toHaveLength(0);
+      expect(await planOf(m.job.id)).toBeUndefined();
+    });
+
+    test("a deputy, even the Incident Commander, cannot add a plan as agreed", async () => {
+      const m = await mkOpsJob();
+      const { ic } = await mkIc(m);
+      const { puts, st } = counting();
+      await expect(addAgreed(ic, m.job.id, "Approved", pdf(), st)).rejects.toBeInstanceOf(ForbiddenError);
+      await expect(addAgreed(await fx.person(), m.job.id, "Approved", pdf(), st)).rejects.toBeInstanceOf(ForbiddenError);
+      expect(puts).toHaveLength(0);
+    });
+
+    test("adding as agreed is refused on a closed detail or one that needs no ops plan", async () => {
+      const closed = await mkOpsJob();
+      await get().db.update(jobs).set({ state: "canceled" }).where(eq(jobs.id, closed.job.id));
+      await expect(addAgreed(fx.coord, closed.job.id, "Approved")).rejects.toBeInstanceOf(ValidationError);
+      const { job } = await fx.mkJob();
+      await expect(addAgreed(fx.coord, job.id, "Approved")).rejects.toBeInstanceOf(ValidationError);
+    });
+
+    test("adding as agreed over a pending version agrees the plan; the older version is not reviewable", async () => {
+      const m = await mkOpsJob();
+      const { ic } = await mkIc(m);
+      const v1 = await submit(ic, m.job.id);
+      await addAgreed(fx.coord, m.job.id, "Approved by phone");
+      const plan = await planOf(m.job.id);
+      expect(plan.status).toBe("agreed");
+      await expect(run((tx) => reviewOpsPlan(reviewer, tx, plan.id, { decision: "agreed", versionId: v1.id }))).rejects.toThrow("newer version");
+    });
+
+    test("an upload that started before an add as agreed but saved after it is the newest version and can be reviewed", async () => {
+      const m = await mkOpsJob();
+      const { ic } = await mkIc(m);
+      const later = new Date();
+      const earlier = new Date(later.getTime() - 60_000);
+      await run((tx) => addAgreedOpsPlan(fx.coord, tx, m.job.id, pdf(), "Approved by phone", storage, later));
+      const v = await run((tx) => submitOpsPlan(ic, tx, m.job.id, pdf(), storage, earlier));
+      const plan = await planOf(m.job.id);
+      expect(plan.status).toBe("submitted");
+      await run((tx) => reviewOpsPlan(reviewer, tx, plan.id, { decision: "agreed", versionId: v.id }));
+      expect((await planOf(m.job.id)).status).toBe("agreed");
+    });
+
+    test("an add as agreed that started before an upload but saved after it is the newest version", async () => {
+      const m = await mkOpsJob();
+      const { ic } = await mkIc(m);
+      const later = new Date();
+      const earlier = new Date(later.getTime() - 60_000);
+      const v1 = await run((tx) => submitOpsPlan(ic, tx, m.job.id, pdf(), storage, later));
+      await run((tx) => addAgreedOpsPlan(fx.coord, tx, m.job.id, pdf(), "Approved by phone", storage, earlier));
+      const plan = await planOf(m.job.id);
+      expect(plan.status).toBe("agreed");
+      await expect(run((tx) => reviewOpsPlan(reviewer, tx, plan.id, { decision: "agreed", versionId: v1.id }))).rejects.toThrow("newer version");
+    });
   });
 
   describe("reminders", () => {

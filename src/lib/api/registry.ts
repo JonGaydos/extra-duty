@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LARGE_PRINT } from "@/domain/audit/labels";
+import type { Action } from "@/domain/auth/policy";
 import { agencyDate } from "./dates";
 
 /**
@@ -36,6 +37,8 @@ export type RouteDef = {
   detailNumber?: true;
   /** `{id}` may also be an invoice number (`ED-000004`), which the route resolves itself. */
   invoiceNumber?: true;
+  /** Checked before the query and body, so a refused caller never learns what they accept. */
+  can?: Action;
 };
 
 type Spec = Omit<RouteDef, "method" | "path">;
@@ -180,6 +183,7 @@ export const routes = define({
   // API description and full data access
   "GET /openapi.json": { tag: "API", summary: "This OpenAPI document", public: true, response: anything("OpenAPI 3.1 document.") },
   "GET /data/{entity}": {
+    can: "data.readAll",
     tag: "Data",
     summary: "Read every record of a table",
     description:
@@ -194,6 +198,7 @@ export const routes = define({
     response: z.array(record("A row.")),
   },
   "GET /export": {
+    can: "data.readAll",
     tag: "Data",
     summary: "Export every table as a zip",
     description: "Admins and API keys with read scope. A zip with one JSON or CSV file per table, streamed. W-9 and other files are listed by id in the files table, not included.",
@@ -274,9 +279,9 @@ export const routes = define({
   },
   "POST /jobs/{id}/ops-plan": {
     tag: "Jobs",
-    summary: "Submit the detail's ops plan",
-    description: "The detail's Incident Commander only. Each submission is a new version that waits for review.",
-    form: { file: "A PDF, DOCX or DOC up to 20 MB." },
+    summary: "Submit or add the detail's ops plan",
+    description: "The detail's Incident Commander, or a coordinator or admin. Each upload is a new version. With mode agreed (coordinators and admins only, notes required) the version is saved as agreed.",
+    form: { file: "A PDF, DOCX or DOC up to 20 MB.", mode: "review (default) or agreed.", notes: "Who approved the plan and how. Required with mode agreed." },
     response: record("The version."),
     status: 201,
   },

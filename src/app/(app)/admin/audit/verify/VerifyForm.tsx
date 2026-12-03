@@ -5,6 +5,7 @@ import { Button } from "@/ui/components/Button";
 import { Card } from "@/ui/components/Card";
 import { FormField, Input } from "@/ui/components/FormField";
 import { Notice } from "@/ui/components/Notice";
+import { failedCallMessage } from "@/lib/action-error";
 import { verifyRecordAction, type VerifyView } from "./actions";
 
 /** Paste or scan the record ID, optionally with the printed integrity code, and see whether the record still matches. */
@@ -27,7 +28,7 @@ export function VerifyForm() {
               const v = data.get(k);
               return typeof v === "string" ? v : "";
             };
-            const r = await verifyRecordAction(field("recordId"), field("integrity")).catch(() => ({ ok: false as const, error: "That did not go through. Check your connection and try again." }));
+            const r = await verifyRecordAction(field("recordId"), field("integrity")).catch((e: unknown) => ({ ok: false as const, error: failedCallMessage(e) }));
             setBusy(false);
             if (r.ok) setView(r.view);
             else setError(r.error);
