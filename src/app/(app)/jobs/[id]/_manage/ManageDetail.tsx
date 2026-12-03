@@ -13,6 +13,7 @@ import {
   OpsPlanCard,
   EditDetailCard,
   SafetyCard,
+  SignupRequestsCard,
   StaffingCard,
   VendorAsks,
   ViewLogCard,
@@ -80,6 +81,7 @@ export async function ManageDetail({ actor, id, now, coordinator }: Readonly<{ a
           <VendorAsks c={c} />
           <FactsCard c={c} />
           <SafetyCard c={c} />
+          <SignupRequestsCard c={c} />
           <StaffingCard c={c} />
           {ops ? <OpsPlanCard c={c} ops={ops} /> : null}
           <AttachmentsCard c={c} />

@@ -86,6 +86,7 @@ const bulkAction = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("role"), role: z.enum(["personnel", "coordinator", "admin"]), reason: text }),
   z.object({ kind: z.literal("password_reset") }),
   z.object({ kind: z.literal("resend_invite") }),
+  z.object({ kind: z.literal("shift"), shiftTeamId: z.string().nullable(), shiftTimeId: z.string().nullable() }),
 ]);
 
 const safety = z

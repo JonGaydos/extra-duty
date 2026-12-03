@@ -53,6 +53,8 @@ export const agencySettingsSchema = z.object({
   signupWarningVersion: int.min(1),
   defaultPositionTypeId: z.string().nullable(),
   shortShiftWindowHours: hours,
+  /** No detail may end within this many hours before a deputy's shift starts; null is no rule. */
+  shiftRestHours: int.min(1).max(72).nullable(),
   backupOfferMode: z.enum(["sequential", "all_backups", "everyone"]),
   /** How long a backup has to claim a spot, by how far away the detail is when their turn starts. */
   backupTurns: backupTurnsSchema,

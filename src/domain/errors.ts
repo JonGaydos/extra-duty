@@ -12,6 +12,8 @@ export type CheckName =
   | "w9"
   | "message_ack"
   | "overlap"
+  | "shift"
+  | "rest"
   | "cap_rolling"
   | "cap_week"
   | "cap_month"

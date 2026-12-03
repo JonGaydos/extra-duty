@@ -51,6 +51,7 @@ import { attachableW9, currentYearNotice, pendingW9Reviews, type PendingW9 } fro
 import { openAddressReviews, type OpenAddressReview } from "../addresses/review";
 import { findOpenReview } from "../users/access-review";
 import { lockedDetailsForTodo } from "../vendor-portal/holds";
+import { openSignupRequests, type SignupRequestRow } from "../shifts/requests";
 import { releaseAt } from "../release/release";
 import { positionRateCents } from "../jobs/rate";
 import { agencyDateParts, agencyDayKey, agencyInstant } from "../time/agency-time";
@@ -87,6 +88,8 @@ export type CoordinatorTodo = {
   changes: ChangeRow[];
   notes: NoteRow[];
   flagRequests: FlagRequestRow[];
+  /** Deputies asking to sign up past their shift, the rest rule or a missing flag, oldest first. */
+  signupRequests: SignupRequestRow[];
   missingContract: MissingContractRow[];
   /** `batched`: approving queues it for the vendor's next send instead of emailing it now. */
   invoices: Array<ReviewRow & { formattedNumber: string; scheduledMinutes: number; batched: boolean; /** The vendor's default: Approve and send (true) or Approve, don't send. */ sendByDefault: boolean }>;
@@ -389,6 +392,7 @@ export async function coordinatorTodo(actor: Actor, tx: Tx, now: Date = new Date
     changes,
     notes,
     flagRequests,
+    signupRequests: isStaff(actor) ? await openSignupRequests(tx) : [],
     missingContract,
     invoices: invoiceRows,
     issues,

@@ -10,6 +10,7 @@ import { getJobOpsPlan, mayReview } from "@/domain/ops-plans/ops-plans";
 import { jobActivity } from "@/domain/personnel/views";
 import { getSettings } from "@/domain/settings/settings";
 import { outsideRange } from "@/domain/jobs/rate";
+import { openSignupRequests } from "@/domain/shifts/requests";
 
 /** Everything the coordinator's detail page shows, in one transaction; null when there is no such detail. */
 export async function loadDetail(actor: Actor, id: string, now: Date) {
@@ -44,6 +45,8 @@ export async function loadDetail(actor: Actor, id: string, now: Date) {
       reactivation: job.state === "canceled" && now.getTime() < job.endAt.getTime() ? await reactivationPreview(actor, tx, id) : null,
       status: await loadJobStatus(tx, id, now),
       views: job.confidential && seesAllConfidential(actor) ? await confidentialViews(actor, tx, id, 50) : [],
+      // Deputies asking to sign up past their shift, the rest rule or a missing flag; coordinators and admins decide them.
+      signupRequests: actor.role === "coordinator" || actor.role === "admin" ? await openSignupRequests(tx, job.id) : [],
     };
   });
 }

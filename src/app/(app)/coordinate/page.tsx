@@ -19,7 +19,8 @@ import { coordinatorActor } from "./_coordinator/session";
 import { manageHref, todoCount, todoLine } from "./_coordinator/todo";
 import { uploadedBy } from "../_shared/w9";
 import { CountSection, Row, Rows } from "./_coordinator/ui";
-import { ApproveAddress, ApproveInvoiceButton, FlagDecision, LiftLock, LockedCancel, NoteReview } from "./TodoActions";
+import { ApproveAddress, ApproveInvoiceButton, FlagDecision, LiftLock, LockedCancel, NoteReview, SignupRequestDecision } from "./TodoActions";
+import type { SignupRequestRow } from "@/domain/shifts/requests";
 import type { OpenAddressReview } from "@/domain/addresses/review";
 import { invoicePath } from "@/domain/links";
 
@@ -225,6 +226,29 @@ function ScheduledSends({ sends }: Readonly<{ sends: CoordinatorTodo["scheduledS
   );
 }
 
+/** "Sign-up requests": deputies asking to sign up past their shift, the rest rule or a missing flag, oldest first. */
+function SignupRequests({ rows, now }: Readonly<{ rows: SignupRequestRow[]; now: Date }>) {
+  if (rows.length === 0) return null;
+  return (
+    <CountSection id="signup-requests" title="Sign-up requests" count={rows.length}>
+      <Rows>
+        {rows.map((r) => (
+          <Row
+            key={r.id}
+            title={`${r.userName}: #${r.number} ${r.title}`}
+            href={manageHref(r.number)}
+            meta={`${whenText(r.plannedStartAt ?? r.startAt, r.plannedEndAt ?? r.endAt, now)}, ${r.positionName}. Asked ${dateTime(r.requestedAt)}.`}
+            actions={<SignupRequestDecision requestId={r.id} who={r.userName} />}
+          >
+            <p className="m-0 max-w-[70ch]">{r.checks.map((m) => (m.endsWith(".") ? m : `${m}.`)).join(" ")}</p>
+            {r.note ? <p className="m-0 max-w-[70ch]">Note: {r.note}</p> : null}
+          </Row>
+        ))}
+      </Rows>
+    </CountSection>
+  );
+}
+
 /**
  * The coordinator's to-do list: everything waiting on a coordinator, most urgent first. Sections with nothing in
  * them are left out.
@@ -297,6 +321,8 @@ export default async function TodoPage() {
           </Rows>
         </CountSection>
       ) : null}
+
+      <SignupRequests rows={t.signupRequests} now={now} />
 
       {t.w9Reviews.length ? (
         <CountSection title="W-9 to review" count={t.w9Reviews.length}>

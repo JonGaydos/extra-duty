@@ -1,0 +1,337 @@
+import { and, asc, eq } from "drizzle-orm";
+import type { Tx } from "@/db/client";
+import { jobPositions, jobs, positionTypes, signupRequests, users } from "@/db/schema";
+import type { Actor } from "../actor";
+import { recordAudit } from "../audit/audit";
+import { assertCan } from "../auth/policy";
+import { evaluateSignup, REQUESTABLE_CHECKS } from "../eligibility/eligibility";
+import { ForbiddenError, NotFoundError, RuleViolation, ValidationError, type CheckName, type CheckResult } from "../errors";
+import { validatePlannedTimes } from "../jobs/status";
+import { jobHref } from "../links";
+import { coordinatorAudience } from "../notifications/audiences";
+import { emit } from "../notifications/notify";
+import { getSettings, type AgencySettings } from "../settings/settings";
+import {
+  assertWarning,
+  buildContext,
+  failing,
+  FULL_CHECK,
+  heldByOffers,
+  loadLocked,
+  loadPosition,
+  lockJob,
+  lockUser,
+  OFFER_GATE,
+  settlePending,
+  signedUpCount,
+  signUpFor,
+  type Assignment,
+  type Job,
+  type PositionInfo,
+} from "../assignments/signup";
+
+export type SignupRequest = typeof signupRequests.$inferSelect;
+export type EndReason = "filled" | "closed" | "rules" | "warning";
+export type ApproveOutcome = { outcome: "approved"; assignment: Assignment } | { outcome: "ended"; reason: EndReason };
+
+const NOTE_MAX = 1000;
+const ANSWERED = "This request was already answered.";
+const ENDED_TITLE: Record<EndReason, string> = {
+  filled: "the spot filled",
+  closed: "the detail closed",
+  rules: "a rule changed",
+  warning: "the sign-up warning changed. Read it and ask again.",
+};
+const ENDED_BODY: Record<EndReason, string> = {
+  filled: "The spot went to someone else.",
+  closed: "The detail is no longer open for sign-up.",
+  rules: "Another rule now stops this sign-up. Open the detail to see why.",
+  warning: "Read the new sign-up warning on the detail, then ask again.",
+};
+
+function cleanNote(note: string | undefined): string | null {
+  const text = note?.trim() ?? "";
+  if (text.length > NOTE_MAX) throw new ValidationError("Keep the note to 1,000 characters or fewer.");
+  return text || null;
+}
+
+const sentence = (m: string) => (m.endsWith(".") ? m : `${m}.`);
+
+/** The person's failing checks for the spot now, with the free count and the spots open offers hold from them. */
+async function standing(tx: Tx, userId: string, job: Job, position: PositionInfo, planned: { startAt: Date; endAt: Date }, now: Date, settings: AgencySettings) {
+  const free = position.count - (await signedUpCount(tx, position.id));
+  const result = evaluateSignup(await buildContext(tx, { userId, job, position, free, planned, now, settings, includePending: true }));
+  return { free, held: await heldByOffers(tx, position.id, userId), problems: failing(result) };
+}
+
+/**
+ * A deputy asks a coordinator to approve a sign-up that only their shift, the rest rule or a missing flag blocks. The
+ * spot must be one a plain sign-up would get by count; the request never holds it.
+ */
+export async function requestSignup(
+  actor: Actor,
+  tx: Tx,
+  jobPositionId: string,
+  input: { warningVersion: number; note?: string; plannedStartAt?: Date; plannedEndAt?: Date; jobId?: string; now?: Date },
+): Promise<SignupRequest> {
+  assertCan(actor, "job.signup");
+  if (actor.role !== "personnel") throw new ForbiddenError("Only deputies can ask for approval.");
+  const now = input.now ?? new Date();
+  const note = cleanNote(input.note);
+  if ((input.plannedStartAt === undefined) !== (input.plannedEndAt === undefined)) throw new ValidationError("Give both a planned start and a planned end.");
+  await lockUser(tx, actor.userId);
+  const { position, job } = await loadLocked(tx, jobPositionId, input.jobId, actor);
+  const settings = await getSettings(tx);
+  assertWarning(settings, input.warningVersion);
+  await settlePending(tx, job, settings, now);
+  const planned = input.plannedStartAt && input.plannedEndAt ? { startAt: input.plannedStartAt, endAt: input.plannedEndAt } : { startAt: job.startAt, endAt: job.endAt };
+  validatePlannedTimes(job, planned);
+
+  const { free, held, problems } = await standing(tx, actor.userId, job, position, planned, now, settings);
+  if (free <= 0) throw new RuleViolation([FULL_CHECK]);
+  if (free - held <= 0) throw new RuleViolation([OFFER_GATE]);
+  if (problems.length === 0) throw new ValidationError("You can sign up for this spot.");
+  if (problems.some((c) => !REQUESTABLE_CHECKS.has(c.check as CheckName))) throw new ValidationError("Only your shift, rest or a missing flag can be approved. Contact a coordinator.");
+  const [open] = await tx
+    .select({ id: signupRequests.id })
+    .from(signupRequests)
+    .where(and(eq(signupRequests.jobId, job.id), eq(signupRequests.userId, actor.userId), eq(signupRequests.status, "open")));
+  if (open) throw new ValidationError("You already asked for approval on this detail.");
+
+  const [row] = await tx
+    .insert(signupRequests)
+    .values({
+      jobId: job.id,
+      jobPositionId: position.id,
+      userId: actor.userId,
+      failedChecks: problems,
+      warningVersion: input.warningVersion,
+      note,
+      plannedStartAt: input.plannedStartAt ? planned.startAt : null,
+      plannedEndAt: input.plannedEndAt ? planned.endAt : null,
+    })
+    .returning();
+  await recordAudit(tx, { actor, action: "signup_request.create", entityType: "signup_request", entityId: row.id, before: null, after: row });
+  const [me] = await tx.select({ name: users.name }).from(users).where(eq(users.id, actor.userId));
+  const body = [`${me?.name ?? "A deputy"} asks to work ${position.name}.`, ...problems.map((c) => sentence(c.message)), note ? `Note: ${note}` : ""].filter(Boolean).join(" ");
+  await emit(
+    tx,
+    { recipients: await coordinatorAudience(tx), type: "signup_request.new", title: `Sign-up request: Detail #${job.number}`, body, link: "/coordinate#signup-requests", jobIds: [job.id] },
+    now,
+  );
+  return row;
+}
+
+/** Locks the request row; refuses one that is no longer open. */
+async function lockOpenRequest(tx: Tx, id: string): Promise<SignupRequest> {
+  const [row] = await tx.select().from(signupRequests).where(eq(signupRequests.id, id)).for("update");
+  if (!row) throw new NotFoundError("Request not found.");
+  if (row.status !== "open") throw new ValidationError(ANSWERED);
+  return row;
+}
+
+/** Ends an open request and tells the deputy. False when it was no longer open. */
+async function endRequest(tx: Tx, actor: Actor | "system", request: SignupRequest, job: Job, reason: EndReason, now: Date): Promise<boolean> {
+  const [after] = await tx
+    .update(signupRequests)
+    .set({ status: "ended", endedReason: reason, decidedAt: now, decidedBy: actor === "system" ? null : actor.userId, updatedAt: now })
+    .where(and(eq(signupRequests.id, request.id), eq(signupRequests.status, "open")))
+    .returning();
+  if (!after) return false;
+  await recordAudit(tx, { actor, action: "signup_request.end", entityType: "signup_request", entityId: request.id, before: request, after, reason });
+  await emit(
+    tx,
+    { recipients: [request.userId], type: "signup_request.ended", title: `Your request for Detail #${job.number} ended: ${ENDED_TITLE[reason]}`, body: ENDED_BODY[reason], link: jobHref(job) },
+    now,
+  );
+  return true;
+}
+
+/** Why an open request for the spot can no longer be approved by count or detail state, or null. */
+async function spotGone(tx: Tx, job: Job, position: PositionInfo, now: Date): Promise<"filled" | "closed" | null> {
+  const started = now.getTime() >= job.startAt.getTime();
+  if (job.state === "canceled" || job.state === "declined" || started || position.retiredAt) return "closed";
+  return (await signedUpCount(tx, position.id)) >= position.count ? "filled" : null;
+}
+
+/** Ends the other open requests on a position that is now full. */
+async function endOthersIfFull(tx: Tx, actor: Actor, job: Job, position: PositionInfo, now: Date): Promise<void> {
+  if ((await signedUpCount(tx, position.id)) < position.count) return;
+  const open = await tx
+    .select()
+    .from(signupRequests)
+    .where(and(eq(signupRequests.jobPositionId, position.id), eq(signupRequests.status, "open")))
+    .orderBy(asc(signupRequests.createdAt));
+  // Sequential: writes in this transaction.
+  for (const r of open) await endRequest(tx, actor, r, job, "filled", now);
+}
+
+/**
+ * Approves a request: signs the deputy up through the sign-up path with only the checks stored on the request
+ * waived. Ends it instead when the warning changed, the detail closed, the spot filled or another rule now fails.
+ */
+export async function approveSignupRequest(actor: Actor, tx: Tx, id: string, input: { note?: string }, now: Date = new Date()): Promise<ApproveOutcome> {
+  assertCan(actor, "signupRequest.decide");
+  const decisionNote = cleanNote(input.note);
+  const [peek] = await tx.select({ userId: signupRequests.userId, jobId: signupRequests.jobId }).from(signupRequests).where(eq(signupRequests.id, id));
+  if (!peek) throw new NotFoundError("Request not found.");
+  // Lock order everywhere: the person, then the job, then the request.
+  await lockUser(tx, peek.userId);
+  const job = await lockJob(tx, peek.jobId);
+  const request = await lockOpenRequest(tx, id);
+  const settings = await getSettings(tx);
+  const end = async (reason: EndReason): Promise<ApproveOutcome> => {
+    await endRequest(tx, actor, request, job, reason, now);
+    return { outcome: "ended", reason };
+  };
+  if (request.warningVersion !== settings.signupWarningVersion) return end("warning");
+  await settlePending(tx, job, settings, now);
+  const position = await loadPosition(tx, request.jobPositionId);
+  const gone = await spotGone(tx, job, position, now);
+  if (gone) return end(gone);
+
+  const planned = request.plannedStartAt && request.plannedEndAt ? { startAt: request.plannedStartAt, endAt: request.plannedEndAt } : null;
+  try {
+    validatePlannedTimes(job, planned ?? { startAt: job.startAt, endAt: job.endAt });
+  } catch (e) {
+    if (e instanceof ValidationError) return end("rules");
+    throw e;
+  }
+  const { free, held, problems } = await standing(tx, request.userId, job, position, planned ?? { startAt: job.startAt, endAt: job.endAt }, now, settings);
+  if (free - held <= 0) throw new ValidationError("A backup has this spot on offer right now. Try again once the offer ends.");
+  const waive = [...new Set(request.failedChecks.map((c: CheckResult) => c.check as CheckName))];
+  if (problems.some((c) => c.check === "state")) return end("closed");
+  if (problems.some((c) => !waive.includes(c.check as CheckName))) return end("rules");
+
+  const assignment = await signUpFor(actor, tx, { userId: request.userId, jobPositionId: position.id, planned, warningVersion: request.warningVersion, waive, requestId: request.id }, now);
+  const [after] = await tx
+    .update(signupRequests)
+    .set({ status: "approved", decidedBy: actor.userId, decidedAt: now, decisionNote, updatedAt: now })
+    .where(eq(signupRequests.id, request.id))
+    .returning();
+  const pending = assignment.status === "pending_short";
+  await recordAudit(tx, { actor, action: "signup_request.approve", entityType: "signup_request", entityId: request.id, before: request, after });
+  await emit(
+    tx,
+    {
+      recipients: [request.userId],
+      type: "signup_request.approved",
+      title: pending ? `Shorter shift pending: Detail #${job.number}` : `You're signed up for Detail #${job.number}`,
+      body: [
+        "A coordinator approved your request.",
+        pending ? `Your shorter shift is confirmed or declined ${settings.shortShiftWindowHours} hours before the detail starts.` : null,
+        decisionNote ? `Note: ${decisionNote}` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      link: jobHref(job),
+    },
+    now,
+  );
+  await endOthersIfFull(tx, actor, job, position, now);
+  return { outcome: "approved", assignment };
+}
+
+/** Denies a request, with an optional note for the deputy. */
+export async function denySignupRequest(actor: Actor, tx: Tx, id: string, input: { note?: string }, now: Date = new Date()): Promise<SignupRequest> {
+  assertCan(actor, "signupRequest.decide");
+  const decisionNote = cleanNote(input.note);
+  const request = await lockOpenRequest(tx, id);
+  const [after] = await tx
+    .update(signupRequests)
+    .set({ status: "denied", decidedBy: actor.userId, decidedAt: now, decisionNote, updatedAt: now })
+    .where(eq(signupRequests.id, id))
+    .returning();
+  await recordAudit(tx, { actor, action: "signup_request.deny", entityType: "signup_request", entityId: id, before: request, after });
+  const [job] = await tx.select({ number: jobs.number }).from(jobs).where(eq(jobs.id, request.jobId));
+  await emit(
+    tx,
+    {
+      recipients: [request.userId],
+      type: "signup_request.denied",
+      title: `Your request for Detail #${job.number} was denied`,
+      body: decisionNote ? `A coordinator denied your request. Note: ${decisionNote}` : "A coordinator denied your request.",
+      link: jobHref(job),
+    },
+    now,
+  );
+  return after;
+}
+
+/** The deputy takes back their own open request. */
+export async function withdrawSignupRequest(actor: Actor, tx: Tx, id: string, now: Date = new Date()): Promise<SignupRequest> {
+  assertCan(actor, "job.signup");
+  const [mine] = await tx.select({ userId: signupRequests.userId }).from(signupRequests).where(eq(signupRequests.id, id));
+  if (!mine) throw new NotFoundError("Request not found.");
+  if (mine.userId !== actor.userId) throw new ForbiddenError();
+  const request = await lockOpenRequest(tx, id);
+  const [after] = await tx.update(signupRequests).set({ status: "withdrawn", updatedAt: now }).where(eq(signupRequests.id, id)).returning();
+  await recordAudit(tx, { actor, action: "signup_request.withdraw", entityType: "signup_request", entityId: id, before: request, after });
+  return after;
+}
+
+/**
+ * Ends open requests whose position is full or whose detail was canceled, declined or has started, and tells each
+ * deputy once. Each detail is held while its requests are checked, so the count is read under the same lock as
+ * sign-ups. Returns how many ended.
+ */
+export async function sweepSignupRequests(tx: Tx, now: Date): Promise<number> {
+  const open = await tx
+    .select()
+    .from(signupRequests)
+    .where(eq(signupRequests.status, "open"))
+    .orderBy(asc(signupRequests.jobId), asc(signupRequests.createdAt));
+  let ended = 0;
+  // Sequential: locks and writes in this transaction, one detail at a time.
+  for (const r of open) {
+    const job = await lockJob(tx, r.jobId);
+    const gone = await spotGone(tx, job, await loadPosition(tx, r.jobPositionId), now);
+    if (gone && (await endRequest(tx, "system", r, job, gone, now))) ended++;
+  }
+  return ended;
+}
+
+export type SignupRequestRow = {
+  id: string;
+  userName: string;
+  jobId: string;
+  number: number;
+  title: string;
+  startAt: Date;
+  endAt: Date;
+  positionName: string;
+  /** The failing checks' messages when the request was sent. */
+  checks: string[];
+  note: string | null;
+  plannedStartAt: Date | null;
+  plannedEndAt: Date | null;
+  requestedAt: Date;
+};
+
+/** Open sign-up requests, oldest first, for To-do. */
+export async function openSignupRequests(tx: Tx, jobId?: string): Promise<SignupRequestRow[]> {
+  const rows = await tx
+    .select({ r: signupRequests, userName: users.name, number: jobs.number, title: jobs.title, startAt: jobs.startAt, endAt: jobs.endAt, positionName: positionTypes.name })
+    .from(signupRequests)
+    .innerJoin(users, eq(users.id, signupRequests.userId))
+    .innerJoin(jobs, eq(jobs.id, signupRequests.jobId))
+    .innerJoin(jobPositions, eq(jobPositions.id, signupRequests.jobPositionId))
+    .innerJoin(positionTypes, eq(positionTypes.id, jobPositions.positionTypeId))
+    .where(and(eq(signupRequests.status, "open"), jobId ? eq(signupRequests.jobId, jobId) : undefined))
+    .orderBy(asc(signupRequests.createdAt), asc(signupRequests.id));
+  return rows.map(({ r, ...x }) => ({
+    id: r.id,
+    userName: x.userName,
+    jobId: r.jobId,
+    number: x.number,
+    title: x.title,
+    startAt: x.startAt,
+    endAt: x.endAt,
+    positionName: x.positionName,
+    checks: r.failedChecks.map((c) => c.message),
+    note: r.note,
+    plannedStartAt: r.plannedStartAt,
+    plannedEndAt: r.plannedEndAt,
+    requestedAt: r.createdAt,
+  }));
+}

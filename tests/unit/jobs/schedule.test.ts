@@ -11,6 +11,10 @@ describe("job schedule", () => {
     expect(names("* * * * *")).toEqual(["alert-retry", "backup-offer", "billing-ready", "confirm-pending-short", "detail-reminders", "giveaway-reminders", "watch-release"]);
   });
 
+  test("every 15 minutes: ending sign-up requests whose spot filled or detail closed", () => {
+    expect(names("*/15 * * * *")).toEqual(["signup-requests"]);
+  });
+
   test("daily at 3:20 AM: calendar feeds", () => {
     expect(names("20 3 * * *")).toEqual(["calendar-feeds"]);
   });
@@ -49,7 +53,7 @@ describe("job schedule", () => {
   test("every entry runs in agency time and names are unique", () => {
     expect(SCHEDULE.every((t) => t.tz === "America/Chicago")).toBe(true);
     expect(new Set(SCHEDULE.map((t) => t.name)).size).toBe(SCHEDULE.length);
-    expect(SCHEDULE).toHaveLength(19);
+    expect(SCHEDULE).toHaveLength(20);
   });
 
   test("a failing tick is logged and does not throw, so the others still run", async () => {

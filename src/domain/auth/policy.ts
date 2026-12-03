@@ -50,6 +50,10 @@ const RULES = {
   "user.suspend": { min: "coordinator" },
   "rank.manage": { min: "coordinator" },
   "qualification.manage": { min: "coordinator" },
+  /** Shift teams and times, and which one each deputy is on (owner decision 2026-12-02). */
+  "shiftTeams.manage": { min: "coordinator" },
+  /** Approve or deny a deputy's sign-up request (shift, rest or missing flag). */
+  "signupRequest.decide": { min: "coordinator" },
   "qualification.request": { min: "personnel" },
   "vendor.manage": { min: "coordinator" },
   "vendor.read": { min: "coordinator", vendorScoped: true, managerScoped: true },

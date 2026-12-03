@@ -1,9 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/ui/components/Button";
 import { FormField, Input, Select, TextArea } from "@/ui/components/FormField";
-import { approveAddressAction, approveInvoiceAction, sendApprovedInvoiceAction, cancelDetailAction, decideFlagAction, liftLockAction, reviewNoteAction } from "./_coordinator/actions";
+import {
+  approveAddressAction,
+  approveInvoiceAction,
+  approveSignupRequestAction,
+  sendApprovedInvoiceAction,
+  cancelDetailAction,
+  decideFlagAction,
+  denySignupRequestAction,
+  liftLockAction,
+  reviewNoteAction,
+} from "./_coordinator/actions";
 import { useCoordAction } from "./_coordinator/status";
 import { ApproveChoice } from "../invoices/[id]/StaffInvoiceActions";
 
@@ -149,6 +160,37 @@ export function FlagDecision({ requestId, who }: Readonly<{ requestId: string; w
       <Button size="sm" variant="secondary" onClick={() => setDenying(true)} aria-label={`Deny, ${who}`}>
         Deny
       </Button>
+    </div>
+  );
+}
+
+/**
+ * Approve or deny a deputy's sign-up request, with an optional note they are told. A request that ended instead of
+ * being approved reports why, and the list reloads without it.
+ */
+export function SignupRequestDecision({ requestId, who }: Readonly<{ requestId: string; who: string }>) {
+  const [note, setNote] = useState("");
+  const { run, busy } = useCoordAction();
+  const router = useRouter();
+  const approve = () =>
+    run(async () => {
+      const r = await approveSignupRequestAction({ requestId, note });
+      if (!r.ok && r.fields?.ended) router.refresh();
+      return r;
+    });
+  return (
+    <div className="flex w-full flex-col gap-2.5 md:w-72">
+      <FormField label="Note" hint="Optional. The deputy sees it.">
+        <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
+      </FormField>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" busy={busy} onClick={approve} aria-label={`Approve, ${who}`}>
+          Approve
+        </Button>
+        <Button size="sm" variant="secondary" busy={busy} onClick={() => run(() => denySignupRequestAction({ requestId, note }))} aria-label={`Deny, ${who}`}>
+          Deny
+        </Button>
+      </div>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { HOUR, setupFixture } from "../assignments/helpers";
 import { and, isNull } from "drizzle-orm";
-import { assignments, jobPositions, jobs, jobWatches, notifications, positionTypes, spotOffers } from "@/db/schema";
+import { assignments, jobPositions, jobs, jobWatches, notifications, positionTypes, signupRequests, spotOffers } from "@/db/schema";
 import { processJobOffers } from "@/domain/assignments/backups";
 import { loadActiveActor } from "@/domain/auth/sign-in-policy";
 import { runReport } from "@/domain/reports/engine";
@@ -144,5 +144,13 @@ describe("removing a position that has sign-up history", () => {
     await swapToIc(job.id);
     const usage = await f.run((tx) => positionTypeUsage(tx, type.id));
     expect(usage).toEqual({ details: 0, records: true, reason: "Used in past records" });
+  });
+  test("a position with only a sign-up request is retired, so the edit saves", async () => {
+    const { job, positionId } = await f.mkJob();
+    const p = await f.person();
+    await get().db.insert(signupRequests).values({ jobId: job.id, jobPositionId: positionId, userId: p.userId, failedChecks: [], warningVersion: 1, status: "denied" });
+    await swapToIc(job.id);
+    expect((await row(positionId)).retiredAt).toBeInstanceOf(Date);
+    expect(await get().db.select().from(signupRequests).where(eq(signupRequests.jobPositionId, positionId))).toHaveLength(1);
   });
 });

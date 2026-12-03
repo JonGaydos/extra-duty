@@ -5,6 +5,7 @@ import { listSeasons } from "@/domain/caps/seasons";
 import { listJobTypes, listNotePresets, listPaymentMethods, listPositionTypes, listVendorTypes } from "@/domain/jobs/job-types";
 import { ladderHighestFirst, listRanks } from "@/domain/ranks/ranks";
 import { getSettings } from "@/domain/settings/settings";
+import { listShiftSetup } from "@/domain/shifts/manage";
 import { emailConfigProblem } from "@/lib/email/provider";
 import { Chip } from "@/ui/components/Chip";
 import { PageTitle } from "../_personnel/TabLinks";
@@ -70,6 +71,7 @@ export default async function ManagementPage() {
       vendorTypes: (await listVendorTypes(actor, tx)).filter((r) => r.active).length,
       paymentMethods: (await listPaymentMethods(actor, tx)).filter((r) => r.active).length,
       presets: (await listNotePresets(actor, tx)).filter((r) => r.active).length,
+      shiftTeams: (await listShiftSetup(actor, tx)).teams.length,
     },
   }));
   const { settings: s, users, flags, review, ranks, seasons, counts, w9 } = data;
@@ -141,6 +143,7 @@ export default async function ManagementPage() {
             title="Lists"
             links={[
               { title: "Position types", href: "/admin/positions", meta: countMeta(counts.positions, "position type") },
+              { title: "Shift teams", href: "/admin/shifts", meta: countMeta(counts.shiftTeams, "team") },
               { title: "Job types", href: "/admin/lists/job-types", meta: countMeta(counts.jobTypes, "job type") },
               { title: "Vendor types", href: "/admin/lists/vendor-types", meta: countMeta(counts.vendorTypes, "vendor type") },
               { title: "Payment methods", href: "/admin/lists/payment-methods", meta: countMeta(counts.paymentMethods, "payment method") },

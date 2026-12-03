@@ -51,6 +51,8 @@ export const assignments = pgTable(
     writtenOffAt: tstz("written_off_at"),
     writtenOffBy: text("written_off_by").references(() => users.id),
     writeOffReason: text("write_off_reason"),
+    /** Checks an approved sign-up request waived (shift, rest, qualification); later re-checks skip them. */
+    waivedChecks: text("waived_checks").array(),
     ...timestamps,
   },
   (t) => [

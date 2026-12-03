@@ -9,6 +9,7 @@ import {
   qualifications,
   ranks,
   seasons,
+  signupRequests,
   userQualifications,
   spotGiveaways,
   spotOffers,
@@ -20,11 +21,12 @@ import { recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
 import { realBillingLockReader } from "../billing/lock";
 import { evaluateCaps } from "../caps/caps";
-import { evaluateSignup, type EligibilityContext, type EligibilityResult } from "../eligibility/eligibility";
-import { ForbiddenError, NotFoundError, RuleViolation, ValidationError, type CheckResult } from "../errors";
+import { evaluateSignup, REQUESTABLE_CHECKS, type EligibilityContext, type EligibilityResult } from "../eligibility/eligibility";
+import { ForbiddenError, NotFoundError, RuleViolation, ValidationError, type CheckName, type CheckResult } from "../errors";
 import { emit } from "../notifications/notify";
 import { scheduleShiftsForCaps } from "../planning/schedule";
 import { getSettings, type AgencySettings } from "../settings/settings";
+import { personShift, shiftIntervals } from "../shifts/shifts";
 import { validatePlannedTimes } from "../jobs/status";
 import { readW9Lock } from "../w9/requests";
 import { readAckLock } from "../messages/acknowledgements";
@@ -50,7 +52,7 @@ const readBillingLock: BillingLockReader = realBillingLockReader;
 const ALREADY_ON_JOB: CheckResult = { check: "already_on_job", ok: false, message: "You are already on this detail" };
 export const FULL_CHECK: CheckResult = { check: "state", ok: false, message: "This position is full" };
 const STALE_WARNING: CheckResult = { check: "state", ok: false, message: "Read and accept the current sign-up warning" };
-const OFFER_GATE: CheckResult = { check: "state", ok: false, message: "Backups have first chance at this spot" };
+export const OFFER_GATE: CheckResult = { check: "state", ok: false, message: "Backups have first chance at this spot" };
 const SPOT_OPEN: CheckResult = { check: "state", ok: false, message: "This position has open spots. Sign up instead." };
 const SHORT_DECLINED = "Filled by full-length sign-ups";
 const DAY_MS = 86_400_000;
@@ -279,6 +281,20 @@ export async function buildContext(tx: Tx, a: ContextArgs): Promise<EligibilityC
   // Agency setting: the person's own work-schedule shifts (not calendar events, not buffers) count too. They stay private.
   if (settings.capHoursMode === "details_plus_schedule") existing.push(...(await scheduleShiftsForCaps(tx, a.userId, lo, hi)));
   const seasonRows = await tx.select().from(seasons);
+  // The agency shift a coordinator set, with its shifts from a day before the detail to a day after it plus the rest.
+  const assigned = await personShift(tx, a.userId);
+  const restHours = settings.shiftRestHours;
+  const shift = assigned
+    ? {
+        label: assigned.label,
+        intervals: shiftIntervals(
+          assigned.team,
+          assigned.time,
+          new Date(planned.startAt.getTime() - DAY_MS),
+          new Date(planned.endAt.getTime() + DAY_MS + (restHours ?? 0) * HOUR_MS),
+        ),
+      }
+    : null;
   const caps = evaluateCaps({
     existing,
     candidate: planned,
@@ -330,6 +346,8 @@ export async function buildContext(tx: Tx, a: ContextArgs): Promise<EligibilityC
     caps,
     restrictedFromVendor: await isRestricted(tx, a.userId, job.vendorId),
     rollingWindowHours: settings.rollingCapWindowHours,
+    shift,
+    restHours,
   };
 }
 
@@ -417,23 +435,50 @@ export async function endOpenWatches(tx: Tx, actor: Actor, jobId: string, now: D
 export async function signUp(actor: Actor, tx: Tx, jobPositionId: string, input: SignUpInput): Promise<Assignment> {
   assertCan(actor, "job.signup");
   const now = input.now ?? new Date();
-  await lockUser(tx, actor.userId);
-  const { position, job } = await loadLocked(tx, jobPositionId, input.jobId, actor);
-  const settings = await getSettings(tx);
-  assertWarning(settings, input.warningVersion);
-  await settlePending(tx, job, settings, now);
-
   if ((input.plannedStartAt === undefined) !== (input.plannedEndAt === undefined)) {
     throw new ValidationError("Give both a planned start and a planned end.");
   }
-  const planned = { startAt: input.plannedStartAt ?? job.startAt, endAt: input.plannedEndAt ?? job.endAt };
+  const planned = input.plannedStartAt && input.plannedEndAt ? { startAt: input.plannedStartAt, endAt: input.plannedEndAt } : null;
+  return signUpBody(actor, tx, { userId: actor.userId, jobPositionId, jobId: input.jobId, planned, warningVersion: input.warningVersion, waive: [] }, now);
+}
+
+export type SignUpForInput = {
+  userId: string;
+  jobPositionId: string;
+  /** Planned times on a flexible detail; null for the detail's own times. */
+  planned: { startAt: Date; endAt: Date } | null;
+  warningVersion: number;
+  /** Checks to skip, by name (the ones an approved request waived). */
+  waive: CheckName[];
+  /** The approved request, named in the audit. */
+  requestId?: string;
+};
+
+/**
+ * Signs `req.userId` up the way `signUp` does, minus the checks named in `waive`, for a coordinator approving a
+ * sign-up request. The assignment stores the waived checks so later planned-time checks skip them too.
+ */
+export async function signUpFor(actor: Actor, tx: Tx, req: SignUpForInput, now: Date): Promise<Assignment> {
+  assertCan(actor, "signupRequest.decide");
+  return signUpBody(actor, tx, req, now);
+}
+
+async function signUpBody(actor: Actor, tx: Tx, req: SignUpForInput & { jobId?: string }, now: Date): Promise<Assignment> {
+  const { userId, waive } = req;
+  await lockUser(tx, userId);
+  const { position, job } = await loadLocked(tx, req.jobPositionId, req.jobId, actor);
+  const settings = await getSettings(tx);
+  assertWarning(settings, req.warningVersion);
+  await settlePending(tx, job, settings, now);
+
+  const planned = req.planned ?? { startAt: job.startAt, endAt: job.endAt };
   const { shorter } = validatePlannedTimes(job, planned);
 
   const free = position.count - (await signedUpCount(tx, position.id));
-  const result = evaluateSignup(await buildContext(tx, { userId: actor.userId, job, position, free, planned, now, settings, includePending: true }));
-  const problems = failing(result);
+  const result = evaluateSignup(await buildContext(tx, { userId, job, position, free, planned, now, settings, includePending: true }));
+  const problems = failing(result).filter((c) => !waive.includes(c.check as CheckName));
   if (free <= 0) problems.push(FULL_CHECK);
-  else if (free - (await heldByOffers(tx, position.id, actor.userId)) <= 0) problems.push(OFFER_GATE);
+  else if (free - (await heldByOffers(tx, position.id, userId)) <= 0) problems.push(OFFER_GATE);
   if (problems.length > 0) throw new RuleViolation(problems);
 
   const windowOpensAt = job.startAt.getTime() - settings.shortShiftWindowHours * HOUR_MS;
@@ -441,16 +486,18 @@ export async function signUp(actor: Actor, tx: Tx, jobPositionId: string, input:
   const row = await insertAssignment(tx, {
       jobId: job.id,
       jobPositionId: position.id,
-      userId: actor.userId,
+      userId,
       status,
       requestedAt: now,
-      warningVersion: String(input.warningVersion),
+      warningVersion: String(req.warningVersion),
       warningAcceptedAt: now,
       plannedStartAt: planned.startAt,
       plannedEndAt: planned.endAt,
+      waivedChecks: waive.length ? waive : null,
     });
-  await endOpenWatches(tx, actor, job.id, now);
-  await recordAudit(tx, { actor, action: "assignment.signup", entityType: "assignment", entityId: row.id, before: null, after: row });
+  await endOpenWatches(tx, actor, job.id, now, userId);
+  const after = req.requestId ? { ...row, requestId: req.requestId, waived: waive } : row;
+  await recordAudit(tx, { actor, action: "assignment.signup", entityType: "assignment", entityId: row.id, before: null, after });
   await takeOverOffered(actor, tx, job, position, row, now);
   return row;
 }
@@ -499,7 +546,11 @@ function withOfferGate(r: EligibilityResult): EligibilityResult {
   return { ...r, checks, canSignUp: false };
 }
 
-export type JobEligibility = EligibilityResult & { jobPositionId: string; backupPosition: number };
+/**
+ * `canRequest`: a deputy can ask a coordinator to approve this spot (it is open to them by count and only the shift,
+ * rest or flag checks fail). `openRequestId`: their open request on the detail, if any.
+ */
+export type JobEligibility = EligibilityResult & { jobPositionId: string; backupPosition: number; canRequest: boolean; openRequestId: string | null };
 
 /** First position the person can sign up for, else the first they can back up, else the first position. */
 export async function eligibilityFor(actor: Actor, tx: Tx, jobId: string, now: Date = new Date()): Promise<JobEligibility> {
@@ -521,6 +572,11 @@ export async function eligibilityByPosition(actor: Actor, tx: Tx, jobId: string,
   if (positions.length === 0) throw new NotFoundError("This job has no positions.");
   const settings = await getSettings(tx);
   const planned = { startAt: job.startAt, endAt: job.endAt };
+  const [open] = await tx
+    .select({ id: signupRequests.id })
+    .from(signupRequests)
+    .where(and(eq(signupRequests.jobId, jobId), eq(signupRequests.userId, actor.userId), eq(signupRequests.status, "open")));
+  const openRequestId = open?.id ?? null;
 
   const evaluated: Array<JobEligibility> = [];
   // Sequential: reads in this transaction (one connection), in position order.
@@ -530,7 +586,10 @@ export async function eligibilityByPosition(actor: Actor, tx: Tx, jobId: string,
     let r = evaluateSignup(await buildContext(tx, { userId: actor.userId, job, position, free, planned, now, settings, includePending: true }));
     // While open offers hold every free spot, it is a backup's turn: shown as the failing check signUp would give.
     if (free > 0 && free - (await heldByOffers(tx, position.id, actor.userId)) <= 0) r = withOfferGate(r);
-    evaluated.push({ ...r, jobPositionId: position.id, backupPosition: r.canBackup ? await nextBackupPosition(tx, position.id) : 0 });
+    const problems = failing(r);
+    const canRequest =
+      actor.role === "personnel" && !openRequestId && free > 0 && problems.length > 0 && problems.every((c) => REQUESTABLE_CHECKS.has(c.check as CheckName));
+    evaluated.push({ ...r, jobPositionId: position.id, backupPosition: r.canBackup ? await nextBackupPosition(tx, position.id) : 0, canRequest, openRequestId });
   }
   return evaluated;
 }
@@ -578,7 +637,10 @@ export async function listOpenWatches(tx: Tx, jobId: string, now: Date = new Dat
   return rows.map((r) => r.w);
 }
 
-const TIME_CHECKS = new Set<string>(["overlap", "cap_rolling", "cap_week", "cap_month"]);
+const TIME_CHECKS = new Set<string>(["overlap", "cap_rolling", "cap_week", "cap_month", "shift", "rest"]);
+
+/** The time checks a sign-up must still pass when its times change: all of them but those an approval waived. */
+const timeProblems = (checks: CheckResult[], waived: string[] | null) => checks.filter((c) => TIME_CHECKS.has(c.check) && !waived?.includes(c.check));
 
 export async function changePlannedTimes(
   actor: Actor,
@@ -620,7 +682,8 @@ export async function changePlannedTimes(
     await buildContext(tx, { userId: before.userId, job, position, free: 1, planned, now, settings, excludeAssignmentId: before.id, includePending: true }),
   );
   const promoted = status !== before.status;
-  const problems = failing(result).filter((c) => TIME_CHECKS.has(c.check) || (promoted && c.check === "suspended"));
+  const timed = new Set(timeProblems(failing(result), before.waivedChecks));
+  const problems = failing(result).filter((c) => timed.has(c) || (promoted && c.check === "suspended"));
   if (problems.length > 0) throw new RuleViolation(problems);
 
   const [after] = await tx
@@ -660,7 +723,7 @@ async function shortCheck(
       await buildContext(tx, { userId: a.userId, job, position, free, planned, now, settings, excludeAssignmentId: a.id, includePending: false }),
     ),
   );
-  const problems = failed.filter((c) => TIME_CHECKS.has(c.check));
+  const problems = timeProblems(failed, a.waivedChecks);
   return { suspended: failed.some((c) => c.check === "suspended"), problems: problems.length > 0 ? problems.map((c) => c.message).join(" ") : null };
 }
 

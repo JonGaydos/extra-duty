@@ -8,7 +8,7 @@ import { scalarText } from "@/lib/text";
  * with the agency settings schema, so a field's limits live in one place.
  */
 
-type FieldKind = "int" | "float" | "hours" | "dollars" | "dollarsOptional" | "phone" | "text" | "textarea" | "email" | "time" | "select" | "weekday" | "date" | "switch" | "reviewers" | "positionType" | "hourChoices" | "backupTurns";
+type FieldKind = "int" | "intOptional" | "float" | "hours" | "dollars" | "dollarsOptional" | "phone" | "text" | "textarea" | "email" | "time" | "select" | "weekday" | "date" | "switch" | "reviewers" | "positionType" | "hourChoices" | "backupTurns";
 
 export type Field = {
   key: string;
@@ -57,6 +57,7 @@ export const GROUPS = {
         ],
       },
       { key: "shortShiftWindowHours", label: "Shorter sign-ups need approval until (hours before)", kind: "int", hint: "Inside this window, someone can sign up for part of a detail without approval." },
+      { key: "shiftRestHours", label: "Rest before a shift (hours)", kind: "intOptional", hint: "No detail may end within this many hours before a deputy's shift starts. Blank for no rule.", formatHint: "Enter whole hours, such as 8, or leave it blank." },
       {
         key: "backupOfferMode",
         label: "When a spot opens",

@@ -12,13 +12,13 @@
    ![Users](../images/coordinator-admin/24-users-and-ranks-1-desktop.webp)
 
 3. Choose **Invite user**. Enter the name, email, phone, **Role** (Personnel, Coordinator or Admin), **Rank** and **Badge number**. Choose **Send invite**. The link to set a password works for 7 days, and stops working once they set a password another way, such as with a reset link. Someone who already has a password gets no invite; send a password reset instead.
-4. Open a person to edit them, add or fix their **Mailing address** (the same address field as their own Profile), grant **Special flags** (such as Incident Commander), choose the vendors a deputy manages (see [Vendor managers](34-vendor-managers.md)), review or upload their **W-9** (see [W-9 review and requests](32-w9-review-and-requests.md)), **Resend invite**, suspend them, or **Deactivate user**. Only admins can change admin accounts. Nothing is deleted; history stays.
+4. Open a person to edit them, add or fix their **Mailing address** (the same address field as their own Profile), put them on a **Shift** (see [Shift teams and sign-up requests](39-shift-teams-and-sign-up-requests.md)), grant **Special flags** (such as Incident Commander), choose the vendors a deputy manages (see [Vendor managers](34-vendor-managers.md)), review or upload their **W-9** (see [W-9 review and requests](32-w9-review-and-requests.md)), **Resend invite**, suspend them, or **Deactivate user**. Only admins can change admin accounts. Nothing is deleted; history stays.
 5. Under **Access**, **Reset password** emails them the usual link to choose a new password. You never see or set their password. It is not sent to a turned-off account, and only admins can send it to an admin. **Sign them out everywhere** ends their sessions on every device. Both ask first and go in the audit log.
 
 ## Changing many people at once
 
 1. Tick the box beside each person, **Select all on this page**, or **Select all (number) matching** to take everyone the filters show. For example, filter **W-9** to **Missing**, then select them.
-2. Choose **Change selected** and pick the change: **Add a special flag**, **Remove a special flag**, **Change rank**, **Change role**, **Send a password reset email** or **Resend the invite** (for Invited people only). A rank or role change needs a **Reason**.
+2. Choose **Change selected** and pick the change: **Add a special flag**, **Remove a special flag**, **Change rank**, **Change role**, **Set shift**, **Send a password reset email** or **Resend the invite** (for Invited people only). A rank or role change needs a **Reason**.
 3. Choose **Review change**. The list shows who will change and how, and who is skipped and why, such as "Already has Motors." or "You cannot change your own role."
 4. Choose **Change (number) people**. Each person is changed on their own, so one refusal never undoes the others. The result lists who changed and who was skipped. Each change has its own entry in the audit log, all tied to one bulk change.
 
