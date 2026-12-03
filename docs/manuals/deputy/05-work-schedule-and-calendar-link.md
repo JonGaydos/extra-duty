@@ -13,7 +13,7 @@ Tell Signal 90 when you are on duty. It then shows which details you can work an
 
    ![The Outlook calendar card](../images/deputy/05-work-schedule-and-calendar-link-2-phone.webp)
 
-6. To see your details in your own phone calendar, open **Calendar**. Under **Calendar link**, choose **Make calendar link** and add the link to Outlook, Google or Apple Calendar.
+6. To see your details in your own phone calendar, stay on **Profile**. Under **Calendar link**, below **Outlook calendar**, choose **Make calendar link**, then **Copy link**, and add the link to Outlook, Google or Apple Calendar. In Outlook choose Add calendar, Subscribe from web. The link is shown only once; **Make a new link** replaces a lost one and ends the old one.
 
    ![The Calendar link card](../images/deputy/05-work-schedule-and-calendar-link-3-phone.webp)
 

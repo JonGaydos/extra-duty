@@ -139,7 +139,7 @@ deputy("04-mailing-address", 1, B, visit("/profile"), { target: card("Contact") 
 
 deputy("05-work-schedule-and-calendar-link", 1, B, visit("/profile"), { target: card("My schedule") });
 deputy("05-work-schedule-and-calendar-link", 2, B, visit("/profile"), { target: card("Outlook calendar") });
-deputy("05-work-schedule-and-calendar-link", 3, B, visit("/calendar"), { target: card("Calendar link") });
+deputy("05-work-schedule-and-calendar-link", 3, B, visit("/profile"), { target: card("Calendar link") });
 
 deputy("06-hidden-vendors", 1, B, visit("/jobs"), { target: (page) => main(page).getByRole("list", { name: "Details" }).getByRole("listitem").filter({ hasText: "Hide this vendor" }).first() });
 deputy("06-hidden-vendors", 2, B, visit("/profile"), { target: card("Goal and hidden vendors") });

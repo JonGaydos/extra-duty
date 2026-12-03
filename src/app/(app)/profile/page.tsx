@@ -3,7 +3,9 @@ import { redirect } from "next/navigation";
 import { withTx } from "@/ui/shell/request";
 import { personShift } from "@/domain/shifts/shifts";
 import { alertSettings } from "@/domain/personnel/views";
+import { appUrl } from "@/domain/auth/invites";
 import { getCalendarFeedStatus } from "@/domain/planning/calendar";
+import { calendarTokenStatus } from "@/domain/planning/ics-feed";
 import { getEarningsGoal, listHiddenVendors } from "@/domain/planning/preferences";
 import { dutyIntervals, getWorkSchedule, listScheduleExceptions } from "@/domain/planning/schedule";
 import { agencyDateOnly, agencyDateParts, agencyDayKey, agencyInstant } from "@/domain/time/agency-time";
@@ -23,6 +25,7 @@ import { SignOutButton } from "@/ui/shell/SignOutButton";
 import { ThemeToggle } from "@/ui/theme";
 import { dateLabel, dateTime, dayLabel, hhmmText, monthDay } from "../_personnel/format";
 import { HideVendorButton } from "../_personnel/HideVendorButton";
+import { FeedCard } from "./FeedCard";
 import { AlertPrefs, CalendarLinkForm, ContactForm, ExceptionForm, GoalForm, QuietHoursForm, RemoveException, ScheduleEditor, W9Upload } from "./forms";
 import { cookies } from "next/headers";
 import { ownPushEndpoints } from "@/domain/notifications/prefs";
@@ -153,6 +156,21 @@ function OutlookCard({ calendar }: Readonly<{ calendar: Awaited<ReturnType<typeo
   );
 }
 
+/** The link that puts the person's own details in Outlook, Google or Apple Calendar. */
+function CalendarLinkCard({ feed, origin }: Readonly<{ feed: Awaited<ReturnType<typeof calendarTokenStatus>>; origin: string }>) {
+  return (
+    <Card id="calendar-link">
+      <CardTitle>Calendar link</CardTitle>
+      <FeedCard
+        origin={origin}
+        active={feed.active}
+        since={feed.createdAt ? dateLabel(feed.createdAt) : null}
+        lastUsed={feed.lastUsedAt ? dateLabel(feed.lastUsedAt) : null}
+      />
+    </Card>
+  );
+}
+
 /** The W-9 on file and its review, with download and upload. A newer upload waiting for review does not replace an approved one. */
 function W9Card({ w9 }: Readonly<{ w9: { latest: W9Row | null; approved: W9Row | null; requests: W9Request[]; lock: W9Lock } }>) {
   const { latest, approved, requests, lock } = w9;
@@ -241,6 +259,7 @@ export default async function ProfilePage() {
           exceptions,
           dutyDays: new Set(duty.map((d) => agencyDayKey(d.startAt))),
           calendar: await getCalendarFeedStatus(actor, tx, actor.userId),
+          feed: await calendarTokenStatus(actor, tx),
           goal: await getEarningsGoal(actor, tx, actor.userId),
           hidden: await listHiddenVendors(actor, tx, actor.userId),
           alerts: await alertSettings(actor, tx),
@@ -248,6 +267,8 @@ export default async function ProfilePage() {
       });
 
   const today = agencyDayKey(now);
+  // The configured app URL, never a request header, so a spoofed Host cannot change the link a person copies.
+  const origin = appUrl();
   const days = Array.from({ length: 28 }, (_, i) => {
     const d = agencyDateParts(new Date(weeksFrom.getTime() + i * DAY_MS + 12 * 3_600_000));
     return { key: `${d.year}-${String(d.month).padStart(2, "0")}-${String(d.day).padStart(2, "0")}`, day: d.day };
@@ -299,6 +320,8 @@ export default async function ProfilePage() {
               <FourWeeks days={days} dutyDays={data.dutyDays} leave={leave} exceptions={data.exceptions} today={today} weekStartsOn={weekStartsOn} weeksFrom={weeksFrom} schedule={sch} />
 
               <OutlookCard calendar={data.calendar} />
+
+              <CalendarLinkCard feed={data.feed} origin={origin} />
             </>
           ) : null}
         </div>
