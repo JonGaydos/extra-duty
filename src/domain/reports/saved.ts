@@ -66,8 +66,8 @@ export async function seedBuiltInReports(tx: Tx): Promise<void> {
   }
 }
 
-/** The spec as stored: validated, dates as ISO text. */
-const storable = (s: SavedSpec) => JSON.parse(JSON.stringify(s)) as Record<string, unknown>;
+/** The spec as stored: validated. The jsonb column writes dates as ISO text and leaves out undefined values. */
+const storable = (s: SavedSpec) => structuredClone(s) as Record<string, unknown>;
 
 export async function saveReport(actor: Actor, tx: Tx, name: string, rawSpec: ReportSpec | SavedSpec): Promise<SavedReport> {
   assertCan(actor, "report.run");

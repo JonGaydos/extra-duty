@@ -299,6 +299,8 @@ describe("report engine", () => {
       const saved = await run((tx) => saveReport(fx.coord, tx, "My billing", base({ groupBy: ["vendor"], measures: ["billed_cents"] })));
       expect(saved.ownerUserId).toBe(fx.coord.userId);
       expect(saved.builtIn).toBe(false);
+      // Dates are stored as ISO text.
+      expect(saved.spec).toMatchObject({ from: FROM.toISOString(), to: TO.toISOString() });
       const other = (await makeUser(db, "coordinator", "eng-coord2@example.test")).actor;
       expect((await run((tx) => listSavedReports(other, tx))).map((r) => r.id)).not.toContain(saved.id);
       expect((await run((tx) => listSavedReports(fx.coord, tx))).map((r) => r.id)).toContain(saved.id);
