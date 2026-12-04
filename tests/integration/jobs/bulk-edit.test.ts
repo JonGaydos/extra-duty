@@ -98,9 +98,11 @@ describe("quick edit and bulk edit", () => {
     const toP = await get().db.select().from(notifications).where(and(eq(notifications.userId, p.userId), eq(notifications.type, "job.changed")));
     expect(toP).toHaveLength(1);
     expect(toP[0].title).toBe("2 of your details changed");
+    expect(toP[0].link).toBe("/calendar?mine=1");
     const toQ = await get().db.select().from(notifications).where(and(eq(notifications.userId, q.userId), eq(notifications.type, "job.changed")));
     expect(toQ).toHaveLength(1);
     expect(toQ[0].title).toMatch(/^Detail changed/);
+    expect(toQ[0].link).toBe(`/jobs/${b.job.number}`);
   });
 
   test("quick edit alerts list changed positions and description; a single edit lists a changed location", async () => {
