@@ -220,7 +220,9 @@ describe("shift requests", () => {
     const r = await ask(p, echo.id, day);
     const { other, approve } = await approveDuring(
       r,
-      async (tx) => void (await tx.select().from(shiftTeams).where(eq(shiftTeams.id, echo.id)).for("update")),
+      async (tx) => {
+        await tx.select().from(shiftTeams).where(eq(shiftTeams.id, echo.id)).for("update");
+      },
       (tx) => removeShiftTeam(f.coord, tx, echo.id),
     );
     await expect(other).resolves.toBeUndefined();
@@ -233,7 +235,9 @@ describe("shift requests", () => {
     const r = await ask(p);
     const { other, approve } = await approveDuring(
       r,
-      async (tx) => void (await tx.select().from(shiftRequests).where(eq(shiftRequests.id, r.id)).for("update")),
+      async (tx) => {
+        await tx.select().from(shiftRequests).where(eq(shiftRequests.id, r.id)).for("update");
+      },
       (tx) => denyShiftRequest(f.coord, tx, r.id, { note: "No" }, NOW),
     );
     await expect(other).resolves.toBeUndefined();

@@ -23,7 +23,7 @@ describe("checkClashes", () => {
   const clash = { ...base, status: "signed_up" as const, reason: "shift" as const };
 
   it("returns the clashes the lookup found", async () => {
-    expect(await checkClashes(async () => [clash])).toEqual({ clashes: [clash] });
+    expect(await checkClashes(() => Promise.resolve([clash]))).toEqual({ clashes: [clash] });
   });
 
   it("turns a lookup that never got an answer into the connection message", async () => {
