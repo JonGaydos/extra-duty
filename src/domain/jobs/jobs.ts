@@ -14,6 +14,7 @@ import { cleanChangedContactName, cleanContactName } from "../contact-name";
 import { cleanChangedPhone, cleanPhone } from "../phone";
 import { fitsSchedule, loadDuty } from "../planning/schedule";
 import { releaseAt, restoredReleaseAt, type JobState } from "../release/release";
+import { maxMinutesEarly } from "../release/seniority";
 import { getSettings, type AgencySettings } from "../settings/settings";
 import { agencyTimeZone } from "../time/agency-time";
 import type { Cents } from "../types";
@@ -412,8 +413,10 @@ function setScheduleFields(set: JobSet, patch: Partial<JobInput>, before: Job, n
     set.endAt = endAt;
   }
   // A new start follows the month rule only while the detail is not yet released: a release that already
-  // happened (on schedule or by Release now) is never taken back by a time edit.
-  const alreadyReleased = before.confidential || (before.releaseAt !== null && before.releaseAt.getTime() <= Date.now());
+  // happened (on schedule, by Release now, or early for people with more years of service) is never taken back by a
+  // time edit.
+  const opensAt = before.releaseAt === null ? null : before.releaseAt.getTime() - maxMinutesEarly(settings) * 60_000;
+  const alreadyReleased = before.confidential || (opensAt !== null && opensAt <= Date.now());
   if (patch.startAt !== undefined && patch.startAt.getTime() !== before.startAt.getTime() && !alreadyReleased) set.releaseAt = releaseAt(startAt, settings);
   if (patch.flex !== undefined) {
     set.flexEarliestStartAt = flex.earliestStartAt;

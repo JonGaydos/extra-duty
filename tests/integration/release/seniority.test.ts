@@ -8,7 +8,8 @@ import type { Actor } from "@/domain/actor";
 import { eligibilityFor, signUp } from "@/domain/assignments/signup";
 import { calendarEntries, NO_FILTERS } from "@/domain/calendar/calendar";
 import { loadJobCards } from "@/domain/personnel/views";
-import { getSettings, updateSettings } from "@/domain/settings/settings";
+import { getSettings, saveSettings, updateSettings } from "@/domain/settings/settings";
+import { updateJob } from "@/domain/jobs/jobs";
 import { agencyInstant } from "@/domain/time/agency-time";
 import { requestHireDate } from "@/domain/users/hire-date";
 import { watchReleaseTick } from "@/jobs/backup-window";
@@ -83,6 +84,32 @@ describe("earlier sign-up by years of service", () => {
     const a = await f.run((tx) => signUp(senior, tx, positionId, { warningVersion: 1, jobId: job.id, now: before(20) }));
     expect(a.status).toBe("signed_up");
     await expect(f.run((tx) => signUp(junior, tx, positionId, { warningVersion: 1, jobId: job.id, now: before(20) }))).rejects.toThrow();
+  });
+
+  /** A detail whose release is ten minutes away, inside the 30-minute early window: senior deputies can already sign up. */
+  const mkInEarlyWindow = async () => {
+    const { job } = await mkReleasing();
+    const releaseAt = new Date(Date.now() + 10 * MIN);
+    await get().db.update(jobs).set({ releaseAt }).where(eq(jobs.id, job.id));
+    return { id: job.id, startAt: job.startAt, releaseAt };
+  };
+  const releaseOf = async (id: string) => (await get().db.select({ releaseAt: jobs.releaseAt }).from(jobs).where(eq(jobs.id, id)))[0].releaseAt;
+
+  test("a detail already open to senior deputies keeps its release date when the release time changes", async () => {
+    await setSeniority(true);
+    const d = await mkInEarlyWindow();
+    const now = await f.run((tx) => getSettings(tx));
+    await f.run((tx) => saveSettings(f.coord, tx, { releaseTime: now.releaseTime === "16:00" ? "15:00" : "16:00" }));
+    await f.run((tx) => saveSettings(f.coord, tx, { releaseTime: now.releaseTime }));
+    expect(await releaseOf(d.id)).toEqual(d.releaseAt);
+  });
+
+  test("a detail already open to senior deputies keeps its release date when its start moves", async () => {
+    await setSeniority(true);
+    const d = await mkInEarlyWindow();
+    const later = new Date(d.startAt.getTime() + 31 * 24 * 60 * MIN);
+    await f.run((tx) => updateJob(f.coord, tx, d.id, { startAt: later, endAt: new Date(later.getTime() + 6 * 60 * MIN) }, "one"));
+    expect(await releaseOf(d.id)).toEqual(d.releaseAt);
   });
 
   test("with the setting off, years of service make no difference", async () => {

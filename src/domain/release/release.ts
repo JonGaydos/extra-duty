@@ -7,8 +7,11 @@ import { agencyDateParts, agencyInstant } from "../time/agency-time";
 
 export type JobState = (typeof jobState.enumValues)[number];
 
-/** `timeZone` defaults to the current agency zone; a settings save passes the zone it is saving. */
-export type ReleaseSettings = { releaseDayOfMonth: number; releaseTime: string; timeZone?: string };
+/**
+ * `timeZone` defaults to the current agency zone; a settings save passes the zone it is saving. `earlyMinutes` is how
+ * long before its release date a detail already opens to some people (earlier sign-up by years of service).
+ */
+export type ReleaseSettings = { releaseDayOfMonth: number; releaseTime: string; timeZone?: string; earlyMinutes?: number };
 
 /**
  * Release instant for a detail starting at `detailStart`: `releaseDayOfMonth`
@@ -59,6 +62,8 @@ export async function recomputeReleaseDates(
   actor: Actor | "system" = "system",
 ): Promise<number> {
   const now = new Date();
+  // A detail already open to anyone, early sign-up included, keeps its release date.
+  const openedBy = new Date(now.getTime() + (settings.earlyMinutes ?? 0) * 60_000);
   const rows = await tx
     .select({ id: jobs.id, startAt: jobs.startAt, releaseAt: jobs.releaseAt })
     .from(jobs)
@@ -68,7 +73,7 @@ export async function recomputeReleaseDates(
         // A confidential detail is never released.
         eq(jobs.confidential, false),
         gt(jobs.startAt, now),
-        or(isNull(jobs.releaseAt), gt(jobs.releaseAt, now)),
+        or(isNull(jobs.releaseAt), gt(jobs.releaseAt, openedBy)),
       ),
     );
   let changed = 0;

@@ -4,6 +4,7 @@ import type { Tx } from "@/db/client";
 import { positionTypes, settings, vendors } from "@/db/schema";
 import { outsideRange, rateDollars, rateRangeMessage } from "../jobs/rate";
 import { recomputeReleaseDates } from "../release/release";
+import { maxMinutesEarly } from "../release/seniority";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
@@ -474,7 +475,8 @@ async function auditOwnEntries(actor: Actor, tx: Tx, id: string, before: AgencyS
  */
 async function moveReleaseDates(actor: Actor, tx: Tx, before: AgencySettings, after: AgencySettings): Promise<number | null> {
   if (after.agencyTimeZone === before.agencyTimeZone && after.releaseDayOfMonth === before.releaseDayOfMonth && after.releaseTime === before.releaseTime) return null;
-  return recomputeReleaseDates(tx, { releaseDayOfMonth: after.releaseDayOfMonth, releaseTime: after.releaseTime, timeZone: after.agencyTimeZone }, actor);
+  const earlyMinutes = Math.max(maxMinutesEarly(before), maxMinutesEarly(after));
+  return recomputeReleaseDates(tx, { releaseDayOfMonth: after.releaseDayOfMonth, releaseTime: after.releaseTime, timeZone: after.agencyTimeZone, earlyMinutes }, actor);
 }
 
 /**
