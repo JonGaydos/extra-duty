@@ -14,7 +14,6 @@ import {
 } from "@/domain/billing/payments";
 import { ForbiddenError, NotFoundError, RuleViolation, ValidationError } from "@/domain/errors";
 import { formatInvoiceNumber, type Invoice } from "@/domain/invoices/invoices";
-import { CONFIDENTIAL_TITLE } from "@/domain/jobs/confidential";
 import { coordinatorAudience } from "@/domain/notifications/audiences";
 import { agencyAllows, emit } from "@/domain/notifications/notify";
 import { getSettings } from "@/domain/settings/settings";
@@ -146,18 +145,20 @@ export async function addIssueNote(
   await recordAudit(tx, { actor, action: "paymentIssue.note", entityType: "payment_issue", entityId: issueId, before: null, after: { ...row, note: visibility === "internal" ? "(internal)" : text } });
 }
 
-/** Everything an alert or email to the vendor lists about the invoice. A confidential detail's title never leaves the app. */
+/**
+ * Everything an email to the vendor lists about the invoice. A confidential detail is named like any other (owner
+ * decision 2026-12-03): the vendor paying for it is never told it is marked confidential.
+ */
 async function invoiceSummary(tx: Tx, inv: Invoice, prefix: string) {
   const [row] = await tx
-    .select({ jobNumber: jobs.number, jobTitle: jobs.title, confidential: jobs.confidential, payeeName: users.name })
+    .select({ jobNumber: jobs.number, jobTitle: jobs.title, payeeName: users.name })
     .from(assignments)
     .innerJoin(jobs, eq(jobs.id, assignments.jobId))
     .innerJoin(users, eq(users.id, inv.payeeUserId))
     .where(eq(assignments.id, inv.assignmentId));
-  const title = row?.confidential ? CONFIDENTIAL_TITLE : row?.jobTitle;
   return {
     number: formatInvoiceNumber(prefix, inv.number),
-    job: row ? `#${row.jobNumber}, ${title}` : "",
+    job: row ? `#${row.jobNumber}, ${row.jobTitle}` : "",
     amount: formatMoney(inv.totalCents),
     payee: row?.payeeName ?? "",
   };

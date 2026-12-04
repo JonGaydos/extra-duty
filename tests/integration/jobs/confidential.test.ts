@@ -245,8 +245,10 @@ describe("confidential details (owner decision 2026-11-27)", () => {
     const tax = await f.run((tx) => taxYearSummary(assigned, tx, assigned.userId, 2035));
     expect(JSON.stringify(tax)).not.toContain("Governor");
     expect(JSON.stringify(tax)).toContain("Confidential detail");
+    // The vendor paying for it sees its invoices named like any other, never marked confidential (2026-12-03).
     const vendorRows = await f.run((tx) => vendorInvoices(vendor, tx));
-    expect(JSON.stringify(vendorRows)).not.toContain("Governor");
+    expect(JSON.stringify(vendorRows)).toContain("Governor");
+    expect(JSON.stringify(vendorRows)).not.toContain("onfidential");
     const report = await f.run((tx) => runReport(f.coord, tx, { dataset: "jobs", from: RANGE.from, to: RANGE.to, filters: {}, groupBy: ["confidential"], measures: ["count"] }, NOW));
     expect(JSON.stringify(report.rows)).toContain("Confidential");
   });

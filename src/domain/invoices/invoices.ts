@@ -5,7 +5,6 @@ import { assignments, files, invoices, jobs, paymentMethods, users, vendorLocati
 import { recordAudit } from "@/domain/audit/audit";
 import { invoiceTotal, resolveMinimum } from "@/domain/billing/rules";
 import { NotFoundError } from "@/domain/errors";
-import { CONFIDENTIAL_TITLE } from "@/domain/jobs/confidential";
 import { getSettings } from "@/domain/settings/settings";
 import { minutesBetween } from "@/domain/time/agency-time";
 import type { Cents, Minutes } from "@/domain/types";
@@ -91,32 +90,28 @@ type InvoiceParties = Pick<InvoicePdfData, "vendor" | "job" | "payee">;
 
 /**
  * The vendor billed, the detail and the payee as an invoice shows them; a quote shows the same. A confidential detail
- * reads as Confidential detail with no location unless the reader is staff (`staff`).
+ * is named like any other (owner decisions 2026-11-27 and 2026-12-03): the vendor paying for it is never told it is
+ * marked confidential.
  */
 export async function invoiceParties(
   tx: Tx,
   rows: { job: typeof jobs.$inferSelect; vendor: typeof vendors.$inferSelect; payee: typeof users.$inferSelect },
-  opts: { staff?: boolean } = {},
 ): Promise<InvoiceParties> {
   const { job, vendor, payee } = rows;
-  const hidden = job.confidential && !opts.staff;
   let location = "";
-  if (job.locationId && !hidden) {
+  if (job.locationId) {
     const [loc] = await tx.select().from(vendorLocations).where(eq(vendorLocations.id, job.locationId));
     if (loc) location = [loc.name, loc.address].filter(Boolean).join(", ");
   }
   return {
     vendor: { name: vendor.name, billingEmails: vendor.billingEmails },
-    job: { number: job.number, title: hidden ? CONFIDENTIAL_TITLE : job.title, location, startAt: job.startAt, endAt: job.endAt },
+    job: { number: job.number, title: job.title, location, startAt: job.startAt, endAt: job.endAt },
     payee: { name: payee.name, mailingAddress: payee.mailingAddress ?? "", email: payee.email },
   };
 }
 
-/**
- * Loads everything the invoice PDF shows. A confidential detail reads as Confidential detail with no location unless
- * the reader is staff (`staff`): the vendor's email and the payee's copy never name it.
- */
-export async function buildInvoicePdfData(tx: Tx, invoiceId: string, storage?: Storage, opts: { staff?: boolean } = {}): Promise<InvoicePdfData> {
+/** Loads everything the invoice PDF shows. */
+export async function buildInvoicePdfData(tx: Tx, invoiceId: string, storage?: Storage): Promise<InvoicePdfData> {
   const [inv] = await tx.select().from(invoices).where(eq(invoices.id, invoiceId));
   if (!inv) throw new NotFoundError("Invoice not found.");
   const [assignment] = await tx.select().from(assignments).where(eq(assignments.id, inv.assignmentId));
@@ -124,7 +119,7 @@ export async function buildInvoicePdfData(tx: Tx, invoiceId: string, storage?: S
   const [vendor] = await tx.select().from(vendors).where(eq(vendors.id, inv.vendorId));
   const [payee] = await tx.select().from(users).where(eq(users.id, inv.payeeUserId));
   const settings = await getSettings(tx);
-  const parties = await invoiceParties(tx, { job, vendor, payee }, opts);
+  const parties = await invoiceParties(tx, { job, vendor, payee });
 
   const start = assignment.actualStartAt ?? assignment.plannedStartAt ?? job.startAt;
   const end = assignment.actualEndAt ?? assignment.plannedEndAt ?? job.endAt;

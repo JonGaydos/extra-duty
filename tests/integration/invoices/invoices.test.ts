@@ -118,16 +118,17 @@ describe("invoices", () => {
     expect(d.paid).toEqual({ method: "Check", reference: "CHK-1", paidAt: at });
   });
 
-  test("a confidential detail reads as Confidential detail with no location, except to staff", async () => {
+  // Owner decisions 2026-11-27 and 2026-12-03: the invoice is unchanged for a confidential detail; the vendor paying
+  // for it is never told it is marked confidential.
+  test("a confidential detail's invoice names it and its location like any other", async () => {
     const { db } = get();
     const { a, job } = await mkAssignment();
     const [loc] = await db.insert(vendorLocations).values({ vendorId: job.vendorId, name: "Grand Hotel", address: "5 Main St" }).returning();
     await db.update(jobs).set({ confidential: true, locationId: loc.id }).where(eq(jobs.id, job.id));
     const inv = await db.transaction((tx) => createInvoice(tx, { assignmentId: a.id, minutes: 240, rateCents: 7000, status: "sent" }));
-    const shared = await db.transaction((tx) => buildInvoicePdfData(tx, inv.id, storage));
-    expect(shared.job).toMatchObject({ title: "Confidential detail", location: "" });
-    const staff = await db.transaction((tx) => buildInvoicePdfData(tx, inv.id, storage, { staff: true }));
-    expect(staff.job).toMatchObject({ title: "Stadium security", location: "Grand Hotel, 5 Main St" });
+    const d = await db.transaction((tx) => buildInvoicePdfData(tx, inv.id, storage));
+    expect(d.job).toMatchObject({ title: "Stadium security", location: "Grand Hotel, 5 Main St" });
+    expect(JSON.stringify(d)).not.toContain("onfidential");
   });
 
   test("a logo file that is not a PNG or JPEG is ignored and the invoice still renders", async () => {

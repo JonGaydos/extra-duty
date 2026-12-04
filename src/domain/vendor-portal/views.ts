@@ -5,7 +5,6 @@ import type { Actor } from "../actor";
 import { assertCan } from "../auth/policy";
 import { ForbiddenError, NotFoundError } from "../errors";
 import { formatInvoiceNumber } from "../invoices/invoices";
-import { CONFIDENTIAL_TITLE } from "../jobs/confidential";
 import { vendorNotConfirmed } from "../billing/payments";
 import { getSettings } from "../settings/settings";
 import type { Cents, Minutes } from "../types";
@@ -296,8 +295,8 @@ export async function vendorInvoices(actor: Actor, tx: Tx): Promise<VendorInvoic
     status: inv.status,
     jobId: job.id,
     jobNumber: job.number,
-    // The invoice itself is unchanged (it is the deputy's pay); the portal names a confidential detail only so.
-    jobTitle: job.confidential ? CONFIDENTIAL_TITLE : job.title,
+    // A confidential detail's invoice is named like any other (owner decision 2026-12-03).
+    jobTitle: job.title,
     jobStartAt: job.startAt,
     payeeName,
     minutes: inv.minutes,

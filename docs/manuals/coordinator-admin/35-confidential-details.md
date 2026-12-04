@@ -33,4 +33,4 @@ Every time anyone opens a confidential detail, in the app or through the API, Si
 
 ## Invoices and reports
 
-Billing works as usual: the deputy bills it and the invoice goes to the vendor's billing email. The invoice PDF names it "Confidential detail" with no location, in the vendor's email and the deputy's copy; coordinators and admins see the title and location. It shows on **Payments** as usual. Staff reports include confidential details; group a report by **Confidential** to see them apart. A deputy's own earnings and tax summary name it "Confidential detail".
+Billing works as usual: the deputy bills it and the invoice goes to the vendor's billing email. Invoices, quotes and emails to the vendor name the detail and its location like any other and never say it is confidential. It shows on **Payments** as usual. Staff reports include confidential details; group a report by **Confidential** to see them apart. A deputy's own earnings and tax summary name it "Confidential detail".

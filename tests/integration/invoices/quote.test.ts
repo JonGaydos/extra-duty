@@ -121,13 +121,14 @@ describe("quotes for a detail before it happens", () => {
     await expect(quote(fx.coord, empty.job.id)).rejects.toThrow("Nobody is signed up");
   });
 
-  test("a deputy with no mailing address is quoted, and the vendor's copy never names a confidential detail", async () => {
+  test("a deputy with no mailing address is quoted, and a confidential detail is named without saying it is confidential", async () => {
     const { job, positionId } = await fx.mkJob();
     await signUp(job.id, positionId, await deputy("Harper Nowhere", null));
     await get().db.update(jobs).set({ confidential: true }).where(eq(jobs.id, job.id));
     const [d] = (await quote(fx.coord, job.id)).deputies;
     expect(d.page.payee.mailingAddress).toBe("");
-    expect(d.page.job.title).toBe("Confidential detail");
+    expect(d.page.job.title).toBe(job.title);
+    expect(JSON.stringify(d.page)).not.toContain("onfidential");
   });
 
   test("deputies and vendors are refused", async () => {
