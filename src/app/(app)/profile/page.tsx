@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { withTx } from "@/ui/shell/request";
 import { personShift, shiftOptions } from "@/domain/shifts/shifts";
@@ -221,7 +222,7 @@ type ShiftData = {
  * The agency shift the person is on, set by a coordinator or approved from their request. A deputy asks for one, or a
  * change, here; staff set their own on their user page. Nothing when the agency has no teams or times and they are on none.
  */
-function ShiftSection({ data, required, deputy, today }: Readonly<{ data: ShiftData; required: boolean; deputy: boolean; today: string }>) {
+function ShiftSection({ data, required, deputy, today, userId }: Readonly<{ data: ShiftData; required: boolean; deputy: boolean; today: string; userId: string }>) {
   const { shift, options, request } = data;
   const lists = options.teams.length > 0 && options.times.length > 0;
   if (!lists && !shift) return null;
@@ -229,6 +230,11 @@ function ShiftSection({ data, required, deputy, today }: Readonly<{ data: ShiftD
     <div id="shift" className="flex scroll-mt-24 flex-col gap-2.5 border-b border-divider pb-3.5">
       <p className="m-0">{shift ? `Your shift: ${shift.teamName}, ${shift.timeLabel}.` : "No shift set."}</p>
       {required && !shift && lists ? <p className="m-0 font-semibold">You need a shift to sign up.</p> : null}
+      {deputy || shift || !lists ? null : (
+        <p className="m-0 text-sm">
+          Set your own on <Link href={`/admin/users/${userId}#shift`}>your user page</Link>.
+        </p>
+      )}
       {request ? (
         <>
           <p className="m-0 text-sm">
@@ -328,7 +334,7 @@ export default async function ProfilePage() {
             <>
               <Card id="schedule">
                 <CardTitle>My schedule</CardTitle>
-                <ShiftSection data={data.shift} required={shiftRequired} deputy={actor.role === "personnel"} today={today} />
+                <ShiftSection data={data.shift} required={shiftRequired} deputy={actor.role === "personnel"} today={today} userId={actor.userId} />
                 <p className="m-0 text-sm text-muted">Private to you. Used to show only details you can work and to recommend details.</p>
                 <ScheduleEditor
                   initial={{

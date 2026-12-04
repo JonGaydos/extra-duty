@@ -132,6 +132,34 @@ describe("shift requests", () => {
     expect(await second).toBe("This request was already answered.");
   });
 
+  test("a new request sent while a coordinator denies the old one keeps the denial", async () => {
+    const { db } = get();
+    const p = await f.person();
+    const r = await ask(p);
+    let denied!: () => void;
+    const reached = new Promise<void>((resolve) => (denied = resolve));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const deny = db.transaction(async (tx) => {
+      await denyShiftRequest(f.coord, tx, r.id, { note: "No" }, NOW);
+      denied();
+      await gate;
+    });
+    await reached;
+    const again = db.transaction((tx) => requestShift(p, tx, { shiftTeamId: charlie, shiftTimeId: morning, wantedOn: "2035-01-04" }, NOW));
+    try {
+      await waitForLockWaits(db);
+    } finally {
+      release();
+      await Promise.allSettled([deny, again]);
+    }
+    const second = await again;
+    expect((await row(r.id)).status).toBe("denied");
+    expect((await row(second.id)).status).toBe("open");
+    const withdrawn = await db.select().from(auditLog).where(and(eq(auditLog.entityId, r.id), eq(auditLog.action, "shift_request.withdraw")));
+    expect(withdrawn).toHaveLength(0);
+  });
+
   test("setting the shift directly ends the open request as replaced", async () => {
     const p = await f.person();
     const r = await ask(p);

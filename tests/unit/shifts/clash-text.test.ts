@@ -12,4 +12,9 @@ describe("clashText", () => {
   it("says a backup place and the rest rule", () => {
     expect(clashText({ ...base, status: "backup", reason: "rest" })).toBe("#1042 Stadium security, Mon, Mar 5, 5:00 to 11:00 PM. On backup, too close before a shift for the rest rule.");
   });
+
+  it("reads a clash that came through JSON, as the bulk review's plan does", () => {
+    const clash = JSON.parse(JSON.stringify({ ...base, status: "signed_up", reason: "shift" }));
+    expect(clashText(clash)).toBe("#1042 Stadium security, Mon, Mar 5, 5:00 to 11:00 PM. Signed up, during the new shift.");
+  });
 });

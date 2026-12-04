@@ -6,18 +6,21 @@ import { dutyIntervals, type Interval } from "../planning/schedule";
 export type TeamPattern = { cycle: string; anchorDate: string };
 
 export const SET_SHIFT_FIRST = "Set your shift on Profile before you sign up.";
+/** Coordinators and admins set their own shift on their user page; they send no requests. */
+export const STAFF_SET_SHIFT_FIRST = "Set your shift on your user page before you sign up.";
 export const SHIFT_REQUEST_WAITING = "Your shift request is waiting for a coordinator's approval.";
 
 /**
  * The required-shift rule for a person (Sign-up, Require a shift to sign up): undefined when it does not apply (the
  * switch is off, or the agency has no shift team or no shift time), null when the person has a shift, else why not.
  */
-export async function missingShiftMessage(tx: Tx, userId: string, required: boolean, onShift: boolean): Promise<string | null | undefined> {
+export async function missingShiftMessage(tx: Tx, userId: string, required: boolean, onShift: boolean, staff = false): Promise<string | null | undefined> {
   if (!required) return undefined;
   const [team] = await tx.select({ id: shiftTeams.id }).from(shiftTeams).limit(1);
   const [time] = await tx.select({ id: shiftTimes.id }).from(shiftTimes).limit(1);
   if (!team || !time) return undefined;
   if (onShift) return null;
+  if (staff) return STAFF_SET_SHIFT_FIRST;
   const [open] = await tx
     .select({ id: shiftRequests.id })
     .from(shiftRequests)

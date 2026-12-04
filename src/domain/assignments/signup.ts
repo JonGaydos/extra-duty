@@ -348,7 +348,7 @@ export async function buildContext(tx: Tx, a: ContextArgs): Promise<EligibilityC
     rollingWindowHours: settings.rollingCapWindowHours,
     shift,
     restHours,
-    shiftMissing: await missingShiftMessage(tx, a.userId, settings.shiftRequired, assigned !== null),
+    shiftMissing: await missingShiftMessage(tx, a.userId, settings.shiftRequired, assigned !== null, user.role !== "personnel"),
   };
 }
 

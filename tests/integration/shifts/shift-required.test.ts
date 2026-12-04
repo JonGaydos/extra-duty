@@ -76,6 +76,16 @@ describe("a shift required to sign up", () => {
     }
   });
 
+  test("a coordinator with no shift is sent to their user page, not Profile", async () => {
+    const d = await f.mkJob({ count: 1 });
+    await setRequired(true);
+    try {
+      expect((await row(f.coord, d.job.id))?.message).toBe("Set your shift on your user page before you sign up.");
+    } finally {
+      await setRequired(false);
+    }
+  });
+
   test("Request approval is refused for a missing shift", async () => {
     const d = await f.mkJob({ count: 1 });
     const p = await f.person();
