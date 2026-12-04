@@ -101,7 +101,7 @@ async function assertPayeeReady(tx: Tx, userId: string, input: BillInput): Promi
 }
 
 /** Billable minutes under the job, vendor or agency minimum and the agency rounding. */
-function billedMinutes(job: Job, vendor: Vendor, settings: AgencySettings, lateCancel: boolean, times: { startAt: Date; endAt: Date }): number {
+export function billedMinutes(job: Job, vendor: Vendor, settings: AgencySettings, lateCancel: boolean, times: { startAt: Date; endAt: Date }): number {
   const minimum = resolveMinimum(job.minimumBillableMinutes, vendor.minimumBillableMinutes, settings.minimumBillableMinutes);
   const rules = { minimumBillableMinutes: minimum, hourRoundingMinutes: settings.hourRoundingMinutes };
   return lateCancel

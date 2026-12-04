@@ -271,6 +271,16 @@ export const routes = define({
     response: record("The detail."),
   },
   "POST /jobs/{id}/release-hold": { tag: "Jobs", summary: "Release a held detail", response: record("The detail.") },
+  "GET /jobs/{id}/quote": {
+    tag: "Billing",
+    summary: "A quote PDF for a detail before it happens",
+    description:
+      "Coordinators and admins. A cover page, then for each deputy signed up the invoice they would send if they worked their planned times, titled Quote. Not for a canceled detail or one that has ended. With `w9=1` each deputy's W-9 that an invoice would carry follows their page (each read audited); the agency must use W-9s, and API keys need the w9 scope. Every print is audited.",
+    can: "invoice.quote",
+    hideForbidden: true,
+    query: z.object({ w9: z.enum(["0", "1"]).optional() }).loose(),
+    response: file("application/pdf", "The quote."),
+  },
   "POST /jobs/{id}/signup": {
     tag: "Jobs",
     summary: "Sign up for a detail",

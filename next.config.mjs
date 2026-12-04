@@ -10,7 +10,8 @@ const nextConfig = {
   // The e2e server builds into its own folder so it never replaces a running preview's build.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   // Loaded from node_modules at runtime instead of being bundled into server chunks.
-  serverExternalPackages: ["pg-boss", "nodemailer", "@aws-sdk/client-sesv2"],
+  // pdfjs-dist draws W-9 pages into a quote and loads its worker and the native canvas from node_modules.
+  serverExternalPackages: ["pg-boss", "nodemailer", "@aws-sdk/client-sesv2", "pdfjs-dist", "@napi-rs/canvas"],
   experimental: {
     // forbidden(): System screens and actions answer coordinators with a real 403.
     authInterrupts: true,
