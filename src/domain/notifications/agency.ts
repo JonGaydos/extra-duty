@@ -26,9 +26,12 @@ export async function agencyNotificationSettings(actor: Actor, tx: Tx): Promise<
  */
 export async function saveAgencyNotifications(actor: Actor, tx: Tx, patch: AgencyChannels): Promise<AgencyChannels> {
   assertCan(actor, "settings.notifications");
-  const { w9Enabled } = await getSettings(tx);
-  if (!w9Enabled && Object.keys(patch ?? {}).some(isW9Alert)) throw new ValidationError(W9S_OFF);
-  const saved = await saveNotificationChannels(actor, tx, patch);
+  // Settled on the locked settings row, so a save turning W-9s off that commits first governs this one.
+  let w9Enabled = true;
+  const saved = await saveNotificationChannels(actor, tx, patch, (locked) => {
+    w9Enabled = locked.w9Enabled;
+    if (!w9Enabled && Object.keys(patch ?? {}).some(isW9Alert)) throw new ValidationError(W9S_OFF);
+  });
   return w9Enabled ? saved : withoutW9Alerts(saved);
 }
 

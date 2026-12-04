@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 const push = vi.hoisted(() => ({ setVapidDetails: vi.fn(), sendNotification: vi.fn() }));
 vi.mock("web-push", () => ({ ...push, default: push }));
 
+import { waitForLockWaits } from "../../setup/lock-wait";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { makeUser } from "../users/helpers";
@@ -326,6 +327,27 @@ describe("agency notification settings", () => {
       expect(saved["job.reactivated"]).toEqual({ personnel: { push: false } });
       await setW9s(true);
       expect((await save(coord, { "w9.rejected": { personnel: { push: false } } }))["w9.rejected"]).toEqual({ personnel: { push: false } });
+    } finally {
+      await setW9s(true);
+    }
+  });
+
+  test("a W-9 save that waits on a save turning W-9s off is refused once that commits", async () => {
+    const { db } = get();
+    const setW9s = (on: boolean) => db.transaction((tx) => updateSettings(admin, tx, { w9Enabled: on }));
+    const stored = async () => (await db.transaction((tx) => getSettings(tx))).notificationChannels;
+    try {
+      await setW9s(true); // the settings row exists, so both saves lock the same row
+      const before = await stored();
+      let outcome: Promise<unknown> | undefined;
+      await db.transaction(async (tx) => {
+        await updateSettings(admin, tx, { w9Enabled: false });
+        // Starts while W-9s are still on for everyone else, then waits on the settings row until the change commits.
+        outcome = db.transaction((t2) => saveAgencyNotifications(coord, t2, { "w9.rejected": { personnel: { email: false } } })).then(() => "saved", (err: unknown) => err);
+        await waitForLockWaits(db);
+      });
+      expect(await outcome).toEqual(new ValidationError("This agency does not use W-9s."));
+      expect(await stored()).toEqual(before);
     } finally {
       await setW9s(true);
     }
