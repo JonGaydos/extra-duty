@@ -1,8 +1,8 @@
-# Your profile and W-9
+# Your profile, date of hire and W-9
 
 You need an approved W-9 on file to sign up for details. Vendors also often ask for one with your first invoice.
 
-If your agency does not use W-9s, Profile has no **W-9** card and you can skip this page.
+If your agency does not use W-9s, Profile has no **W-9** card and you can skip the W-9 parts of this page.
 
 1. Open **Profile**.
 2. Find the **W-9** card. It says whether a W-9 is on file and where its review stands.
@@ -39,3 +39,14 @@ After the due date, sign-ups lock until a W-9 you uploaded after the request is 
 
 - When you bill a detail, you can tick **Attach my W-9** to send it with that invoice. Only an approved W-9 is ever attached. See [Billing a detail](14-billing-a-detail.md).
 - Some vendors need a W-9 signed this calendar year. When yours is older, billing that vendor shows a note and the invoice goes without it. Upload a new W-9 to fix it.
+
+## Date of hire
+
+Your agency may open details earlier for people with more years of service. Years of service count in full years from your date of hire.
+
+1. Open **Profile** and find the **Date of hire** card.
+2. Enter your **Date of hire** and choose **Send for approval**. A coordinator checks it. Until it is approved, you count as 0 years of service.
+3. While it waits, you can choose **Withdraw request**, or enter a different date to replace it.
+4. You get an alert when a coordinator answers. If it was not approved, the card says so, with their note, and you can enter it again.
+
+Once approved, the card shows your date of hire and years of service, and you can no longer change it. If it is wrong, ask a coordinator to correct it.

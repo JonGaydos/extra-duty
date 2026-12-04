@@ -54,6 +54,7 @@ import { findOpenReview } from "../users/access-review";
 import { lockedDetailsForTodo } from "../vendor-portal/holds";
 import { openSignupRequests, type SignupRequestRow } from "../shifts/requests";
 import { openShiftRequests, type ShiftRequestRow } from "../shifts/shift-requests";
+import { openHireDateRequests, type HireDateRequestRow } from "../users/hire-date";
 import { releaseAt } from "../release/release";
 import { positionRateCents } from "../jobs/rate";
 import { agencyDateParts, agencyDayKey, agencyInstant } from "../time/agency-time";
@@ -93,6 +94,8 @@ export type CoordinatorTodo = {
   /** Deputies asking to sign up past their shift, the rest rule or a missing flag, oldest first. */
   signupRequests: SignupRequestRow[];
   shiftRequests: ShiftRequestRow[];
+  /** Deputies who entered their date of hire for approval, oldest first. */
+  hireDateRequests: HireDateRequestRow[];
   missingContract: MissingContractRow[];
   /** `batched`: approving queues it for the vendor's next send instead of emailing it now. */
   invoices: Array<ReviewRow & { formattedNumber: string; scheduledMinutes: number; batched: boolean; /** The vendor's default: Approve and send (true) or Approve, don't send. */ sendByDefault: boolean }>;
@@ -397,6 +400,7 @@ export async function coordinatorTodo(actor: Actor, tx: Tx, now: Date = new Date
     flagRequests,
     signupRequests: isStaff(actor) ? await openSignupRequests(tx) : [],
     shiftRequests: isStaff(actor) ? await openShiftRequests(tx, now) : [],
+    hireDateRequests: isStaff(actor) ? await openHireDateRequests(tx, now) : [],
     missingContract,
     invoices: invoiceRows,
     issues,

@@ -1,5 +1,6 @@
 import { DEFAULT_AGENCY_TIME_ZONE } from "../time/agency-time";
 import { DEFAULT_BACKUP_TURNS } from "./backup-turns";
+import { DEFAULT_SENIORITY_TIERS } from "./seniority-tiers";
 import type { AgencySettings } from "./settings";
 
 export const DEFAULT_POSITION_TYPE_NAME = "Deputy Sheriff";
@@ -8,6 +9,8 @@ export const DEFAULT_POSITION_TYPE_NAME = "Deputy Sheriff";
 export const DEFAULT_SETTINGS: AgencySettings = {
   releaseDayOfMonth: 15,
   releaseTime: "16:00",
+  seniorityReleaseEnabled: false,
+  seniorityTiers: DEFAULT_SENIORITY_TIERS,
   weekStartsOn: 0,
   rollingCapWindowHours: 24,
   signupWarningText: "",

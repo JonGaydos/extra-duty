@@ -19,9 +19,10 @@ import { coordinatorActor } from "./_coordinator/session";
 import { manageHref, todoCount, todoLine } from "./_coordinator/todo";
 import { uploadedBy } from "../_shared/w9";
 import { CountSection, Row, Rows } from "./_coordinator/ui";
-import { ApproveAddress, ApproveInvoiceButton, FlagDecision, LiftLock, LockedCancel, NoteReview, ShiftRequestDecision, SignupRequestDecision } from "./TodoActions";
+import { ApproveAddress, ApproveInvoiceButton, FlagDecision, HireDateRequestDecision, LiftLock, LockedCancel, NoteReview, ShiftRequestDecision, SignupRequestDecision } from "./TodoActions";
 import type { SignupRequestRow } from "@/domain/shifts/requests";
 import type { ShiftRequestRow } from "@/domain/shifts/shift-requests";
+import type { HireDateRequestRow } from "@/domain/users/hire-date";
 import { dayText } from "@/domain/w9/w9";
 import { ClashList } from "../admin/shifts/ClashList";
 import type { OpenAddressReview } from "@/domain/addresses/review";
@@ -275,6 +276,26 @@ function ShiftRequests({ rows }: Readonly<{ rows: ShiftRequestRow[] }>) {
   );
 }
 
+/** "Date of hire to approve": deputies who entered their date of hire, oldest first. */
+function HireDateRequests({ rows }: Readonly<{ rows: HireDateRequestRow[] }>) {
+  if (rows.length === 0) return null;
+  return (
+    <CountSection id="hire-date-requests" title="Date of hire to approve" count={rows.length}>
+      <Rows>
+        {rows.map((r) => (
+          <Row
+            key={r.id}
+            title={`${r.userName}: ${dayText(r.hireDate)}`}
+            href={`/admin/users/${r.userId}#hire-date`}
+            meta={`${plural(r.years, "year")} of service today. Entered ${dateTime(r.requestedAt)}.`}
+            actions={<HireDateRequestDecision requestId={r.id} who={r.userName} />}
+          />
+        ))}
+      </Rows>
+    </CountSection>
+  );
+}
+
 /**
  * The coordinator's to-do list: everything waiting on a coordinator, most urgent first. Sections with nothing in
  * them are left out.
@@ -350,6 +371,7 @@ export default async function TodoPage() {
 
       <SignupRequests rows={t.signupRequests} now={now} />
       <ShiftRequests rows={t.shiftRequests} />
+      <HireDateRequests rows={t.hireDateRequests} />
 
       {t.w9Reviews.length ? (
         <CountSection title="W-9 to review" count={t.w9Reviews.length}>

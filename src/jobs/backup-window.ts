@@ -9,6 +9,7 @@ import { evaluateSignup } from "@/domain/eligibility/eligibility";
 import { getSettings } from "@/domain/settings/settings";
 import { jobHref } from "@/domain/links";
 import { livePositionsOf } from "@/domain/jobs/live-position";
+import { maxMinutesEarly } from "@/domain/release/seniority";
 
 const inOwnTx = <T>(tx: Tx | undefined, fn: (t: Tx) => Promise<T>): Promise<T> => (tx ? fn(tx) : withTx(fn));
 
@@ -28,11 +29,15 @@ export async function backupOfferTick(now: Date, tx?: Tx): Promise<{ ended: numb
   return { ended };
 }
 
-const RELEASE_WATCH = (now: Date) =>
+/**
+ * `early` is how many minutes before release a detail can open for someone with years of service, so a senior
+ * watcher is reached at their own opening time; the eligibility check decides who is alerted.
+ */
+const RELEASE_WATCH = (now: Date, early: number) =>
   and(
     isNull(jobWatches.endedAt),
     isNotNull(jobs.releaseAt),
-    lte(jobs.releaseAt, now),
+    lte(jobs.releaseAt, new Date(now.getTime() + early * 60_000)),
     sql`${jobs.releaseAt} >= ${jobWatches.createdAt}`,
     eq(jobs.held, false),
     inArray(jobs.state, ["scheduled", "active"]),
@@ -41,13 +46,14 @@ const RELEASE_WATCH = (now: Date) =>
 
 /**
  * Alerts watchers of jobs that released after they started watching (releaseAt >= the watch's createdAt) and
- * that could take a free spot now. The marker is the watch's own endedAt: an alert ends the watch, so a watch
+ * that could take a free spot now, each at their own opening time (earlier with years of service). The marker is the watch's own endedAt: an alert ends the watch, so a watch
  * still open has not been alerted. Ineligible or restricted watchers get nothing and keep watching. Not scheduled yet.
  */
 export async function watchReleaseTick(now: Date, tx?: Tx): Promise<{ alerted: number }> {
+  const early = maxMinutesEarly(await inOwnTx(tx, getSettings));
   const ids = (
     await inOwnTx(tx, (t) =>
-      t.selectDistinct({ jobId: jobs.id }).from(jobWatches).innerJoin(jobs, eq(jobWatches.jobId, jobs.id)).where(RELEASE_WATCH(now)).orderBy(asc(jobs.id)),
+      t.selectDistinct({ jobId: jobs.id }).from(jobWatches).innerJoin(jobs, eq(jobWatches.jobId, jobs.id)).where(RELEASE_WATCH(now, early)).orderBy(asc(jobs.id)),
     )
   ).map((r) => r.jobId);
   let alerted = 0;
@@ -59,7 +65,7 @@ export async function watchReleaseTick(now: Date, tx?: Tx): Promise<{ alerted: n
         .select({ w: jobWatches })
         .from(jobWatches)
         .innerJoin(jobs, eq(jobWatches.jobId, jobs.id))
-        .where(and(eq(jobWatches.jobId, id), RELEASE_WATCH(now)))
+        .where(and(eq(jobWatches.jobId, id), RELEASE_WATCH(now, early)))
         .orderBy(asc(jobWatches.createdAt), asc(jobWatches.id));
       if (watches.length === 0) return 0;
       const settings = await getSettings(t);

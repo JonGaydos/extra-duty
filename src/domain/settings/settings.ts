@@ -13,6 +13,7 @@ import { agencyChannelsProblem, type AgencyChannels } from "../notifications/cat
 import { cleanChangedPhone } from "../phone";
 import { detailReminderHoursSchema } from "../jobs/reminder-choices";
 import { backupTurnProblems, legacyTurnKeys, sortTurns, turnOrderProblems, turnsFromLegacy } from "./backup-turns";
+import { seniorityTierProblems } from "./seniority-tiers";
 import { DEFAULT_POSITION_TYPE_NAME, settingsDefaults } from "./defaults";
 import { agencyTimeZone, isTimeZone, setAgencyTimeZone } from "../time/agency-time";
 import { currentMode } from "@/db/client";
@@ -45,6 +46,14 @@ const backupTurnsSchema = z
 /** Training has its own settings but always runs in the live time zone. */
 export const TRAINING_ZONE_MESSAGE = "Change the time zone in live data. Training always uses the live time zone.";
 
+/**
+ * Earlier sign-up by years of service (owner decision 2026-12-03), kept as typed: the first range starts at 0 years,
+ * years go up and minutes early never go down. A list that does not work is refused with a message per row.
+ */
+const seniorityTiersSchema = z.array(z.object({ fromYears: typed, minutesEarly: typed }).strict()).superRefine((rows, ctx) => {
+  for (const p of seniorityTierProblems(rows)) ctx.addIssue({ code: "custom", message: p.message, path: p.field ? [p.row, p.field] : [p.row] });
+});
+
 /** Why the admin switch is locked on; shown on the Security page and in the refusal. */
 export const ADMIN_CODES_REASON = "Admins can change the email server and security settings and export all data.";
 const ADMIN_CODES_MESSAGE = `Admins always need an emailed sign-in code. ${ADMIN_CODES_REASON}`;
@@ -52,6 +61,9 @@ const ADMIN_CODES_MESSAGE = `Admins always need an emailed sign-in code. ${ADMIN
 export const agencySettingsSchema = z.object({
   releaseDayOfMonth: int.min(1).max(31),
   releaseTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  /** Details open earlier for people with more years of service, by `seniorityTiers`. Off: everyone at the release time. */
+  seniorityReleaseEnabled: z.boolean(),
+  seniorityTiers: seniorityTiersSchema,
   weekStartsOn: int.min(0).max(6),
   rollingCapWindowHours: int.min(1).max(24 * 31),
   signupWarningText: z.string(),

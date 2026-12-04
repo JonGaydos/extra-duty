@@ -10,6 +10,12 @@ Sign-up is first come, first served. Signal 90 checks every rule for you and sho
 
 4. If a warning shows, such as officer safety information or a policy to accept, read it and choose **Accept and sign up**.
 
+## When a detail opens for you
+
+New details open for sign-up at the agency's release time. Before then they show **Not released yet** and the time they open, and the sign-up rules say "Not open for sign-up".
+
+If your agency opens details earlier by years of service, the time is your own, such as "opens for you Feb 15, 2035 at 3:50 PM", and you can sign up from then. It depends on your approved date of hire on **Profile**; with no approved date you open at the normal time. See [Your profile, date of hire and W-9](03-profile-and-w9.md). If you watch a detail, the alert comes at your own time.
+
 ## Flexible and shorter times
 
 Some details let you pick your own hours inside a window.

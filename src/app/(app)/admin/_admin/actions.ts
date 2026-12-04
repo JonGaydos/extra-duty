@@ -7,6 +7,7 @@ import { createInvite } from "@/domain/auth/invites";
 import { assertCan } from "@/domain/auth/policy";
 import { createSeason, deleteSeason, updateSeason } from "@/domain/caps/seasons";
 import { ValidationError } from "@/domain/errors";
+import { setHireDate } from "@/domain/users/hire-date";
 import { activeApiKeysOf } from "@/domain/api-keys/api-keys";
 import {
   createJobType,
@@ -88,6 +89,15 @@ export async function updateUserAction(input: Omit<UserFields, "email"> & { id: 
     if (!STAFF_ROLES.has(input.role)) throw new ValidationError("Choose a role.");
     await updateUser(actor, tx, input.id, { name: input.name, phone: blank(input.phone), role: input.role, rankId: blank(input.rankId), badgeNumber: blank(input.badgeNumber) });
     return { ok: true, message: "Account saved." };
+  });
+}
+
+/** Sets, corrects or clears (blank) someone's date of hire, their own included. */
+export async function setHireDateAction(input: { userId: string; hireDate: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    const value = input.hireDate.trim();
+    await setHireDate(actor, tx, input.userId, value || null);
+    return { ok: true, message: value ? "Date of hire saved." : "Date of hire cleared." };
   });
 }
 

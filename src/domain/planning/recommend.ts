@@ -6,6 +6,7 @@ import { eligibilityFor } from "../assignments/signup";
 import { billableMinutes, invoiceTotal, resolveMinimum } from "../billing/rules";
 import { evaluateCaps } from "../caps/caps";
 import { APPROVED_STATES } from "../release/release";
+import { maxMinutesEarly } from "../release/seniority";
 import { positionRateCents } from "../jobs/rate";
 import { NotFoundError } from "../errors";
 import { jobFieldsFor, type Job } from "../jobs/jobs";
@@ -147,7 +148,8 @@ export async function recommendationsFor(actor: Actor, tx: Tx, now: Date): Promi
         inArray(jobs.state, [...APPROVED_STATES]),
         eq(jobs.held, false),
         eq(jobs.confidential, false),
-        lte(jobs.releaseAt, now),
+        // Details that open early for someone with years of service too; the eligibility check below decides.
+        lte(jobs.releaseAt, new Date(now.getTime() + maxMinutesEarly(settings) * 60_000)),
         gt(jobs.startAt, from),
         lte(jobs.startAt, to),
         eq(vendors.active, true),

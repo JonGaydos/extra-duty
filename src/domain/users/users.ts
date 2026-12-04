@@ -14,6 +14,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { cleanChangedPhone, cleanPhone } from "../phone";
 import { shiftChoiceText } from "../shifts/manage";
 import { endOpenShiftRequests } from "../shifts/shift-request-end";
+import { endOpenHireDateRequests } from "./hire-date";
 import { parseLastDay, signupsAfter, unbilledWork, unpaidInvoices, type DepartureChecklist, type DepartureInvoice, type DepartureSignup, type DepartureUnbilled } from "./departure";
 
 export type User = typeof users.$inferSelect;
@@ -165,9 +166,11 @@ export async function updateUser(actor: Actor, tx: Tx, id: string, input: Update
   return after;
 }
 
-/** Only deputies ask for a shift: a role change away from personnel ends an open request. */
+/** Only deputies ask for a shift or send their date of hire: a role change away from personnel ends an open request. */
 async function endShiftRequestOffPersonnel(actor: Actor, tx: Tx, before: User, after: User): Promise<void> {
-  if (before.role === "personnel" && after.role !== "personnel") await endOpenShiftRequests(tx, { userId: after.id }, "inactive", new Date(), actor);
+  if (before.role !== "personnel" || after.role === "personnel") return;
+  await endOpenShiftRequests(tx, { userId: after.id }, "inactive", new Date(), actor);
+  await endOpenHireDateRequests(tx, after.id, "inactive", new Date(), actor);
 }
 
 /**
@@ -227,6 +230,7 @@ export async function deactivateUser(actor: Actor, tx: Tx, id: string, input: De
   await recordAudit(tx, { actor, action: "user.deactivate", entityType: "user", entityId: id, before, after, reason });
   await revokeCalendarTokensFor(tx, actor, id, now);
   await endOpenShiftRequests(tx, { userId: id }, "inactive", now, actor);
+  await endOpenHireDateRequests(tx, id, "inactive", now, actor);
   const keys = await tx.update(apiKeys).set({ revokedAt: now }).where(and(eq(apiKeys.createdBy, id), isNull(apiKeys.revokedAt))).returning({ id: apiKeys.id, name: apiKeys.name, prefix: apiKeys.prefix });
   // Sequential: audit writes in this transaction.
   for (const k of keys) await recordAudit(tx, { actor, action: "api_key.revoke", entityType: "api_key", entityId: k.id, after: { name: k.name, prefix: k.prefix, revokedAt: now }, reason: "Account deactivated" });

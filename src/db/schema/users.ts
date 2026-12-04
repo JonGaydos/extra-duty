@@ -40,6 +40,11 @@ export const users = pgTable(
     deactivationReason: text("deactivation_reason"),
     /** The person's last day with the agency (an agency date); sign-ups on details after it were removed. */
     lastDay: date("last_day", { mode: "string" }),
+    /**
+     * Date of hire (an agency date); years of service count from it. Set by staff, or by approving the deputy's own
+     * request. Vendor accounts have none.
+     */
+    hireDate: date("hire_date", { mode: "string" }),
     suspendedUntil: tstz("suspended_until"),
     /** When the last unbilled-details reminder went out; drives the reminder frequency. */
     unbilledReminderSentAt: tstz("unbilled_reminder_sent_at"),
