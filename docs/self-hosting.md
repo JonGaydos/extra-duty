@@ -406,7 +406,9 @@ A changed secret is read at the next start of each container: `docker compose up
 4. `docker compose up -d --force-recreate`, then `docker compose logs migrate`: it shows "Secrets from infisical:
    set ..." with the names.
 
-The client secret stays in `app.env`, so keep that file private (`chmod 600`) as before. The app uses Infisical's
+The client secret stays in `app.env`, so keep that file private (`chmod 600`) as before. The app process never
+gets it (the entry point removes it after the fetch), but Docker keeps it in each container's settings, where anyone
+who can run `docker inspect` on the server can read it; only trusted admins should have Docker access. The app uses Infisical's
 REST API: it logs in at `/api/v1/auth/universal-auth/login` and reads `/api/v4/secrets`. For a key rotation, the old
 key goes in a secret of its own, `FILE_MASTER_KEY_OLD` (operations.md, "Rotating FILE_MASTER_KEY").
 
