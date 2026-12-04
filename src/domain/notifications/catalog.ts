@@ -259,7 +259,7 @@ export function groupFor(role: "admin" | "coordinator" | "personnel" | "vendor",
 export type AgencyChannels = Partial<Record<string, Partial<Record<RecipientGroup, Partial<Record<Channel, boolean>>>>>>;
 
 /** W-9 alerts: not listed while the agency does not use W-9s. */
-function isW9Alert(key: string): boolean {
+export function isW9Alert(key: string): boolean {
   return key.startsWith("w9.");
 }
 

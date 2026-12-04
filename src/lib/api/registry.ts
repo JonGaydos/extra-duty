@@ -219,7 +219,7 @@ export const routes = define({
   "PATCH /agency/notifications": {
     tag: "Agency",
     summary: "Turn notification switches on or off",
-    description: "Coordinators and admins. Only the switches sent change. Locked types (sign-in codes, invitations, password reset, the invoice to the vendor, the test email) cannot be turned off.",
+    description: "Coordinators and admins. Only the switches sent change. Locked types (sign-in codes, invitations, password reset, the invoice to the vendor, the test email) cannot be turned off. While the agency does not use W-9s, a request that sets a W-9 switch is refused and nothing changes.",
     body: z.object({ channels: z.record(z.string(), z.record(z.string(), z.object({ email: z.boolean().optional(), push: z.boolean().optional() }))) }),
     response: z.object({ channels: anything("Type, then group, then channel.") }),
   },

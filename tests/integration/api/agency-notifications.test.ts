@@ -58,6 +58,27 @@ describe("/api/v1/agency/notifications", () => {
     }
   });
 
+  test("while W-9s are off a request that sets a W-9 switch is refused and nothing is saved; while on it is accepted", async () => {
+    const setW9s = (on: boolean) => get().db.transaction((tx) => updateSettings(admin, tx, { w9Enabled: on }));
+    try {
+      await setW9s(false);
+      const before = await channels();
+      for (const sent of [{ "w9.renewal_requested": { personnel: { email: false } } }, { "w9.approved": { personnel: { push: false } }, "job.changed": { personnel: { email: false } } }]) {
+        const res = await patch(coord, { channels: sent });
+        expect(res.status).toBe(400);
+        expect((await res.json()).error.message).toBe("This agency does not use W-9s.");
+      }
+      expect(await channels()).toEqual(before);
+      expect((await patch(coord, { channels: { "job.changed": { personnel: { email: false } } } })).status).toBe(200);
+      await setW9s(true);
+      const res = await patch(coord, { channels: { "w9.renewal_requested": { personnel: { email: false } } } });
+      expect(res.status).toBe(200);
+      expect((await res.json()).data.channels).toHaveProperty(["w9.renewal_requested"], { personnel: { email: false } });
+    } finally {
+      await setW9s(true);
+    }
+  });
+
   test("personnel are forbidden", async () => {
     expect((await patch(deputy, { channels: { "job.changed": { personnel: { email: false } } } })).status).toBe(403);
     expect((await call(GET, "/api/v1/agency/notifications", { headers: bearer(deputy) })).status).toBe(403);
