@@ -76,7 +76,7 @@ describe("the agency time zone setting", () => {
     await get().db.delete(jobs).where(eq(jobs.id, id));
   });
 
-  test("release dates follow the zone they are given, whatever zone is current", async () => {
+  test("release dates follow the zone they are given, whatever zone is current", () => {
     setAgencyTimeZone("America/Chicago");
     const start = new Date("2035-07-10T14:00:00Z");
     expect(releaseAt(start, { releaseDayOfMonth: 15, releaseTime: "16:00", timeZone: "America/Denver" }).toISOString()).toBe("2035-06-15T22:00:00.000Z");
