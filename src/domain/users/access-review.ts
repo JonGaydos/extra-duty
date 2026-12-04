@@ -31,7 +31,7 @@ export async function accessSnapshot(tx: Tx, userId: string): Promise<AccessSnap
 }
 
 /** accessSnapshot for many accounts at once (two queries whatever their number), by user id; unknown ids are left out. */
-async function accessSnapshots(tx: Tx, userIds: string[]): Promise<Map<string, AccessSnapshot>> {
+export async function accessSnapshots(tx: Tx, userIds: string[]): Promise<Map<string, AccessSnapshot>> {
   const out = new Map<string, AccessSnapshot>();
   if (!userIds.length) return out;
   const accounts = await tx.select({ id: users.id, role: users.role, rank: ranks.name }).from(users).leftJoin(ranks, eq(ranks.id, users.rankId)).where(inArray(users.id, userIds));

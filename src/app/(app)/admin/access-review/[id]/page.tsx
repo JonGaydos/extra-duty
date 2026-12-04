@@ -5,7 +5,7 @@ import { inArray } from "drizzle-orm";
 import { withTx } from "@/ui/shell/request";
 import { users } from "@/db/schema";
 import { NotFoundError } from "@/domain/errors";
-import { accessReviewReport, accessSnapshot, type AccessChanges, type AccessSnapshot } from "@/domain/users/access-review";
+import { accessReviewReport, accessSnapshots, type AccessChanges, type AccessSnapshot } from "@/domain/users/access-review";
 import { StatTile } from "@/ui/components/StatTile";
 import { Table } from "@/ui/components/Table";
 import { PageTitle } from "../../../_personnel/TabLinks";
@@ -28,9 +28,14 @@ export default async function AccessReviewReportPage({ params }: Readonly<Props>
       const deciders = [...new Set(report.items.map((i) => i.decidedBy).filter((x): x is string => !!x))];
       const names = new Map(deciders.length ? (await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, deciders))).map((u) => [u.id, u.name]) : []);
       // Decided items show what was confirmed or left; undecided ones show the account as it is now.
+      const undecided = report.items.filter((i) => !i.snapshot);
+      const byUser = await accessSnapshots(tx, undecided.map((i) => i.userId));
       const current = new Map<string, AccessSnapshot>();
-      // Sequential: reads in this transaction.
-      for (const i of report.items) if (!i.snapshot) current.set(i.id, await accessSnapshot(tx, i.userId)); // NOSONAR: reads in one transaction
+      for (const i of undecided) {
+        const snapshot = byUser.get(i.userId);
+        if (!snapshot) throw new NotFoundError("User not found.");
+        current.set(i.id, snapshot);
+      }
       return { report, names, current };
     } catch (e) {
       if (e instanceof NotFoundError) return null;

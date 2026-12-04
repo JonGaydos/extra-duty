@@ -12,6 +12,8 @@ import {
   accessReviewReminderRecipients,
   accessReviewReport,
   accessReviewTick,
+  accessSnapshot,
+  accessSnapshots,
   decideAccessReviewItem,
   startAccessReview,
 } from "@/domain/users/access-review";
@@ -88,5 +90,14 @@ describe("access review", () => {
     const report = await db.transaction((tx) => accessReviewReport(coordinator, tx, review.id));
     // A change decided with no recorded access change counts as Needs change.
     expect(report.counts).toEqual({ keep: 1, change: 0, needsChange: 1, deactivate: 1, pending: 0 });
+  });
+
+  test("accessSnapshots matches accessSnapshot for each account and leaves unknown ids out", async () => {
+    const { db } = get();
+    const unknown = "00000000-0000-7000-8000-000000000000";
+    const ids = [personnel.userId, vendorId, inactiveId];
+    const many = await db.transaction((tx) => accessSnapshots(tx, [...ids, unknown]));
+    expect(new Set(many.keys())).toEqual(new Set(ids));
+    for (const id of ids) expect(many.get(id)).toEqual(await db.transaction((tx) => accessSnapshot(tx, id)));
   });
 });
