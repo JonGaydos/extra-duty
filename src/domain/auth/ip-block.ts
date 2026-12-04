@@ -59,11 +59,12 @@ export async function startIpBlock(tx: Tx, address: string, now: Date): Promise<
 /** Admins only. The blocks in force, newest first. */
 export async function listIpBlocks(actor: Actor, tx: Tx, now = new Date()): Promise<IpBlock[]> {
   assertCan(actor, "ipBlock.manage");
-  return tx
+  const rows = await tx
     .select()
     .from(ipBlocks)
     .where(and(isNull(ipBlocks.liftedAt), gt(ipBlocks.blockedUntil, now)))
     .orderBy(desc(ipBlocks.startedAt), desc(ipBlocks.id));
+  return rows;
 }
 
 /** Admins only. Ends a block in force at once, audited. A block already ended or lifted is refused. */

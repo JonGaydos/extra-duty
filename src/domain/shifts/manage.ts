@@ -163,8 +163,8 @@ export async function currentShiftTexts(tx: Tx, people: Array<{ id: string; shif
   const on = people.filter((p) => p.shiftTeamId && p.shiftTimeId);
   const teamIds = [...new Set(on.map((p) => p.shiftTeamId!))];
   const timeIds = [...new Set(on.map((p) => p.shiftTimeId!))];
-  const teams = new Map(teamIds.length ? (await tx.select({ id: shiftTeams.id, name: shiftTeams.name }).from(shiftTeams).where(inArray(shiftTeams.id, teamIds))).map((t) => [t.id, t.name]) : []);
-  const times = new Map(timeIds.length ? (await tx.select({ id: shiftTimes.id, label: shiftTimes.label }).from(shiftTimes).where(inArray(shiftTimes.id, timeIds))).map((t) => [t.id, t.label]) : []);
+  const teams = new Map<string, string>(teamIds.length ? (await tx.select({ id: shiftTeams.id, name: shiftTeams.name }).from(shiftTeams).where(inArray(shiftTeams.id, teamIds))).map((t) => [t.id, t.name]) : []);
+  const times = new Map<string, string>(timeIds.length ? (await tx.select({ id: shiftTimes.id, label: shiftTimes.label }).from(shiftTimes).where(inArray(shiftTimes.id, timeIds))).map((t) => [t.id, t.label]) : []);
   return new Map(
     people.map((p) => {
       const team = p.shiftTeamId ? teams.get(p.shiftTeamId) : undefined;
