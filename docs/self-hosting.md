@@ -626,7 +626,7 @@ the shared Caddy (`docker compose restart` in its folder); the install's own Cad
 | `web` never becomes healthy | `docker compose logs migrate web`. `migrate` must have exited with code 0. |
 | No HTTPS certificate | DNS for `SITE_DOMAIN` must point here, and ports 80 and 443 must reach this machine. `docker compose logs caddy`. |
 | No email arrives | Management, System, Email: send a test. Then `docker compose logs worker`. |
-| "Too many attempts" for everyone | `TRUSTED_PROXY` must be where Caddy reaches web from: the edge network, `EDGE_SUBNET` (the default, `172.30.27.0/29`, when `TRUSTED_PROXY` is unset), or the shared Caddy's address. |
+| "Too many attempts" or "Too many failed sign-ins from this network" for everyone | `TRUSTED_PROXY` must be where Caddy reaches web from: the edge network, `EDGE_SUBNET` (the default, `172.30.27.0/29`, when `TRUSTED_PROXY` is unset), or the shared Caddy's address. After fixing it, an admin lifts any block in Management, System, Blocked addresses. |
 | A container stops with "Cannot start: loading secrets" | The message names the source and the setting or secret that is missing or refused. See "Where secrets come from". |
 | Health | `curl http://localhost/api/health` (or your domain): `"status":"ok"`. |
 

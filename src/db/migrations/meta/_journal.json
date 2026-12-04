@@ -421,6 +421,13 @@
       "when": 1796347883317,
       "tag": "0059_hire_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796391416337,
+      "tag": "0060_ip_blocks",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { getSettings, type AgencySettings } from "../settings/settings";
 import { isInactive } from "./inactivity";
+import { activeIpBlock, IP_FAILURE_LIMIT, startIpBlock, UNKNOWN_ADDRESS } from "./ip-block";
 
 /** All sign-in limits use a sliding 15-minute window. */
 export const THROTTLE_WINDOW_MS = 15 * 60_000;
@@ -19,8 +20,10 @@ export const THROTTLE_WINDOW_MS = 15 * 60_000;
  * People who share an IP (an office) never count against each other. A completed sign-in (a session made, after the emailed code when one is needed)
  * clears both; a right password that still needs the code clears neither.
  * `code_send`: emailed codes per user. `code_verify`: code checks per user, across codes and sign-ins.
+ * `ip`: failed password checks from one client address, across every account. Counted after the check; the one that
+ * reaches the limit blocks the address (see countIpFailure and ip-block.ts).
  */
-const THROTTLE_LIMITS = { password_ip: 5, password: 10, code_send: 5, code_verify: 10 } as const;
+const THROTTLE_LIMITS = { password_ip: 5, password: 10, code_send: 5, code_verify: 10, ip: IP_FAILURE_LIMIT } as const;
 export type ThrottleKind = keyof typeof THROTTLE_LIMITS;
 export type ThrottleResult = { ok: true } | { ok: false; retryAfterMs: number };
 
@@ -76,6 +79,23 @@ export function countPasswordFailure(db: Db, email: string, now = new Date()): P
     await takeAttemptIn(tx, "password", email, now);
     if (!(await limitReached(tx, "password", email, now))) return;
     await tx.update(users).set({ twoFactorEnabled: true }).where(and(eq(users.email, email), eq(users.twoFactorEnabled, false)));
+  });
+}
+
+/**
+ * Counts a failed password check against the client address, after the check, under the address's lock so parallel
+ * failures each count. The failure that reaches the limit blocks the address and starts a new count. A failure that
+ * finishes while the address is already blocked (its check began before the block) is not counted.
+ */
+export function countIpFailure(db: Db, address: string, now = new Date()): Promise<void> {
+  if (address === UNKNOWN_ADDRESS) return Promise.resolve();
+  return db.transaction(async (tx) => {
+    await lockThrottleKey(tx, "ip", address);
+    if (await activeIpBlock(tx, address, now)) return;
+    await takeAttemptIn(tx, "ip", address, now);
+    if (!(await limitReached(tx, "ip", address, now))) return;
+    await startIpBlock(tx, address, now);
+    await tx.delete(authThrottle).where(and(eq(authThrottle.kind, "ip"), eq(authThrottle.key, address)));
   });
 }
 

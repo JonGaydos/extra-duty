@@ -17,6 +17,7 @@ You sign in with a password and, unless your agency has turned codes off for dep
 - No code arrived: choose **Send a new code**. Codes expire after 15 minutes.
 - Forgot your password: choose **Forgot password?** on the Sign in page and follow the email.
 - An account that has not signed in for a few months must reset its password first. The amber note on the Sign in page says so.
+- "Too many failed sign-ins from this network": too many wrong passwords were entered from your network, on any account. Wait the time shown, or ask an admin to lift the block.
 
 > On a shared computer, leave **Trust this device for 30 days** unticked, and sign out when you are done: **Sign out** in the top bar on a computer, or under **This device** at the top of **Profile** on a phone. Signing out also turns push alerts off on that device. With no connection, Signal 90 hides your screens at once and finishes signing you out as soon as the device is back online.
 

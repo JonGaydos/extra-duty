@@ -2,20 +2,22 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { withTx } from "@/ui/shell/request";
 import { getSettings } from "@/domain/settings/settings";
+import { listIpBlocks } from "@/domain/auth/ip-block";
 import { emailConfigProblem } from "@/lib/email/provider";
 import { Card, CardTitle } from "@/ui/components/Card";
 import { Chip } from "@/ui/components/Chip";
 import { PageTitle } from "../../_personnel/TabLinks";
+import { plural } from "../../_personnel/format";
 import { Facts } from "../../coordinate/_coordinator/ui";
 import { systemActor } from "../_admin/session";
 import { PROVIDER_LABEL } from "./labels";
 
 export const metadata: Metadata = { title: "System" };
 
-/** Admin-only settings: the email provider, sign-in security and API access. */
+/** Admin-only settings: the email provider, sign-in security, blocked addresses and API access. */
 export default async function SystemPage() {
-  await systemActor();
-  const s = await withTx((tx) => getSettings(tx));
+  const actor = await systemActor();
+  const { s, blocked } = await withTx(async (tx) => ({ s: await getSettings(tx), blocked: (await listIpBlocks(actor, tx)).length }));
   const problem = emailConfigProblem(s.email);
   return (
     <div className="flex flex-col gap-4.5">
@@ -55,6 +57,19 @@ export default async function SystemPage() {
               ["Passwords", `At least ${s.security.passwordMinLength} characters`],
             ]}
           />
+        </Card>
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle>
+              <Link href="/admin/system/blocked-addresses" className="text-ink hover:text-link">
+                Blocked addresses
+              </Link>
+            </CardTitle>
+            {blocked ? <Chip tone="warning">{blocked} blocked</Chip> : null}
+          </div>
+          <p className="m-0 text-muted">
+            {blocked ? `${plural(blocked, "address", "addresses")} cannot sign in after too many failed sign-ins.` : "No address is blocked."} Lift a block early here.
+          </p>
         </Card>
         <Card id="api-keys">
           <CardTitle>

@@ -1,0 +1,44 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { withTx } from "@/ui/shell/request";
+import { listIpBlocks } from "@/domain/auth/ip-block";
+import { waitText } from "@/domain/auth/wait-text";
+import { PageTitle } from "../../../_personnel/TabLinks";
+import { dateTime, plural } from "../../../_personnel/format";
+import { systemActor } from "../../_admin/session";
+import { BlockList, type BlockRow } from "./BlockList";
+
+export const metadata: Metadata = { title: "Blocked addresses" };
+
+/** "12 minutes", or "23 hours 5 minutes" past the first hour. */
+function timeLeft(ms: number): string {
+  if (ms < 3_600_000) return waitText(ms);
+  const minutes = Math.ceil(ms / 60_000);
+  const hours = plural(Math.floor(minutes / 60), "hour");
+  return minutes % 60 ? `${hours} ${plural(minutes % 60, "minute")}` : hours;
+}
+
+/** Admins only: addresses blocked after failed sign-ins, with time left, and a Lift button for each. */
+export default async function BlockedAddressesPage() {
+  const actor = await systemActor();
+  const now = new Date();
+  const rows: BlockRow[] = (await withTx((tx) => listIpBlocks(actor, tx, now))).map((b) => ({
+    id: b.id,
+    address: b.address,
+    times: b.level,
+    started: dateTime(b.startedAt),
+    left: timeLeft(b.blockedUntil.getTime() - now.getTime()),
+    until: dateTime(b.blockedUntil),
+  }));
+  return (
+    <div className="flex flex-col gap-4.5">
+      <p className="m-0 text-sm">
+        <Link href="/admin/system">System</Link>
+      </p>
+      <PageTitle sub="An address with 15 failed sign-ins in 15 minutes, across all accounts, cannot sign in for 15 minutes. If it happens again within a day, 1 hour, then 24 hours. Admins only.">
+        Blocked addresses
+      </PageTitle>
+      <BlockList rows={rows} />
+    </div>
+  );
+}
