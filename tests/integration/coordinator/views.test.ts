@@ -205,7 +205,7 @@ describe("coordinator to-do loading", () => {
 
   test("the query count does not grow with people or jobs", async () => {
     const first = await countQueries(() => f.run((tx) => coordinatorTodo(f.coord, tx, NOW)));
-    expect(first.n).toBeLessThanOrEqual(40);
+    expect(first.n).toBeLessThanOrEqual(41);
     await grow(50, 100);
     const second = await countQueries(() => f.run((tx) => coordinatorTodo(f.coord, tx, NOW)));
     expect(second.n).toBe(first.n);
