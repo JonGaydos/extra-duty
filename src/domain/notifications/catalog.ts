@@ -258,6 +258,21 @@ export function groupFor(role: "admin" | "coordinator" | "personnel" | "vendor",
 /** Stored agency choices: type, then group, then channel. Anything missing is on. */
 export type AgencyChannels = Partial<Record<string, Partial<Record<RecipientGroup, Partial<Record<Channel, boolean>>>>>>;
 
+/** W-9 alerts: not listed while the agency does not use W-9s. */
+function isW9Alert(key: string): boolean {
+  return key.startsWith("w9.");
+}
+
+/** The types Management > Notifications lists: never unused ones, and W-9 alerts only while the agency uses W-9s. */
+export function listedTypes(w9s: boolean): Array<[CatalogKey, CatalogEntry]> {
+  return (Object.entries(CATALOG) as Array<[CatalogKey, CatalogEntry]>).filter(([key, e]) => !e.unused && (w9s || !isW9Alert(key)));
+}
+
+/** Stored switches without the W-9 ones, to list while W-9s are off. Nothing stored changes. */
+export function withoutW9Alerts(stored: AgencyChannels): AgencyChannels {
+  return Object.fromEntries(Object.entries(stored).filter(([key]) => !isW9Alert(key)));
+}
+
 /** Whether the agency lets this channel go to this group for this type. Locked types are always on. */
 export function agencyChannelOn(stored: AgencyChannels, key: CatalogKey, group: RecipientGroup, channel: Channel): boolean {
   const entry = CATALOG[key];
