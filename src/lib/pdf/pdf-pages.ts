@@ -10,6 +10,8 @@ const SCALE = 2;
 const MAX_PAGES = 10;
 /** The largest image drawn for one page, in pixels: a letter page at SCALE is about 1.9 million. */
 const MAX_PIXELS = 8_000_000;
+/** The largest image inside a page that is drawn, in pixels; a larger one is left out rather than decoded into memory. */
+const MAX_IMAGE_PIXELS = 4096 * 4096;
 
 type NodeCanvas = { toBuffer(type: "image/png"): Buffer };
 type CanvasFactory = { create(width: number, height: number): { canvas: NodeCanvas; context: CanvasRenderingContext2D } };
@@ -27,7 +29,7 @@ function standardFontsDir(): string {
  */
 export async function pdfPageImages(body: Buffer): Promise<PageImage[]> {
   const { getDocument, AnnotationMode } = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const doc = await getDocument({ data: new Uint8Array(body), isEvalSupported: false, standardFontDataUrl: standardFontsDir(), verbosity: 0 }).promise;
+  const doc = await getDocument({ data: new Uint8Array(body), isEvalSupported: false, maxImageSize: MAX_IMAGE_PIXELS, standardFontDataUrl: standardFontsDir(), verbosity: 0 }).promise;
   try {
     const out: PageImage[] = [];
     // Sequential: one page's canvas at a time keeps memory flat.
