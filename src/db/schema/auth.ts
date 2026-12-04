@@ -118,6 +118,18 @@ export const ipBlocks = pgTable(
 );
 
 /**
+ * Office networks the sign-in IP ban never counts or blocks (owner decision 2026-12-04), kept by admins. `network` is
+ * the canonical range: an IPv4 address as /32, an IPv6 address as its /64. Each account keeps its own limits.
+ */
+export const trustedAddresses = pgTable("trusted_addresses", {
+  id: pk(),
+  network: text("network").notNull().unique(),
+  label: text("label").notNull(),
+  createdBy: text("created_by").references(() => users.id),
+  createdAt: tstz("created_at").notNull().defaultNow(),
+});
+
+/**
  * Keys for the REST API. Only a SHA-256 hash of the key is stored; the full key is shown once when made.
  * `prefix` is the first characters of the key, kept to tell keys apart. A key acts as the admin who made it.
  * Scopes: `read`, `write` (includes read) and `w9` (W-9 downloads). Revoked keys stay for the record.

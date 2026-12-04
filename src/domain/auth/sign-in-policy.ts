@@ -8,6 +8,7 @@ import { getSettings, type AgencySettings } from "../settings/settings";
 import { isInactive } from "./inactivity";
 import { activeIpBlock, IP_FAILURE_LIMIT, startIpBlock } from "./ip-block";
 import { ipBanApplies, ipBanKey } from "./ip-key";
+import { isTrustedAddress } from "./trusted-address";
 
 /** All sign-in limits use a sliding 15-minute window. */
 export const THROTTLE_WINDOW_MS = 15 * 60_000;
@@ -87,14 +88,15 @@ export function countPasswordFailure(db: Db, email: string, now = new Date()): P
  * Counts a failed password check against the client address, after the check, under the address's lock so parallel
  * failures each count. The failure that reaches the limit blocks the address and starts a new count. A failure that
  * finishes while the address is already blocked (its check began before the block) is not counted. An IPv6 address
- * counts as its /64 network (ipBanKey). A private or local address, or none, is never counted (ipBanApplies).
+ * counts as its /64 network (ipBanKey). A private or local address, or none, is never counted (ipBanApplies), and
+ * neither is a trusted office address.
  */
 export function countIpFailure(db: Db, clientAddress: string, now = new Date()): Promise<void> {
   if (!ipBanApplies(clientAddress)) return Promise.resolve();
   const address = ipBanKey(clientAddress);
   return db.transaction(async (tx) => {
     await lockThrottleKey(tx, "ip", address);
-    if (await activeIpBlock(tx, address, now)) return;
+    if ((await isTrustedAddress(tx, address)) || (await activeIpBlock(tx, address, now))) return;
     await takeAttemptIn(tx, "ip", address, now);
     if (!(await limitReached(tx, "ip", address, now))) return;
     await startIpBlock(tx, address, now);

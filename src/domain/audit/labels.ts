@@ -31,6 +31,8 @@ const EXACT: Record<string, string> = {
   "auth.password_reset_blocked": "Password reset refused: account turned off",
   "auth.ip_block": "Address blocked after failed sign-ins",
   "auth.ip_block_lift": "Address block lifted early",
+  "auth.trusted_address_add": "Office address trusted for sign-in",
+  "auth.trusted_address_remove": "Office address no longer trusted",
   "file.upload": "File uploaded",
   "access_review.decide": "Access review decision",
   "billing.lock_override": "Billing lock lifted",
