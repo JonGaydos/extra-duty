@@ -6,6 +6,10 @@
  */
 import { exportLines, resolveSecrets, sourceName } from "../lib/secrets-source";
 
+// Standard output carries only the export lines, so anything a library logs goes to standard error.
+console.log = console.error;
+console.info = console.error;
+
 const source = sourceName(process.env);
 try {
   const values = await resolveSecrets(process.env, process.env.ROLE?.trim() || "web");

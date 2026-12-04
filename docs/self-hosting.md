@@ -613,6 +613,9 @@ The `profiles` line means the install's own Caddy is never started. Leave `SITE_
 `.env`; the shared `Caddyfile` holds the names. Check the merged file with `docker compose config` before the first
 start. For backups, give each install's crontab line its own `--install`, `--out` and `BACKUP_S3_URI`.
 
+When an update changes `docker/caddy/Caddyfile.https`, make the same change in the shared `Caddyfile` and restart
+the shared Caddy (`docker compose restart` in its folder); the install's own Caddy files are not used.
+
 ## Troubleshooting
 
 | Problem | Check |

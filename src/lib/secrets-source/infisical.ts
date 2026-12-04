@@ -5,7 +5,12 @@ export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 const TIMEOUT_MS = 15_000;
 
 type RawSecret = { secretKey?: unknown; secretValue?: unknown };
-type SecretsBody = { secrets?: RawSecret[]; imports?: Array<{ secrets?: RawSecret[] }> };
+type SecretsBody = { secrets?: unknown; imports?: unknown };
+
+/** The entries of a list that look like objects; anything else in the answer is skipped rather than crashing. */
+function objects<T>(list: unknown): T[] {
+  return Array.isArray(list) ? list.filter((x): x is T => typeof x === "object" && x !== null) : [];
+}
 
 /**
  * SECRETS_SOURCE=infisical, over Infisical's REST API: a universal auth machine identity logs in, then reads the
@@ -21,8 +26,10 @@ export function infisicalSource(fetchImpl: FetchLike = fetch): SecretSource {
       const body = await readSecrets(fetchImpl, site, env, token);
       const held = new Map<string, unknown>();
       // Imports first, so the folder's own secrets replace them.
-      for (const group of body.imports ?? []) for (const s of group.secrets ?? []) held.set(String(s.secretKey), s.secretValue);
-      for (const s of body.secrets ?? []) held.set(String(s.secretKey), s.secretValue);
+      for (const group of objects<{ secrets?: unknown }>(body.imports)) {
+        for (const s of objects<RawSecret>(group.secrets)) held.set(String(s.secretKey), s.secretValue);
+      }
+      for (const s of objects<RawSecret>(body.secrets)) held.set(String(s.secretKey), s.secretValue);
       const values: Record<string, string> = {};
       for (const name of names) {
         const value = held.get(name);

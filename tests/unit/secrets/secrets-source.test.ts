@@ -277,6 +277,18 @@ describe("infisical source", () => {
   });
 });
 
+describe("infisical source answers", () => {
+  test("odd entries in the answer are skipped, not fatal", async () => {
+    const answers = [
+      new Response(JSON.stringify({ accessToken: "t" })),
+      new Response(JSON.stringify({ secrets: [null, 7, { secretKey: "SECRETS_KEY", secretValue: "s" }], imports: [null, { secrets: "x" }] })),
+    ];
+    const impl: FetchLike = () => Promise.resolve(answers.shift()!);
+    const env = { INFISICAL_CLIENT_ID: "i", INFISICAL_CLIENT_SECRET: "c", INFISICAL_PROJECT_ID: "p", INFISICAL_ENVIRONMENT: "prod" };
+    expect(await infisicalSource(impl).load({ env, names: secretNames(false), rotation: false })).toEqual({ SECRETS_KEY: "s" });
+  });
+});
+
 /** The script the entry point runs: export lines on standard output, the names (never values) on standard error. */
 describe("load-secrets.ts", () => {
   const run = (env: Env) =>
