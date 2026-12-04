@@ -10,6 +10,7 @@ import { coordinatorAudience } from "../notifications/audiences";
 import { emit } from "../notifications/notify";
 import { agencyDateOnly } from "../time/agency-time";
 import { dayText } from "../w9/w9";
+import { shiftClashes, type ShiftClash } from "./clashes";
 import { setUserShift } from "./manage";
 import { cleanNote } from "./requests";
 
@@ -235,13 +236,15 @@ export type ShiftRequestRow = {
   wantedOn: string;
   note: string | null;
   requestedAt: Date;
+  /** Upcoming sign-ups the requested shift would block. */
+  clashes: ShiftClash[];
 };
 
 const currentTeam = alias(shiftTeams, "current_team");
 const currentTime = alias(shiftTimes, "current_time");
 
-/** Open shift requests, oldest first, for To-do. */
-export async function openShiftRequests(tx: Tx): Promise<ShiftRequestRow[]> {
+/** Open shift requests, oldest first, for To-do, each with the sign-ups the requested shift would block. */
+export async function openShiftRequests(tx: Tx, now: Date = new Date()): Promise<ShiftRequestRow[]> {
   const rows = await tx
     .select({ r: shiftRequests, userName: users.name, teamName: currentTeam.name, timeLabel: currentTime.label })
     .from(shiftRequests)
@@ -250,14 +253,21 @@ export async function openShiftRequests(tx: Tx): Promise<ShiftRequestRow[]> {
     .leftJoin(currentTime, eq(currentTime.id, users.shiftTimeId))
     .where(eq(shiftRequests.status, "open"))
     .orderBy(asc(shiftRequests.createdAt), asc(shiftRequests.id));
-  return rows.map(({ r, userName, teamName, timeLabel }) => ({
-    id: r.id,
-    userId: r.userId,
-    userName,
-    currentShift: teamName && timeLabel ? `${teamName} ${timeLabel}` : "No shift",
-    requested: requested(r),
-    wantedOn: r.wantedOn,
-    note: r.note,
-    requestedAt: r.createdAt,
-  }));
+  const out: ShiftRequestRow[] = [];
+  // Sequential: reads in this transaction.
+  for (const { r, userName, teamName, timeLabel } of rows) {
+    const clashes = r.shiftTeamId && r.shiftTimeId ? await shiftClashes(tx, r.userId, { shiftTeamId: r.shiftTeamId, shiftTimeId: r.shiftTimeId }, now) : [];
+    out.push({
+      id: r.id,
+      userId: r.userId,
+      userName,
+      currentShift: teamName && timeLabel ? `${teamName} ${timeLabel}` : "No shift",
+      requested: requested(r),
+      wantedOn: r.wantedOn,
+      note: r.note,
+      requestedAt: r.createdAt,
+      clashes,
+    });
+  }
+  return out;
 }
