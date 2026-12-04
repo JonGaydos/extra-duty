@@ -355,11 +355,32 @@ describe("billing lock, overrides and reminders", () => {
       expect(await inbox(busy.userId, "billing.unbilled_reminder")).toHaveLength(2);
     });
 
-    test("an invoice waiting on the person's confirmation is listed", async () => {
+    test("a vendor-reported payment joins the reminder only once the deputy's time to confirm it has passed", async () => {
+      await tx((t) => updateSettings(admin, t, { responseDays: { vendor: 30, deputy: 30, coordinator: 7 } }));
+      const reported = async (p: { userId: string }, daysAgo: number) => {
+        const { a } = await put(p.userId, "billed");
+        const created = await tx((t) => createInvoice(t, { assignmentId: a.id, minutes: 360, rateCents: 7000, status: "sent" }));
+        const since = new Date(AFTER.getTime() - daysAgo * DAY);
+        await get().db.update(invoices).set({ sentAt: since, vendorPaidAt: since }).where(eq(invoices.id, created.id));
+        await tx((t) => applyResponsibility(t, created.id, since));
+      };
+      const fresh = await person();
+      await reported(fresh, 29);
+      const late = await person();
+      await reported(late, 29);
+      await reported(late, 31);
+      await unbilledRemindersTick(AFTER);
+      expect(await inbox(fresh.userId, "billing.unbilled_reminder")).toHaveLength(0);
+      const [n] = await inbox(late.userId, "billing.unbilled_reminder");
+      expect(n.body!.split("\n").filter((l) => l.startsWith("Confirm payment"))).toHaveLength(1);
+    });
+
+    test("a payment past its confirmation time is reminded about whether or not the lock is on", async () => {
+      await tx((t) => updateSettings(admin, t, { billingLockEnabled: false, paymentAckLockMode: "off", responseDays: { vendor: 30, deputy: 30, coordinator: 7 } }));
       const p = await person();
       const { a } = await put(p.userId, "billed");
       const created = await tx((t) => createInvoice(t, { assignmentId: a.id, minutes: 360, rateCents: 7000, status: "sent" }));
-      const since = new Date(AFTER.getTime() - 2 * DAY);
+      const since = new Date(AFTER.getTime() - 31 * DAY);
       await get().db.update(invoices).set({ sentAt: since, vendorPaidAt: since }).where(eq(invoices.id, created.id));
       await tx((t) => applyResponsibility(t, created.id, since));
       await unbilledRemindersTick(AFTER);

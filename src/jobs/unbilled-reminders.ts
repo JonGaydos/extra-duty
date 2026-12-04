@@ -2,7 +2,7 @@ import { and, asc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { withTx } from "@/db/client";
 import { assignments, invoices, jobs, users } from "@/db/schema";
 import { getSettings } from "@/domain/settings/settings";
-import { loadSentInvoices, loadUnbilled, reminderDue, unbilledOverdue } from "@/domain/billing/lock";
+import { confirmationReminderDue, loadSentInvoices, loadUnbilled, reminderDue, unbilledOverdue } from "@/domain/billing/lock";
 import { emit } from "@/domain/notifications/notify";
 import { isJobLocked } from "@/domain/vendor-portal/holds";
 import { formatInvoiceNumber } from "@/domain/invoices/invoices";
@@ -80,8 +80,8 @@ export async function billingReadyTick(now: Date): Promise<number> {
 }
 
 /**
- * Daily tick (8:10 AM agency time). For each person with details past the grace period or invoices waiting
- * on their payment confirmation, sends one reminder when the chosen frequency says it is due, and stores
+ * Daily tick (8:10 AM agency time). For each person with details past the grace period or vendor-reported
+ * payments past their time to confirm, sends one reminder when the chosen frequency says it is due, and stores
  * when it was sent.
  */
 export async function unbilledRemindersTick(now: Date): Promise<number> {
@@ -105,10 +105,8 @@ export async function unbilledRemindersTick(now: Date): Promise<number> {
       const s = await getSettings(tx);
       if (!reminderDue(user.unbilledReminderSentAt, s.unbilledReminderFrequency, now)) return 0;
       const unbilled = (await loadUnbilled(tx, userId, now)).filter((u) => unbilledOverdue(u.endAt, now, s));
-      // Only invoices that would count toward the acknowledgment lock need action: waiting on the person, no open issue, not marked paid.
-      const waiting = (await loadSentInvoices(tx, userId)).filter(
-        (i) => i.responsibleParty === "deputy" && !i.hasOpenIssue && !i.deputyPaidAt,
-      );
+      // Vendor-reported payments the person has not confirmed in their time to confirm, lock or no lock.
+      const waiting = (await loadSentInvoices(tx, userId)).filter((i) => confirmationReminderDue(i, now, s));
       if (unbilled.length === 0 && waiting.length === 0) return 0;
       const lines = [
         ...unbilled.map((u) => `Bill Detail #${u.jobNumber}, ${u.title}: ${jobHref({ number: u.jobNumber })}`),
