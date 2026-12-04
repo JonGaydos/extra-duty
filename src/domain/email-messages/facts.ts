@@ -4,7 +4,7 @@ import { assignments, invoices, jobs, users, vendorLocations, vendors } from "@/
 import { parseDetailNumber } from "../jobs/detail-name";
 import { formatInvoiceNumber, parseInvoiceRef } from "../links";
 import { getSettings } from "../settings/settings";
-import { AGENCY_TZ } from "../time/agency-time";
+import { agencyFormatter } from "../time/agency-time";
 import type { PlaceholderValues } from "./placeholders";
 
 /**
@@ -14,8 +14,8 @@ import type { PlaceholderValues } from "./placeholders";
  * whose emails say only the date and time.
  */
 
-const DAY = new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, weekday: "short", month: "short", day: "numeric", year: "numeric" });
-const TIME = new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, hour: "numeric", minute: "2-digit" });
+const DAY = agencyFormatter({ weekday: "short", month: "short", day: "numeric", year: "numeric" });
+const TIME = agencyFormatter({ hour: "numeric", minute: "2-digit" });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const money = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

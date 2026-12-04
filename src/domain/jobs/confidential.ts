@@ -7,7 +7,7 @@ import { assertCan } from "../auth/policy";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { releaseAt } from "../release/release";
 import { getSettings } from "../settings/settings";
-import { AGENCY_TZ } from "../time/agency-time";
+import { agencyTimeZone } from "../time/agency-time";
 
 /**
  * Confidential details (owner decision 2026-11-27), for example VIP or dignitary protection. Only coordinators, admins
@@ -147,10 +147,10 @@ export async function setConfidential(actor: Actor, tx: Tx, jobId: string, on: b
 
 /** "Dec 4, 2026": the agency date of a detail, the only fact an email or push about a confidential detail carries. */
 export function confidentialDate(startAt: Date): string {
-  return new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, dateStyle: "medium" }).format(startAt);
+  return new Intl.DateTimeFormat("en-US", { timeZone: agencyTimeZone(), dateStyle: "medium" }).format(startAt);
 }
 
 /** The start time of a confidential detail in agency time, such as 5:00 PM: with the date, all its email and push say. */
 export function confidentialTime(startAt: Date): string {
-  return new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, hour: "numeric", minute: "2-digit" }).format(startAt);
+  return new Intl.DateTimeFormat("en-US", { timeZone: agencyTimeZone(), hour: "numeric", minute: "2-digit" }).format(startAt);
 }

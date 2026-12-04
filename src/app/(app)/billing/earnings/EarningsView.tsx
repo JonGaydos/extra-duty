@@ -1,7 +1,7 @@
 import { withTx } from "@/ui/shell/request";
 import { earningsDashboard } from "@/domain/reports/earnings";
 import { taxYearSummary } from "@/domain/reports/tax";
-import { agencyDateParts } from "@/domain/time/agency-time";
+import { agencyDateParts, agencyTimeZone } from "@/domain/time/agency-time";
 import { Card, CardTitle } from "@/ui/components/Card";
 import { Notice } from "@/ui/components/Notice";
 import { dollars } from "@/ui/components/PayLabel";
@@ -32,7 +32,7 @@ export async function EarningsView({ actor, userId, asked, path, back }: Readonl
   });
   const { dash, tax } = data;
   const mismatches = tax.rows.filter((r) => r.yearMismatch);
-  const month = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long" }).format(now);
+  const month = new Intl.DateTimeFormat("en-US", { timeZone: agencyTimeZone(), month: "long" }).format(now);
 
   return (
     <div className="flex flex-col gap-4.5">

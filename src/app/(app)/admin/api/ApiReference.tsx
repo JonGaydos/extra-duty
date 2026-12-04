@@ -130,7 +130,7 @@ export function ApiReference() {
             Success answers <code className={MONO}>{"{ data }"}</code>. A refusal answers <code className={MONO}>{"{ error: { code, message } }"}</code> with 400, 401, 403, 404, 409 (a rule, with <code className={MONO}>checks</code>), 413 or 429.
           </li>
           <li>Each key may make 600 requests a minute. Every request is logged with the key&apos;s name.</li>
-          <li>Dates written as YYYY-MM-DD are days in agency time (America/Chicago).</li>
+          <li>Dates written as YYYY-MM-DD are days in the agency time zone (set under Admin).</li>
           <li>
             Every table: <code className={MONO}>GET /api/v1/data/&#123;table&#125;</code> with <code className={MONO}>updatedSince</code>, <code className={MONO}>cursor</code> and column filters. Everything at once:{" "}
             <code className={MONO}>GET /api/v1/export?format=json</code> or <code className={MONO}>csv</code>.

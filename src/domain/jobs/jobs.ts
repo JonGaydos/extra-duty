@@ -15,7 +15,7 @@ import { cleanChangedPhone, cleanPhone } from "../phone";
 import { fitsSchedule, loadDuty } from "../planning/schedule";
 import { releaseAt, restoredReleaseAt, type JobState } from "../release/release";
 import { getSettings, type AgencySettings } from "../settings/settings";
-import { AGENCY_TZ } from "../time/agency-time";
+import { agencyTimeZone } from "../time/agency-time";
 import type { Cents } from "../types";
 import { type ContractStatus, jobContractStatus } from "./contract-status";
 import { outsideRange, rateRangeMessage, resolveRate } from "./rate";
@@ -93,7 +93,7 @@ const MAX_WORKABLE_RANGE_DAYS = 400;
 
 const text = (v: string | null | undefined) => (v?.trim() ? v.trim() : null);
 const money = (c: Cents) => `$${Math.floor(c / 100)}.${String(c % 100).padStart(2, "0")}`;
-const when = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, dateStyle: "medium", timeStyle: "short" }).format(d);
+const when = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: agencyTimeZone(), dateStyle: "medium", timeStyle: "short" }).format(d);
 const sameList = (a: string[] | null, b: string[] | null) => JSON.stringify(a) === JSON.stringify(b);
 
 /** People holding a spot or place in line: anything not canceled or removed. */
@@ -829,7 +829,7 @@ export async function cancelJobUnchecked(actor: Actor, tx: Tx, id: string, reaso
 /** The assignment endings a job cancel writes for the people on the detail at that moment. */
 const CANCEL_ENDINGS = ["assignment.job_canceled", "assignment.late_cancel", "assignment.short_declined"];
 
-const dayText = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, dateStyle: "medium" }).format(d);
+const dayText = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: agencyTimeZone(), dateStyle: "medium" }).format(d);
 
 function reactivateViolation(message: string): RuleViolation {
   return new RuleViolation([{ check: "job.reactivate", ok: false, message }], message);

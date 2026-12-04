@@ -8,7 +8,7 @@ import { assertCan } from "@/domain/auth/policy";
 import { NotFoundError, ValidationError } from "@/domain/errors";
 import { emit } from "@/domain/notifications/notify";
 import { getSettings, type AgencySettings } from "@/domain/settings/settings";
-import { AGENCY_TZ, agencyDateParts } from "@/domain/time/agency-time";
+import { agencyTimeZone, agencyDateParts } from "@/domain/time/agency-time";
 import { isJobLocked } from "@/domain/vendor-portal/holds";
 
 const HOUR_MS = 3_600_000;
@@ -263,7 +263,7 @@ export async function overrideBillingLock(
     recipients: [userId],
     type: "billing.lock_overridden",
     title: "Your sign-up lock was lifted",
-    body: `A coordinator lifted your billing lock until ${input.until.toLocaleDateString("en-US", { timeZone: AGENCY_TZ, month: "short", day: "numeric", year: "numeric" })}. Reason: ${reason}`,
+    body: `A coordinator lifted your billing lock until ${input.until.toLocaleDateString("en-US", { timeZone: agencyTimeZone(), month: "short", day: "numeric", year: "numeric" })}. Reason: ${reason}`,
     link: "/",
   }, now);
   return row;

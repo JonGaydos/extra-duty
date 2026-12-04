@@ -1,5 +1,5 @@
 import { ValidationError } from "@/domain/errors";
-import { AGENCY_TZ, minutesBetween } from "@/domain/time/agency-time";
+import { agencyFormatter, minutesBetween } from "@/domain/time/agency-time";
 import type { Cents, Minutes } from "@/domain/types";
 
 type Span = { startAt: Date; endAt: Date };
@@ -55,8 +55,8 @@ export function lateCancelMinutes(
   return billableMinutes(minutesBetween(job.startAt, job.endAt), s);
 }
 
-const BILL_DAY = new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, month: "short", day: "numeric", year: "numeric" });
-const BILL_TIME = new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, hour: "numeric", minute: "2-digit" });
+const BILL_DAY = agencyFormatter({ month: "short", day: "numeric", year: "numeric" });
+const BILL_TIME = agencyFormatter({ hour: "numeric", minute: "2-digit" });
 
 /**
  * Nothing is billed before the detail's scheduled end, late-cancel pay included: "You can bill late-cancel pay after

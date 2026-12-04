@@ -1,8 +1,8 @@
-import { AGENCY_TZ, agencyDateParts, agencyDayKey, agencyInstant, agencyTimeAmbiguous } from "@/domain/time/agency-time";
+import { agencyDateParts, agencyDayKey, agencyInstant, agencyFormatter, agencyTimeAmbiguous } from "@/domain/time/agency-time";
 
-/** Display helpers. Every date and time shows in agency time (America/Chicago). */
+/** Display helpers. Every date and time shows in agency time (the agency time zone, an Admin setting). */
 
-const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, ...o });
+const fmt = (o: Intl.DateTimeFormatOptions) => agencyFormatter(o);
 const WEEKDAY_DATE = fmt({ weekday: "short", month: "short", day: "numeric" });
 const LONG_DATE = fmt({ weekday: "long", month: "long", day: "numeric" });
 const MONTH_DAY_YEAR = fmt({ month: "short", day: "numeric", year: "numeric" });
