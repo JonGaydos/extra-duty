@@ -11,7 +11,7 @@ import { emit } from "../notifications/notify";
 import type { NotificationType } from "../notifications/types";
 import { firstComeHours, turnAt } from "../settings/backup-turns";
 import { getSettings, type AgencySettings } from "../settings/settings";
-import { AGENCY_TZ } from "../time/agency-time";
+import { agencyTimeZone } from "../time/agency-time";
 import {
   FULL_CHECK,
   assertWarning,
@@ -144,7 +144,7 @@ export function turnEnd(job: Job, settings: AgencySettings, now: Date): Date | n
 
 /** "Tue, Dec 2 at 3:00 PM", agency time. */
 export function deadlineText(d: Date): string {
-  const part = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, ...o }).format(d);
+  const part = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: agencyTimeZone(), ...o }).format(d);
   return `${part({ weekday: "short", month: "short", day: "numeric" })} at ${part({ hour: "numeric", minute: "2-digit" })}`;
 }
 

@@ -1,10 +1,40 @@
-import { eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { Tx } from "@/db/client";
-import { shiftTeams, shiftTimes, users } from "@/db/schema";
+import { shiftRequests, shiftTeams, shiftTimes, users } from "@/db/schema";
 import { dutyIntervals, type Interval } from "../planning/schedule";
 
 export type TeamPattern = { cycle: string; anchorDate: string };
+
+export const SET_SHIFT_FIRST = "Set your shift on Profile before you sign up.";
+/** Coordinators and admins set their own shift on their user page; they send no requests. */
+export const STAFF_SET_SHIFT_FIRST = "Set your shift on your user page before you sign up.";
+export const SHIFT_REQUEST_WAITING = "Your shift request is waiting for a coordinator's approval.";
+
+/**
+ * The required-shift rule for a person (Sign-up, Require a shift to sign up): undefined when it does not apply (the
+ * switch is off, or the agency has no shift team or no shift time), null when the person has a shift, else why not.
+ */
+export async function missingShiftMessage(tx: Tx, userId: string, required: boolean, onShift: boolean, staff = false): Promise<string | null | undefined> {
+  if (!required) return undefined;
+  const [team] = await tx.select({ id: shiftTeams.id }).from(shiftTeams).limit(1);
+  const [time] = await tx.select({ id: shiftTimes.id }).from(shiftTimes).limit(1);
+  if (!team || !time) return undefined;
+  if (onShift) return null;
+  if (staff) return STAFF_SET_SHIFT_FIRST;
+  const [open] = await tx
+    .select({ id: shiftRequests.id })
+    .from(shiftRequests)
+    .where(and(eq(shiftRequests.userId, userId), eq(shiftRequests.status, "open")));
+  return open ? SHIFT_REQUEST_WAITING : SET_SHIFT_FIRST;
+}
 export type ShiftClock = { startTime: string; endTime: string };
+
+/** The agency's teams and shift times as choices, for a deputy's shift request (names only). */
+export async function shiftOptions(tx: Tx): Promise<{ teams: Array<{ id: string; name: string }>; times: Array<{ id: string; name: string }> }> {
+  const teams = await tx.select({ id: shiftTeams.id, name: shiftTeams.name }).from(shiftTeams).orderBy(asc(shiftTeams.sortOrder), asc(shiftTeams.name));
+  const times = await tx.select({ id: shiftTimes.id, name: shiftTimes.label }).from(shiftTimes).orderBy(asc(shiftTimes.sortOrder), asc(shiftTimes.startTime), asc(shiftTimes.endTime));
+  return { teams, times };
+}
 
 /**
  * The shifts a team works between `from` and `to`, each from its start time on a work day to its end time that day

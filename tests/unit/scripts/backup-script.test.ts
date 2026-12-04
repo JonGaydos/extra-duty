@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 /**
  * scripts/backup.sh against a throwaway install, with stand-ins on PATH: `docker` writes a fake database dump and a
  * fake files tarball (and checks the lock is held during the dump), `age` copies its input to its -o file behind a
- * marker line, and `tar` is the real one unless told to fail. Each stand-in fails on demand (FAKE_FAIL). flock and
- * mktemp are the real ones. Nothing touches a real install, Docker or a key.
+ * marker line, `tar` is the real one unless told to fail, and `aws` (for BACKUP_S3_URI) only records its call. Each
+ * stand-in fails on demand (FAKE_FAIL). flock and mktemp are the real ones. Nothing touches a real install, Docker,
+ * AWS or a key.
  */
 const SCRIPT = resolve("scripts/backup.sh");
 let root: string;
@@ -75,12 +76,13 @@ beforeEach(() => {
       "",
     ].join("\n"),
   );
+  exe(join(fakeBin, "aws"), ["#!/bin/sh", 'echo "aws $*" >> "$FAKE_LOG"', '[ "$FAKE_FAIL" = aws ] && exit 1', "exit 0", ""].join("\n"));
   // The real tar; when told to fail, it still writes its output first, as a tar stopped part way does.
   exe(join(fakeBin, "tar"), `#!/bin/sh\n"${REAL_TAR}" "$@"\nstatus=$?\n[ "$FAKE_FAIL" = tar ] && exit 2\nexit $status\n`);
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-function run(fail = "", args: string[] = ["--out", out, "--key", key]) {
+function run(fail = "", args: string[] = ["--out", out, "--key", key], extra: Record<string, string> = {}) {
   const r = spawnSync("bash", [join(install, "scripts/backup.sh"), ...args], {
     cwd: root,
     encoding: "utf8",
@@ -91,6 +93,8 @@ function run(fail = "", args: string[] = ["--out", out, "--key", key]) {
       FAKE_LOG: log,
       FAKE_LOCK: join(out, ".lock"),
       FAKE_FAIL: fail,
+      BACKUP_S3_URI: "",
+      ...extra,
     },
   });
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
@@ -127,6 +131,35 @@ describe("scripts/backup.sh", () => {
     expect(dump).toBe("docker compose exec -T postgres pg_dump -U extra_duty_owner -d extra_duty --format=custom");
     expect(files).toMatch(/^docker compose run --rm --no-deps --user 0 --entrypoint tar -v \S+:\/backup migrate -C \/data -czf \/backup\/files\.tar\.gz live$/);
     expect(age).toContain(`age -R ${key} -o ${out}/.${day}.tar.age.`);
+    // No BACKUP_S3_URI: nothing is copied off the server.
+    expect(calls()).toHaveLength(3);
+  });
+
+  test("with BACKUP_S3_URI, copies the new backup there after publishing it", () => {
+    const r = run("", ["--out", out, "--key", key], { BACKUP_S3_URI: "s3://my-backups/extra-duty/" });
+    expect(r.code, r.out).toBe(0);
+    const day = today();
+    expect(calls().at(-1)).toBe(`aws s3 cp --only-show-errors ${out}/${day}.tar.age s3://my-backups/extra-duty/${day}.tar.age`);
+    expect(r.out).toContain(`Backup written: ${out}/${day}.tar.age`);
+    expect(r.out).toContain(`Backup copied: s3://my-backups/extra-duty/${day}.tar.age`);
+  });
+
+  test("a failed copy keeps the local backup, says so and exits non-zero", () => {
+    const r = run("aws", ["--out", out, "--key", key], { BACKUP_S3_URI: "s3://my-backups" });
+    const day = today();
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain(`copying ${out}/${day}.tar.age to s3://my-backups/${day}.tar.age failed; the local backup is kept`);
+    expect(r.out).not.toContain("Backup copied");
+    expect(listed(out)).toEqual([".lock", `${day}.tar.age`]);
+    expect(listed(tmp)).toEqual([]);
+  });
+
+  test("refuses a BACKUP_S3_URI that is not an s3:// address before anything runs", () => {
+    const r = run("", ["--out", out, "--key", key], { BACKUP_S3_URI: "my-backups/extra-duty" });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("BACKUP_S3_URI must look like s3://bucket/prefix");
+    expect(calls()).toEqual([]);
+    expect(existsSync(out)).toBe(false);
   });
 
   test("holds the lock on <out>/.lock while it dumps the database", () => {

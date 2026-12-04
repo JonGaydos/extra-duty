@@ -7,6 +7,7 @@ import { createInvite } from "@/domain/auth/invites";
 import { assertCan } from "@/domain/auth/policy";
 import { createSeason, deleteSeason, updateSeason } from "@/domain/caps/seasons";
 import { ValidationError } from "@/domain/errors";
+import { setHireDate } from "@/domain/users/hire-date";
 import { activeApiKeysOf } from "@/domain/api-keys/api-keys";
 import {
   createJobType,
@@ -65,7 +66,7 @@ const STAFF_ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "coordinator", "p
 
 export type UserFields = { name: string; email: string; phone: string; role: Role; rankId: string; badgeNumber: string };
 
-export async function inviteUserAction(input: UserFields & { qualificationIds: string[] }): Promise<ActionResult> {
+export async function inviteUserAction(input: UserFields & { qualificationIds: string[]; shiftTeamId?: string; shiftTimeId?: string }): Promise<ActionResult> {
   return act(async (actor, tx) => {
     if (!STAFF_ROLES.has(input.role)) throw new ValidationError("Choose a role.");
     const u = await createUser(actor, tx, {
@@ -76,6 +77,8 @@ export async function inviteUserAction(input: UserFields & { qualificationIds: s
       rankId: blank(input.rankId),
       badgeNumber: blank(input.badgeNumber),
       qualificationIds: input.qualificationIds,
+      shiftTeamId: blank(input.shiftTeamId),
+      shiftTimeId: blank(input.shiftTimeId),
     });
     return { ok: true, value: u.id, message: `Invite sent to ${u.email}.` };
   });
@@ -86,6 +89,15 @@ export async function updateUserAction(input: Omit<UserFields, "email"> & { id: 
     if (!STAFF_ROLES.has(input.role)) throw new ValidationError("Choose a role.");
     await updateUser(actor, tx, input.id, { name: input.name, phone: blank(input.phone), role: input.role, rankId: blank(input.rankId), badgeNumber: blank(input.badgeNumber) });
     return { ok: true, message: "Account saved." };
+  });
+}
+
+/** Sets, corrects or clears (blank) someone's date of hire, their own included. */
+export async function setHireDateAction(input: { userId: string; hireDate: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    const value = input.hireDate.trim();
+    await setHireDate(actor, tx, input.userId, value || null);
+    return { ok: true, message: value ? "Date of hire saved." : "Date of hire cleared." };
   });
 }
 

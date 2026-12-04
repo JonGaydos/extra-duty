@@ -6,16 +6,21 @@ import { Button } from "@/ui/components/Button";
 import { FormField, Input, Select, TextArea } from "@/ui/components/FormField";
 import {
   approveAddressAction,
+  approveHireDateRequestAction,
   approveInvoiceAction,
+  approveShiftRequestAction,
   approveSignupRequestAction,
   sendApprovedInvoiceAction,
   cancelDetailAction,
   decideFlagAction,
+  denyShiftRequestAction,
   denySignupRequestAction,
   liftLockAction,
+  denyHireDateRequestAction,
   reviewNoteAction,
 } from "./_coordinator/actions";
 import { useCoordAction } from "./_coordinator/status";
+import type { ActionResult } from "../_personnel/result";
 import { ApproveChoice } from "../invoices/[id]/StaffInvoiceActions";
 
 /** One-tap cancel for a locked detail that has started, with the reason already filled in. */
@@ -165,16 +170,20 @@ export function FlagDecision({ requestId, who }: Readonly<{ requestId: string; w
 }
 
 /**
- * Approve or deny a deputy's sign-up request, with an optional note they are told. A request that ended instead of
- * being approved reports why, and the list reloads without it.
+ * Approve or deny a deputy's request, with an optional note they are told. A request that ended instead of being
+ * approved reports why, and the list reloads without it.
  */
-export function SignupRequestDecision({ requestId, who }: Readonly<{ requestId: string; who: string }>) {
+function RequestDecision({
+  who,
+  approve,
+  deny,
+}: Readonly<{ who: string; approve: (note: string) => Promise<ActionResult>; deny: (note: string) => Promise<ActionResult> }>) {
   const [note, setNote] = useState("");
   const { run, busy } = useCoordAction();
   const router = useRouter();
-  const approve = () =>
+  const approveIt = () =>
     run(async () => {
-      const r = await approveSignupRequestAction({ requestId, note });
+      const r = await approve(note);
       if (!r.ok && r.fields?.ended) router.refresh();
       return r;
     });
@@ -184,14 +193,35 @@ export function SignupRequestDecision({ requestId, who }: Readonly<{ requestId: 
         <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
       </FormField>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" busy={busy} onClick={approve} aria-label={`Approve, ${who}`}>
+        <Button size="sm" busy={busy} onClick={approveIt} aria-label={`Approve, ${who}`}>
           Approve
         </Button>
-        <Button size="sm" variant="secondary" busy={busy} onClick={() => run(() => denySignupRequestAction({ requestId, note }))} aria-label={`Deny, ${who}`}>
+        <Button size="sm" variant="secondary" busy={busy} onClick={() => run(() => deny(note))} aria-label={`Deny, ${who}`}>
           Deny
         </Button>
       </div>
     </div>
+  );
+}
+
+/** A deputy's sign-up request: Approve signs them up past the checks they asked about. */
+export function SignupRequestDecision({ requestId, who }: Readonly<{ requestId: string; who: string }>) {
+  return <RequestDecision who={who} approve={(note) => approveSignupRequestAction({ requestId, note })} deny={(note) => denySignupRequestAction({ requestId, note })} />;
+}
+
+/** A deputy's shift request: Approve sets their shift today. */
+export function ShiftRequestDecision({ requestId, who }: Readonly<{ requestId: string; who: string }>) {
+  return <RequestDecision who={who} approve={(note) => approveShiftRequestAction({ requestId, note })} deny={(note) => denyShiftRequestAction({ requestId, note })} />;
+}
+
+/** A deputy's date of hire: Approve writes it; Deny lets them enter it again. */
+export function HireDateRequestDecision({ requestId, who }: Readonly<{ requestId: string; who: string }>) {
+  return (
+    <RequestDecision
+      who={who}
+      approve={(note) => approveHireDateRequestAction({ requestId, note })}
+      deny={(note) => denyHireDateRequestAction({ requestId, note })}
+    />
   );
 }
 

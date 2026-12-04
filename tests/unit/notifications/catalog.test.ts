@@ -7,6 +7,8 @@ import { isMessageKey } from "@/domain/email-messages/catalog";
 import { byText } from "@/lib/sort";
 
 const ROOT = join(__dirname, "../../..");
+/** A path from the repo root with forward slashes, as written in SEND_SITES, on Windows too. */
+const fromRoot = (path: string) => relative(ROOT, path).replaceAll("\\", "/");
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -59,7 +61,7 @@ describe("notification catalog", () => {
       for (const m of src.matchAll(SEND)) {
         // The definitions themselves are not sends.
         if (/function\s+\w+\($/.test(src.slice(Math.max(0, (m.index ?? 0) - 30), (m.index ?? 0) + m[0].length))) continue;
-        found.push(`${relative(ROOT, path)} ${m[0]}`);
+        found.push(`${fromRoot(path)} ${m[0]}`);
       }
     }
     expect(found.toSorted(byText)).toEqual(SEND_SITES.map((s) => `${s.file} ${s.call}`).sort(byText));
@@ -80,7 +82,7 @@ describe("notification catalog", () => {
     ]);
     const builders = files(join(ROOT, "src"))
       .filter((path) => path.endsWith(".ts") && /\bhtml\s*[:,]/.test(readFileSync(path, "utf8")))
-      .map((path) => relative(ROOT, path))
+      .map(fromRoot)
       .filter((path) => !CARRIERS.has(path));
     expect(builders).toEqual([]);
     // Each place that sends builds its email from a message.

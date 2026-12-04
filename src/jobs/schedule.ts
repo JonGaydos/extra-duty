@@ -11,7 +11,8 @@ import { inactivityLockTick, liftExpiredSuspensions } from "@/domain/users/suspe
 import { contractExpiryTick } from "@/domain/vendors/vendors";
 import { w9RenewalRemindersTick } from "@/domain/w9/requests";
 import { sweepSignupRequests } from "@/domain/shifts/requests";
-import { AGENCY_TZ } from "@/domain/time/agency-time";
+import { agencyTimeZone } from "@/domain/time/agency-time";
+import { loadAgencyTimeZone } from "@/domain/settings/time-zone";
 import { errorForLog } from "@/lib/log-error";
 import { opsPlanRemindersTick } from "./ops-plan-reminders";
 import { billingReadyTick, unbilledRemindersTick } from "./unbilled-reminders";
@@ -39,10 +40,13 @@ function tickModes(t: Pick<ScheduledTick, "modes">): DataMode[] {
 const EVERY_MINUTE = "* * * * *";
 /** Every 15 minutes. */
 const EVERY_15_MINUTES = "*/15 * * * *";
-/** 2:00 AM every day, agency time. */
-const DAILY_2_00 = "0 2 * * *";
-/** 2:10 AM every day, agency time. */
-const DAILY_2_10 = "10 2 * * *";
+/**
+ * 3:00 AM every day, agency time. The nightly ticks stay out of 1:00 to 2:59 AM: in US zones that hour is skipped when
+ * clocks spring forward or repeated when they fall back.
+ */
+const DAILY_3_00 = "0 3 * * *";
+/** 3:10 AM every day, agency time. */
+const DAILY_3_10 = "10 3 * * *";
 /** 3:20 AM every day, agency time. */
 const DAILY_3_20 = "20 3 * * *";
 /** 7:10 AM every day, agency time. */
@@ -71,30 +75,35 @@ async function accessReviewDaily(now: Date): Promise<void> {
   });
 }
 
+/** A tick in agency time: its `tz` is read when it is scheduled, so it follows the agency time zone setting. */
+function agencyTick(t: Omit<ScheduledTick, "tz">): ScheduledTick {
+  return Object.defineProperty({ ...t }, "tz", { get: agencyTimeZone, enumerable: true }) as ScheduledTick;
+}
+
 /** Every recurring job. Later tasks add theirs here. */
 export const SCHEDULE: readonly ScheduledTick[] = [
-  { name: "confirm-pending-short", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => confirmPendingShortTick(now) },
-  { name: "backup-offer", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => backupOfferTick(now) },
+  agencyTick({ name: "confirm-pending-short", cron: EVERY_MINUTE, run: (now) => confirmPendingShortTick(now) }),
+  agencyTick({ name: "backup-offer", cron: EVERY_MINUTE, run: (now) => backupOfferTick(now) }),
   // Alert emails and pushes that could not be queued when sent (owner decision 2026-12-02).
-  { name: "alert-retry", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => withTx((tx) => retryUndeliveredAlerts(tx, now)) },
-  { name: "watch-release", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => watchReleaseTick(now) },
-  { name: "giveaway-reminders", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => giveawayRemindersTick(now) },
-  { name: "detail-reminders", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => detailRemindersTick(now) },
-  { name: "billing-ready", cron: EVERY_MINUTE, tz: AGENCY_TZ, run: (now) => billingReadyTick(now) },
-  { name: "signup-requests", cron: EVERY_15_MINUTES, tz: AGENCY_TZ, run: (now) => withTx((tx) => sweepSignupRequests(tx, now)) },
-  { name: "response-deadlines", cron: DAILY_7_10, tz: AGENCY_TZ, run: (now) => responseDeadlinesTick(now) },
-  { name: "invoice-batches-due", cron: DAILY_7_20, tz: AGENCY_TZ, run: (now) => invoiceBatchesDueTick(now) },
-  { name: "ops-plan-reminders", cron: DAILY_7_40, tz: AGENCY_TZ, run: (now) => opsPlanRemindersTick(now) },
-  { name: "unbilled-reminders", cron: DAILY_8_10, tz: AGENCY_TZ, run: (now) => unbilledRemindersTick(now) },
-  { name: "w9-renewal-reminders", cron: DAILY_8_20, tz: AGENCY_TZ, run: (now) => withTx((tx) => w9RenewalRemindersTick(tx, now)) },
-  { name: "lift-expired-suspensions", cron: DAILY_2_10, tz: AGENCY_TZ, run: (now) => withTx((tx) => liftExpiredSuspensions(tx, now)) },
-  { name: "inactivity-lock", cron: DAILY_2_10, tz: AGENCY_TZ, run: (now) => withTx((tx) => inactivityLockTick(tx, now)) },
-  { name: "contract-expiry", cron: DAILY_2_10, tz: AGENCY_TZ, run: (now) => withTx((tx) => contractExpiryTick(tx, now)) },
-  { name: "calendar-feeds", cron: DAILY_3_20, tz: AGENCY_TZ, run: (now) => calendarFeedsTick(now) },
-  { name: "access-review", cron: DAILY_2_10, tz: AGENCY_TZ, run: accessReviewDaily },
+  agencyTick({ name: "alert-retry", cron: EVERY_MINUTE, run: (now) => withTx((tx) => retryUndeliveredAlerts(tx, now)) }),
+  agencyTick({ name: "watch-release", cron: EVERY_MINUTE, run: (now) => watchReleaseTick(now) }),
+  agencyTick({ name: "giveaway-reminders", cron: EVERY_MINUTE, run: (now) => giveawayRemindersTick(now) }),
+  agencyTick({ name: "detail-reminders", cron: EVERY_MINUTE, run: (now) => detailRemindersTick(now) }),
+  agencyTick({ name: "billing-ready", cron: EVERY_MINUTE, run: (now) => billingReadyTick(now) }),
+  agencyTick({ name: "signup-requests", cron: EVERY_15_MINUTES, run: (now) => withTx((tx) => sweepSignupRequests(tx, now)) }),
+  agencyTick({ name: "response-deadlines", cron: DAILY_7_10, run: (now) => responseDeadlinesTick(now) }),
+  agencyTick({ name: "invoice-batches-due", cron: DAILY_7_20, run: (now) => invoiceBatchesDueTick(now) }),
+  agencyTick({ name: "ops-plan-reminders", cron: DAILY_7_40, run: (now) => opsPlanRemindersTick(now) }),
+  agencyTick({ name: "unbilled-reminders", cron: DAILY_8_10, run: (now) => unbilledRemindersTick(now) }),
+  agencyTick({ name: "w9-renewal-reminders", cron: DAILY_8_20, run: (now) => withTx((tx) => w9RenewalRemindersTick(tx, now)) }),
+  agencyTick({ name: "lift-expired-suspensions", cron: DAILY_3_10, run: (now) => withTx((tx) => liftExpiredSuspensions(tx, now)) }),
+  agencyTick({ name: "inactivity-lock", cron: DAILY_3_10, run: (now) => withTx((tx) => inactivityLockTick(tx, now)) }),
+  agencyTick({ name: "contract-expiry", cron: DAILY_3_10, run: (now) => withTx((tx) => contractExpiryTick(tx, now)) }),
+  agencyTick({ name: "calendar-feeds", cron: DAILY_3_20, run: (now) => calendarFeedsTick(now) }),
+  agencyTick({ name: "access-review", cron: DAILY_3_10, run: accessReviewDaily }),
   // Sign-in attempts are kept only in the live database.
-  { name: "auth-throttle-prune", cron: DAILY_2_10, tz: AGENCY_TZ, run: (now) => pruneThrottle(liveDb, now), modes: ["live"] },
-  { name: "training-reset", cron: DAILY_2_00, tz: AGENCY_TZ, run: trainingResetTick, modes: ["training"] },
+  agencyTick({ name: "auth-throttle-prune", cron: DAILY_3_10, run: (now) => pruneThrottle(liveDb, now), modes: ["live"] }),
+  agencyTick({ name: "training-reset", cron: DAILY_3_00, run: trainingResetTick, modes: ["training"] }),
 ];
 
 export const tickQueue = (t: Pick<ScheduledTick, "name">) => `tick.${t.name}`;
@@ -114,8 +123,34 @@ export async function runTick(t: ScheduledTick, now: Date = new Date()): Promise
   }
 }
 
-/** Creates one queue per tick, schedules it and registers its handler. Schedules of removed ticks are dropped. */
+/** How often the worker reads the agency time zone again before a tick runs. */
+const ZONE_CHECK_MS = 60_000;
+
+/**
+ * Keeps the cron schedules in the agency time zone: at most once a minute, reads the live settings (which makes their
+ * zone current for this process) and, when the zone changed since the ticks were scheduled, schedules them again in it.
+ */
+export function zoneFollower(boss: PgBoss, ticks: readonly ScheduledTick[]): () => Promise<void> {
+  let scheduledIn = agencyTimeZone();
+  let checkedAt = Date.now();
+  return async () => {
+    if (Date.now() - checkedAt < ZONE_CHECK_MS) return;
+    checkedAt = Date.now();
+    const zone = await loadAgencyTimeZone();
+    if (zone === scheduledIn) return;
+    scheduledIn = zone;
+    // Sequential: a handful of schedule updates.
+    for (const t of ticks) await boss.schedule(tickQueue(t), t.cron, null, { tz: t.tz });
+    console.log(`Scheduled jobs moved to the agency time zone ${zone}.`);
+  };
+}
+
+/**
+ * Creates one queue per tick, schedules it and registers its handler. Schedules of removed ticks are dropped. Each
+ * handler first checks the agency time zone, so a changed setting reaches the worker without a restart.
+ */
 export async function registerSchedule(boss: PgBoss, ticks: readonly ScheduledTick[] = SCHEDULE): Promise<void> {
+  const followZone = zoneFollower(boss, ticks);
   const wanted = new Set(ticks.map(tickQueue));
   // Sequential: schedule setup at start, one queue at a time.
   for (const s of await boss.getSchedules()) {
@@ -128,6 +163,11 @@ export async function registerSchedule(boss: PgBoss, ticks: readonly ScheduledTi
     if (!(await boss.getQueue(queue))) await boss.createQueue(queue);
     await boss.schedule(queue, t.cron, null, { tz: t.tz });
     await boss.work(queue, async () => {
+      try {
+        await followZone();
+      } catch (err) {
+        console.error("Reading the agency time zone failed:", errorForLog(err));
+      }
       await runTick(t);
     });
   }

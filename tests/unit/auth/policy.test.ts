@@ -30,6 +30,7 @@ const unscoped: Array<[Action, boolean, boolean, boolean, boolean]> = [
   ["assignment.writeOff", true, true, false, false],
   ["invoice.review", true, true, false, false],
   ["invoice.close", true, true, false, false],
+  ["invoice.quote", true, true, false, false],
   ["billing.overrideLock", true, true, false, false],
   ["w9.uploadFor", true, true, false, false],
   ["w9.review", true, true, false, false],
@@ -42,6 +43,8 @@ const unscoped: Array<[Action, boolean, boolean, boolean, boolean]> = [
   ["qualification.manage", true, true, false, false],
   ["shiftTeams.manage", true, true, false, false],
   ["signupRequest.decide", true, true, false, false],
+  ["shiftRequest.decide", true, true, false, false],
+  ["hireDate.decide", true, true, false, false],
   ["qualification.request", true, true, true, false],
   ["vendor.manage", true, true, false, false],
   ["vendor.paymentHold", true, true, false, false],
@@ -190,7 +193,7 @@ describe("vendor manager scope (owner decision 2026-11-27)", () => {
   });
 
   test.each([
-    "assignment.noShow", "assignment.writeOff", "invoice.review", "billing.overrideLock", "w9.uploadFor", "w9.review", "address.review",
+    "assignment.noShow", "assignment.writeOff", "invoice.review", "invoice.quote", "billing.overrideLock", "w9.uploadFor", "w9.review", "address.review",
     "user.manage", "vendor.manage", "vendor.paymentHold", "vendorRestriction.manage", "lateCancel.waive",
     "audit.read", "settings.read", "report.run", "paymentIssue.manage", "training.switch", "opsPlan.manage",
   ] as const)("%s stays with coordinators, even for a managed vendor", (action) => {

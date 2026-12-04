@@ -7,7 +7,11 @@ import { agencyDateParts, agencyInstant } from "../time/agency-time";
 
 export type JobState = (typeof jobState.enumValues)[number];
 
-export type ReleaseSettings = { releaseDayOfMonth: number; releaseTime: string };
+/**
+ * `timeZone` defaults to the current agency zone; a settings save passes the zone it is saving. `earlyMinutes` is how
+ * long before its release date a detail already opens to some people (earlier sign-up by years of service).
+ */
+export type ReleaseSettings = { releaseDayOfMonth: number; releaseTime: string; timeZone?: string; earlyMinutes?: number };
 
 /**
  * Release instant for a detail starting at `detailStart`: `releaseDayOfMonth`
@@ -15,12 +19,12 @@ export type ReleaseSettings = { releaseDayOfMonth: number; releaseTime: string }
  * month's last day. January details release in December of the prior year.
  */
 export function releaseAt(detailStart: Date, s: ReleaseSettings): Date {
-  const { year, month } = agencyDateParts(detailStart);
+  const { year, month } = agencyDateParts(detailStart, s.timeZone);
   const relYear = month === 1 ? year - 1 : year;
   const relMonth = month === 1 ? 12 : month - 1;
   const lastDay = new Date(Date.UTC(relYear, relMonth, 0)).getUTCDate();
   const [hour, minute] = s.releaseTime.split(":").map(Number);
-  return agencyInstant(relYear, relMonth, Math.min(s.releaseDayOfMonth, lastDay), hour, minute);
+  return agencyInstant(relYear, relMonth, Math.min(s.releaseDayOfMonth, lastDay), hour, minute, s.timeZone);
 }
 
 /**
@@ -58,6 +62,8 @@ export async function recomputeReleaseDates(
   actor: Actor | "system" = "system",
 ): Promise<number> {
   const now = new Date();
+  // A detail already open to anyone, early sign-up included, keeps its release date.
+  const openedBy = new Date(now.getTime() + (settings.earlyMinutes ?? 0) * 60_000);
   const rows = await tx
     .select({ id: jobs.id, startAt: jobs.startAt, releaseAt: jobs.releaseAt })
     .from(jobs)
@@ -67,7 +73,7 @@ export async function recomputeReleaseDates(
         // A confidential detail is never released.
         eq(jobs.confidential, false),
         gt(jobs.startAt, now),
-        or(isNull(jobs.releaseAt), gt(jobs.releaseAt, now)),
+        or(isNull(jobs.releaseAt), gt(jobs.releaseAt, openedBy)),
       ),
     );
   let changed = 0;

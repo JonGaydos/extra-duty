@@ -13,6 +13,15 @@ The logo shows at sign-in, in the top bar and on every invoice and PDF.
 
    ![The phone header with a logo](../images/coordinator-admin/27-agency-logo-3-phone.webp)
 
+## Agency time zone
+
+**Management**, **Agency profile**, **Time zone** sets the agency time zone. It starts as Central. Release times, hour-cap days and weeks, dates entered without a time, reminders, and every date shown, printed on an invoice or PDF, or exported use it. Only admins can change it; coordinators see which one is in use.
+
+1. Choose the zone from **Agency time zone**: Eastern, Central, Mountain, Arizona (no daylight saving time), Pacific, Alaska, Hawaii, or a US territory.
+2. Choose **Save time zone**. Details that have not opened yet get new release dates, and the page says how many.
+
+Changing it moves when release times, hour-cap days and date-only values fall. Existing details keep their saved start and end times, so they show at a different clock time in the new zone. Training always uses the live time zone. The change is kept in the audit log.
+
 ## How logos display
 
 - Empty margins are trimmed. A logo is never cropped or stretched.

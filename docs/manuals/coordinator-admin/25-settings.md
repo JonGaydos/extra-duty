@@ -4,7 +4,7 @@ The agency's rules are settings, so changing one needs no programmer. Every chan
 
 1. Open **Management**. The sections are:
    - **People**: **Users**, **Ranks**, **Special flags** and **Access review**.
-   - **Sign-up rules**: **Seasons and caps**, **Release** (the monthly release day and time), **Sign-up**, **Vendor limits** and **Ops plan review**.
+   - **Sign-up rules**: **Seasons and caps**, **Release** (the monthly release day and time, and earlier sign-up by years of service), **Sign-up**, **Vendor limits** and **Ops plan review**.
    - **Billing**: **Billing and invoices** and **Reminders and locks**.
    - **Lists**: **Position types**, **Job types**, **Vendor types**, **Payment methods** and **Note presets**.
    - **Agency**: **Agency profile** and **Notifications**.
@@ -15,6 +15,31 @@ The agency's rules are settings, so changing one needs no programmer. Every chan
 3. **Seasons and caps** sets the hour caps: any 24 hours, the week and the month, per season. Seasons cannot overlap.
 
    ![Seasons and caps](../images/coordinator-admin/25-settings-2-desktop.webp)
+
+## Earlier sign-up by years of service
+
+**Management**, **Release**, **Open details earlier by years of service** (off by default) lets people with more years of service sign up before the release time. Years of service are full years from the person's approved date of hire, counted on the release date. No date of hire, or one still waiting for approval, counts as 0 years.
+
+Under **Years of service and how early details open**, each range reads "From ___ years: ___ minutes before the release time". The first range always starts at 0 years. The starting list, with a release at 4:00 PM:
+
+| Years of service | Minutes early | Opens at |
+|------------------|---------------|----------|
+| 0 to 3           | 0             | 4:00 PM  |
+| 4 to 9           | 10            | 3:50 PM  |
+| 10 and up        | 30            | 3:30 PM  |
+
+- Choose **Add a range** for another row, or **Remove** to drop one. Up to 10 ranges.
+- Below the ranges, the page shows when each one opens at the release time entered above, such as "4 to 9 years open at 3:50 PM".
+- A list that cannot work is refused, with the reason beside the row: years must be whole numbers that go up from one range to the next, and minutes early must be whole minutes from 0 to 1440 that never go down as years go up.
+- Each person sees their own time, such as "Opens for you Feb 15, 2035 at 3:50 PM", on the detail and in their lists. A watched detail alerts each person at their own time.
+- Staff screens, such as **Manage this detail**, keep showing the agency release time. **Release now** opens a detail for everyone at once, as before.
+
+Set dates of hire on each person's page; see [Users and ranks](24-users-and-ranks.md).
+
+## W-9s and shifts
+
+- **Reminders and locks**, **Use W-9s** (on by default): off means nobody needs a W-9 to sign up and W-9s are hidden everywhere. Stored W-9s are kept. See [W-9 review and requests](32-w9-review-and-requests.md).
+- **Sign-up**, **Require a shift to sign up** (off by default): on means everyone who signs up needs a shift team and shift time. See [Shift teams and sign-up requests](39-shift-teams-and-sign-up-requests.md).
 
 ## Backup turns and given-away spots
 
@@ -90,5 +115,7 @@ An invoice that does not wait for review still follows the vendor's settings:
 - Otherwise it is emailed to the vendor straight away.
 
 For an invoice that is reviewed, the coordinator decides: **Approve and send** or **Approve, don't send**. The vendor's **Email approved invoices to this vendor** switch only decides which of the two is offered first. If the vendor is batched, **Approve and send** becomes **Approve for the next send**, and the invoice waits for the batch. See [Reviewing invoices](18-invoice-review.md) and [Batches and the Send invoices page](19-sending-invoices.md).
+
+The agency time zone, under **Agency profile**, is for admins only. See [The agency logo](27-agency-logo.md).
 
 The email server and security settings are for admins only. See [Email server and security](31-email-server-and-security.md).

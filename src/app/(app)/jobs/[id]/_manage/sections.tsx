@@ -38,6 +38,7 @@ import {
   WaiveLateCancel,
 } from "./DetailActions";
 import { BackupTurns } from "./BackupTurns";
+import { PrintQuote } from "./PrintQuote";
 import { SignupRequestDecision } from "../../../coordinate/TodoActions";
 import type { DetailData } from "./load";
 
@@ -142,7 +143,14 @@ export function EditDetailCard({ c }: Readonly<{ c: DetailContext }>) {
   return <EditDetail key={JSON.stringify(c.initial)} jobId={job.id} initial={c.initial} date={agencyDayKey(job.startAt)} options={c.d.options} seriesLater={admin.laterInSeries} started={c.started} approved={!!c.d.rateOverride} />;
 }
 
-/** Confidential, hold and release, the invoice hold, reactivate, waive late-cancel pay and cancel. */
+/** Print quote: coordinators and admins, for a live detail that has not ended with someone signed up. */
+function quotable(c: DetailContext): boolean {
+  const { job, admin } = c.d;
+  const live = job.state === "scheduled" || job.state === "active";
+  return c.coordinator && live && c.now.getTime() < job.endAt.getTime() && admin.roster.some((r) => r.status === "signed_up");
+}
+
+/** Confidential, hold and release, the invoice hold, reactivate, waive late-cancel pay, print quote and cancel. */
 export function ManageCard({ c }: Readonly<{ c: DetailContext }>) {
   const { job, admin } = c.d;
   const { closed, started } = c;
@@ -162,6 +170,7 @@ export function ManageCard({ c }: Readonly<{ c: DetailContext }>) {
           <WaiveLateCancel jobId={job.id} />
         </>
       ) : null}
+      {quotable(c) ? <PrintQuote jobId={job.id} number={job.number} w9s={c.d.w9sInUse} /> : null}
       {closed ? null : (
         <CancelDetail
           jobId={job.id}
@@ -260,6 +269,16 @@ function flexFacts(job: Job): Array<[string, string]> {
 }
 
 /** When, pay, type, place, site contact and release, then the description, notes and cancel reason. */
+/** Who entered the detail and who last changed it, for coordinators and admins (the view leaves it null for others). */
+function authorFacts(a: DetailContext["d"]["admin"]["authors"]): Array<[string, string]> {
+  if (!a) return [];
+  const by = (name: string | null, at: Date) => `${name ?? "Automatically"}, ${dateTime(at)}`;
+  return [
+    ["Entered", by(a.enteredBy, a.enteredAt)],
+    ["Last edited", a.editedAt ? by(a.editedBy, a.editedAt) : "Not edited since"],
+  ];
+}
+
 export function FactsCard({ c }: Readonly<{ c: DetailContext }>) {
   const { job, admin } = c.d;
   return (
@@ -295,6 +314,7 @@ export function FactsCard({ c }: Readonly<{ c: DetailContext }>) {
           ],
           ["Contact on site", job.contactName || job.contactPhone ? <SiteContact key="contact" name={job.contactName} phone={job.contactPhone} staff /> : "None given"],
           ["Release", c.releaseStatus],
+          ...authorFacts(admin.authors),
         ]}
       />
       {job.description ? <p className="m-0 max-w-[70ch] whitespace-pre-line">{job.description}</p> : null}

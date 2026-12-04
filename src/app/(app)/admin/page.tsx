@@ -54,6 +54,19 @@ function Group({ title, links }: Readonly<{ title: string; links: Link[] }>) {
   );
 }
 
+/** The W-9s tile, only for an agency that uses W-9s (Reminders and locks, Use W-9s). */
+function w9Links(on: boolean, w9: { pending: number; open: number }): Link[] {
+  if (!on) return [];
+  return [
+    {
+      title: "W-9s",
+      href: "/admin/w9",
+      meta: w9.open ? `${plural(w9.open, "open request")}. Ask for new W-9s` : "Review W-9s and ask for new ones",
+      flag: w9.pending ? <Chip tone="attention">{w9.pending} to review</Chip> : undefined,
+    },
+  ];
+}
+
 /** Every rule, list and person the agency manages, each with its current state in one line. */
 export default async function ManagementPage() {
   const actor = await managementActor();
@@ -102,12 +115,7 @@ export default async function ManagementPage() {
                 meta: plural(flags.flags.filter((f) => f.active).length, "flag"),
                 flag: flags.requests.length ? <Chip tone="attention">{plural(flags.requests.length, "request")} waiting</Chip> : undefined,
               },
-              {
-                title: "W-9s",
-                href: "/admin/w9",
-                meta: w9.open ? `${plural(w9.open, "open request")}. Ask for new W-9s` : "Review W-9s and ask for new ones",
-                flag: w9.pending ? <Chip tone="attention">{w9.pending} to review</Chip> : undefined,
-              },
+              ...w9Links(s.w9Enabled, w9),
               {
                 title: "Access review",
                 href: "/admin/access-review",
@@ -124,7 +132,7 @@ export default async function ManagementPage() {
                 href: "/admin/seasons",
                 meta: seasons.length ? seasons.map((x) => `${x.name}: ${capText(x.weekCapMinutes)}`).join(". ") : "No seasons, so no hour caps apply",
               },
-              { title: "Release", href: "/admin/settings/release", meta: `The ${ordinal(s.releaseDayOfMonth)} of the month before, at ${hhmmText(s.releaseTime)}` },
+              { title: "Release", href: "/admin/settings/release", meta: `The ${ordinal(s.releaseDayOfMonth)} of the month before, at ${hhmmText(s.releaseTime)}${s.seniorityReleaseEnabled ? ". Earlier by years of service" : ""}` },
               { title: "Sign-up", href: "/admin/settings/signup", meta: `Weeks start on ${WEEKDAYS[s.weekStartsOn]}. Rolling cap over ${s.rollingCapWindowHours} hours` },
               { title: "Vendor limits", href: "/admin/settings/vendors", meta: `Requests need ${s.vendorMinNoticeHours} hours notice` },
               { title: "Ops plan review", href: "/admin/settings/ops-plans", meta: reviewers ? plural(reviewers, "reviewer") : "No reviewers chosen" },

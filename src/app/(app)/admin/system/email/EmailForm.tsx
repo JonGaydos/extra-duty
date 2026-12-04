@@ -85,7 +85,7 @@ export function EmailSettingsForm({ initial, secrets }: Readonly<{ initial: Omit
           <legend className="mb-3 p-0 text-title font-semibold">{PROVIDER_LABEL[v.provider as Provider] ?? "Provider"} account</legend>
           <div className="grid gap-x-5 gap-y-4 md:grid-cols-2">
             <div className="flex flex-col gap-1">
-              <FormField label="API key" hint={`${secretHint(secrets.apiKeySet, "API key")}${v.provider === "ses" ? " Enter it as ACCESS_KEY_ID:SECRET_ACCESS_KEY." : ""}`}>
+              <FormField label="API key" hint={`${secretHint(secrets.apiKeySet, "API key")}${v.provider === "ses" ? " Enter it as ACCESS_KEY_ID:SECRET_ACCESS_KEY. With no key saved, mail is sent with the server's AWS role." : ""}`}>
                 <Input type="password" value={v.apiKey} onChange={set("apiKey")} autoComplete="new-password" disabled={v.clearApiKey} />
               </FormField>
               {secrets.apiKeySet ? <Check label="Remove the saved API key" checked={v.clearApiKey} onChange={(clearApiKey) => setV({ ...v, clearApiKey, apiKey: "" })} /> : null}

@@ -20,10 +20,11 @@ import { ReminderFields } from "../../coordinate/_coordinator/ReminderFields";
 import { SiteContactFields } from "../../coordinate/_coordinator/SiteContactFields";
 import { addPosition, changePositionType, detailSummary, spanMinutes } from "../../coordinate/_coordinator/detail-summary";
 import { useRowKeys } from "@/ui/use-row-keys";
+import { agencyFormatter } from "@/domain/time/agency-time";
 
 const minutesOf = (t: string) => (/^\d{2}:\d{2}$/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : null);
 const DATE_ERROR = /^(\d{4}-\d{2}-\d{2}): (.*)$/;
-const RELEASE = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const RELEASE = agencyFormatter({ month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 type Summary = ReturnType<typeof detailSummary>;
 

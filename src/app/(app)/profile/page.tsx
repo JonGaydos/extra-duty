@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { withTx } from "@/ui/shell/request";
-import { personShift } from "@/domain/shifts/shifts";
+import { personShift, shiftOptions } from "@/domain/shifts/shifts";
+import { ownOpenShiftRequest, type ShiftRequest } from "@/domain/shifts/shift-requests";
+import { hireDateText, lastDeniedHireDateRequest, ownOpenHireDateRequest, type HireDateRequest } from "@/domain/users/hire-date";
+import { hireDateOf } from "@/domain/release/seniority";
 import { alertSettings } from "@/domain/personnel/views";
+import { appUrl } from "@/domain/auth/invites";
 import { getCalendarFeedStatus } from "@/domain/planning/calendar";
+import { calendarTokenStatus } from "@/domain/planning/ics-feed";
 import { getEarningsGoal, listHiddenVendors } from "@/domain/planning/preferences";
 import { dutyIntervals, getWorkSchedule, listScheduleExceptions } from "@/domain/planning/schedule";
 import { agencyDateOnly, agencyDateParts, agencyDayKey, agencyInstant } from "@/domain/time/agency-time";
@@ -23,7 +29,22 @@ import { SignOutButton } from "@/ui/shell/SignOutButton";
 import { ThemeToggle } from "@/ui/theme";
 import { dateLabel, dateTime, dayLabel, hhmmText, monthDay } from "../_personnel/format";
 import { HideVendorButton } from "../_personnel/HideVendorButton";
-import { AlertPrefs, CalendarLinkForm, ContactForm, ExceptionForm, GoalForm, QuietHoursForm, RemoveException, ScheduleEditor, W9Upload } from "./forms";
+import { FeedCard } from "./FeedCard";
+import {
+  AlertPrefs,
+  CalendarLinkForm,
+  ContactForm,
+  ExceptionForm,
+  GoalForm,
+  HireDateForm,
+  QuietHoursForm,
+  RemoveException,
+  ScheduleEditor,
+  ShiftRequestForm,
+  W9Upload,
+  WithdrawHireDateRequest,
+  WithdrawShiftRequest,
+} from "./forms";
 import { cookies } from "next/headers";
 import { ownPushEndpoints } from "@/domain/notifications/prefs";
 import { LAYOUT_COOKIE, parseLayout } from "@/ui/layout-mode";
@@ -153,6 +174,21 @@ function OutlookCard({ calendar }: Readonly<{ calendar: Awaited<ReturnType<typeo
   );
 }
 
+/** The link that puts the person's own details in Outlook, Google or Apple Calendar. */
+function CalendarLinkCard({ feed, origin }: Readonly<{ feed: Awaited<ReturnType<typeof calendarTokenStatus>>; origin: string }>) {
+  return (
+    <Card id="calendar-link">
+      <CardTitle>Calendar link</CardTitle>
+      <FeedCard
+        origin={origin}
+        active={feed.active}
+        since={feed.createdAt ? dateLabel(feed.createdAt) : null}
+        lastUsed={feed.lastUsedAt ? dateLabel(feed.lastUsedAt) : null}
+      />
+    </Card>
+  );
+}
+
 /** The W-9 on file and its review, with download and upload. A newer upload waiting for review does not replace an approved one. */
 function W9Card({ w9 }: Readonly<{ w9: { latest: W9Row | null; approved: W9Row | null; requests: W9Request[]; lock: W9Lock } }>) {
   const { latest, approved, requests, lock } = w9;
@@ -192,14 +228,103 @@ function W9Card({ w9 }: Readonly<{ w9: { latest: W9Row | null; approved: W9Row |
 }
 
 /** Profile: contact, W-9, schedule and its preview, calendar link, goal, hidden vendors, alerts, theme. */
-/** The agency shift a coordinator put the person on, read-only; nothing when they are on none. */
-function YourShift({ shift }: Readonly<{ shift: { teamName: string; timeLabel: string } | null }>) {
-  if (!shift) return null;
+type ShiftData = {
+  shift: { teamName: string; timeLabel: string } | null;
+  options: { teams: Array<{ id: string; name: string }>; times: Array<{ id: string; name: string }> };
+  request: ShiftRequest | null;
+};
+
+/**
+ * The agency shift the person is on, set by a coordinator or approved from their request. A deputy asks for one, or a
+ * change, here; staff set their own on their user page. Nothing when the agency has no teams or times and they are on none.
+ */
+function ShiftSection({ data, required, deputy, today, userId }: Readonly<{ data: ShiftData; required: boolean; deputy: boolean; today: string; userId: string }>) {
+  const { shift, options, request } = data;
+  const lists = options.teams.length > 0 && options.times.length > 0;
+  if (!lists && !shift) return null;
   return (
-    <p className="m-0">
-      Your shift: {shift.teamName}, {shift.timeLabel}. Set by a coordinator.
+    <div id="shift" className="flex scroll-mt-24 flex-col gap-2.5 border-b border-divider pb-3.5">
+      <p className="m-0">{shift ? `Your shift: ${shift.teamName}, ${shift.timeLabel}.` : "No shift set."}</p>
+      {required && !shift && lists ? <p className="m-0 font-semibold">You need a shift to sign up.</p> : null}
+      {deputy || shift || !lists ? null : (
+        <p className="m-0 text-sm">
+          Set your own on <Link href={`/admin/users/${userId}#shift`}>your user page</Link>.
+        </p>
+      )}
+      {request ? (
+        <>
+          <p className="m-0 text-sm">
+            Requested: {request.teamName}, {request.timeLabel}, starting {dayText(request.wantedOn)}. Waiting for a coordinator.
+          </p>
+          <WithdrawShiftRequest requestId={request.id} />
+        </>
+      ) : null}
+      {deputy && lists ? <ShiftRequestForm teams={options.teams} times={options.times} today={today} hasRequest={request !== null} /> : null}
+    </div>
+  );
+}
+
+type HireDateData = { hireDate: string | null; request: HireDateRequest | null; denied: HireDateRequest | null };
+
+/** What the deputy reads about a request: waiting, or the last one denied and why. */
+function HireDateRequestLine({ data }: Readonly<{ data: HireDateData }>) {
+  const { request, denied } = data;
+  if (request) {
+    return (
+      <>
+        <p className="m-0 text-sm">Sent for approval: {dayText(request.hireDate)}. Waiting for a coordinator.</p>
+        <WithdrawHireDateRequest requestId={request.id} />
+      </>
+    );
+  }
+  if (!denied) return null;
+  return (
+    <p className="m-0 text-sm">
+      The date you entered, {dayText(denied.hireDate)}, was denied.{denied.decisionNote ? ` Note: ${denied.decisionNote}` : ""} Enter it again below.
     </p>
   );
+}
+
+/**
+ * Date of hire and years of service. A deputy enters it once for approval; once set only a coordinator changes it.
+ * Staff set their own on their user page.
+ */
+function HireDateCard({ data, deputy, today, now, userId }: Readonly<{ data: HireDateData; deputy: boolean; today: string; now: Date; userId: string }>) {
+  const { hireDate } = data;
+  let body: React.ReactNode;
+  if (hireDate) {
+    body = (
+      <>
+        <p className="m-0">{hireDateText(hireDate, now)}.</p>
+        <p className="m-0 text-sm text-muted">Ask a coordinator to correct it.</p>
+      </>
+    );
+  } else if (deputy) {
+    body = (
+      <>
+        <p className="m-0">No date of hire yet. Until one is approved, you count as 0 years of service.</p>
+        <HireDateRequestLine data={data} />
+        <HireDateForm today={today} hasRequest={data.request !== null} />
+      </>
+    );
+  } else {
+    body = (
+      <p className="m-0">
+        No date of hire set. Set your own on <Link href={`/admin/users/${userId}#hire-date`}>your user page</Link>.
+      </p>
+    );
+  }
+  return (
+    <Card id="hire-date" className="scroll-mt-24">
+      <CardTitle>Date of hire</CardTitle>
+      {body}
+    </Card>
+  );
+}
+
+/** The W-9 card, only for an agency that uses W-9s. */
+function ProfileW9({ on, w9 }: Readonly<{ on: boolean; w9: React.ComponentProps<typeof W9Card>["w9"] }>) {
+  return on ? <W9Card w9={w9} /> : null;
 }
 
 export default async function ProfilePage() {
@@ -216,7 +341,7 @@ export default async function ProfilePage() {
   const pushEndpoints = pushKey ? await withTx((tx) => ownPushEndpoints(actor, tx)) : [];
   const now = new Date();
   const p = agencyDateParts(now);
-  const { weekStartsOn } = await withTx((tx) => getSettings(tx));
+  const { weekStartsOn, w9Enabled, shiftRequired } = await withTx((tx) => getSettings(tx));
   // The preview starts on the agency's first day of the week.
   const back = (new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay() - weekStartsOn + 7) % 7;
   const weeksFrom = agencyInstant(p.year, p.month, p.day - back, 0, 0);
@@ -237,10 +362,16 @@ export default async function ProfilePage() {
             lock: await readW9Lock(tx, actor.userId, now),
           },
           schedule,
-          shift: await personShift(tx, actor.userId),
+          shift: { shift: await personShift(tx, actor.userId), options: await shiftOptions(tx), request: await ownOpenShiftRequest(tx, actor.userId) },
+          hire: {
+            hireDate: await hireDateOf(tx, actor.userId),
+            request: await ownOpenHireDateRequest(tx, actor.userId),
+            denied: await lastDeniedHireDateRequest(tx, actor.userId),
+          },
           exceptions,
           dutyDays: new Set(duty.map((d) => agencyDayKey(d.startAt))),
           calendar: await getCalendarFeedStatus(actor, tx, actor.userId),
+          feed: await calendarTokenStatus(actor, tx),
           goal: await getEarningsGoal(actor, tx, actor.userId),
           hidden: await listHiddenVendors(actor, tx, actor.userId),
           alerts: await alertSettings(actor, tx),
@@ -248,6 +379,8 @@ export default async function ProfilePage() {
       });
 
   const today = agencyDayKey(now);
+  // The configured app URL, never a request header, so a spoofed Host cannot change the link a person copies.
+  const origin = appUrl();
   const days = Array.from({ length: 28 }, (_, i) => {
     const d = agencyDateParts(new Date(weeksFrom.getTime() + i * DAY_MS + 12 * 3_600_000));
     return { key: `${d.year}-${String(d.month).padStart(2, "0")}-${String(d.day).padStart(2, "0")}`, day: d.day };
@@ -280,7 +413,7 @@ export default async function ProfilePage() {
             <>
               <Card id="schedule">
                 <CardTitle>My schedule</CardTitle>
-                <YourShift shift={data.shift} />
+                <ShiftSection data={data.shift} required={shiftRequired} deputy={actor.role === "personnel"} today={today} userId={actor.userId} />
                 <p className="m-0 text-sm text-muted">Private to you. Used to show only details you can work and to recommend details.</p>
                 <ScheduleEditor
                   initial={{
@@ -299,6 +432,8 @@ export default async function ProfilePage() {
               <FourWeeks days={days} dutyDays={data.dutyDays} leave={leave} exceptions={data.exceptions} today={today} weekStartsOn={weekStartsOn} weeksFrom={weeksFrom} schedule={sch} />
 
               <OutlookCard calendar={data.calendar} />
+
+              <CalendarLinkCard feed={data.feed} origin={origin} />
             </>
           ) : null}
         </div>
@@ -318,7 +453,9 @@ export default async function ProfilePage() {
                 <ContactForm phone={data.contact.phone ?? ""} mailingAddress={data.contact.mailingAddress ?? ""} />
               </Card>
 
-              <W9Card w9={data.w9} />
+              <HireDateCard data={data.hire} deputy={actor.role === "personnel"} today={today} now={now} userId={actor.userId} />
+
+              <ProfileW9 on={w9Enabled} w9={data.w9} />
 
               <Card id="goal">
                 <CardTitle>Goal and hidden vendors</CardTitle>

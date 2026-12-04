@@ -25,7 +25,9 @@ import {
   settlePending,
   signedUpCount,
   signUpFor,
+  STALE_WARNING,
   type Assignment,
+  type SignUpForInput,
   type Job,
   type PositionInfo,
 } from "../assignments/signup";
@@ -49,7 +51,7 @@ const ENDED_BODY: Record<EndReason, string> = {
   warning: "Read the new sign-up warning on the detail, then ask again.",
 };
 
-function cleanNote(note: string | undefined): string | null {
+export function cleanNote(note: string | undefined): string | null {
   const text = note?.trim() ?? "";
   if (text.length > NOTE_MAX) throw new ValidationError("Keep the note to 1,000 characters or fewer.");
   return text || null;
@@ -167,6 +169,77 @@ async function endOthersIfFull(tx: Tx, actor: Actor, job: Job, position: Positio
 }
 
 /**
+ * The flags an approval may waive: the ones the deputy asked about. Null, which ends the request, when a flag is
+ * missing now that the deputy did not ask about; fewer missing flags still pass. A request saved before flag IDs were
+ * kept cannot show which flags it asked about, so it ends while any flag is still missing.
+ */
+function flagWaiver(problems: CheckResult[], asked: CheckResult[]): string[] | null {
+  const askedIds = asked.find((c) => c.check === "qualification")?.ids;
+  const current = problems.find((c) => c.check === "qualification");
+  if (!current) return askedIds ?? [];
+  if (!askedIds) return null;
+  return (current.ids ?? []).every((id) => askedIds.includes(id)) ? askedIds : null;
+}
+
+/** Whether the planned times still fit the detail. */
+function plannedTimesValid(job: Job, times: { startAt: Date; endAt: Date }): boolean {
+  try {
+    validatePlannedTimes(job, times);
+    return true;
+  } catch (e) {
+    if (e instanceof ValidationError) return false;
+    throw e;
+  }
+}
+
+const OFFER_HOLDS_SPOT = "A backup has this spot on offer right now. Try again once the offer ends.";
+
+/**
+ * Signs the deputy up for an approval, or names why the request ends when something changed after the approval's
+ * checks: the spot filled, the warning changed or a rule changed (such as a flag added to the position type). A backup
+ * offer leaves the request open. Being on the detail already is thrown as it is: it may come from the insert's unique
+ * backstop, which aborts the transaction.
+ */
+async function signUpApproved(actor: Actor, tx: Tx, input: SignUpForInput, now: Date): Promise<Assignment | EndReason> {
+  try {
+    return await signUpFor(actor, tx, input, now);
+  } catch (e) {
+    if (!(e instanceof RuleViolation) || e.checks.some((c) => c.check === "already_on_job")) throw e;
+    if (e.checks.includes(OFFER_GATE)) throw new ValidationError(OFFER_HOLDS_SPOT);
+    if (e.checks.includes(FULL_CHECK)) return "filled";
+    return e.checks.includes(STALE_WARNING) ? "warning" : "rules";
+  }
+}
+
+const NOT_OPEN = "This detail isn't open for sign-up right now. Try again once it is.";
+
+type RequestStanding =
+  | { end: EndReason }
+  | { wait: string }
+  | { planned: { startAt: Date; endAt: Date } | null; waive: CheckName[]; waivedFlagIds: string[] };
+
+/**
+ * Where an open request stands: why it ends, why an approval must wait (a backup offer, a detail on hold or not yet
+ * released), or the checks an approval would waive. Only checks that still fail are waived, so a later change to the
+ * planned times is not let through by a check that no longer applies.
+ */
+async function requestStanding(tx: Tx, request: SignupRequest, job: Job, position: PositionInfo, settings: AgencySettings, now: Date): Promise<RequestStanding> {
+  if (request.warningVersion !== settings.signupWarningVersion) return { end: "warning" };
+  const gone = await spotGone(tx, job, position, now);
+  if (gone) return { end: gone };
+  const planned = request.plannedStartAt && request.plannedEndAt ? { startAt: request.plannedStartAt, endAt: request.plannedEndAt } : null;
+  const times = planned ?? { startAt: job.startAt, endAt: job.endAt };
+  if (!plannedTimesValid(job, times)) return { end: "rules" };
+  const { free, held, problems } = await standing(tx, request.userId, job, position, times, now, settings);
+  if (free - held <= 0) return { wait: OFFER_HOLDS_SPOT };
+  if (problems.some((c) => c.check === "state")) return { wait: NOT_OPEN };
+  const asked = new Set(request.failedChecks.map((c: CheckResult) => c.check));
+  const waivedFlagIds = flagWaiver(problems, request.failedChecks);
+  if (problems.some((c) => !asked.has(c.check)) || !waivedFlagIds) return { end: "rules" };
+  return { planned, waive: [...new Set(problems.map((c) => c.check as CheckName))], waivedFlagIds };
+}
+
+/**
  * Approves a request: signs the deputy up through the sign-up path with only the checks stored on the request
  * waived. Ends it instead when the warning changed, the detail closed, the spot filled or another rule now fails.
  */
@@ -184,26 +257,15 @@ export async function approveSignupRequest(actor: Actor, tx: Tx, id: string, inp
     await endRequest(tx, actor, request, job, reason, now);
     return { outcome: "ended", reason };
   };
-  if (request.warningVersion !== settings.signupWarningVersion) return end("warning");
   await settlePending(tx, job, settings, now);
   const position = await loadPosition(tx, request.jobPositionId);
-  const gone = await spotGone(tx, job, position, now);
-  if (gone) return end(gone);
+  const standingNow = await requestStanding(tx, request, job, position, settings, now);
+  if ("end" in standingNow) return end(standingNow.end);
+  if ("wait" in standingNow) throw new ValidationError(standingNow.wait);
 
-  const planned = request.plannedStartAt && request.plannedEndAt ? { startAt: request.plannedStartAt, endAt: request.plannedEndAt } : null;
-  try {
-    validatePlannedTimes(job, planned ?? { startAt: job.startAt, endAt: job.endAt });
-  } catch (e) {
-    if (e instanceof ValidationError) return end("rules");
-    throw e;
-  }
-  const { free, held, problems } = await standing(tx, request.userId, job, position, planned ?? { startAt: job.startAt, endAt: job.endAt }, now, settings);
-  if (free - held <= 0) throw new ValidationError("A backup has this spot on offer right now. Try again once the offer ends.");
-  const waive = [...new Set(request.failedChecks.map((c: CheckResult) => c.check as CheckName))];
-  if (problems.some((c) => c.check === "state")) return end("closed");
-  if (problems.some((c) => !waive.includes(c.check as CheckName))) return end("rules");
-
-  const assignment = await signUpFor(actor, tx, { userId: request.userId, jobPositionId: position.id, planned, warningVersion: request.warningVersion, waive, requestId: request.id }, now);
+  const { planned, waive, waivedFlagIds } = standingNow;
+  const assignment = await signUpApproved(actor, tx, { userId: request.userId, jobPositionId: position.id, planned, warningVersion: request.warningVersion, waive, waivedFlagIds, requestId: request.id }, now);
+  if (typeof assignment === "string") return end(assignment);
   const [after] = await tx
     .update(signupRequests)
     .set({ status: "approved", decidedBy: actor.userId, decidedAt: now, decisionNote, updatedAt: now })
@@ -271,9 +333,10 @@ export async function withdrawSignupRequest(actor: Actor, tx: Tx, id: string, no
 }
 
 /**
- * Ends open requests whose position is full or whose detail was canceled, declined or has started, and tells each
- * deputy once. Each detail is held while its requests are checked, so the count is read under the same lock as
- * sign-ups. Returns how many ended.
+ * Ends open requests that can no longer be approved: the position filled, the detail was canceled, declined or has
+ * started, the sign-up warning changed, or a rule the deputy did not ask about now fails. Tells each deputy once. A
+ * request only waiting (a detail on hold, a backup offer) stays open. A detail is held only while its request is
+ * ended, after a check under that hold, so sign-ups on other details never wait for the sweep. Returns how many ended.
  */
 export async function sweepSignupRequests(tx: Tx, now: Date): Promise<number> {
   const open = await tx
@@ -281,12 +344,16 @@ export async function sweepSignupRequests(tx: Tx, now: Date): Promise<number> {
     .from(signupRequests)
     .where(eq(signupRequests.status, "open"))
     .orderBy(asc(signupRequests.jobId), asc(signupRequests.createdAt));
+  const settings = await getSettings(tx);
   let ended = 0;
-  // Sequential: locks and writes in this transaction, one detail at a time.
+  // Sequential: reads, locks and writes in this transaction, one request at a time.
   for (const r of open) {
+    const [seen] = await tx.select().from(jobs).where(eq(jobs.id, r.jobId));
+    const first = await requestStanding(tx, r, seen, await loadPosition(tx, r.jobPositionId), settings, now);
+    if (!("end" in first)) continue;
     const job = await lockJob(tx, r.jobId);
-    const gone = await spotGone(tx, job, await loadPosition(tx, r.jobPositionId), now);
-    if (gone && (await endRequest(tx, "system", r, job, gone, now))) ended++;
+    const held = await requestStanding(tx, r, job, await loadPosition(tx, r.jobPositionId), settings, now);
+    if ("end" in held && (await endRequest(tx, "system", r, job, held.end, now))) ended++;
   }
   return ended;
 }

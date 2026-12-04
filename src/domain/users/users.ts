@@ -12,6 +12,9 @@ import { assertCan } from "../auth/policy";
 import { forgetTrustedDevices, normalizeEmail, revokeResetTokens } from "../auth/sign-in-policy";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { cleanChangedPhone, cleanPhone } from "../phone";
+import { shiftChoiceText } from "../shifts/manage";
+import { endOpenShiftRequests } from "../shifts/shift-request-end";
+import { endOpenHireDateRequests } from "./hire-date";
 import { parseLastDay, signupsAfter, unbilledWork, unpaidInvoices, type DepartureChecklist, type DepartureInvoice, type DepartureSignup, type DepartureUnbilled } from "./departure";
 
 export type User = typeof users.$inferSelect;
@@ -26,6 +29,9 @@ export type CreateUserInput = {
   rankId: string | null;
   badgeNumber: string | null;
   qualificationIds?: string[];
+  /** The agency shift, both or neither; left out is none. */
+  shiftTeamId?: string | null;
+  shiftTimeId?: string | null;
 };
 
 export type UpdateUserInput = Partial<
@@ -57,6 +63,15 @@ export async function listUsers(actor: Actor, tx: Tx): Promise<User[]> {
   return rows;
 }
 
+/** The shift a new account starts on: both a team and a time, or neither. Vendor accounts have none. */
+async function shiftOnCreate(tx: Tx, input: CreateUserInput): Promise<{ shiftTeamId: string | null; shiftTimeId: string | null }> {
+  const shift = { shiftTeamId: input.shiftTeamId ?? null, shiftTimeId: input.shiftTimeId ?? null };
+  if (shift.shiftTeamId === null && shift.shiftTimeId === null) return shift;
+  if (input.role === "vendor") throw new ValidationError("Vendor accounts have no shift.");
+  await shiftChoiceText(tx, shift);
+  return shift;
+}
+
 /** Creates the account and emails an invite. Optional qualifications are granted by the creator. */
 export async function createUser(actor: Actor, tx: Tx, input: CreateUserInput): Promise<User> {
   assertCan(actor, "user.manage");
@@ -69,6 +84,7 @@ export async function createUser(actor: Actor, tx: Tx, input: CreateUserInput): 
   const [dup] = await tx.select({ id: users.id }).from(users).where(eq(users.email, email));
   if (dup) throw new ValidationError("An account with this email already exists.");
   await assertRankExists(tx, input.rankId);
+  const shift = await shiftOnCreate(tx, input);
 
   const qualificationIds = [...new Set(input.qualificationIds ?? [])];
   if (qualificationIds.length) {
@@ -88,6 +104,7 @@ export async function createUser(actor: Actor, tx: Tx, input: CreateUserInput): 
       role: input.role,
       rankId: input.rankId,
       badgeNumber: input.badgeNumber,
+      ...shift,
     })
     .returning();
   await recordAudit(tx, { actor, action: "user.create", entityType: "user", entityId: row.id, before: null, after: row });
@@ -145,7 +162,15 @@ export async function updateUser(actor: Actor, tx: Tx, id: string, input: Update
 
   const [after] = await tx.update(users).set(patch).where(eq(users.id, id)).returning();
   await recordAudit(tx, { actor, action: "user.update", entityType: "user", entityId: id, before, ...auditExtras(after, audit) });
+  await endShiftRequestOffPersonnel(actor, tx, before, after);
   return after;
+}
+
+/** Only deputies ask for a shift or send their date of hire: a role change away from personnel ends an open request. */
+async function endShiftRequestOffPersonnel(actor: Actor, tx: Tx, before: User, after: User): Promise<void> {
+  if (before.role !== "personnel" || after.role === "personnel") return;
+  await endOpenShiftRequests(tx, { userId: after.id }, "inactive", new Date(), actor);
+  await endOpenHireDateRequests(tx, after.id, "inactive", new Date(), actor);
 }
 
 /**
@@ -204,6 +229,8 @@ export async function deactivateUser(actor: Actor, tx: Tx, id: string, input: De
     .returning();
   await recordAudit(tx, { actor, action: "user.deactivate", entityType: "user", entityId: id, before, after, reason });
   await revokeCalendarTokensFor(tx, actor, id, now);
+  await endOpenShiftRequests(tx, { userId: id }, "inactive", now, actor);
+  await endOpenHireDateRequests(tx, id, "inactive", now, actor);
   const keys = await tx.update(apiKeys).set({ revokedAt: now }).where(and(eq(apiKeys.createdBy, id), isNull(apiKeys.revokedAt))).returning({ id: apiKeys.id, name: apiKeys.name, prefix: apiKeys.prefix });
   // Sequential: audit writes in this transaction.
   for (const k of keys) await recordAudit(tx, { actor, action: "api_key.revoke", entityType: "api_key", entityId: k.id, after: { name: k.name, prefix: k.prefix, revokedAt: now }, reason: "Account deactivated" });

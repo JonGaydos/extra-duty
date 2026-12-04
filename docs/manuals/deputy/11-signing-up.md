@@ -10,6 +10,12 @@ Sign-up is first come, first served. Signal 90 checks every rule for you and sho
 
 4. If a warning shows, such as officer safety information or a policy to accept, read it and choose **Accept and sign up**.
 
+## When a detail opens for you
+
+New details open for sign-up at the agency's release time. Before then they show **Not released yet** and the time they open, and the sign-up rules say "Not open for sign-up".
+
+If your agency opens details earlier by years of service, the time is your own, such as "opens for you Feb 15, 2035 at 3:50 PM", and you can sign up from then. It depends on your approved date of hire on **Profile**; with no approved date you open at the normal time. See [Your profile, date of hire and W-9](03-profile-and-w9.md). If you watch a detail, the alert comes at your own time.
+
 ## Flexible and shorter times
 
 Some details let you pick your own hours inside a window.
@@ -27,12 +33,14 @@ When a detail is **Full**, choose **Join backup list**. If a spot opens, backups
 
 ## Your agency shift and approval requests
 
-If a coordinator put you on an agency shift, two more checks show: **Not during your shift** and, when the agency has a rest rule, **Rest before your next shift**. A cross reads, for example, "You work Alpha 6 AM to 6 PM that day" or "Ends 5 hours before your 6 AM shift. The agency requires 8 hours of rest." Your shift shows on **Profile**; only a coordinator can change it.
+If a coordinator put you on an agency shift, two more checks show: **Not during your shift** and, when the agency has a rest rule, **Rest before your next shift**. A cross reads, for example, "You work Alpha 6 AM to 6 PM that day" or "Ends 5 hours before your 6 AM shift. The agency requires 8 hours of rest." Your shift shows on **Profile**, where you can ask for a change (see [Your work schedule and calendar link](05-work-schedule-and-calendar-link.md)). If your agency requires a shift, a **Your shift is set** check shows too.
 
 1. When only your shift, the rest rule or a missing flag stops you and a spot is open, the card says "You can ask a coordinator to approve this."
 2. Type a **Note**, for example that you are on leave that day, and choose **Request approval**. Read the warning and choose **Accept and request approval**.
 3. The card says "Approval requested. You'll be told when a coordinator answers. The spot stays open to others until then." Choose **Withdraw request** to take it back.
 4. You get an alert when a coordinator answers. Approved means you are signed up. Denied comes with their note if they wrote one. A request also ends if the spot fills, the detail closes, another rule now stops you or the sign-up warning changes; read the new warning and ask again if you still want the spot.
+
+On a detail where you pick your own times, the check uses the times you pick. If your times need no approval you are simply signed up; if a sign-up with your times is stopped only by your shift, the rest rule or a missing flag, the card turns into a request.
 
 Days off and leave are not entered with your shift. When you are off on a day your team works, ask for approval with a note.
 

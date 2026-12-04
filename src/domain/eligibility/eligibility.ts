@@ -42,7 +42,8 @@ export type EligibilityContext = {
   personAssignments: Array<{ jobId: string; jobNumber: number; startAt: Date; endAt: Date; status: AssignmentStatus }>;
   billingLock: { locked: boolean; unbilledCount: number; unacknowledgedCount: number };
   /** The W-9 sign-up lock: no approved W-9, or a requested renewal past due. */
-  w9Lock: { locked: boolean; message: string };
+  /** Null when the agency does not use W-9s: no w9 check at all. */
+  w9Lock: { locked: boolean; message: string } | null;
   /** A message sent with "Lock sign-ups if not acknowledged by the due date", past due and not acknowledged. */
   ackLock?: { locked: boolean; message: string };
   caps: CapResult[];
@@ -53,12 +54,24 @@ export type EligibilityContext = {
   shift?: { label: string; intervals: Array<{ startAt: Date; endAt: Date }> } | null;
   /** The agency rest rule: no detail may end within this many hours before a shift starts; null is no rule. */
   restHours?: number | null;
+  /**
+   * The required-shift rule: undefined when it does not apply, null when the person has a shift, else the message
+   * (set one on Profile, or the request is waiting).
+   */
+  shiftMissing?: string | null;
 };
 
 export type EligibilityResult = { canSignUp: boolean; canBackup: boolean; checks: CheckResult[] };
 
 /** The checks a deputy may ask a coordinator to approve past; nothing else is ever waived by a request. */
-export const REQUESTABLE_CHECKS: ReadonlySet<CheckName> = new Set<CheckName>(["shift", "rest", "qualification"]);
+/** "Requires the A flag", "Requires the A and B flags", "Requires the A, B and C flags"; null when none is missing. */
+function flagMessage(names: string[]): string | null {
+  if (names.length === 0) return null;
+  if (names.length === 1) return `Requires the ${names[0]} flag`;
+  return `Requires the ${names.slice(0, -1).join(", ")} and ${names.at(-1)} flags`;
+}
+
+export { REQUESTABLE_CHECKS } from "./requestable";
 
 const HOUR_MS = 3_600_000;
 
@@ -105,6 +118,13 @@ function clockText(d: Date): string {
   return p.minute === 0 ? `${h} ${half}` : `${h}:${String(p.minute).padStart(2, "0")} ${half}`;
 }
 
+/** "Ends 5 hours before", "Ends 30 minutes before", or "Ends as" for a detail ending right at the shift start. */
+function restGap(ms: number): string {
+  if (ms <= 0) return "Ends as";
+  if (ms < HOUR_MS) return `Ends ${plural(Math.floor(ms / 60_000), "minute", "minutes")} before`;
+  return `Ends ${plural(Math.floor(ms / HOUR_MS), "hour", "hours")} before`;
+}
+
 /** Why the detail breaks the person's shift or the rest before it (null each when it does not). */
 function shiftMessages(ctx: EligibilityContext): { shift: string | null; rest: string | null } {
   const { job, shift, restHours } = ctx;
@@ -116,8 +136,7 @@ function shiftMessages(ctx: EligibilityContext): { shift: string | null; rest: s
   if (restHours) {
     const next = shift.intervals.find((i) => end > i.startAt.getTime() - restHours * HOUR_MS && end <= i.startAt.getTime());
     if (next) {
-      const gap = Math.floor((next.startAt.getTime() - end) / HOUR_MS);
-      rest = `Ends ${plural(gap, "hour", "hours")} before your ${clockText(next.startAt)} shift. The agency requires ${plural(restHours, "hour", "hours")} of rest.`;
+      rest = `${restGap(next.startAt.getTime() - end)} your ${clockText(next.startAt)} shift${next.startAt.getTime() === end ? " starts" : ""}. The agency requires ${plural(restHours, "hour", "hours")} of rest.`;
     }
   }
   return { shift: during ? `You work ${shift.label} that day` : null, rest };
@@ -138,6 +157,25 @@ export function shownChecks(checks: CheckResult[]): CheckResult[] {
   return checks.filter((c) => (c.check !== "suspended" && c.check !== "message_ack") || !c.ok);
 }
 
+/** The flag check, with the IDs of the missing flags when it fails. */
+function flagCheck(position: EligibilityContext["position"], person: EligibilityContext["person"]): CheckResult {
+  const missing = position.requiredQualificationIds.flatMap((id, i) => (person.qualificationIds.includes(id) ? [] : [{ id, name: position.requiredQualificationNames[i] }]));
+  const message = flagMessage(missing.map((q) => q.name));
+  return message === null ? { check: "qualification", ok: true, message: "" } : { check: "qualification", ok: false, message, ids: missing.map((q) => q.id) };
+}
+
+/** The shift_required row, or none when the agency does not require a shift. Never approvable by a request. */
+function shiftRequiredRows(missing: EligibilityContext["shiftMissing"]): CheckResult[] {
+  if (missing === undefined) return [];
+  return [{ check: "shift_required", ok: missing === null, message: missing ?? "" }];
+}
+
+/** The w9 check row, or none when the agency does not use W-9s. */
+function w9Rows(lock: EligibilityContext["w9Lock"]): CheckResult[] {
+  if (!lock) return [];
+  return [{ check: "w9", ok: !lock.locked, message: lock.locked ? lock.message : "" }];
+}
+
 export function evaluateSignup(ctx: EligibilityContext): EligibilityResult {
   const { now, job, position, person, billingLock } = ctx;
   const checks: CheckResult[] = [];
@@ -154,15 +192,14 @@ export function evaluateSignup(ctx: EligibilityContext): EligibilityResult {
   add("vendor_hold", job.vendorOnPaymentHold ? "Vendor on payment hold" : null);
   add("vendor_restricted", ctx.restrictedFromVendor ? "Not available to you. Contact a coordinator." : null);
   add("rank", position.eligibleRankIds.includes(person.rankId) ? null : rankMessage(position.eligibleRankNames));
-  const missing = position.requiredQualificationIds.findIndex((id) => !person.qualificationIds.includes(id));
-  add("qualification", missing === -1 ? null : `Requires the ${position.requiredQualificationNames[missing]} flag`);
+  checks.push(flagCheck(position, person));
   add("active", person.active ? null : "Your account is inactive. Contact a coordinator.");
   add("suspended", suspensionMessage(person, now));
   add(
     "billing_lock",
     billingLock.locked ? billingMessage(billingLock.unbilledCount, billingLock.unacknowledgedCount) : null,
   );
-  add("w9", ctx.w9Lock.locked ? ctx.w9Lock.message : null);
+  checks.push(...w9Rows(ctx.w9Lock));
   add("message_ack", ctx.ackLock?.locked ? ctx.ackLock.message : null);
   const overlapping = ctx.personAssignments.find(
     (a) =>
@@ -172,6 +209,7 @@ export function evaluateSignup(ctx: EligibilityContext): EligibilityResult {
       a.endAt.getTime() > job.startAt.getTime(),
   );
   add("overlap", overlapping ? `Overlaps Detail #${overlapping.jobNumber}` : null);
+  checks.push(...shiftRequiredRows(ctx.shiftMissing));
   // Only for someone on an agency shift; the rest check only when the agency has a rest rule.
   if (ctx.shift) {
     const shiftCheck = shiftMessages(ctx);

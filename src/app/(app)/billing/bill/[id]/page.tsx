@@ -112,6 +112,7 @@ export default async function BillPage({ params }: Readonly<Props>) {
         minimum={minimum}
         reviewMode={settings.invoiceReviewMode}
         w9={data.w9 ? dateLabel(data.w9.uploadedAt) : null}
+        w9s={settings.w9Enabled}
         w9Notice={w9Notice}
         sendsTo={row.emails}
         payee={data.contact.name}

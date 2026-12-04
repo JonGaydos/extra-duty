@@ -131,7 +131,8 @@ export async function buildInvoiceMessage(tx: Tx, invoiceId: string, storage?: S
   const attachments: NonNullable<OutgoingEmail["attachments"]> = [
     { filename: `${data.number}.pdf`, content: pdf, contentType: "application/pdf" },
   ];
-  const w9 = inv.attachW9 && !opts.noW9 ? await readW9ForInvoiceEmail(tx, invoiceId, storage, opts.w9ReadBy ?? inv.w9RequestedBy ?? undefined, undefined, opts.reads) : null;
+  // With W-9s turned off, an invoice approved earlier with Attach W-9 still goes, without the W-9.
+  const w9 = inv.attachW9 && !opts.noW9 && settings.w9Enabled ? await readW9ForInvoiceEmail(tx, invoiceId, storage, opts.w9ReadBy ?? inv.w9RequestedBy ?? undefined, undefined, opts.reads) : null;
   if (w9) attachments.push({ filename: `W-9 ${data.payee.name}.pdf`, content: w9.body, contentType: "application/pdf" });
   const withW9 = w9 !== null;
   const { key, values } = invoiceEmailValues({

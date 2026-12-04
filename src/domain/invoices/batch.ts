@@ -26,6 +26,7 @@ import type { Cents } from "../types";
 import { assertInvoiceEmailReady, invoiceSettingsProblem } from "./email";
 import { buildInvoicePdfData, formatInvoiceNumber, loadAgencyHeader, type Invoice } from "./invoices";
 import { effectiveSchedule, isSendDay, nextSendDay, queuedSendText, type ScheduleAnchors, type SendSchedule } from "./send-schedule";
+import { assertW9sInUse } from "../w9/in-use";
 
 /**
  * Queued for a batch: ready to send, or a paid invoice explicitly queued to go out as its paid version (it stays paid
@@ -225,7 +226,7 @@ function addToBatch(
     payeeUserId: inv.payeeUserId,
     payeeName,
     totalCents: inv.totalCents,
-    attachW9: inv.attachW9,
+    attachW9: s.w9Enabled && inv.attachW9,
     hasW9,
     waiting,
     paid: inv.status === "paid",
@@ -284,7 +285,8 @@ async function loadBatches(tx: Tx, s: AgencySettings, now: Date, vendorId?: stri
     }
     const held = { names: waitingNames.get(job.id) ?? [], inReview: reviewNames.get(job.id) ?? [] };
     // A W-9 can go only when approved and, for a vendor that needs it, signed this calendar year.
-    addToBatch(b, row, held, attachableFrom(approved.get(inv.payeeUserId) ?? null, row.vendorNeedsThisYear, now).w9 !== null, s);
+    // With W-9s turned off nobody is missing one, so nothing is listed or held for it.
+    addToBatch(b, row, held, !s.w9Enabled || attachableFrom(approved.get(inv.payeeUserId) ?? null, row.vendorNeedsThisYear, now).w9 !== null, s);
   }
   for (const b of out.values()) b.due = b.sendDay <= today;
 
@@ -334,6 +336,7 @@ export async function sendInvoiceBatch(actor: Actor, tx: Tx, vendorId: string, i
   const early = !batch.due || eligible.some((i) => i.waiting);
   const reason = input.reason?.trim() || null;
   if (early && !reason) throw new ValidationError("Give a reason for sending early.");
+  if (input.attachW9ForAll) await assertW9sInUse(tx);
   const wantsW9 = (i: BatchInvoice) => i.attachW9 || input.attachW9ForAll;
   const chosen = eligible.filter((i) => !(input.missingW9 === "hold" && wantsW9(i) && !i.hasW9));
   if (chosen.length === 0) throw new ValidationError("Nothing to send: every invoice left is held for a missing W-9.");
@@ -444,7 +447,7 @@ async function buildBatchMessage(tx: Tx, batchId: string, storage?: Storage, rea
     const data = await buildInvoicePdfData(tx, inv.id, storage);
     attachments.push({ filename: `${data.number}.pdf`, content: await renderInvoicePdf(data), contentType: "application/pdf" });
     rows.push({ number: data.number, jobNumber: data.job.number, jobTitle: data.job.title, jobStartAt: data.job.startAt, payeeName: data.payee.name, totalCents: data.totalCents, paid: inv.status === "paid" });
-    const w9 = inv.attachW9 ? await readW9ForInvoiceEmail(tx, inv.id, storage, inv.w9RequestedBy ?? batch.sentBy, undefined, reads) : null;
+    const w9 = inv.attachW9 && settings.w9Enabled ? await readW9ForInvoiceEmail(tx, inv.id, storage, inv.w9RequestedBy ?? batch.sentBy, undefined, reads) : null;
     if (w9) {
       attachments.push({ filename: `W-9 ${data.payee.name}.pdf`, content: w9.body, contentType: "application/pdf" });
       w9Names.push(data.payee.name);

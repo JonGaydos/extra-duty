@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { Tx } from "@/db/client";
 import { withTx } from "@/ui/shell/request";
+import type { Actor } from "@/domain/actor";
+import { getSettings } from "@/domain/settings/settings";
+import { missingShiftMessage, personShift } from "@/domain/shifts/shifts";
 import { coordinatorTodo } from "@/domain/coordinator/views";
 import { unreadMessageCount } from "@/domain/messages/messages";
 import { pendingAcknowledgements } from "@/domain/messages/acknowledgements";
@@ -25,6 +29,7 @@ import { AlertsBell } from "@/ui/shell/AlertsBell";
 import { personnelActor } from "../_personnel/session";
 import { Section } from "../_personnel/TabLinks";
 import { firstTodoItems, todoCount, type TodoItem } from "../coordinate/_coordinator/todo";
+import { agencyTimeZone } from "@/domain/time/agency-time";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -113,6 +118,19 @@ function TodoCard({ count, items }: Readonly<{ count: number; items: TodoItem[] 
   );
 }
 
+/** Why the person cannot sign up for want of a shift (Require a shift to sign up), or null. Deputies only. */
+async function shiftNotice(actor: Actor, tx: Tx): Promise<string | null> {
+  if (actor.role !== "personnel") return null;
+  const required = (await getSettings(tx)).shiftRequired;
+  return (await missingShiftMessage(tx, actor.userId, required, (await personShift(tx, actor.userId)) !== null)) ?? null;
+}
+
+/** The banner sending a deputy with no shift to Profile, while the required-shift rule stops their sign-ups. */
+function ShiftBanner({ message }: Readonly<{ message: string | null }>) {
+  if (!message) return null;
+  return <ActionBanner tone="attention" icon="calendar" title={message} action={{ href: "/profile#shift", label: "Open Profile" }} testId="shift-banner" />;
+}
+
 /**
  * Everyone's start page: goal, caps, what to bill, what is next, what is open, and what is owed. Coordinators and
  * admins also get their To-do card at the top.
@@ -139,7 +157,8 @@ export default async function HomePage() {
     const acks = await pendingAcknowledgements(actor, tx);
     // Everyone who bills gets it, coordinators and admins included (same screens for everyone).
     const billing = await loadBillingBanner(actor, tx, now);
-    return { acks, billing, todo, goal, recs: recCards, caps, bill, mine, invoices, unread, alerts, open };
+    const shift = await shiftNotice(actor, tx);
+    return { acks, billing, shift, todo, goal, recs: recCards, caps, bill, mine, invoices, unread, alerts, open };
   });
 
   // Only what the person still works; canceled and removed sign-ups are history, kept on Details and in alerts.
@@ -151,7 +170,7 @@ export default async function HomePage() {
   const goal = data.goal;
   const pct = (c: number) => (goal.goalCents ? Math.min(100, (c / goal.goalCents) * 100) : 0);
   const ack = ackBannerText(data.acks);
-  const monthName = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long" }).format(now);
+  const monthName = new Intl.DateTimeFormat("en-US", { timeZone: agencyTimeZone(), month: "long" }).format(now);
 
   return (
     <div className="flex flex-col gap-4.5 md:gap-6">
@@ -193,6 +212,7 @@ export default async function HomePage() {
         </div>
       </div>
 
+      <ShiftBanner message={data.shift} />
       {ack ? (
         <ActionBanner tone="attention" icon="mail" title={ack.title} action={{ href: ack.href, label: "Open message" }} testId="ack-banner">
           {ack.detail}

@@ -8,6 +8,7 @@ import { NotFoundError, ValidationError } from "../errors";
 import { emit } from "../notifications/notify";
 import { agencyDateOnly, agencyDayKey } from "../time/agency-time";
 import { approvedW9, currentW9, dayText } from "./w9";
+import { assertW9sInUse, w9sInUse } from "./in-use";
 
 export type W9Request = typeof w9Requests.$inferSelect;
 export type W9RequestInput = { audience: W9RequestAudience; dueOn: string; note?: string | null };
@@ -54,6 +55,7 @@ async function audiencePeople(tx: Tx, a: W9RequestAudience): Promise<{ ids: stri
  */
 export async function createW9Request(actor: Actor, tx: Tx, input: W9RequestInput, now: Date = new Date()): Promise<W9Request> {
   assertCan(actor, "w9.review");
+  await assertW9sInUse(tx);
   const dueOn = typeof input.dueOn === "string" ? input.dueOn.trim() : "";
   if (!agencyDateOnly(dueOn)) throw new ValidationError("Choose the date the new W-9 is due.");
   if (dueOn <= agencyDayKey(now)) throw new ValidationError("The due date must be after today.");
@@ -176,6 +178,7 @@ function daysLeft(dueOn: string, now: Date): number {
  * Each reminder goes once (the person's reminder stage). Returns how many reminders went out.
  */
 export async function w9RenewalRemindersTick(tx: Tx, now: Date): Promise<number> {
+  if (!(await w9sInUse(tx))) return 0;
   const open = await tx
     .select({ p: w9RequestPeople, r: w9Requests })
     .from(w9RequestPeople)

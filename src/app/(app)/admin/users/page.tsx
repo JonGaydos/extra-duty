@@ -6,7 +6,8 @@ import { listQualifications } from "@/domain/jobs/qualifications";
 import { listShiftSetup } from "@/domain/shifts/manage";
 import { listRanks } from "@/domain/ranks/ranks";
 import { ADDRESS_STATUS_LABEL, SIGN_IN_STATUS_LABEL, W9_STATUS_LABEL } from "@/domain/users/account-labels";
-import { NO_USER_FILTERS, activeUserFilters, applyUserFilters, parseUserFilters, savedUserFilters, userFilterParams, type UserListFilters, type UserSort } from "@/domain/users/directory-filters";
+import { NO_USER_FILTERS, activeUserFilters, applyUserFilters, parseUserFilters, savedUserFilters, userFilterParams, withoutW9, type UserListFilters, type UserSort } from "@/domain/users/directory-filters";
+import { getSettings } from "@/domain/settings/settings";
 import { Button } from "@/ui/components/Button";
 import { Card } from "@/ui/components/Card";
 import { EmptyState } from "@/ui/components/EmptyState";
@@ -65,7 +66,7 @@ function FilterSelect({ label, name, value, options }: Readonly<{ label: string;
   );
 }
 
-function Filters({ f, q, show, ranks, flags, remember }: Readonly<{ f: UserListFilters; q: string; show: Show; ranks: Array<{ id: string; name: string }>; flags: Array<{ id: string; name: string }>; remember: boolean }>) {
+function Filters({ f, q, show, ranks, flags, remember, w9s }: Readonly<{ f: UserListFilters; q: string; show: Show; ranks: Array<{ id: string; name: string }>; flags: Array<{ id: string; name: string }>; remember: boolean; w9s: boolean }>) {
   const on = activeUserFilters(f);
   return (
     <details className="group rounded-xl border border-line bg-surface md:rounded-2xl" open={on > 0}>
@@ -85,7 +86,7 @@ function Filters({ f, q, show, ranks, flags, remember }: Readonly<{ f: UserListF
           <FilterSelect label="Role" name="role" value={f.role} options={[["personnel", "Personnel"], ["coordinator", "Coordinator"], ["admin", "Admin"]]} />
           <FilterSelect label="Rank" name="rank" value={f.rank} options={[...ranks.map((r): [string, string] => [r.id, r.name]), ["none", "No rank"]]} />
           <FilterSelect label="Mailing address" name="address" value={f.address} options={Object.entries(ADDRESS_STATUS_LABEL)} />
-          <FilterSelect label="W-9" name="w9" value={f.w9} options={Object.entries(W9_STATUS_LABEL)} />
+          {w9s ? <FilterSelect label="W-9" name="w9" value={f.w9} options={Object.entries(W9_STATUS_LABEL)} /> : null}
           <FilterSelect label="Sign-in" name="signIn" value={f.signIn} options={Object.entries(SIGN_IN_STATUS_LABEL)} />
           <FilterSelect label="Special flag" name="flag" value={f.flag} options={flags.map((x) => [x.id, x.name])} />
           <FormField label="With that flag">
@@ -118,16 +119,19 @@ export default async function UsersPage({ searchParams }: Readonly<Props>) {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().toLowerCase() : "";
   const show: Show = sp.show === "suspended" || sp.show === "inactive" ? sp.show : "active";
-  const { all, ranks, flags, shifts, remembered } = await withTx(async (tx) => ({
+  const { all, ranks, flags, shifts, remembered, w9s } = await withTx(async (tx) => ({
     all: await userDirectory(actor, tx),
     shifts: await listShiftSetup(actor, tx),
     ranks: (await listRanks(tx)).filter((r) => r.active),
     flags: (await listQualifications(actor, tx)).filter((f) => f.active),
     remembered: await savedUserFilters(actor, tx),
+    w9s: (await getSettings(tx)).w9Enabled,
   }));
   // The address bar wins; with nothing in it (and no explicit "f=1" for none), the remembered filters apply.
   const inUrl = sp.f === "1" || FILTER_KEYS.some((k) => typeof sp[k] === "string");
-  const f = inUrl ? parseUserFilters(sp) : (remembered ?? NO_USER_FILTERS);
+  const chosen = inUrl ? parseUserFilters(sp) : (remembered ?? NO_USER_FILTERS);
+  // An agency that does not use W-9s has no W-9 column, filter or sort.
+  const f = w9s ? chosen : withoutW9(chosen);
   const inShow = all.filter(IN_LIST[show]).filter((u) => !q || u.name.toLowerCase().includes(q) || u.email.includes(q));
   const pageNo = typeof sp.page === "string" ? Number(sp.page) : 1;
   const { matching, shown, pages, page } = applyUserFilters(inShow, f, pageNo);
@@ -145,7 +149,7 @@ export default async function UsersPage({ searchParams }: Readonly<Props>) {
     return `/admin/users?${p.toString()}`;
   };
   const showHref = (s: string) => hrefWith({ show: s === "active" ? null : s, page: null });
-  const headers: SortHeader[] = COLUMNS.map(([key, label]) => {
+  const headers: SortHeader[] = COLUMNS.filter(([key]) => w9s || key !== "w9").map(([key, label]) => {
     const current = f.sort === key;
     const dir = current && f.dir === "asc" ? "desc" : "asc";
     const order = f.dir === "asc" ? "ascending" : "descending";
@@ -160,7 +164,7 @@ export default async function UsersPage({ searchParams }: Readonly<Props>) {
     rankName: u.rankName,
     flags: u.flags,
     address: u.address,
-    w9: u.w9,
+    w9: w9s ? u.w9 : null,
     signIn: u.signIn,
     lastSignIn: u.lastSignInAt ? dateLabel(u.lastSignInAt) : "Never",
     suspended: u.suspended,
@@ -169,7 +173,12 @@ export default async function UsersPage({ searchParams }: Readonly<Props>) {
   return (
     <div className="flex flex-col gap-4.5">
       <PageTitle>Users</PageTitle>
-      <InviteUser canInviteAdmins={actor.role === "admin"} ranks={ranks.map((r) => ({ id: r.id, name: r.name }))} flags={flags.map((x) => ({ id: x.id, name: x.name }))} />
+      <InviteUser
+        canInviteAdmins={actor.role === "admin"}
+        ranks={ranks.map((r) => ({ id: r.id, name: r.name }))}
+        flags={flags.map((x) => ({ id: x.id, name: x.name }))}
+        shifts={{ teams: shifts.teams.map((t) => ({ id: t.id, name: t.name })), times: shifts.times.map((t) => ({ id: t.id, name: t.label })) }}
+      />
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <TabLinks
           label="Which accounts"
@@ -192,7 +201,7 @@ export default async function UsersPage({ searchParams }: Readonly<Props>) {
           </button>
         </form>
       </div>
-      <Filters f={f} q={q} show={show} ranks={ranks} flags={flags} remember={!!remembered} />
+      <Filters f={f} q={q} show={show} ranks={ranks} flags={flags} remember={!!remembered} w9s={w9s} />
       <p className="m-0 text-sm text-muted" data-numeric>
         {matching.length === 1 ? "1 account" : `${matching.length} accounts`}
         {pages > 1 ? `. Page ${page} of ${pages}.` : ""}

@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { and, eq, inArray } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
+import { waitForLockWaits } from "../../setup/lock-wait";
 import { makeUser } from "../users/helpers";
 import { auditLog, users } from "@/db/schema";
 import type { Db } from "@/db/client";
@@ -25,6 +26,31 @@ describe("shift teams and times in Management", () => {
     alphaId = (await run((tx) => saveShiftTeam(coord, tx, { name: "Alpha", cycle: "11001110011000", anchorDate: "2027-01-01" }))).id;
     dayId = (await run((tx) => saveShiftTime(coord, tx, { startTime: "06:00", endTime: "18:00" }))).id;
   });
+
+  /** Runs `hold` in a transaction kept open until `other` is waiting on its lock, then commits it; returns how `other` ended. */
+  async function race(hold: (tx: Parameters<Parameters<Db["transaction"]>[0]>[0]) => Promise<unknown>, other: (tx: Parameters<Parameters<Db["transaction"]>[0]>[0]) => Promise<unknown>) {
+    let release!: () => void;
+    let reached!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const there = new Promise<void>((r) => (reached = r));
+    const first = get().db.transaction(async (tx) => {
+      await hold(tx);
+      reached();
+      await gate;
+    });
+    await there;
+    const second = get().db.transaction(other).then(
+      () => "done",
+      (e: unknown) => e,
+    );
+    try {
+      await waitForLockWaits(get().db);
+    } finally {
+      release();
+      await Promise.allSettled([first, second]);
+    }
+    return second;
+  }
 
   test("deputies cannot change the lists", async () => {
     await expect(run((tx) => saveShiftTeam(deputy, tx, { name: "Delta", cycle: "1100", anchorDate: "2027-01-01" }))).rejects.toBeInstanceOf(ForbiddenError);
@@ -111,5 +137,25 @@ describe("shift teams and times in Management", () => {
     const named = await run((tx) => saveShiftTime(coord, tx, { id: t.id, label: "Days", startTime: "08:00", endTime: "16:00" }));
     const kept = await run((tx) => saveShiftTime(coord, tx, { id: t.id, label: "Days", startTime: "09:00", endTime: "17:00" }));
     expect([named.label, kept.label]).toEqual(["Days", "Days"]);
+  });
+  test("putting someone on a team while it is being removed is refused with a message", async () => {
+    const team = await run((tx) => saveShiftTeam(coord, tx, { name: `Fox ${seq++}`, cycle: "1100", anchorDate: "2027-01-01" }));
+    const p = await newDeputy();
+    const out = await race(
+      (tx) => removeShiftTeam(coord, tx, team.id),
+      (tx) => setUserShift(coord, tx, p.userId, { shiftTeamId: team.id, shiftTimeId: dayId }),
+    );
+    expect(out).toBeInstanceOf(ValidationError);
+  });
+
+  test("removing a team while someone is being put on it is refused with the people count", async () => {
+    const team = await run((tx) => saveShiftTeam(coord, tx, { name: `Golf ${seq++}`, cycle: "1100", anchorDate: "2027-01-01" }));
+    const p = await newDeputy();
+    const out = await race(
+      (tx) => setUserShift(coord, tx, p.userId, { shiftTeamId: team.id, shiftTimeId: dayId }),
+      (tx) => removeShiftTeam(coord, tx, team.id),
+    );
+    expect(out).toBeInstanceOf(ValidationError);
+    expect((out as Error).message).toBe("1 person is on this team. Move them first.");
   });
 });

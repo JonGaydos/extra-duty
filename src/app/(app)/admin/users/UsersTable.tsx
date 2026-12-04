@@ -14,6 +14,7 @@ import { Icon } from "@/ui/icons";
 import { useCoordAction } from "../../coordinate/_coordinator/status";
 import { AddressChip, FlagChips, SignInChip, W9HealthChip } from "./status-chips";
 import { bulkPlanAction, bulkRunAction } from "./user-actions";
+import { ClashList } from "../shifts/ClashList";
 
 export type UserRowView = {
   id: string;
@@ -24,7 +25,8 @@ export type UserRowView = {
   rankName: string | null;
   flags: Array<{ id: string; name: string }>;
   address: AddressStatus;
-  w9: W9Status;
+  /** Null when the agency does not use W-9s: no W-9 column. */
+  w9: W9Status | null;
   signIn: SignInStatus;
   lastSignIn: string;
   suspended: boolean;
@@ -171,11 +173,26 @@ function ChangeFields({ d, set, flags, ranks, shifts, canAdmin, needsReason }: R
   );
 }
 
+/** For Set shift: each person's sign-ups the new shift would block, with links. The change can still go ahead. */
+function BulkClashes({ apply }: Readonly<{ apply: BulkPlan["apply"] }>) {
+  const hit = apply.filter((p) => p.clashes.length > 0);
+  if (hit.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2" data-testid="bulk-clashes">
+      <h3 className="m-0 text-sm font-semibold">Sign-ups the new shift would block ({hit.length === 1 ? "1 person" : `${hit.length} people`})</h3>
+      {hit.map((p) => (
+        <ClashList key={p.id} clashes={p.clashes} lead={`${p.name}: these stay as they are; handle each on its detail.`} />
+      ))}
+    </div>
+  );
+}
+
 function PlanView({ plan, busy, onRun, onBack }: Readonly<{ plan: BulkPlan; busy: boolean; onRun: () => void; onBack: () => void }>) {
   return (
     <div className="flex flex-col gap-3 rounded-md border border-line p-3">
       <p className="m-0 font-semibold">{plan.summary}</p>
       {plan.apply.length ? <PeopleList title={`Will change (${plan.apply.length})`} people={plan.apply.map((p) => ({ ...p, note: p.change }))} /> : <Notice tone="warning">Nobody selected can take this change.</Notice>}
+      <BulkClashes apply={plan.apply} />
       {plan.skip.length ? <PeopleList title={`Skipped (${plan.skip.length})`} people={plan.skip.map((p) => ({ ...p, note: p.reason }))} /> : null}
       <div className="flex flex-wrap gap-2">
         {plan.apply.length ? (
@@ -382,9 +399,11 @@ export function UsersTable({
                 <td className="px-3 py-3 align-top">
                   <AddressChip status={u.address} />
                 </td>
-                <td className="px-3 py-3 align-top">
-                  <W9HealthChip status={u.w9} />
-                </td>
+                {u.w9 ? (
+                  <td className="px-3 py-3 align-top">
+                    <W9HealthChip status={u.w9} />
+                  </td>
+                ) : null}
                 <td className="px-3 py-3 align-top">
                   <SignInChip status={u.signIn} />
                 </td>
@@ -418,10 +437,14 @@ export function UsersTable({
                 <dd className="m-0">
                   <AddressChip status={u.address} />
                 </dd>
-                <dt className="text-muted">W-9</dt>
-                <dd className="m-0">
-                  <W9HealthChip status={u.w9} />
-                </dd>
+                {u.w9 ? (
+                  <>
+                    <dt className="text-muted">W-9</dt>
+                    <dd className="m-0">
+                      <W9HealthChip status={u.w9} />
+                    </dd>
+                  </>
+                ) : null}
                 <dt className="text-muted">Sign-in</dt>
                 <dd className="m-0 flex flex-wrap items-center gap-2">
                   <SignInChip status={u.signIn} />

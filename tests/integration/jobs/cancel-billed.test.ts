@@ -106,7 +106,7 @@ describe("canceling the invoices of a billed detail", () => {
     expect(r.invoice.number).toBe(before.number);
   });
 
-  test("the vendor's email about a confidential detail never names it", async () => {
+  test("the vendor's email about a confidential detail names it without saying it is confidential", async () => {
     const { db } = get();
     const b = await billedThree();
     await db.update(jobs).set({ confidential: true, title: "Witness move" }).where(eq(jobs.id, b.job.id));
@@ -115,8 +115,8 @@ describe("canceling the invoices of a billed detail", () => {
     const toVendor = mail.sent.filter((m) => m.to.includes("ap@vendor.example"));
     expect(toVendor).toHaveLength(1);
     const text = `${toVendor[0].subject} ${toVendor[0].text ?? ""} ${toVendor[0].html ?? ""}`;
-    expect(text).not.toContain("Witness move");
-    expect(text).toContain("Confidential detail");
+    expect(text).toContain("Witness move");
+    expect(text).not.toContain("onfidential");
   });
 
   test("not ticked: billed invoices stay as they are", async () => {

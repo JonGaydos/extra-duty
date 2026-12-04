@@ -21,21 +21,28 @@ The agency hosts the app itself. It is a web app that installs to a phone's home
 - **Monthly release.** Details open on a set day and time each month, or right away.
 - **Sign-up rules.** Rank eligibility, hour caps (rolling 24 hours, week and month, by season), overlap checks,
   suspensions, and a lock for deputies with unbilled details. Every block says which rule applies and how to clear it.
+  A deputy blocked by their shift, the rest rule or a missing flag can ask a coordinator to approve the sign-up.
+- **Shift teams.** Shift teams and shift times with rotation patterns. Sign-up is refused during a deputy's shift
+  and, if the agency sets one, a rest window before it. Deputies ask for their shift from Profile and coordinators
+  approve it, and every shift change lists the sign-ups it would block. The agency can require a shift to sign up.
 - **Backups and cancellations.** Backup offers, late-cancel pay, no-shows and reactivated details.
 - **Billing.** Hours reporting, invoice review, PDF invoices with an optional W-9, sending on a schedule or in
-  batches, and payment tracking with a payment-issue process.
+  batches, and payment tracking with a payment-issue process. An agency that does not collect W-9s can turn them off.
 - **Vendor portal.** Vendors request details, see who is assigned, download invoices and contracts, and mark
   invoices paid.
 - **Ops plans.** Plan submission, review and a library of past plans.
-- **Maps and addresses.** OpenStreetMap maps and address checks, with links to Google Maps, Apple Maps and
-  OpenStreetMap.
+- **Maps and addresses.** OpenStreetMap maps and address checks, or Google Maps with the agency's own key, and
+  links to Google Maps, Apple Maps and OpenStreetMap.
+- **Calendars.** Outlook appointments imported as busy time, and a subscription link for Outlook, Google or Apple
+  Calendar.
 - **Alerts.** In-app inbox, email and web push, with agency-wide and personal switches.
 - **Reports.** Activity, billing, tax summaries and CSV or PDF exports.
 - **Training mode.** A separate practice database with demo data, reset every night.
 - **Security.** Two-factor sign-in by emailed code (always for admins, switchable for other roles), encrypted W-9 files, an audit log, and records that are
   deactivated rather than deleted.
 - **API.** A REST API with API keys and an OpenAPI description.
-- **Manuals.** Deputy, coordinator and admin, and vendor manuals in the app's Help pages and as PDFs.
+- **Manuals.** Deputy, coordinator and admin, and vendor manuals in the app's Help pages and as PDFs, and a What's
+  new page for each update.
 
 ## Quick start (Docker Compose)
 
@@ -61,9 +68,10 @@ logo) under Admin. Every agency-specific value is a setting.
 
 ## Known assumptions
 
-- **Time zone.** Agency time is fixed to America/Chicago (`AGENCY_TZ` in `src/domain/time/agency-time.ts`, and in a
-  few date formatters). Release times, hour caps, billing locks and date-only API inputs all use it. An agency in
-  another time zone must change it in the code for now.
+- **Time zone.** Agency time is the agency time zone, an admin setting under Management, Agency profile (Central,
+  America/Chicago, until changed; the list offers the US time zones). Release times, hour caps, billing locks,
+  reminders, date-only API inputs and every date shown, printed or exported use it. Stored times are instants, so
+  changing the zone moves the clock time existing details show at, not the moment they happen.
 - **United States.** Addresses, phone numbers (10 digits) and the W-9 tax form are US formats.
 - **Technical names.** The app was first called Extra Duty. Its technical names keep that name so existing installs
   keep working: the package, the Docker image, container and Compose project names, folders, databases, cookies, the

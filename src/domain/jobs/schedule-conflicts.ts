@@ -10,6 +10,7 @@ import { RuleViolation, ValidationError, type CheckResult } from "../errors";
 import type { AgencySettings } from "../settings/settings";
 import type { Job } from "./jobs";
 import { byText } from "@/lib/sort";
+import { agencyFormatter } from "@/domain/time/agency-time";
 
 /**
  * Owner decision (Task 39a): when a detail's times change, every deputy holding a spot is checked again against
@@ -33,14 +34,14 @@ export type ScheduleConflict = {
 
 const CONFLICT_CHECKS = new Set<string>(["overlap", "cap_rolling", "cap_week", "cap_month"]);
 const HOLDING = ["signed_up", "pending_short"] as const;
-const CLOCK = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" });
+const CLOCK = agencyFormatter({ hour: "numeric", minute: "2-digit" });
 
 /** Only coordinators and admins (who hold coordinator powers) may override a conflict, and a vendor manager on their vendor's detail. */
 const canOverrideConflicts = (actor: Actor, vendorId: string) => actor.role === "coordinator" || actor.role === "admin" || managesVendor(actor, vendorId);
 
 const MAX_CONFLICT_REASON = 500;
 
-const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric" });
+const DAY = agencyFormatter({ weekday: "short", month: "short", day: "numeric" });
 
 /** "Riley Signed on #12, Tue, Dec 8: Overlaps Detail #13": the deputy, the detail and the engine's exact message. */
 const conflictText = (c: ScheduleConflict) => `${c.name} on #${c.jobNumber}, ${DAY.format(c.startAt)}: ${c.message}`;

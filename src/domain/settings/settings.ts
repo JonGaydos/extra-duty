@@ -4,6 +4,7 @@ import type { Tx } from "@/db/client";
 import { positionTypes, settings, vendors } from "@/db/schema";
 import { outsideRange, rateDollars, rateRangeMessage } from "../jobs/rate";
 import { recomputeReleaseDates } from "../release/release";
+import { maxMinutesEarly } from "../release/seniority";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
@@ -13,7 +14,10 @@ import { agencyChannelsProblem, type AgencyChannels } from "../notifications/cat
 import { cleanChangedPhone } from "../phone";
 import { detailReminderHoursSchema } from "../jobs/reminder-choices";
 import { backupTurnProblems, legacyTurnKeys, sortTurns, turnOrderProblems, turnsFromLegacy } from "./backup-turns";
+import { seniorityTierProblems } from "./seniority-tiers";
 import { DEFAULT_POSITION_TYPE_NAME, settingsDefaults } from "./defaults";
+import { agencyTimeZone, isTimeZone, setAgencyTimeZone } from "../time/agency-time";
+import { currentMode } from "@/db/client";
 
 const int = z.number().int();
 
@@ -40,6 +44,17 @@ const backupTurnsSchema = z
     for (const p of backupTurnProblems(rows)) ctx.addIssue({ code: "custom", message: p.message, path: p.field ? [p.row, p.field] : [p.row] });
   });
 
+/** Training has its own settings but always runs in the live time zone. */
+export const TRAINING_ZONE_MESSAGE = "Change the time zone in live data. Training always uses the live time zone.";
+
+/**
+ * Earlier sign-up by years of service (owner decision 2026-12-03), kept as typed: the first range starts at 0 years,
+ * years go up and minutes early never go down. A list that does not work is refused with a message per row.
+ */
+const seniorityTiersSchema = z.array(z.object({ fromYears: typed, minutesEarly: typed }).strict()).superRefine((rows, ctx) => {
+  for (const p of seniorityTierProblems(rows)) ctx.addIssue({ code: "custom", message: p.message, path: p.field ? [p.row, p.field] : [p.row] });
+});
+
 /** Why the admin switch is locked on; shown on the Security page and in the refusal. */
 export const ADMIN_CODES_REASON = "Admins can change the email server and security settings and export all data.";
 const ADMIN_CODES_MESSAGE = `Admins always need an emailed sign-in code. ${ADMIN_CODES_REASON}`;
@@ -47,6 +62,9 @@ const ADMIN_CODES_MESSAGE = `Admins always need an emailed sign-in code. ${ADMIN
 export const agencySettingsSchema = z.object({
   releaseDayOfMonth: int.min(1).max(31),
   releaseTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  /** Details open earlier for people with more years of service, by `seniorityTiers`. Off: everyone at the release time. */
+  seniorityReleaseEnabled: z.boolean(),
+  seniorityTiers: seniorityTiersSchema,
   weekStartsOn: int.min(0).max(6),
   rollingCapWindowHours: int.min(1).max(24 * 31),
   signupWarningText: z.string(),
@@ -55,6 +73,7 @@ export const agencySettingsSchema = z.object({
   shortShiftWindowHours: hours,
   /** No detail may end within this many hours before a deputy's shift starts; null is no rule. */
   shiftRestHours: int.min(1).max(72).nullable(),
+  shiftRequired: z.boolean(),
   backupOfferMode: z.enum(["sequential", "all_backups", "everyone"]),
   /** How long a backup has to claim a spot, by how far away the detail is when their turn starts. */
   backupTurns: backupTurnsSchema,
@@ -104,6 +123,7 @@ export const agencySettingsSchema = z.object({
   unbilledReminderFrequency: z.enum(["daily", "every_other_day", "weekly"]),
   unbilledGraceHours: hours,
   billingLockEnabled: z.boolean(),
+  w9Enabled: z.boolean(),
   responseDays: z.object({
     vendor: int.min(0).max(365),
     deputy: int.min(0).max(365),
@@ -135,6 +155,11 @@ export const agencySettingsSchema = z.object({
   mapTileUrl: z.string().min(1),
   mapAttribution: z.string(),
   mapDefaultCenter: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), zoom: int.min(1).max(19) }),
+  /**
+   * The agency time zone (an IANA name such as "America/Denver"): release times, hour-cap days, date-only values,
+   * reminders and every date shown or printed use it. Admins only.
+   */
+  agencyTimeZone: z.string().refine(isTimeZone, { message: "Choose a time zone from the list." }),
   agency: z.object({
     name: z.string().min(1),
     sheriffName: z.string(),
@@ -176,10 +201,10 @@ type SettingKey = keyof AgencySettings;
 const MAX_EARLIER_PREFIXES = 20;
 
 /**
- * The tile address and attribution decide what every map loads and shows to everyone, and the inactivity lock is a
- * security rule, so they are admins' too.
+ * The tile address and attribution decide what every map loads and shows to everyone, the inactivity lock is a
+ * security rule, and the time zone moves every agency-time rule, so they are admins' too.
  */
-const ADMIN_SETTING_KEYS = ["email", "security", "mapProvider", "mapTileUrl", "mapAttribution", "inactivityLockDays"] as const satisfies readonly SettingKey[];
+const ADMIN_SETTING_KEYS = ["email", "security", "mapProvider", "mapTileUrl", "mapAttribution", "inactivityLockDays", "agencyTimeZone"] as const satisfies readonly SettingKey[];
 
 /** Rules checked only for a value the save changes: the tile address, then the backup turn order. */
 function changedValueProblem(before: AgencySettings, after: AgencySettings): string | null {
@@ -265,7 +290,20 @@ async function current(tx: Tx, opts: { forSave?: boolean } = {}): Promise<{ rowI
   // An install from before the ranges keeps its customized backup window and first-come cutoff.
   if (stored.backupTurns === undefined) merged.backupTurns = turnsFromLegacy(stored) ?? merged.backupTurns;
   if (!stored.defaultPositionTypeId) merged.defaultPositionTypeId = await resolveDefaultPositionTypeId(tx);
-  return { rowId: row?.id ?? null, value: agencySettingsSchema.parse(merged) };
+  const value = agencySettingsSchema.parse(merged);
+  return { rowId: row?.id ?? null, value: followTimeZone(value) };
+}
+
+/**
+ * Keeps the process's agency time zone current from the settings just read: the live database's zone is the agency's.
+ * Training has its own settings row but runs in the live zone, so a training read reports the live zone instead.
+ */
+function followTimeZone(value: AgencySettings): AgencySettings {
+  if (currentMode() === "live") {
+    setAgencyTimeZone(value.agencyTimeZone);
+    return value;
+  }
+  return { ...value, agencyTimeZone: agencyTimeZone() };
 }
 
 /** Defaults when no row exists. Secrets are returned only in encrypted form. */
@@ -412,8 +450,38 @@ function storedMapProvider(patch: NonNullable<SettingsPatch["mapProvider"]>): Re
 }
 
 /**
- * updateSettings with its side effects reported: when the release day or time changes, details that have not
- * opened yet get new release dates and `releaseDatesMoved` says how many (null when release did not change).
+ * Changes that also get an audit entry of their own, so they are easy to find: sign-in codes (a switch that lets
+ * people sign in without a code), the map provider (keys only as set or changed) and the agency time zone.
+ */
+async function auditOwnEntries(actor: Actor, tx: Tx, id: string, before: AgencySettings, after: AgencySettings): Promise<void> {
+  const entry = (action: string, was: Record<string, unknown>, now: Record<string, unknown>) =>
+    recordAudit(tx, { actor, action, entityType: "settings", entityId: id, before: was, after: now });
+  if (JSON.stringify(after.security.signInCodes) !== JSON.stringify(before.security.signInCodes)) {
+    await entry("settings.sign_in_codes", { signInCodes: before.security.signInCodes }, { signInCodes: after.security.signInCodes });
+  }
+  if (JSON.stringify(after.mapProvider) !== JSON.stringify(before.mapProvider)) {
+    await entry("settings.map_provider", { mapProvider: maskSecrets(before).mapProvider }, { mapProvider: maskSecrets(after, before).mapProvider });
+  }
+  if (after.agencyTimeZone !== before.agencyTimeZone) {
+    await entry("settings.time_zone", { agencyTimeZone: before.agencyTimeZone }, { agencyTimeZone: after.agencyTimeZone });
+  }
+}
+
+/**
+ * The release time is agency time, so a new release day, time or zone moves the release of details that have not
+ * opened yet; returns how many moved, or null when none of them changed. The dates are worked out in the zone being
+ * saved; the process zone follows on the next settings read after the commit, so other requests never see a zone that
+ * may still roll back.
+ */
+async function moveReleaseDates(actor: Actor, tx: Tx, before: AgencySettings, after: AgencySettings): Promise<number | null> {
+  if (after.agencyTimeZone === before.agencyTimeZone && after.releaseDayOfMonth === before.releaseDayOfMonth && after.releaseTime === before.releaseTime) return null;
+  const earlyMinutes = Math.max(maxMinutesEarly(before), maxMinutesEarly(after));
+  return recomputeReleaseDates(tx, { releaseDayOfMonth: after.releaseDayOfMonth, releaseTime: after.releaseTime, timeZone: after.agencyTimeZone, earlyMinutes }, actor);
+}
+
+/**
+ * updateSettings with its side effects reported: when the release day, release time or time zone changes, details
+ * that have not opened yet get new release dates and `releaseDatesMoved` says how many (null when none of them changed).
  */
 export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): Promise<{ settings: AgencySettings; releaseDatesMoved: number | null }> {
   assertSettingKeys(actor, patch);
@@ -445,6 +513,7 @@ export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): 
   if (rateProblems.length) throw new ValidationError(rateProblems.map((p) => p.message).join(" "));
   const changeProblem = changedValueProblem(before, after);
   if (changeProblem) throw new ValidationError(changeProblem);
+  if (after.agencyTimeZone !== before.agencyTimeZone && currentMode() !== "live") throw new ValidationError(TRAINING_ZONE_MESSAGE);
 
   let id = rowId;
   if (id) {
@@ -461,25 +530,7 @@ export async function saveSettings(actor: Actor, tx: Tx, patch: SettingsPatch): 
     before: maskSecrets(before),
     after: maskSecrets(after, before),
   });
-  if (JSON.stringify(after.security.signInCodes) !== JSON.stringify(before.security.signInCodes)) {
-    // Its own entry, so a switch that lets people sign in without a code is easy to find in the audit log.
-    await recordAudit(tx, {
-      actor,
-      action: "settings.sign_in_codes",
-      entityType: "settings",
-      entityId: id,
-      before: { signInCodes: before.security.signInCodes },
-      after: { signInCodes: after.security.signInCodes },
-    });
-  }
-  if (JSON.stringify(after.mapProvider) !== JSON.stringify(before.mapProvider)) {
-    // Its own entry, so a change of map provider or key is easy to find. Keys show only as set or changed.
-    const masked = maskSecrets(after, before).mapProvider;
-    await recordAudit(tx, { actor, action: "settings.map_provider", entityType: "settings", entityId: id, before: { mapProvider: maskSecrets(before).mapProvider }, after: { mapProvider: masked } });
-  }
-  let releaseDatesMoved: number | null = null;
-  if (after.releaseDayOfMonth !== before.releaseDayOfMonth || after.releaseTime !== before.releaseTime) {
-    releaseDatesMoved = await recomputeReleaseDates(tx, { releaseDayOfMonth: after.releaseDayOfMonth, releaseTime: after.releaseTime }, actor);
-  }
+  await auditOwnEntries(actor, tx, id, before, after);
+  const releaseDatesMoved = await moveReleaseDates(actor, tx, before, after);
   return { settings: after, releaseDatesMoved };
 }

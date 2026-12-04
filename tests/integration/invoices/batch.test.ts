@@ -370,6 +370,32 @@ describe("batched invoice sending", () => {
     expect((await row(i2.id)).attachW9).toBe(false);
   });
 
+  test("with W-9s off nothing is held for a missing W-9, no W-9 goes out, and attaching for everyone is refused", async () => {
+    const { db } = get();
+    const p = await person("Mo No W9");
+    const d = await detail([p]);
+    const inv = await bill(p, d.rows[0].id, d.job);
+    await db.update(invoices).set({ attachW9: true }).where(eq(invoices.id, inv.id));
+    await db.transaction((tx) => updateSettings(admin, tx, { w9Enabled: false }));
+    try {
+      const [b] = await db.transaction((tx) => listInvoiceBatches(fx.coord, tx, FRIDAY));
+      expect(b.missingW9).toEqual([]);
+      expect(b.invoices.find((i) => i.id === inv.id)?.attachW9).toBe(false);
+      const staff = await db.transaction((tx) => staffInvoice(fx.coord, tx, inv.id, FRIDAY));
+      expect(staff).toMatchObject({ w9s: false, attachW9: false, payeeHasW9: false, w9Notice: null });
+      await expect(
+        db.transaction((tx) => sendInvoiceBatch(fx.coord, tx, fx.vendorId, { attachW9ForAll: true, missingW9: "send", includeWaiting: false }, FRIDAY)),
+      ).rejects.toThrow("This agency does not use W-9s.");
+      const r = await db.transaction((tx) => sendInvoiceBatch(fx.coord, tx, fx.vendorId, { attachW9ForAll: false, missingW9: "hold", includeWaiting: false }, FRIDAY));
+      expect(r.sent).toBe(1);
+      expect(r.held).toBe(0);
+      await drain();
+      expect(mail.sent[0].attachments!.some((a) => a.filename.startsWith("W-9"))).toBe(false);
+    } finally {
+      await db.transaction((tx) => updateSettings(admin, tx, { w9Enabled: true }));
+    }
+  });
+
   test("a coordinator can attach the W-9 when approving a single immediate send, audited as theirs", async () => {
     const { db } = get();
     await db.transaction((tx) => updateSettings(admin, tx, { invoiceReviewMode: "all", invoiceSendSchedule: "immediate" }));

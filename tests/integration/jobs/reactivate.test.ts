@@ -15,13 +15,13 @@ import { jobAdmin } from "@/domain/coordinator/views";
 import { jobActivity, myDetails } from "@/domain/personnel/views";
 import { isReleased, releaseAt } from "@/domain/release/release";
 import { getSettings } from "@/domain/settings/settings";
-import { AGENCY_TZ } from "@/domain/time/agency-time";
+import { agencyTimeZone } from "@/domain/time/agency-time";
 import { vendorCancelJob, vendorViewJob } from "@/domain/vendor-portal/requests";
 import { makeUser } from "../users/helpers";
 import { HOUR, setupFixture } from "../assignments/helpers";
 import { byText } from "@/lib/sort";
 
-const day = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, dateStyle: "medium" }).format(d);
+const day = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: agencyTimeZone(), dateStyle: "medium" }).format(d);
 const REASON = "Canceled the wrong date";
 const WHY = "Vendor changed its mind";
 

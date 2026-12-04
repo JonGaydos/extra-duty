@@ -238,6 +238,17 @@ describe("billing a detail", () => {
     expect(r.invoice.attachW9).toBe(true);
   });
 
+  test("with W-9s off, asking to attach a W-9 is refused and creates no invoice", async () => {
+    const { a, job, person } = await mk();
+    await get().db.transaction((tx) => updateSettings(fx.coord, tx, { w9Enabled: false }));
+    try {
+      await expect(bill(person, a.id, input(job, { attachW9: true }))).rejects.toThrow("This agency does not use W-9s.");
+      expect(await invoiceCount(a.id)).toBe(0);
+    } finally {
+      await get().db.transaction((tx) => updateSettings(fx.coord, tx, { w9Enabled: true }));
+    }
+  });
+
   test("a payee with no mailing address throws and creates no invoice", async () => {
     const { a, job, person } = await mk({ address: null });
     const err = await bill(person, a.id, input(job)).catch((e) => e);

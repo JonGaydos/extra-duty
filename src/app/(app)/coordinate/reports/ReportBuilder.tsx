@@ -12,6 +12,7 @@ import { deleteReportAction, runReportAction, saveReportAction, type ReportWire 
 import { useCoordAction } from "../_coordinator/status";
 import { downloadReport } from "./download";
 import { savedDayRange } from "./saved-range";
+import { agencyZoneName } from "@/domain/time/zones";
 
 export type DatasetInfo = { name: string; title: string; groupings: string[]; measures: string[]; filters: string[] };
 export type SavedInfo = { id: string; name: string; builtIn: boolean; spec: { dataset: string; groupBy: string[]; measures: string[]; filters: Record<string, string[] | undefined>; from?: string; to?: string } };
@@ -305,7 +306,7 @@ export function ReportBuilder({
           />
         ) : (
           <Card>
-            <p className="m-0 text-sm text-muted">Choose a report or build one, then Run report. Dates and months are grouped in Central time.</p>
+            <p className="m-0 text-sm text-muted">Choose a report or build one, then Run report. Dates and months are grouped in {agencyZoneName()} time.</p>
           </Card>
         )}
       </div>

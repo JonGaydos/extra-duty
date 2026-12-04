@@ -115,6 +115,23 @@ describe("invoice email delivery", () => {
     expect(r?.body.equals(W9_PDF)).toBe(true);
   });
 
+  test("with W-9s turned off, an invoice approved with Attach W-9 is emailed with no W-9", async () => {
+    const { db } = get();
+    const { inv, person } = await mkInvoice(true);
+    await db.transaction((tx) => uploadW9(person, tx, W9_PDF, "w9.pdf"));
+    await approveCurrentW9(db, person.userId);
+    await db.transaction((tx) => updateSettings(admin, tx, { w9Enabled: false }));
+    try {
+      await db.transaction((tx) => queueInvoiceEmail(tx, inv.id));
+      await drain();
+      expect(mail.sent).toHaveLength(1);
+      expect(mail.sent[0].attachments).toHaveLength(1);
+      expect(await status(inv.id)).toBe("sent");
+    } finally {
+      await db.transaction((tx) => updateSettings(admin, tx, { w9Enabled: true }));
+    }
+  });
+
   test("without attachW9 only the invoice PDF is attached", async () => {
     const { db } = get();
     const { inv } = await mkInvoice(false);

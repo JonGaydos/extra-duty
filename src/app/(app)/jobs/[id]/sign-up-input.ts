@@ -34,6 +34,8 @@ function passLabel(c: CheckResult, windowHours: number): string {
       return "Not during your shift";
     case "rest":
       return "Rest before your next shift";
+    case "shift_required":
+      return "Your shift is set";
     case "cap_rolling":
       return `Within the ${windowHours}-hour cap`;
     case "cap_week":

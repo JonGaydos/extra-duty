@@ -7,6 +7,7 @@ import { listRanks } from "@/domain/ranks/ranks";
 import { agencyDayKey } from "@/domain/time/agency-time";
 import { listW9Requests, w9RequestDetail, type RequestPersonStatus } from "@/domain/w9/requests";
 import { dayText, pendingW9Reviews } from "@/domain/w9/w9";
+import { W9S_OFF, w9sInUse } from "@/domain/w9/in-use";
 import { Card } from "@/ui/components/Card";
 import { Chip, type ChipTone } from "@/ui/components/Chip";
 import { Disclosure } from "@/ui/components/Disclosure";
@@ -38,6 +39,17 @@ export default async function W9Page({ searchParams }: Readonly<Props>) {
   const sp = await searchParams;
   const person = typeof sp.person === "string" ? sp.person : "";
   const now = new Date();
+  if (!(await withTx((tx) => w9sInUse(tx)))) {
+    return (
+      <div className="flex flex-col gap-4.5">
+        <p className="m-0 text-sm">
+          <Link href="/admin">Management</Link>
+        </p>
+        <PageTitle>W-9s</PageTitle>
+        <EmptyState title={W9S_OFF} />
+      </div>
+    );
+  }
   const data = await withTx(async (tx) => {
     const requests = await listW9Requests(actor, tx, now);
     const people = new Map<string, Awaited<ReturnType<typeof w9RequestDetail>>["people"]>();

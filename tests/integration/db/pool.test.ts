@@ -40,7 +40,8 @@ describe("database pool", () => {
       await vi.waitFor(() => expect(logged).toHaveBeenCalled(), { timeout: 5_000 });
       const text = logged.mock.calls.flat().map(String).join(" ");
       expect(text).toMatch(/database pool error/);
-      expect(text).toMatch(/57P01|terminating connection/);
+      // On Windows the socket is reset before the 57P01 message arrives.
+      expect(text).toMatch(/57P01|terminating connection|ECONNRESET/);
       expect(text).not.toMatch(/postgres:postgres|password/i);
       expect((await db.execute(sql`select 1 as one`)).rows[0]).toEqual({ one: 1 });
     } finally {

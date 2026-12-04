@@ -1,20 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { withTx } from "@/ui/shell/request";
-import { appUrl } from "@/domain/auth/invites";
 import { calendarEntries, filterOptions, getFilterPrefs, listedDay, type CalEntry, type DetailRange } from "@/domain/calendar/calendar";
 import { detailFormOptions } from "@/domain/coordinator/views";
 import { editBlockReason } from "@/domain/jobs/bulk-edit";
-import { calendarTokenStatus } from "@/domain/planning/ics-feed";
 import { getSettings } from "@/domain/settings/settings";
 import { getCalendarFeedStatus } from "@/domain/planning/calendar";
 import { getWorkSchedule } from "@/domain/planning/schedule";
 import { agencyDateOnly, agencyDateParts, agencyDayKey, agencyInstant } from "@/domain/time/agency-time";
-import { Card, CardTitle } from "@/ui/components/Card";
+import { Card } from "@/ui/components/Card";
 import { EmptyState } from "@/ui/components/EmptyState";
 import { Notice } from "@/ui/components/Notice";
 import { Icon } from "@/ui/icons";
-import { dateLabel, dayLabel, longDay, monthYear, plural, timeRange } from "../_personnel/format";
+import { dayLabel, longDay, monthYear, plural, timeRange } from "../_personnel/format";
 import { scheduleNoteFor } from "../_personnel/filters";
 import { personnelActor } from "../_personnel/session";
 import { PageTitle, TabLinks } from "../_personnel/TabLinks";
@@ -22,7 +20,6 @@ import { activeCount, filterParams, resolveFilters } from "../_shared/detail-fil
 import { FilterPanel } from "../_shared/FilterPanel";
 import { SelectableDetails, type SelectableItem } from "../coordinate/_coordinator/SelectableDetails";
 import { CompactEntry, EntryRow, Legend, entryChips, entryHref, withPlace } from "./entries";
-import { FeedCard } from "./FeedCard";
 
 export const metadata: Metadata = { title: "Calendar" };
 
@@ -276,7 +273,6 @@ export default async function CalendarPage({ searchParams }: Readonly<Props>) {
   const data = await withTx(async (tx) => ({
     ...(await calendarEntries(actor, tx, range, filters, now)),
     options: await filterOptions(actor, tx, range),
-    feed: await calendarTokenStatus(actor, tx),
     edit: staff && view === "list" ? await detailFormOptions(actor, tx, now) : null,
     note: scheduleNoteFor(await getWorkSchedule(actor, tx, actor.userId), (await getCalendarFeedStatus(actor, tx, actor.userId)).connected),
   }));
@@ -286,8 +282,6 @@ export default async function CalendarPage({ searchParams }: Readonly<Props>) {
     byDay.set(k, [...(byDay.get(k) ?? []), e]);
   }
 
-  // The configured app URL, never a request header, so a spoofed Host cannot change the link a person copies.
-  const origin = appUrl();
   const step = STEP[view];
   const prev = add(focus, -step.d, -step.m);
   const next = add(focus, step.d, step.m);
@@ -344,18 +338,6 @@ export default async function CalendarPage({ searchParams }: Readonly<Props>) {
           <CountLine count={data.entries.length} filters={filters} truncated={data.truncated} />
 
           {body}
-
-          {data.feed ? (
-            <Card>
-              <CardTitle>Calendar link</CardTitle>
-              <FeedCard
-                origin={origin}
-                active={data.feed.active}
-                since={data.feed.createdAt ? dateLabel(data.feed.createdAt) : null}
-                lastUsed={data.feed.lastUsedAt ? dateLabel(data.feed.lastUsedAt) : null}
-              />
-            </Card>
-          ) : null}
         </div>
       </div>
     </div>

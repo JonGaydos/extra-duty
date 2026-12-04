@@ -11,6 +11,7 @@ import { Icon } from "@/ui/icons";
 import { PageTitle } from "../../../_personnel/TabLinks";
 import { coordinatorActor } from "../../_coordinator/session";
 import { ActivityReport, type SavedActivity } from "./ActivityReport";
+import { agencyZoneName } from "@/domain/time/zones";
 
 export const metadata: Metadata = { title: "Personnel activity" };
 
@@ -38,7 +39,7 @@ export default async function ActivityReportPage({ searchParams }: Readonly<Prop
         <Icon name="chevronLeft" size={18} />
         Back to reports
       </Link>
-      <PageTitle sub="Details worked, sign-ups and cancellations for each person. Dates are in Central time.">Personnel activity</PageTitle>
+      <PageTitle sub={`Details worked, sign-ups and cancellations for each person. Dates are in ${agencyZoneName()} time.`}>Personnel activity</PageTitle>
       <ActivityReport
         measures={[...ACTIVITY_MEASURES]}
         labels={labels}

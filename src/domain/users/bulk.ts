@@ -7,6 +7,7 @@ import { createInvite } from "../auth/invites";
 import { assertCan } from "../auth/policy";
 import { DomainError, NotFoundError, ValidationError } from "../errors";
 import { grantQualification, revokeQualification } from "../jobs/qualifications";
+import { shiftClashes, type ShiftClash } from "../shifts/clashes";
 import { currentShiftText, setUserShift, shiftChoiceText } from "../shifts/manage";
 import { sendStaffPasswordReset } from "./staff-access";
 import { updateUser, type User } from "./users";
@@ -28,7 +29,8 @@ export type BulkUserAction =
   | { kind: "shift"; shiftTeamId: string | null; shiftTimeId: string | null };
 
 export type BulkPerson = { id: string; name: string; email: string };
-export type BulkPlan = { summary: string; apply: Array<BulkPerson & { change: string }>; skip: Array<BulkPerson & { reason: string }> };
+/** `clashes`: for Set shift, the person's upcoming sign-ups the new shift would block (empty for other actions). */
+export type BulkPlan = { summary: string; apply: Array<BulkPerson & { change: string; clashes: ShiftClash[] }>; skip: Array<BulkPerson & { reason: string }> };
 export type BulkResult = { bulkId: string; summary: string; changed: Array<BulkPerson & { change: string }>; skipped: Array<BulkPerson & { reason: string }> };
 
 /** The most people one bulk action takes. */
@@ -161,6 +163,12 @@ async function staffAccounts(tx: Tx, ids: string[]): Promise<User[]> {
 
 const person = (u: User): BulkPerson => ({ id: u.id, name: u.name, email: u.email });
 
+/** For Set shift to a team and time: the sign-ups it would block. None for any other action or for No shift. */
+async function bulkClashes(tx: Tx, a: BulkUserAction, userId: string): Promise<ShiftClash[]> {
+  if (a.kind !== "shift" || !a.shiftTeamId || !a.shiftTimeId) return [];
+  return shiftClashes(tx, userId, { shiftTeamId: a.shiftTeamId, shiftTimeId: a.shiftTimeId }, new Date());
+}
+
 /** The confirm step: who will change and how, and who is skipped and why. Nothing is written. */
 export async function planBulk(actor: Actor, tx: Tx, ids: unknown, action: BulkUserAction): Promise<BulkPlan> {
   assertCan(actor, "user.manage");
@@ -171,7 +179,7 @@ export async function planBulk(actor: Actor, tx: Tx, ids: unknown, action: BulkU
   for (const u of await staffAccounts(tx, list)) {
     const reason = await skipReason(actor, tx, u, action, ctx);
     if (reason) plan.skip.push({ ...person(u), reason });
-    else plan.apply.push({ ...person(u), change: await changeText(tx, action, u, ctx) });
+    else plan.apply.push({ ...person(u), change: await changeText(tx, action, u, ctx), clashes: await bulkClashes(tx, action, u.id) });
   }
   return plan;
 }

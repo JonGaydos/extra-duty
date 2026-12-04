@@ -1,6 +1,9 @@
 import type { BackupTurn } from "@/domain/settings/backup-turns";
+import type { SeniorityTier } from "@/domain/settings/seniority-tiers";
 import type { AgencySettings } from "@/domain/settings/settings";
 import { scalarText } from "@/lib/text";
+import { DEFAULT_AGENCY_TIME_ZONE } from "@/domain/time/agency-time";
+import { timeZoneOptions } from "@/domain/time/zones";
 
 /**
  * The settings screens, as data. Each group is one page with one Save; each field names its place in the
@@ -8,7 +11,7 @@ import { scalarText } from "@/lib/text";
  * with the agency settings schema, so a field's limits live in one place.
  */
 
-type FieldKind = "int" | "intOptional" | "float" | "hours" | "dollars" | "dollarsOptional" | "phone" | "text" | "textarea" | "email" | "time" | "select" | "weekday" | "date" | "switch" | "reviewers" | "positionType" | "hourChoices" | "backupTurns";
+type FieldKind = "int" | "intOptional" | "float" | "hours" | "dollars" | "dollarsOptional" | "phone" | "text" | "textarea" | "email" | "time" | "select" | "weekday" | "date" | "switch" | "reviewers" | "positionType" | "hourChoices" | "backupTurns" | "seniorityTiers";
 
 export type Field = {
   key: string;
@@ -35,7 +38,14 @@ export const GROUPS = {
     saved: "Release settings saved.",
     fields: [
       { key: "releaseDayOfMonth", label: "Release day of month", kind: "int", hint: "Details open on this day of the month before they happen. A day past a month's end uses its last day." },
-      { key: "releaseTime", label: "Release time", kind: "time", hint: "Agency time (Central).", formatHint: "Enter a time such as 4:00 PM." },
+      { key: "releaseTime", label: "Release time", kind: "time", hint: "Agency time, in the time zone set under Agency profile.", formatHint: "Enter a time such as 4:00 PM." },
+      {
+        key: "seniorityReleaseEnabled",
+        label: "Open details earlier by years of service",
+        kind: "switch",
+        hint: "People with more years of service can sign up before the release time. Years count from the approved date of hire; no date counts as 0 years.",
+      },
+      { key: "seniorityTiers", label: "Years of service and how early details open", kind: "seniorityTiers", hint: "Years are counted on the release date. Used only while the switch above is on." },
     ],
   },
   signup: {
@@ -58,6 +68,7 @@ export const GROUPS = {
       },
       { key: "shortShiftWindowHours", label: "Shorter sign-ups need approval until (hours before)", kind: "int", hint: "Inside this window, someone can sign up for part of a detail without approval." },
       { key: "shiftRestHours", label: "Rest before a shift (hours)", kind: "intOptional", hint: "No detail may end within this many hours before a deputy's shift starts. Blank for no rule.", formatHint: "Enter whole hours, such as 8, or leave it blank." },
+      { key: "shiftRequired", label: "Require a shift to sign up", kind: "switch", hint: "Everyone who signs up needs a shift team and shift time, set by a coordinator or approved from their request." },
       {
         key: "backupOfferMode",
         label: "When a spot opens",
@@ -169,6 +180,7 @@ export const GROUPS = {
       },
       { key: "unbilledGraceHours", label: "Time to bill after a detail ends (hours)", kind: "int", hint: "After this, reminders start and the billing lock can apply." },
       { key: "billingLockEnabled", label: "Lock sign-up while a deputy has unbilled details", kind: "switch" },
+      { key: "w9Enabled", label: "Use W-9s", kind: "switch", hint: "Deputies need an approved W-9 to sign up. Off hides W-9s everywhere; stored W-9s are kept." },
       {
         key: "paymentAckLockMode",
         label: "Lock sign-up until a deputy confirms payment",
@@ -180,7 +192,7 @@ export const GROUPS = {
         ],
       },
       { key: "vendorReminderEnabled", label: "Remind vendors about unpaid invoices", kind: "switch" },
-      { key: "trainingNightlyReset", label: "Reset training data to the demo data every night at 2:00 AM", kind: "switch" },
+      { key: "trainingNightlyReset", label: "Reset training data to the demo data every night at 3:00 AM", kind: "switch" },
     ],
   },
   vendors: {
@@ -241,6 +253,15 @@ export const GROUPS = {
       { key: "mapAttribution", label: "Attribution", kind: "text", hint: "Credit the tile provider as its terms require. Shown as plain text." },
     ],
   },
+  /** On the Agency profile page, for admins only: the zone every agency-time rule and date uses. */
+  "time-zone": {
+    slug: "time-zone",
+    title: "Time zone",
+    intro: "",
+    save: "Save time zone",
+    saved: "Time zone saved.",
+    fields: [{ key: "agencyTimeZone", label: "Agency time zone", kind: "select", options: timeZoneOptions(DEFAULT_AGENCY_TIME_ZONE) }],
+  },
   agency: {
     slug: "agency",
     title: "Agency profile",
@@ -298,6 +319,11 @@ export const PAGE_GROUPS = ["release", "signup", "billing", "reminders", "vendor
 type FieldValue = string | boolean | string[];
 export type GroupValues = Record<string, FieldValue>;
 
+/** A years of service range as the form holds it: "years|minutes early". */
+export function tierRowText(r: SeniorityTier): string {
+  return `${r.fromYears}|${r.minutesEarly}`;
+}
+
 /** A backup turn range as the form holds it: "hours|minutes", or "hours|first" for first come. */
 export function turnRowText(r: BackupTurn): string {
   return `${r.fromHours}|${r.minutes ?? "first"}`;
@@ -325,10 +351,11 @@ function fieldText(f: Field, v: unknown): string {
 function listText(f: Field, v: unknown[]): string[] {
   if (f.kind === "hourChoices") return v.map(String);
   if (f.kind === "backupTurns") return (v as BackupTurn[]).map(turnRowText);
+  if (f.kind === "seniorityTiers") return (v as SeniorityTier[]).map(tierRowText);
   return v as string[];
 }
 
-const LIST_KINDS: ReadonlySet<FieldKind> = new Set<FieldKind>(["reviewers", "hourChoices", "backupTurns"]);
+const LIST_KINDS: ReadonlySet<FieldKind> = new Set<FieldKind>(["reviewers", "hourChoices", "backupTurns", "seniorityTiers"]);
 
 /** The form's starting values, from the saved settings. */
 export function groupValues(group: Group, s: AgencySettings): GroupValues {

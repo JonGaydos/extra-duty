@@ -13,3 +13,15 @@ Invoices can go out right away, or in a batch weekly, every two weeks or monthly
    ![Send invoices](../images/coordinator-admin/19-sending-invoices-1-desktop.webp)
 
 Each batch goes in one email with a cover sheet that lists every invoice and the grand total. An invoice paid on the spot adds $0.00 to the total. Sending cannot be undone; the vendor's time to pay starts then.
+
+## Quotes before a detail
+
+Some vendors ask ahead of time who is working a detail, so they can prepare checks, cash or payroll. A quote shows what each deputy's invoice would say if they work their scheduled hours.
+
+1. Open the detail. In **Manage**, choose **Print quote**. It shows for a detail that has not ended, with at least one deputy signed up. A detail on hold or not yet released can still be quoted; a canceled one cannot.
+2. To add each deputy's W-9, tick **Include W-9s** first. It shows only when the agency uses W-9s. Only an approved W-9 that an invoice to this vendor could carry is added; a deputy without one gets **No W-9 on file** on their page. For a vendor that needs a W-9 signed this year, an older one is not added and the page says so.
+3. The PDF downloads. The first page lists the detail, the vendor and a line per deputy with the amount, and the total. Then each deputy has a page laid out like their invoice, titled **Quote** and marked **Quote for detail #** with the detail number. Their W-9 follows their page when you asked for it.
+
+Only deputies signed up are on the quote: backups and requests for a shorter shift that are not confirmed yet are left out. Each deputy's hours are their own planned times when they set them, otherwise the detail's times, with the same minimum hours, rounding and rate the invoice uses. A deputy with no mailing address shows **Mailing address not on file**.
+
+A quote is an estimate. The invoice sent after the detail is the amount due. Every quote printed, and every W-9 added to one, is in the audit log.

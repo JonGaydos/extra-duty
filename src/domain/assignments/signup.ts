@@ -21,19 +21,20 @@ import { recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
 import { realBillingLockReader } from "../billing/lock";
 import { evaluateCaps } from "../caps/caps";
+import { personalReleaseAt } from "../release/seniority";
 import { evaluateSignup, REQUESTABLE_CHECKS, type EligibilityContext, type EligibilityResult } from "../eligibility/eligibility";
 import { ForbiddenError, NotFoundError, RuleViolation, ValidationError, type CheckName, type CheckResult } from "../errors";
 import { emit } from "../notifications/notify";
 import { scheduleShiftsForCaps } from "../planning/schedule";
 import { getSettings, type AgencySettings } from "../settings/settings";
-import { personShift, shiftIntervals } from "../shifts/shifts";
+import { missingShiftMessage, personShift, shiftIntervals } from "../shifts/shifts";
 import { validatePlannedTimes } from "../jobs/status";
 import { readW9Lock } from "../w9/requests";
 import { readAckLock } from "../messages/acknowledgements";
 import { isRestricted } from "./restrictions";
 import { assertMaySeeJob, maySeeJob } from "../jobs/confidential";
 import { vendorAudience } from "../notifications/audiences";
-import { AGENCY_TZ } from "../time/agency-time";
+import { agencyTimeZone } from "../time/agency-time";
 import { jobHref } from "@/domain/links";
 import { livePosition, livePositionsOf } from "@/domain/jobs/live-position";
 
@@ -51,7 +52,7 @@ const readBillingLock: BillingLockReader = realBillingLockReader;
 
 const ALREADY_ON_JOB: CheckResult = { check: "already_on_job", ok: false, message: "You are already on this detail" };
 export const FULL_CHECK: CheckResult = { check: "state", ok: false, message: "This position is full" };
-const STALE_WARNING: CheckResult = { check: "state", ok: false, message: "Read and accept the current sign-up warning" };
+export const STALE_WARNING: CheckResult = { check: "state", ok: false, message: "Read and accept the current sign-up warning" };
 export const OFFER_GATE: CheckResult = { check: "state", ok: false, message: "Backups have first chance at this spot" };
 const SPOT_OPEN: CheckResult = { check: "state", ok: false, message: "This position has open spots. Sign up instead." };
 const SHORT_DECLINED = "Filled by full-length sign-ups";
@@ -152,7 +153,7 @@ export async function openGiveaways(tx: Tx, positionId: string): Promise<SpotGiv
   return rows.map((r) => r.g);
 }
 
-const dayText = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, dateStyle: "medium" }).format(d);
+const dayText = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: agencyTimeZone(), dateStyle: "medium" }).format(d);
 
 /**
  * After `taker` took a spot on the position (the caller holds the job lock): the deputy of the oldest open offer is
@@ -314,7 +315,8 @@ export async function buildContext(tx: Tx, a: ContextArgs): Promise<EligibilityC
       realStartAt: job.startAt,
       state: job.state,
       held: job.held,
-      releaseAt: job.releaseAt,
+      // The person's own opening time: earlier with years of service when the agency uses it.
+      releaseAt: personalReleaseAt(job.releaseAt, user.role === "vendor" ? null : user.hireDate, settings),
       vendorOnPaymentHold: vendor?.paymentHold ?? false,
       confidential: job.confidential,
     },
@@ -341,13 +343,14 @@ export async function buildContext(tx: Tx, a: ContextArgs): Promise<EligibilityC
       status: m.status,
     })),
     billingLock: await readBillingLock(tx, a.userId, a.now),
-    w9Lock: await readW9Lock(tx, a.userId, a.now),
+    w9Lock: settings.w9Enabled ? await readW9Lock(tx, a.userId, a.now) : null,
     ackLock: await readAckLock(tx, a.userId, a.now),
     caps,
     restrictedFromVendor: await isRestricted(tx, a.userId, job.vendorId),
     rollingWindowHours: settings.rollingCapWindowHours,
     shift,
     restHours,
+    shiftMissing: await missingShiftMessage(tx, a.userId, settings.shiftRequired, assigned !== null, user.role !== "personnel"),
   };
 }
 
@@ -450,6 +453,8 @@ export type SignUpForInput = {
   warningVersion: number;
   /** Checks to skip, by name (the ones an approved request waived). */
   waive: CheckName[];
+  /** The flags a waived qualification check may name; a flag missing beyond these still blocks. */
+  waivedFlagIds?: string[];
   /** The approved request, named in the audit. */
   requestId?: string;
 };
@@ -476,7 +481,8 @@ async function signUpBody(actor: Actor, tx: Tx, req: SignUpForInput & { jobId?: 
 
   const free = position.count - (await signedUpCount(tx, position.id));
   const result = evaluateSignup(await buildContext(tx, { userId, job, position, free, planned, now, settings, includePending: true }));
-  const problems = failing(result).filter((c) => !waive.includes(c.check as CheckName));
+  const waived = (c: CheckResult) => waive.includes(c.check as CheckName) && (c.check !== "qualification" || (c.ids ?? []).every((id) => req.waivedFlagIds?.includes(id)));
+  const problems = failing(result).filter((c) => !waived(c));
   if (free <= 0) problems.push(FULL_CHECK);
   else if (free - (await heldByOffers(tx, position.id, userId)) <= 0) problems.push(OFFER_GATE);
   if (problems.length > 0) throw new RuleViolation(problems);

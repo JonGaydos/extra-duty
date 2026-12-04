@@ -1,4 +1,6 @@
+import { DEFAULT_AGENCY_TIME_ZONE } from "../time/agency-time";
 import { DEFAULT_BACKUP_TURNS } from "./backup-turns";
+import { DEFAULT_SENIORITY_TIERS } from "./seniority-tiers";
 import type { AgencySettings } from "./settings";
 
 export const DEFAULT_POSITION_TYPE_NAME = "Deputy Sheriff";
@@ -7,6 +9,8 @@ export const DEFAULT_POSITION_TYPE_NAME = "Deputy Sheriff";
 export const DEFAULT_SETTINGS: AgencySettings = {
   releaseDayOfMonth: 15,
   releaseTime: "16:00",
+  seniorityReleaseEnabled: false,
+  seniorityTiers: DEFAULT_SENIORITY_TIERS,
   weekStartsOn: 0,
   rollingCapWindowHours: 24,
   signupWarningText: "",
@@ -14,6 +18,7 @@ export const DEFAULT_SETTINGS: AgencySettings = {
   defaultPositionTypeId: null,
   shortShiftWindowHours: 24,
   shiftRestHours: null,
+  shiftRequired: false,
   backupOfferMode: "sequential",
   backupTurns: DEFAULT_BACKUP_TURNS,
   giveawayTakeover: "fill_empty_first",
@@ -45,11 +50,12 @@ export const DEFAULT_SETTINGS: AgencySettings = {
   unbilledReminderFrequency: "daily",
   unbilledGraceHours: 24,
   billingLockEnabled: true,
+  w9Enabled: true,
   responseDays: { vendor: 30, deputy: 30, coordinator: 7 },
   paymentAckLockMode: "vendor_reported",
   vendorReminderEnabled: false,
   detailReminderHours: [72, 24],
-  /** Training data goes back to the starting demo data every night at 2:00 AM agency time. */
+  /** Training data goes back to the starting demo data every night at 3:00 AM agency time. */
   trainingNightlyReset: true,
   inactivityLockDays: 90,
   accessReviewMonthDay: "01-15",
@@ -74,6 +80,8 @@ export const DEFAULT_SETTINGS: AgencySettings = {
    * to show the whole country. Each agency sets its own center in Admin, Settings, Map.
    */
   mapDefaultCenter: { lat: 39.83, lng: -98.58, zoom: 4 },
+  /** Central, as before the setting existed, so an install from then changes nothing. Admins change it in Agency profile. */
+  agencyTimeZone: DEFAULT_AGENCY_TIME_ZONE,
   agency: {
     name: "Your Agency",
     sheriffName: "",

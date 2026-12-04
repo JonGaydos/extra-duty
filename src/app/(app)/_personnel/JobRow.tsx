@@ -65,10 +65,15 @@ export type RowView = {
   lng: number | null;
 };
 
+/** "opens Dec 15, 2026 at 4:00 PM", or "opens for you Dec 15, 2026 at 3:50 PM" when years of service open it earlier. */
+export function opensText(at: Date, early: boolean): string {
+  return `opens ${early ? "for you " : ""}${dateTime(at)}`;
+}
+
 /** A job card as a row, named "#9 Title" for everyone. */
 export function cardRow(card: JobCard, now: Date): RowView {
   const where = card.locationName ? `, ${card.locationName}` : "";
-  const opens = card.availability === "not_released" && card.releaseAt ? `, opens ${dateTime(card.releaseAt)}` : "";
+  const opens = card.availability === "not_released" && card.releaseAt ? `, ${opensText(card.releaseAt, card.opensEarlyForYou)}` : "";
   return {
     id: card.id,
     href: `/jobs/${card.number}`,

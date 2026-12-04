@@ -4,6 +4,7 @@ import type { Tx } from "@/db/client";
 import {
   accessReviewItems,
   assignments,
+  auditLog,
   deputyNotes,
   invoiceEvents,
   invoices,
@@ -52,6 +53,8 @@ import { openAddressReviews, type OpenAddressReview } from "../addresses/review"
 import { findOpenReview } from "../users/access-review";
 import { lockedDetailsForTodo } from "../vendor-portal/holds";
 import { openSignupRequests, type SignupRequestRow } from "../shifts/requests";
+import { openShiftRequests, type ShiftRequestRow } from "../shifts/shift-requests";
+import { openHireDateRequests, type HireDateRequestRow } from "../users/hire-date";
 import { releaseAt } from "../release/release";
 import { positionRateCents } from "../jobs/rate";
 import { agencyDateParts, agencyDayKey, agencyInstant } from "../time/agency-time";
@@ -90,6 +93,9 @@ export type CoordinatorTodo = {
   flagRequests: FlagRequestRow[];
   /** Deputies asking to sign up past their shift, the rest rule or a missing flag, oldest first. */
   signupRequests: SignupRequestRow[];
+  shiftRequests: ShiftRequestRow[];
+  /** Deputies who entered their date of hire for approval, oldest first. */
+  hireDateRequests: HireDateRequestRow[];
   missingContract: MissingContractRow[];
   /** `batched`: approving queues it for the vendor's next send instead of emailing it now. */
   invoices: Array<ReviewRow & { formattedNumber: string; scheduledMinutes: number; batched: boolean; /** The vendor's default: Approve and send (true) or Approve, don't send. */ sendByDefault: boolean }>;
@@ -393,6 +399,8 @@ export async function coordinatorTodo(actor: Actor, tx: Tx, now: Date = new Date
     notes,
     flagRequests,
     signupRequests: isStaff(actor) ? await openSignupRequests(tx) : [],
+    shiftRequests: isStaff(actor) ? await openShiftRequests(tx, now) : [],
+    hireDateRequests: isStaff(actor) ? await openHireDateRequests(tx, now) : [],
     missingContract,
     invoices: invoiceRows,
     issues,
@@ -403,7 +411,7 @@ export async function coordinatorTodo(actor: Actor, tx: Tx, now: Date = new Date
     ratesOutOfRange: await ratesOutsideRange(tx, settings, now),
     sendInvoices: await dueInvoiceBatches(tx, settings, now),
     departed: isStaff(actor) ? await departedUnbilled(tx, now) : [],
-    w9Reviews: await pendingW9Reviews(tx),
+    w9Reviews: settings.w9Enabled ? await pendingW9Reviews(tx) : [],
     addressReviews: isStaff(actor) ? await openAddressReviews(actor, tx) : [],
     offeredNotTaken: await offeredNotTaken(tx, now),
     overdueAcks: await overdueAcknowledgements(tx, now),
@@ -694,6 +702,8 @@ export type StaffInvoice = {
   canSendNow: boolean;
   /** "Send paid invoice" applies: paid and never sent or queued. */
   canSendPaid: boolean;
+  /** False when the agency does not use W-9s: no W-9 choice, notice or attachment. */
+  w9s: boolean;
   attachW9: boolean;
   /** Whether a W-9 can go with this invoice: approved and, for a vendor that needs it, signed this year. */
   payeeHasW9: boolean;
@@ -779,9 +789,10 @@ export async function staffInvoice(actor: Actor, tx: Tx, id: string, now: Date =
     sendByDefault: r.sendByDefault,
     canSendNow: sendableLater(r.inv) === "unsent",
     canSendPaid: sendableLater(r.inv) === "paid",
-    attachW9: r.inv.attachW9,
-    payeeHasW9: w9.w9 !== null,
-    w9Notice: currentYearNotice(w9, r.payeeName, now),
+    w9s: s.w9Enabled,
+    attachW9: s.w9Enabled && r.inv.attachW9,
+    payeeHasW9: s.w9Enabled && w9.w9 !== null,
+    w9Notice: s.w9Enabled ? currentYearNotice(w9, r.payeeName, now) : null,
     party: r.inv.status === "paid" || r.inv.status === "written_off" ? null : party,
     dueAt: party && since ? responsibleDueAt(party, since, s) : null,
     overdue: party ? isOverdue({ responsibleParty: party, responsibleSince: since }, now, s) : false,
@@ -852,7 +863,46 @@ export type JobAdmin = {
   backupTurns: BackupTurnRow[];
   /** The detail's own turn length for every backup turn, in minutes; null uses the agency ranges. */
   backupTurnMinutes: number | null;
+  /** Coordinators and admins: who entered the detail and who last changed it, and when. Null for others. */
+  authors: DetailAuthors | null;
 };
+
+/** A name is null for an entry the system made or one whose account no longer has a name on record. */
+export type DetailAuthors = { enteredBy: string | null; enteredAt: Date; editedBy: string | null; editedAt: Date | null };
+
+/** The audit actions that change a detail itself; watches, requests and their declines do not. */
+const EDIT_ACTIONS = [
+  "job.update",
+  "job.cancel",
+  "job.reactivate",
+  "job.hold",
+  "job.release_hold",
+  "job.release_now",
+  "job.rate_override",
+  "job.safety_changed",
+  "job.wait_for_all_deputies",
+  "job.change_approve",
+  "job.request_approve",
+  "job.request_decline",
+  "job.backup_turn_set",
+  "job.late_cancel_waive",
+  "job.series_attached",
+];
+
+/** Who entered the detail (from its creation entry) and who last changed it, from the audit log. */
+async function detailAuthors(tx: Tx, job: { id: string; createdAt: Date }): Promise<DetailAuthors> {
+  const entries = (actions: string[]) =>
+    tx
+      .select({ name: users.name, at: auditLog.at })
+      .from(auditLog)
+      .leftJoin(users, eq(users.id, auditLog.actorUserId))
+      .where(and(eq(auditLog.entityType, "job"), eq(auditLog.entityId, job.id), inArray(auditLog.action, actions)))
+      .orderBy(desc(auditLog.at), desc(auditLog.id))
+      .limit(1);
+  const [created] = await entries(["job.create"]);
+  const [edited] = await entries(EDIT_ACTIONS);
+  return { enteredBy: created?.name ?? null, enteredAt: job.createdAt, editedBy: edited?.name ?? null, editedAt: edited?.at ?? null };
+}
 
 /** An open backup turn on a detail: whose it is (null: every backup at once) and when it ends. */
 export type BackupTurnRow = { offerId: string; positionName: string; backupName: string | null; endsAt: Date };
@@ -978,6 +1028,7 @@ export async function jobAdmin(actor: Actor, tx: Tx, jobId: string): Promise<Job
     billedInvoices: actor.role === "coordinator" || actor.role === "admin" ? await billedInvoicesOf(tx, jobId) : [],
     backupTurns: actor.role === "coordinator" || actor.role === "admin" ? await backupTurnsOf(tx, jobId) : [],
     backupTurnMinutes: row.job.backupTurnMinutes,
+    authors: actor.role === "coordinator" || actor.role === "admin" ? await detailAuthors(tx, row.job) : null,
   };
 }
 

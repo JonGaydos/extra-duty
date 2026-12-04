@@ -19,6 +19,7 @@ import { getSettings, type AgencySettings } from "@/domain/settings/settings";
 import { minutesBetween } from "@/domain/time/agency-time";
 import { approvedW9 } from "@/domain/w9/w9";
 import { invoiceHrefById } from "@/domain/link-lookup";
+import { assertW9sInUse } from "../w9/in-use";
 
 export type BillInput = {
   startAt: Date;
@@ -88,6 +89,7 @@ async function billedTimes(tx: Tx, job: Job, input: BillInput, lateCancel: boole
 
 /** Refuses a bill the payee is not ready for: a W-9 attached but not approved, no mailing address, or an unknown payment method. */
 async function assertPayeeReady(tx: Tx, userId: string, input: BillInput): Promise<void> {
+  if (input.attachW9) await assertW9sInUse(tx);
   if (input.attachW9 && !(await approvedW9(tx, userId))) throw violation("w9", "Your W-9 must be approved before it can be attached");
   const [payee] = await tx.select({ mailingAddress: users.mailingAddress }).from(users).where(eq(users.id, userId));
   if (!payee?.mailingAddress?.trim()) throw violation("mailing_address", "Add your mailing address in Profile before billing");
@@ -99,7 +101,7 @@ async function assertPayeeReady(tx: Tx, userId: string, input: BillInput): Promi
 }
 
 /** Billable minutes under the job, vendor or agency minimum and the agency rounding. */
-function billedMinutes(job: Job, vendor: Vendor, settings: AgencySettings, lateCancel: boolean, times: { startAt: Date; endAt: Date }): number {
+export function billedMinutes(job: Job, vendor: Vendor, settings: AgencySettings, lateCancel: boolean, times: { startAt: Date; endAt: Date }): number {
   const minimum = resolveMinimum(job.minimumBillableMinutes, vendor.minimumBillableMinutes, settings.minimumBillableMinutes);
   const rules = { minimumBillableMinutes: minimum, hourRoundingMinutes: settings.hourRoundingMinutes };
   return lateCancel

@@ -151,7 +151,7 @@ test("billing with changed hours requires a reason", async ({ page, context }) =
 test("the personal .ics feed lists the deputy's own details and stops when turned off", async ({ page, context, request }) => {
   await signInAs(context, "capped");
   await page.setViewportSize(DESKTOP);
-  await page.goto("/calendar");
+  await page.goto("/profile");
   await page.getByRole("button", { name: "Make calendar link" }).click();
   const field = page.getByLabel("Your calendar link");
   await expect(field).toHaveValue(/\/api\/v1\/calendar\.ics\?token=/);

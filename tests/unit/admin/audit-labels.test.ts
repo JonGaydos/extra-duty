@@ -9,5 +9,6 @@ describe("audit labels", () => {
     expect(auditLabel("vendor.payment_hold_place")).toBe("Vendor payment hold place");
     expect(auditLabel("job.rate_override")).toBe("Rate approved outside the agency range");
     expect(auditLabel("user.sign_out_others")).toBe("Signed out other devices");
+    expect(auditLabel("settings.time_zone")).toBe("Time zone changed");
   });
 });

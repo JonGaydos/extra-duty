@@ -1,6 +1,6 @@
 /**
  * When batched invoices go to a vendor. Every date here is an agency calendar day as a YYYY-MM-DD key
- * (America/Chicago), so the math is plain calendar arithmetic with no clock times.
+ * (in the agency time zone), so the math is plain calendar arithmetic with no clock times.
  */
 
 export type SendSchedule = "immediate" | "weekly" | "every_2_weeks" | "monthly";

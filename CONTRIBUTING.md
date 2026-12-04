@@ -15,6 +15,7 @@ Copy `app.env.example` to `.env.local` and fill in values. `npm run dev` starts 
 ## Running the tests
 
     npm run test:unit          # fast unit tests
+    npm run test:scripts       # the shell script tests (in WSL on Windows)
     npm run test:integration   # starts a throwaway Postgres; no database setup needed
     npx tsc --noEmit           # type check
     npm run lint               # ESLint
@@ -23,6 +24,15 @@ Copy `app.env.example` to `.env.local` and fill in values. `npm run dev` starts 
 Run the unit and integration tests, the type check and the linter before opening a pull request. Add or update
 tests for every change in behavior. The integration suite runs its files one after another; on a small machine,
 run it in parts by folder, for example `npx vitest run --project integration tests/integration/users`.
+
+On Windows, `test:unit` leaves out the shell script tests (`tests/unit/scripts`), because the scripts run on Linux
+hosts and use Linux file locks, modes and links. `npm run test:scripts` runs them in WSL, in a Linux copy of the
+checkout under `~/.cache/signal90-wsl`. Set it up once:
+
+1. In PowerShell as administrator: `wsl --install -d Ubuntu`, restart, and create the Linux user.
+2. In Ubuntu: install Node.js 24 (for example from NodeSource), then `sudo apt-get install -y rsync git`.
+
+The first run installs the Linux packages there; later runs reinstall only when `package-lock.json` changes.
 
 Every pull request also runs the type check, the linter and the unit and integration tests on Linux in GitHub Actions (`.github/workflows/ci.yml`), with a privacy scan of
 the new lines and commit messages. Every browser spec and flow runs there each night on main; a failure opens (or

@@ -61,6 +61,12 @@ describe("evaluateSignup: W-9 lock", () => {
     const names = r.checks.map((c) => c.check);
     expect(names.indexOf("w9")).toBe(names.indexOf("billing_lock") + 1);
   });
+
+  it("has no w9 row at all when the agency does not use W-9s", () => {
+    const r = evaluateSignup(ctx({ w9Lock: null }));
+    expect(r.canSignUp).toBe(true);
+    expect(r.checks.some((c) => c.check === "w9")).toBe(false);
+  });
 });
 
 describe("evaluateSignup", () => {
@@ -133,9 +139,25 @@ describe("evaluateSignup", () => {
       ...ctx().position, name: "SRO", requiredQualificationIds: ["sro"], requiredQualificationNames: ["School Resource Deputy"],
     };
     expect(failing(ctx({ position }))).toEqual([
-      { check: "qualification", ok: false, message: "Requires the School Resource Deputy flag" },
+      { check: "qualification", ok: false, message: "Requires the School Resource Deputy flag", ids: ["sro"] },
     ]);
     expect(evaluateSignup(ctx({ position, person: { ...ctx().person, qualificationIds: ["sro"] } })).canSignUp).toBe(true);
+  });
+
+  it("names every missing flag", () => {
+    const position = {
+      ...ctx().position, requiredQualificationIds: ["ic", "sro", "k9"], requiredQualificationNames: ["Incident Commander", "School Resource Deputy", "K9"],
+    };
+    const person = { ...ctx().person, qualificationIds: ["sro"] };
+    expect(failing(ctx({ position, person }))[0].message).toBe("Requires the Incident Commander and K9 flags");
+  });
+
+  it("lists the IDs of the missing flags on the flag check", () => {
+    const position = {
+      ...ctx().position, requiredQualificationIds: ["ic", "sro", "k9"], requiredQualificationNames: ["Incident Commander", "School Resource Deputy", "K9"],
+    };
+    const person = { ...ctx().person, qualificationIds: ["sro"] };
+    expect(failing(ctx({ position, person }))[0].ids).toEqual(["ic", "k9"]);
   });
 
   it("Incident Commander flag gates the IC position", () => {

@@ -2,7 +2,7 @@
 /** @jsxImportSource react */
 import { Document, Image, Page, renderToBuffer, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { TrainingMark } from "./training-mark";
-import { AGENCY_TZ } from "@/domain/time/agency-time";
+import { agencyFormatter } from "@/domain/time/agency-time";
 import { containSize, logoSlot } from "@/lib/logo-fit";
 import { keyedByContent } from "@/lib/list-keys";
 
@@ -45,14 +45,13 @@ export function formatMoney(cents: number): string {
   return `${sign}$${dollars}.${String(abs % 100).padStart(2, "0")}`;
 }
 
-const dateFmt = new Intl.DateTimeFormat("en-US", {
-  timeZone: AGENCY_TZ,
+const dateFmt = agencyFormatter({
   weekday: "short",
   month: "short",
   day: "numeric",
   year: "numeric",
 });
-const timeFmt = new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, hour: "numeric", minute: "2-digit" });
+const timeFmt = agencyFormatter({ hour: "numeric", minute: "2-digit" });
 const clean = (s: string) => s.replace(/[  ]/g, " ");
 
 export function formatDate(at: Date): string {
@@ -64,7 +63,7 @@ function formatDateTime(at: Date): string {
 }
 
 /** "Fri, Dec 4, 2026, 5:30 PM to 9:30 PM"; both full stamps when the job crosses days. */
-function formatSpan(startAt: Date, endAt: Date): string {
+export function formatSpan(startAt: Date, endAt: Date): string {
   if (formatDate(startAt) === formatDate(endAt)) {
     return `${formatDateTime(startAt)} to ${clean(timeFmt.format(endAt))}`;
   }
@@ -125,84 +124,121 @@ export function AgencyHeader({ agency }: Readonly<{ agency: AgencyHeaderData }>)
   );
 }
 
-function InvoiceDocument({ d }: Readonly<{ d: InvoicePdfData }>) {
+/**
+ * A quote's page instead of an invoice's (owner decision 2026-12-03): titled Quote, numbered by its detail, the hours
+ * are the scheduled ones, and nothing is due yet. `w9` is a line about the deputy's W-9 when W-9s were asked for.
+ */
+export type QuotePageNote = { w9: string | null };
+
+export const QUOTE_NOTE = "Estimate from the scheduled hours. The invoice sent after the detail is the amount due.";
+
+function totalLabel(d: InvoicePdfData, quote: QuotePageNote | undefined): string {
+  if (quote || d.paid) return "Total";
+  return "Total due";
+}
+
+function PayTo({ payee, quote }: Readonly<{ payee: InvoicePdfData["payee"]; quote?: QuotePageNote }>) {
+  const lines = payee.mailingAddress.split("\n").filter((l) => l.trim());
+  return (
+    <View style={s.section}>
+      <Text style={s.label}>Pay to</Text>
+      <Text style={s.bold}>{payee.name}</Text>
+      {keyedByContent(lines, (l) => l).map(({ key, item: line }) => (
+        <Text key={key}>{line}</Text>
+      ))}
+      {quote && lines.length === 0 ? <Text>Mailing address not on file</Text> : null}
+      <Text>{payee.email}</Text>
+      {quote?.w9 ? <Text style={s.muted}>{quote.w9}</Text> : null}
+    </View>
+  );
+}
+
+/** Hours, minimum, rate and total. */
+function BillLines({ d, quote }: Readonly<{ d: InvoicePdfData; quote?: QuotePageNote }>) {
   const lateCancel = d.kind === "late_cancel";
   const minimumApplied = !lateCancel && d.minutes > d.workedMinutes && d.minutes === d.minimumMinutes;
+  return (
+    <View style={s.section}>
+      {lateCancel ? (
+        <Text style={s.bold}>Late cancellation by the vendor</Text>
+      ) : (
+        <View style={s.row}>
+          <Text>{quote ? "Hours scheduled" : "Hours worked"}</Text>
+          <Text>{formatHours(d.workedMinutes)}</Text>
+        </View>
+      )}
+      <View style={s.row}>
+        <Text>Hours billed</Text>
+        <Text>{formatHours(d.minutes)}</Text>
+      </View>
+      {minimumApplied ? <Text style={s.muted}>{`${formatHours(d.minimumMinutes)}-hour minimum applied`}</Text> : null}
+      <View style={s.row}>
+        <Text>Rate</Text>
+        <Text>{`${formatMoney(d.rateCents)}/hr`}</Text>
+      </View>
+      <View style={s.total}>
+        <Text>{totalLabel(d, quote)}</Text>
+        <Text>{formatMoney(d.totalCents)}</Text>
+      </View>
+      {d.paid ? (
+        <View style={s.row}>
+          <Text>Amount due</Text>
+          <Text>{formatMoney(0)}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** One invoice page, or with `quote` the page a quote shows for one deputy. */
+export function InvoicePage({ d, quote }: Readonly<{ d: InvoicePdfData; quote?: QuotePageNote }>) {
   const paidLine = d.paid
     ? [`PAID ${formatDate(d.paid.paidAt)}`, d.paid.method, d.paid.reference ? `reference ${d.paid.reference}` : ""].filter(Boolean).join(", ")
     : "";
   const questions = d.replyTo || "contact the agency";
   return (
+    <Page size="LETTER" style={s.page}>
+      <TrainingMark />
+      <AgencyHeader agency={d.agency} />
+
+      <View style={s.titleRow}>
+        <View>
+          <Text style={s.title}>{quote ? "Quote" : "Invoice"}</Text>
+          <Text style={s.muted}>{`Billed to ${d.vendor.name}`}</Text>
+        </View>
+        <View style={s.right}>
+          <Text style={s.bold}>{d.number}</Text>
+          {d.revision > 0 ? <Text>Revised</Text> : null}
+          {d.revision > 0 ? <Text>{`Revision ${d.revision}`}</Text> : null}
+          <Text style={s.muted}>{`${quote ? "Prepared" : "Issued"} ${formatDate(d.issuedAt)}`}</Text>
+        </View>
+      </View>
+
+      <PayTo payee={d.payee} quote={quote} />
+
+      <View style={s.section}>
+        <Text style={s.label}>Job</Text>
+        <Text style={s.bold}>{`#${d.job.number} ${d.job.title}`}</Text>
+        {d.job.location ? <Text>{d.job.location}</Text> : null}
+        <Text>{formatSpan(d.job.startAt, d.job.endAt)}</Text>
+      </View>
+
+      <BillLines d={d} quote={quote} />
+
+      {d.paid ? <Text style={s.paid}>{paidLine}</Text> : null}
+      {quote ? <Text style={s.bold}>{QUOTE_NOTE}</Text> : null}
+
+      <View style={s.footer}>
+        <Text>{`Make payment to the payee named above. Payment questions or disputes: ${questions}`}</Text>
+      </View>
+    </Page>
+  );
+}
+
+function InvoiceDocument({ d }: Readonly<{ d: InvoicePdfData }>) {
+  return (
     <Document title={`Invoice ${d.number}`}>
-      <Page size="LETTER" style={s.page}>
-        <TrainingMark />
-        <AgencyHeader agency={d.agency} />
-
-        <View style={s.titleRow}>
-          <View>
-            <Text style={s.title}>Invoice</Text>
-            <Text style={s.muted}>{`Billed to ${d.vendor.name}`}</Text>
-          </View>
-          <View style={s.right}>
-            <Text style={s.bold}>{d.number}</Text>
-            {d.revision > 0 ? <Text>Revised</Text> : null}
-            {d.revision > 0 ? <Text>{`Revision ${d.revision}`}</Text> : null}
-            <Text style={s.muted}>{`Issued ${formatDate(d.issuedAt)}`}</Text>
-          </View>
-        </View>
-
-        <View style={s.section}>
-          <Text style={s.label}>Pay to</Text>
-          <Text style={s.bold}>{d.payee.name}</Text>
-          {keyedByContent(d.payee.mailingAddress.split("\n").filter((l) => l.trim()), (l) => l).map(({ key, item: line }) => (
-            <Text key={key}>{line}</Text>
-          ))}
-          <Text>{d.payee.email}</Text>
-        </View>
-
-        <View style={s.section}>
-          <Text style={s.label}>Job</Text>
-          <Text style={s.bold}>{`#${d.job.number} ${d.job.title}`}</Text>
-          {d.job.location ? <Text>{d.job.location}</Text> : null}
-          <Text>{formatSpan(d.job.startAt, d.job.endAt)}</Text>
-        </View>
-
-        <View style={s.section}>
-          {lateCancel ? (
-            <Text style={s.bold}>Late cancellation by the vendor</Text>
-          ) : (
-            <View style={s.row}>
-              <Text>Hours worked</Text>
-              <Text>{formatHours(d.workedMinutes)}</Text>
-            </View>
-          )}
-          <View style={s.row}>
-            <Text>Hours billed</Text>
-            <Text>{formatHours(d.minutes)}</Text>
-          </View>
-          {minimumApplied ? <Text style={s.muted}>{`${formatHours(d.minimumMinutes)}-hour minimum applied`}</Text> : null}
-          <View style={s.row}>
-            <Text>Rate</Text>
-            <Text>{`${formatMoney(d.rateCents)}/hr`}</Text>
-          </View>
-          <View style={s.total}>
-            <Text>{d.paid ? "Total" : "Total due"}</Text>
-            <Text>{formatMoney(d.totalCents)}</Text>
-          </View>
-          {d.paid ? (
-            <View style={s.row}>
-              <Text>Amount due</Text>
-              <Text>{formatMoney(0)}</Text>
-            </View>
-          ) : null}
-        </View>
-
-        {d.paid ? <Text style={s.paid}>{paidLine}</Text> : null}
-
-        <View style={s.footer}>
-          <Text>{`Make payment to the payee named above. Payment questions or disputes: ${questions}`}</Text>
-        </View>
-      </Page>
+      <InvoicePage d={d} />
     </Document>
   );
 }

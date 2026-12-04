@@ -8,10 +8,14 @@
 # The migrate service runs the release step once (migrations, queue schema, built-in seed, demo data for training)
 # and exits; web and the worker start only after it succeeded. Compose runs one web instance on purpose: the API key
 # rate limit is kept per process.
-name: extra-duty
+#
+# Several installs on one server: give each its own folder and, in its .env, its own COMPOSE_PROJECT_NAME and EDGE_SUBNET
+# (and EXTRA_DUTY_IMAGE if they run different versions), plus one shared Caddy and its TRUSTED_PROXY (docs/self-hosting.md).
+# Unset, each has today's single-install value.
+name: ${COMPOSE_PROJECT_NAME:-extra-duty}
 
 x-app: &app
-  image: extra-duty:${EXTRA_DUTY_TAG:-latest}
+  image: ${EXTRA_DUTY_IMAGE:-extra-duty}:${EXTRA_DUTY_TAG:-latest}
   build: .
   # The app's own settings. Later files win: docker/storage.env sets disk storage under /data, and app.env may
   # override any of it (STORAGE_DRIVER=s3 and the S3_* settings for S3 storage). Compose reads .env (database
@@ -78,8 +82,9 @@ services:
       <<: *app-env
       ROLE: web
       PORT: "3000"
-      # Only Caddy's network may set the client address (sign-in throttling keys on it).
-      TRUSTED_PROXY: 172.30.27.0/29
+      # Only Caddy's network may set the client address (sign-in throttling keys on it): the edge network below, or
+      # the shared Caddy's network (docs/self-hosting.md). Unset, it follows EDGE_SUBNET.
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-${EDGE_SUBNET:-172.30.27.0/29}}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 15s
@@ -124,11 +129,12 @@ services:
 
 networks:
   backend: {}
-  # Caddy and web only. Its range is TRUSTED_PROXY above; change both together if it clashes with your network.
+  # Caddy and web only. If its range clashes with your network or another install, set EDGE_SUBNET in .env to a new
+  # range; TRUSTED_PROXY above follows it unless set on its own.
   edge:
     ipam:
       config:
-        - subnet: 172.30.27.0/29
+        - subnet: ${EDGE_SUBNET:-172.30.27.0/29}
 
 volumes:
   postgres-data: {}

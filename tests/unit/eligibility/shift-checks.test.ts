@@ -38,6 +38,16 @@ describe("shift and rest checks", () => {
     expect(check(c, "rest")).toEqual({ check: "rest", ok: false, message: "Ends 5 hours before your 6 AM shift. The agency requires 8 hours of rest." });
   });
 
+  it("says minutes, not 0 hours, when the detail ends under an hour before the shift", () => {
+    const c = ctx(agencyInstant(2027, 1, 5, 1, 0), agencyInstant(2027, 1, 5, 5, 30), { shift: alpha, restHours: 8 });
+    expect(check(c, "rest")?.message).toBe("Ends 30 minutes before your 6 AM shift. The agency requires 8 hours of rest.");
+  });
+
+  it("says the detail ends as the shift starts when there is no gap", () => {
+    const c = ctx(agencyInstant(2027, 1, 5, 2, 0), agencyInstant(2027, 1, 5, 6, 0), { shift: alpha, restHours: 8 });
+    expect(check(c, "rest")?.message).toBe("Ends as your 6 AM shift starts. The agency requires 8 hours of rest.");
+  });
+
   it("allows a detail that ends exactly the rest window before the shift", () => {
     const end = new Date(dayShift.startAt.getTime() - 8 * HOUR);
     const c = ctx(new Date(end.getTime() - 4 * HOUR), end, { shift: alpha, restHours: 8 });
@@ -63,5 +73,27 @@ describe("shift and rest checks", () => {
 
   it("lets only the shift, rest and flag checks be requested", () => {
     expect([...REQUESTABLE_CHECKS].sort((a, b) => a.localeCompare(b))).toEqual(["qualification", "rest", "shift"]);
+  });
+});
+
+describe("the required shift check", () => {
+  const start = agencyInstant(2027, 1, 5, 10, 0);
+  const end = agencyInstant(2027, 1, 5, 14, 0);
+
+  it("a missing shift fails shift_required with the Profile message", () => {
+    const c = ctx(start, end, { shiftMissing: "Set your shift on Profile before you sign up." });
+    expect(check(c, "shift_required")).toEqual({ check: "shift_required", ok: false, message: "Set your shift on Profile before you sign up." });
+    expect(evaluateSignup(c).canSignUp).toBe(false);
+    expect(REQUESTABLE_CHECKS.has("shift_required")).toBe(false);
+  });
+
+  it("an open request gives the waiting message", () => {
+    const c = ctx(start, end, { shiftMissing: "Your shift request is waiting for a coordinator's approval." });
+    expect(check(c, "shift_required")?.message).toBe("Your shift request is waiting for a coordinator's approval.");
+  });
+
+  it("no row when the rule does not apply", () => {
+    expect(check(ctx(start, end), "shift_required")).toBeUndefined();
+    expect(check(ctx(start, end, { shiftMissing: null, shift: alpha }), "shift_required")).toEqual({ check: "shift_required", ok: true, message: "" });
   });
 });

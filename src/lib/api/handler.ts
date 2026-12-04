@@ -162,6 +162,11 @@ function requiredScopes(def: RouteDef): ApiKeyScope[] {
 /** A key without the scope a route needs. Always 403, even where other refusals read as not found. */
 class KeyScopeError extends ForbiddenError {}
 
+/** For a route that reads a W-9 only on request: an API key also needs this scope then. Always 403 when it is missing. */
+export function requireKeyScope(p: Principal, scope: ApiKeyScope): void {
+  if (p.kind === "apiKey" && !p.key.scopes.includes(scope)) throw new KeyScopeError(`This API key does not have the ${scope} scope.`);
+}
+
 function checkScopes(def: RouteDef, p: Principal): void {
   if (p.kind !== "apiKey") return;
   const has = new Set(p.key.scopes);

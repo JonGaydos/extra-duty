@@ -8,6 +8,8 @@ import { billAssignment } from "@/domain/billing/bill";
 import { markPaid } from "@/domain/billing/payments";
 import { submitDeputyNote } from "@/domain/deputy-notes/deputy-notes";
 import { requestSignup, withdrawSignupRequest } from "@/domain/shifts/requests";
+import { requestShift, withdrawShiftRequest } from "@/domain/shifts/shift-requests";
+import { requestHireDate, withdrawHireDateRequest } from "@/domain/users/hire-date";
 import { ValidationError } from "@/domain/errors";
 import { hideMessages, markRead, sendMessage, type Audience } from "@/domain/messages/messages";
 import { acknowledgeMessage, remindUnacknowledged, type AckOptions } from "@/domain/messages/acknowledgements";
@@ -61,6 +63,36 @@ export async function requestSignupAction(input: { jobId: string; jobPositionId:
 export async function withdrawSignupRequestAction(input: { requestId: string }): Promise<ActionResult> {
   return act(async (actor, tx) => {
     await withdrawSignupRequest(actor, tx, input.requestId);
+    return { ok: true, message: "Request withdrawn." };
+  });
+}
+
+/** A deputy asks for a team and shift time from Profile; a coordinator approves it on To-do. */
+export async function requestShiftAction(input: { shiftTeamId: string; shiftTimeId: string; wantedOn: string; note: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await requestShift(actor, tx, input);
+    return { ok: true, message: "Shift requested. You'll be told when a coordinator answers." };
+  });
+}
+
+export async function withdrawShiftRequestAction(input: { requestId: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await withdrawShiftRequest(actor, tx, input.requestId);
+    return { ok: true, message: "Shift request withdrawn." };
+  });
+}
+
+/** A deputy enters their date of hire on Profile; a coordinator approves it on To-do. */
+export async function requestHireDateAction(input: { hireDate: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await requestHireDate(actor, tx, { hireDate: input.hireDate });
+    return { ok: true, message: "Date of hire sent. You'll be told when a coordinator answers." };
+  });
+}
+
+export async function withdrawHireDateRequestAction(input: { requestId: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await withdrawHireDateRequest(actor, tx, input.requestId);
     return { ok: true, message: "Request withdrawn." };
   });
 }

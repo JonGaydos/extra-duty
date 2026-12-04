@@ -64,8 +64,14 @@ function LocationMeta({ l }: Readonly<{ l: VendorRec["locations"][number] }>) {
   );
 }
 
+/** The vendor's W-9 rule, or null when the agency does not use W-9s. */
+function w9Text(w9s: boolean, currentYear: boolean): string | null {
+  if (!w9s) return null;
+  return currentYear ? "Must be signed this year" : "Any approved W-9";
+}
+
 /** The vendor's facts, edit, payment hold, send schedule and email choice. */
-function VendorCard({ rec, agencySchedule, w9Gaps, year }: Readonly<{ rec: VendorRec; agencySchedule: Parameters<typeof VendorSendSchedule>[0]["agency"]; w9Gaps: Awaited<ReturnType<typeof vendorW9Gaps>>; year: number }>) {
+function VendorCard({ rec, agencySchedule, w9s, w9Gaps, year }: Readonly<{ rec: VendorRec; agencySchedule: Parameters<typeof VendorSendSchedule>[0]["agency"]; w9s: boolean; w9Gaps: Awaited<ReturnType<typeof vendorW9Gaps>>; year: number }>) {
   const v = rec.vendor;
   return (
     <Card>
@@ -97,7 +103,7 @@ function VendorCard({ rec, agencySchedule, w9Gaps, year }: Readonly<{ rec: Vendo
             ),
           },
           { label: "Email approved invoices", value: v.emailApprovedInvoices ? "Yes, approving sends them" : "No, approving does not send them" },
-          { label: "W-9", value: v.requiresCurrentYearW9 ? "Must be signed this year" : "Any approved W-9" },
+          { label: "W-9", value: w9Text(w9s, v.requiresCurrentYearW9) },
           { label: "Notes", value: v.notes ? <span className="whitespace-pre-line">{v.notes}</span> : null },
         ]}
       />
@@ -111,7 +117,7 @@ function VendorCard({ rec, agencySchedule, w9Gaps, year }: Readonly<{ rec: Vendo
       <div id="send-settings" className="flex scroll-mt-24 flex-col gap-3">
         <VendorSendSchedule vendorId={v.id} current={v.invoiceSendSchedule} agency={agencySchedule} />
         <VendorEmailApproved vendorId={v.id} initial={v.emailApprovedInvoices} />
-        <VendorCurrentYearW9 vendorId={v.id} initial={v.requiresCurrentYearW9} />
+        {w9s ? <VendorCurrentYearW9 vendorId={v.id} initial={v.requiresCurrentYearW9} /> : null}
       </div>
       {w9Gaps.length ? (
         <Notice tone="warning">
@@ -136,7 +142,8 @@ export default async function VendorPage({ params }: Readonly<Props>) {
   const { id } = await params;
   const data = await withTx(async (tx) => {
     try {
-      return { rec: await vendorRecord(actor, tx, id), people: await staffDirectory(actor, tx), agencySchedule: (await getSettings(tx)).invoiceSendSchedule, w9Gaps: await vendorW9Gaps(actor, tx, id) };
+      const s = await getSettings(tx);
+      return { rec: await vendorRecord(actor, tx, id), people: await staffDirectory(actor, tx), agencySchedule: s.invoiceSendSchedule, w9s: s.w9Enabled, w9Gaps: s.w9Enabled ? await vendorW9Gaps(actor, tx, id) : [] };
     } catch (e) {
       if (e instanceof NotFoundError) return null;
       throw e;
@@ -153,7 +160,7 @@ export default async function VendorPage({ params }: Readonly<Props>) {
         <Icon name="chevronLeft" size={18} />
         Back to vendors
       </Link>
-      <VendorCard rec={rec} agencySchedule={data.agencySchedule} w9Gaps={data.w9Gaps} year={agencyDateParts(new Date()).year} />
+      <VendorCard rec={rec} agencySchedule={data.agencySchedule} w9s={data.w9s} w9Gaps={data.w9Gaps} year={agencyDateParts(new Date()).year} />
 
       <div className="grid gap-4.5 md:grid-cols-[minmax(0,1fr)_360px] md:items-start md:gap-6">
         <div className="flex min-w-0 flex-col gap-4.5">

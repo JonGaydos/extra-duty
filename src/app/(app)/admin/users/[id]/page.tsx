@@ -16,7 +16,7 @@ import { PageTitle } from "../../../_personnel/TabLinks";
 import { dateLabel, dateTime, dayLabel } from "../../../_personnel/format";
 import { ROLE_LABEL } from "../../_admin/labels";
 import { managementActor } from "../../_admin/session";
-import { AccessActions, EditAccount, EditMailingAddress, GrantFlag, ManagedVendors, LiftSuspension, ReactivateForm, RevokeFlag, SuspendForm, WriteOffDetail } from "../UserActions";
+import { AccessActions, EditAccount, EditHireDate, EditMailingAddress, GrantFlag, ManagedVendors, LiftSuspension, ReactivateForm, RevokeFlag, SuspendForm, WriteOffDetail } from "../UserActions";
 import { UNPAID_STATUS_LABEL } from "../departure-labels";
 import { ActionLink, ButtonLink } from "@/ui/components/Button";
 import { dollars } from "@/ui/components/PayLabel";
@@ -24,6 +24,7 @@ import { CountSection, Row, Rows } from "../../../coordinate/_coordinator/ui";
 import { Disclosure } from "@/ui/components/Disclosure";
 import { Icon } from "@/ui/icons";
 import { w9History, type W9HistoryRow } from "@/domain/w9/w9";
+import { w9sInUse } from "@/domain/w9/in-use";
 import { signedText, W9StatusChip } from "../../../_shared/w9";
 import { W9Upload } from "../../../profile/forms";
 import { W9Review } from "../W9Review";
@@ -34,6 +35,9 @@ import { addressStatus } from "@/domain/users/account-status";
 import { AddressChip } from "../status-chips";
 import { invoicePath, jobHref } from "@/domain/links";
 import { currentShiftText, listShiftSetup } from "@/domain/shifts/manage";
+import { ownOpenShiftRequest } from "@/domain/shifts/shift-requests";
+import { hireDateText, ownOpenHireDateRequest } from "@/domain/users/hire-date";
+import { dayText } from "@/domain/w9/w9";
 import { ShiftPicker } from "../../shifts/ShiftPicker";
 
 export const metadata: Metadata = { title: "User" };
@@ -173,7 +177,24 @@ function AccountCard({ rec, ranks, canPickAdmin }: Readonly<{ rec: UserRec; rank
 }
 
 /** The person's special flags, with Revoke and Grant for those who may change them. */
-type ShiftSetup = { teams: Array<{ id: string; name: string }>; times: Array<{ id: string; name: string }>; current: string };
+type ShiftSetup = {
+  teams: Array<{ id: string; name: string }>;
+  times: Array<{ id: string; name: string }>;
+  current: string;
+  /** The person's open shift request, answered on To-do. */
+  request: { teamName: string; timeLabel: string; wantedOn: string; note: string | null } | null;
+};
+
+/** "Requested: Bravo 6 PM to 6 AM, starting Jan 4, 2027. Note: ..." with a link to answer it on To-do. */
+function OpenShiftRequest({ request }: Readonly<{ request: ShiftSetup["request"] }>) {
+  if (!request) return null;
+  return (
+    <p className="m-0 text-sm">
+      Requested: {request.teamName} {request.timeLabel}, starting {dayText(request.wantedOn)}.{request.note ? ` Note: ${request.note}` : ""}{" "}
+      <Link href="/coordinate#shift-requests">Answer it on To-do</Link>
+    </p>
+  );
+}
 
 /** The agency shift the person is on (the sign-up checks use it), with Team and Shift time for those who may change it. */
 function ShiftCard({ rec, shift }: Readonly<{ rec: UserRec; shift: ShiftSetup }>) {
@@ -190,10 +211,31 @@ function ShiftCard({ rec, shift }: Readonly<{ rec: UserRec; shift: ShiftSetup }>
     );
   }
   return (
-    <Card>
+    <Card id="shift" className="scroll-mt-24">
       <CardTitle>Shift</CardTitle>
-      <p className="m-0">{shift.current === "No shift" ? "Not on a shift. Sign-up does not check one." : shift.current}</p>
+      <p className="m-0">{shift.current === "No shift" ? "Not on a shift." : shift.current}</p>
+      <OpenShiftRequest request={shift.request} />
       {change}
+    </Card>
+  );
+}
+
+/**
+ * Date of hire and years of service (the earlier sign-up by years of service uses it). A deputy enters it once for
+ * approval; afterward only coordinators and admins change it, here.
+ */
+function HireDateCard({ rec, request, today, now }: Readonly<{ rec: UserRec; request: { hireDate: string } | null; today: string; now: Date }>) {
+  const u = rec.user;
+  return (
+    <Card id="hire-date" className="scroll-mt-24">
+      <CardTitle>Date of hire</CardTitle>
+      <p className="m-0">{u.hireDate ? hireDateText(u.hireDate, now) : "No date of hire set. Counts as 0 years of service."}</p>
+      {request ? (
+        <p className="m-0 text-sm">
+          Entered by them for approval: {dayText(request.hireDate)}. <Link href="/coordinate#hire-date-requests">Answer it on To-do</Link>
+        </p>
+      ) : null}
+      {rec.canChange ? <EditHireDate key={u.hireDate ?? ""} userId={u.id} hireDate={u.hireDate} today={today} /> : null}
     </Card>
   );
 }
@@ -345,7 +387,8 @@ export default async function UserPage({ params }: Readonly<Props>) {
       const rec = await userRecord(actor, tx, id, now);
       // Turning an admin off stops the API keys they made: an admin deactivating them sees which.
       const apiKeys = actor.role === "admin" && rec.user.role === "admin" && rec.user.active ? await activeApiKeysOf(actor, tx, id, now) : [];
-      const w9 = rec.user.role === "vendor" ? [] : await w9History(actor, tx, id);
+      const w9s = await w9sInUse(tx);
+      const w9 = rec.user.role === "vendor" || !w9s ? [] : await w9History(actor, tx, id);
       const vendorList = rec.user.role === "personnel" ? await vendorDirectory(actor, tx, now) : [];
       const managed = rec.user.role === "personnel" ? await managedVendorIdsOf(tx, id) : [];
       const setup = await listShiftSetup(actor, tx);
@@ -353,15 +396,17 @@ export default async function UserPage({ params }: Readonly<Props>) {
         teams: setup.teams.map((t) => ({ id: t.id, name: t.name })),
         times: setup.times.map((t) => ({ id: t.id, name: t.label })),
         current: await currentShiftText(tx, rec.user),
+        request: await ownOpenShiftRequest(tx, id),
       };
-      return { rec, apiKeys, w9, vendorList, managed, shift, ranks: (await listRanks(tx)).filter((r) => r.active), flags: (await listQualifications(actor, tx)).filter((f) => f.active) };
+      const hireRequest = await ownOpenHireDateRequest(tx, id);
+      return { rec, apiKeys, w9, w9s, vendorList, managed, shift, hireRequest, ranks: (await listRanks(tx)).filter((r) => r.active), flags: (await listQualifications(actor, tx)).filter((f) => f.active) };
     } catch (e) {
       if (e instanceof NotFoundError) return null;
       throw e;
     }
   });
   if (!data || data.rec.user.role === "vendor") notFound();
-  const { rec, apiKeys, ranks, flags, w9, vendorList, managed, shift } = data;
+  const { rec, apiKeys, ranks, flags, w9, w9s, vendorList, managed, shift, hireRequest } = data;
   const u = rec.user;
 
   return (
@@ -378,13 +423,14 @@ export default async function UserPage({ params }: Readonly<Props>) {
           <AccountCard rec={rec} ranks={ranks} canPickAdmin={actor.role === "admin"} />
           <FlagsCard rec={rec} flags={flags} />
           <ShiftCard rec={rec} shift={shift} />
+          <HireDateCard rec={rec} request={hireRequest} today={agencyDayKey(now)} now={now} />
           {u.role === "personnel" ? <ManagedVendorsCard rec={rec} vendors={vendorList} managed={managed} /> : null}
         </div>
         {rec.canChange && u.active && u.id !== actor.userId ? <ManageCards rec={rec} today={agencyDayKey(now)} apiKeys={apiKeys} /> : null}
       </div>
       {/* Full width, always in this one place (so an upload's result survives the refresh), so a W-9 waiting for review
           sits beside Approve and Reject. */}
-      <W9Card rec={rec} history={w9} today={agencyDayKey(now)} />
+      {w9s ? <W9Card rec={rec} history={w9} today={agencyDayKey(now)} /> : null}
     </div>
   );
 }

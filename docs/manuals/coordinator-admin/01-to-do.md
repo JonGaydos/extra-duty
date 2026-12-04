@@ -11,13 +11,14 @@ Coordinators and admins see the same tabs and pages as deputies: **Home**, **Det
 
 ## To-do
 
-1. Open **To-do**. Each group has a count: **Vendor requests**, **Sign-up requests**, **W-9 to review**, **Addresses to review**, **Details missing a contract**, **Invoices to review**, **Unfilled, starting within 72 hours**, **Offered spots not taken**, **Messages not acknowledged** (past their due date), **Sign-up locks**, **Left the agency: not billed** and more. Long groups end with a button such as **Show 47 more**.
+1. Open **To-do**. Each group has a count: **Vendor requests**, **Sign-up requests**, **Shift requests**, **Date of hire to approve**, **W-9 to review**, **Addresses to review**, **Details missing a contract**, **Invoices to review**, **Unfilled, starting within 72 hours**, **Offered spots not taken**, **Messages not acknowledged** (past their due date), **Sign-up locks**, **Left the agency: not billed** and more. Long groups end with a button such as **Show 47 more**.
 
    ![The To-do page](../images/coordinator-admin/01-to-do-1-desktop.webp)
 
 2. Act from the row, such as **Review**, **Add contract**, **Approve and send** or **Lift lock**, or open the item for the full page.
 3. A line such as "3 invoices scheduled to send Fri, Dec 4" tells you about invoices queued for a vendor's send day that is still ahead. It is for information only and is not counted in the to-do total; it links to **Send invoices**. On the send day the vendor moves to the **Send invoices** group.
-4. Choose **New detail** to post a detail. When the **Sign-up locks** group lists you, its **Open my billing** button takes you to the details to bill or the payments to confirm.
+4. **Date of hire to approve** lists each deputy who entered their date of hire, with the years of service it gives today. Add an optional **Note** and choose **Approve** to set it, or **Deny** to send it back; the deputy is told either way, with your note, and can enter it again after a denial. To set a different date yourself, open the person and use **Date of hire** on their page. See [Users and ranks](24-users-and-ranks.md).
+5. Choose **New detail** to post a detail. When the **Sign-up locks** group lists you, its **Open my billing** button takes you to the details to bill or the payments to confirm.
 
 ## Your staff controls on the shared pages
 

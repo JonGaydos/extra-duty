@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "test:scripts": "node scripts/test-scripts.mjs",
     "test:e2e": "playwright test",
     "worker": "tsx --tsconfig tsconfig.node.json src/jobs/worker.ts",
     "db:migrate": "tsx --tsconfig tsconfig.node.json --env-file-if-exists=.env.local src/db/migrate.ts",
@@ -21,6 +22,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1175.0",
+    "@aws-sdk/client-secrets-manager": "^3.1175.0",
     "@aws-sdk/client-sesv2": "^3.1175.0",
     "@date-fns/tz": "^1.5.0",
     "@react-pdf/renderer": "^4.9.0",

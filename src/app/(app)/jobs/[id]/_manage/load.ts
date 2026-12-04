@@ -41,6 +41,8 @@ export async function loadDetail(actor: Actor, id: string, now: Date) {
       rateOverride: await rateOverrideOf(tx, job),
       rateOutside: outsideRange(job.rateCents, settings),
       agencyWait: settings.waitForAllDeputies,
+      // Include W-9s on a quote shows only when the agency uses W-9s.
+      w9sInUse: settings.w9Enabled,
       // A canceled detail can come back until it ends.
       reactivation: job.state === "canceled" && now.getTime() < job.endAt.getTime() ? await reactivationPreview(actor, tx, id) : null,
       status: await loadJobStatus(tx, id, now),

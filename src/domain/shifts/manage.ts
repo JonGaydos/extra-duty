@@ -6,6 +6,7 @@ import { recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { agencyDateOnly } from "../time/agency-time";
+import { endOpenShiftRequests } from "./shift-request-end";
 import { clockLabel, type TeamPattern } from "./shifts";
 
 /**
@@ -71,10 +72,12 @@ export async function addOppositeTeam(actor: Actor, tx: Tx, input: { name: strin
 
 export async function removeShiftTeam(actor: Actor, tx: Tx, id: string): Promise<void> {
   assertCan(actor, "shiftTeams.manage");
-  const [before] = await tx.select().from(shiftTeams).where(eq(shiftTeams.id, id));
+  // Locked first, so someone being put on the team right now is waited for and then counted.
+  const [before] = await tx.select().from(shiftTeams).where(eq(shiftTeams.id, id)).for("update");
   if (!before) throw new NotFoundError("Team not found.");
   const [{ n }] = await tx.select({ n: count() }).from(users).where(eq(users.shiftTeamId, id));
   if (n > 0) throw new ValidationError(peopleOn(n, "team"));
+  await endOpenShiftRequests(tx, { shiftTeamId: id }, "removed", new Date(), actor);
   await tx.delete(shiftTeams).where(eq(shiftTeams.id, id));
   await recordAudit(tx, { actor, action: "shift_team.delete", entityType: "shift_team", entityId: id, before, after: null });
 }
@@ -108,10 +111,11 @@ export async function saveShiftTime(actor: Actor, tx: Tx, input: { id?: string; 
 
 export async function removeShiftTime(actor: Actor, tx: Tx, id: string): Promise<void> {
   assertCan(actor, "shiftTeams.manage");
-  const [before] = await tx.select().from(shiftTimes).where(eq(shiftTimes.id, id));
+  const [before] = await tx.select().from(shiftTimes).where(eq(shiftTimes.id, id)).for("update");
   if (!before) throw new NotFoundError("Shift time not found.");
   const [{ n }] = await tx.select({ n: count() }).from(users).where(eq(users.shiftTimeId, id));
   if (n > 0) throw new ValidationError(peopleOn(n, "shift time"));
+  await endOpenShiftRequests(tx, { shiftTimeId: id }, "removed", new Date(), actor);
   await tx.delete(shiftTimes).where(eq(shiftTimes.id, id));
   await recordAudit(tx, { actor, action: "shift_time.delete", entityType: "shift_time", entityId: id, before, after: null });
 }
@@ -139,8 +143,9 @@ export async function shiftChoiceText(tx: Tx, s: ShiftChoice): Promise<string> {
   const neither = s?.shiftTeamId === null && s?.shiftTimeId === null;
   if (!both && !neither) throw new ValidationError("Choose both a team and a shift time, or None for both.");
   if (neither) return "No shift";
-  const [team] = await tx.select().from(shiftTeams).where(eq(shiftTeams.id, s.shiftTeamId!));
-  const [time] = await tx.select().from(shiftTimes).where(eq(shiftTimes.id, s.shiftTimeId!));
+  // Shared locks: a team or time being removed at the same moment is waited for, then reads as gone.
+  const [team] = await tx.select().from(shiftTeams).where(eq(shiftTeams.id, s.shiftTeamId!)).for("share");
+  const [time] = await tx.select().from(shiftTimes).where(eq(shiftTimes.id, s.shiftTimeId!)).for("share");
   if (!team || !time) throw new ValidationError("Choose a team and a shift time from the lists.");
   return `${team.name} ${time.label}`;
 }
@@ -153,7 +158,7 @@ export async function currentShiftText(tx: Tx, u: { shiftTeamId: string | null; 
   return team && time ? `${team.name} ${time.label}` : "No shift";
 }
 
-/** Puts a deputy on a team and shift time, or on none; audited as `user.shift`. */
+/** Puts a deputy on a team and shift time, or on none; audited as `user.shift`. Ends their open shift request as replaced. */
 export async function setUserShift(actor: Actor, tx: Tx, userId: string, s: ShiftChoice, tag: { bulkId?: string } = {}): Promise<void> {
   assertCan(actor, "shiftTeams.manage");
   await shiftChoiceText(tx, s);
@@ -170,4 +175,5 @@ export async function setUserShift(actor: Actor, tx: Tx, userId: string, s: Shif
     before: { shiftTeamId: before.shiftTeamId, shiftTimeId: before.shiftTimeId },
     after: { shiftTeamId: after.shiftTeamId, shiftTimeId: after.shiftTimeId, ...tag },
   });
+  await endOpenShiftRequests(tx, { userId }, "replaced", new Date(), actor);
 }

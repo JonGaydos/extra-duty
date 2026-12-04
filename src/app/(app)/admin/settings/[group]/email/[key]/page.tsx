@@ -8,6 +8,7 @@ import { NotFoundError } from "@/domain/errors";
 import { PageTitle } from "../../../../../_personnel/TabLinks";
 import { MessageEditor } from "../../../../_admin/MessageEditor";
 import { managementActor } from "../../../../_admin/session";
+import { agencyFormatter } from "@/domain/time/agency-time";
 
 type Props = { params: Promise<{ group: string; key: string }> };
 
@@ -22,7 +23,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: key ? `Email: ${MESSAGES[key].label}` : "Email message" };
 }
 
-const CHANGED = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", dateStyle: "medium" });
+const CHANGED = agencyFormatter({ dateStyle: "medium" });
 
 /** One email message's editor, under Management, Reminders and locks, Email messages. */
 export default async function EmailMessagePage({ params }: Readonly<Props>) {

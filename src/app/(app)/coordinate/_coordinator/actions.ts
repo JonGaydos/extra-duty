@@ -9,6 +9,8 @@ import { coordinatorCloseInvoice } from "@/domain/billing/payments";
 import { editDeputyNote, retireDeputyNote, reviewDeputyNote } from "@/domain/deputy-notes/deputy-notes";
 import { ValidationError } from "@/domain/errors";
 import { approveSignupRequest, denySignupRequest, type EndReason } from "@/domain/shifts/requests";
+import { approveShiftRequest, denyShiftRequest, type ShiftEndReason } from "@/domain/shifts/shift-requests";
+import { approveHireDateRequest, denyHireDateRequest, type HireDateEndReason } from "@/domain/users/hire-date";
 import { sendInvoiceBatch, setWaitForAllDeputies } from "@/domain/invoices/batch";
 import { approveInvoice, editInvoice, resendInvoice, sendApprovedInvoice, sendBackInvoice } from "@/domain/invoices/review";
 import type { SendSchedule } from "@/domain/invoices/send-schedule";
@@ -435,6 +437,49 @@ export async function denySignupRequestAction(input: { requestId: string; note: 
   return act(async (actor, tx) => {
     await denySignupRequest(actor, tx, input.requestId, { note: input.note });
     return { ok: true, message: "Request denied." };
+  });
+}
+
+const SHIFT_ENDED: Record<ShiftEndReason, string> = {
+  replaced: "the shift was set another way",
+  removed: "that team or shift time was removed",
+  inactive: "the account was turned off or is no longer a deputy's",
+};
+
+/** Approves a shift request and sets the shift; one that ended instead comes back as an error naming why (`fields.ended`). */
+export async function approveShiftRequestAction(input: { requestId: string; note: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    const out = await approveShiftRequest(actor, tx, input.requestId, { note: input.note });
+    if (out.outcome === "ended") return { ok: false, error: `This request ended: ${SHIFT_ENDED[out.reason]}.`, fields: { ended: out.reason } };
+    return { ok: true, message: "Shift set." };
+  });
+}
+
+export async function denyShiftRequestAction(input: { requestId: string; note: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await denyShiftRequest(actor, tx, input.requestId, { note: input.note });
+    return { ok: true, message: "Request denied." };
+  });
+}
+
+const HIRE_DATE_ENDED: Record<HireDateEndReason, string> = {
+  replaced: "the date of hire was set another way",
+  inactive: "the account was turned off or is no longer a deputy's",
+};
+
+/** Approves a date of hire and writes it; one that ended instead comes back as an error naming why (`fields.ended`). */
+export async function approveHireDateRequestAction(input: { requestId: string; note: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    const out = await approveHireDateRequest(actor, tx, input.requestId, { note: input.note });
+    if (out.outcome === "ended") return { ok: false, error: `This request ended: ${HIRE_DATE_ENDED[out.reason]}.`, fields: { ended: out.reason } };
+    return { ok: true, message: "Date of hire approved." };
+  });
+}
+
+export async function denyHireDateRequestAction(input: { requestId: string; note: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await denyHireDateRequest(actor, tx, input.requestId, { note: input.note });
+    return { ok: true, message: "Date of hire denied. The deputy can enter it again." };
   });
 }
 
