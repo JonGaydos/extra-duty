@@ -1,12 +1,13 @@
 import type { listMessages } from "@/domain/email-messages/store";
 import { Chip } from "@/ui/components/Chip";
 import { CountSection, Row, Rows } from "../../coordinate/_coordinator/ui";
+import { ResetMessageButton } from "./ResetMessageButton";
 
 type Groups = Awaited<ReturnType<typeof listMessages>>;
 
 /**
  * Email messages (owner decision 2026-11-27): every email the app sends, in plain-language groups, each with who gets
- * it and when it goes out. Opening one edits its subject and text.
+ * it and when it goes out. Opening one edits its subject and text; a changed one has a small Reset to default beside it.
  */
 export function EmailMessages({ groups, admin }: Readonly<{ groups: Groups; admin: boolean }>) {
   return (
@@ -29,9 +30,10 @@ export function EmailMessages({ groups, admin }: Readonly<{ groups: Groups; admi
                 href={`/admin/settings/reminders/email/${encodeURIComponent(m.key)}`}
                 meta={`To ${m.who.charAt(0).toLowerCase()}${m.who.slice(1)}. ${m.when}`}
                 actions={
-                  <span className="flex flex-wrap gap-1.5">
+                  <span className="flex flex-wrap items-center gap-1.5">
                     {m.custom ? <Chip tone="info">Changed</Chip> : null}
                     {m.adminOnly && !admin ? <Chip>Admins only</Chip> : null}
+                    {m.custom && (admin || !m.adminOnly) ? <ResetMessageButton messageKey={m.key} label={m.label} /> : null}
                   </span>
                 }
               />

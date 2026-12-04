@@ -106,6 +106,7 @@ export function MessageEditor({
             </Button>
             {editable && custom ? (
               <Button
+                size="sm"
                 variant="secondary"
                 busy={busy}
                 onClick={() =>
