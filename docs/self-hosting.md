@@ -115,8 +115,10 @@ that name (`Strict-Transport-Security`), so the provider needs no setting of its
 visitor's address. Behind a Cloudflare tunnel or Cloudflare's proxy, Caddy sees only the proxy's address, the same for
 every visitor, unless `CADDY_TRUSTED_PROXIES` in `.env` lists it:
 
-- A Cloudflare tunnel, with `cloudflared` on this machine or on your local network:
-  `CADDY_TRUSTED_PROXIES=private_ranges`. Caddy then also believes any device on your local network about its own address.
+- A Cloudflare tunnel, with `cloudflared` on this machine or on your local network: the address `cloudflared`
+  connects to Caddy from, if it is fixed (for example `CADDY_TRUSTED_PROXIES=10.0.0.5/32`). Otherwise
+  `CADDY_TRUSTED_PROXIES=private_ranges`, which is simpler but also believes any device on your local network about
+  its own address, so such a device could get another address blocked.
 - Cloudflare's proxy in front of Caddy (no tunnel): Cloudflare's published IP ranges, IPv4 and IPv6
   (https://www.cloudflare.com/ips/), separated by spaces. Check the list again now and then; it changes rarely.
 
