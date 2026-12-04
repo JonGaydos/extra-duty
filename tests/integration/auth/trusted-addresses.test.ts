@@ -63,6 +63,13 @@ describe("trusted addresses the sign-in block skips", () => {
     expect(audit.find((a) => a.action === "auth.trusted_address_add")?.after).toMatchObject({ network: "192.0.2.150/32", label: "Training room" });
   });
 
+  test("an IPv4 address written as IPv6 is trusted as the IPv4 address it is", async () => {
+    const row = await tx((t) => addTrustedAddress(admin, t, { address: "::ffff:c000:02b4", label: "Mapped office" }));
+    expect(row.network).toBe("192.0.2.180/32");
+    await failAll("192.0.2.180");
+    expect(await blocked("192.0.2.180")).toBe(false);
+  });
+
   test("only admins can see, add or remove trusted addresses", async () => {
     await expect(tx((t) => listTrustedAddresses(coordinator, t))).rejects.toThrow(ForbiddenError);
     await expect(tx((t) => addTrustedAddress(coordinator, t, { address: "192.0.2.160", label: "Office" }))).rejects.toThrow(ForbiddenError);

@@ -252,7 +252,8 @@ and break the build. Then it restarts the app on the new version, in one of two 
   (`ghcr.io/<owner>/<repository>`) and names it in the tarball's `release-image` file, pinned by its digest, so the
   tarball's checksum covers it. The updater pulls that exact image before changing any file (a failed pull changes
   nothing), tags it as the install's image, and runs `docker compose up -d --no-build`. The server needs to reach
-  ghcr.io; nothing is built on it. A git clone has no `release-image`, so it builds.
+  ghcr.io; nothing is built on it. A git clone has no `release-image`, so its update stops before changing
+  anything: run it with `--build`, or give the published release tarball with `--source`.
 
 `--image` or `--build` chooses for one run, whatever `.env` says.
 

@@ -39,7 +39,9 @@ export function trustedNetwork(input: string): string {
   const parts = input.trim().toLowerCase().split("/");
   const rawAddress = parts[0];
   const prefixText = parts.length === 2 ? parts[1] : null;
-  const address = rawAddress.startsWith("::ffff:") && isIP(rawAddress.slice(7)) === 4 ? rawAddress.slice(7) : rawAddress;
+  // An IPv4 address written as IPv6 (::ffff:203.0.113.7 or ::ffff:cb00:7107) is the IPv4 address, as the ban keys it.
+  const mapped = ipBanKey(rawAddress);
+  const address = isIP(mapped) === 4 ? mapped : rawAddress;
   const family = isIP(address);
   if ((family !== 4 && family !== 6) || parts.length > 2 || (prefixText !== null && !/^\d{1,3}$/.test(prefixText))) {
     throw new ValidationError(NOT_AN_ADDRESS);
