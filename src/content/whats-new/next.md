@@ -1,0 +1,1 @@
+- Security: a network with 15 failed sign-ins in 15 minutes cannot sign in for 15 minutes, then longer if it keeps happening. Admins see blocked networks in System and can lift a block early.
