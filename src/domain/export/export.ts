@@ -32,6 +32,7 @@ const EXPORTED = [
   "earnings_goals",
   "files",
   "hidden_vendors",
+  "hire_date_requests",
   "invoice_batches",
   "invoice_events",
   "invoices",

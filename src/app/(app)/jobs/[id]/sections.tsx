@@ -8,7 +8,7 @@ import { TaxEstimateLine } from "@/ui/components/TaxEstimate";
 import { StaffingGrid } from "@/ui/components/StaffingGrid";
 import { Icon } from "@/ui/icons";
 import { keyedByContent } from "@/lib/list-keys";
-import { clock, dateLabel, dayLabel, hoursText, timeRange } from "../../_personnel/format";
+import { clock, dateLabel, dateTime, dayLabel, hoursText, timeRange } from "../../_personnel/format";
 import { jobChips } from "../../_personnel/JobRow";
 import { DeputyNoteForm } from "./DeputyNoteForm";
 import type { JobPageData } from "./load";
@@ -75,6 +75,15 @@ export function FactsCard({ d, staff, showWatch }: Readonly<{ d: JobPageData; st
             <dd className="m-0 flex flex-col">
               <span>{address}</span>
               {card.address || card.lat !== null ? <MapsLink address={card.address} lat={card.lat} lng={card.lng} /> : null}
+            </dd>
+          </div>
+        ) : null}
+        {card.availability === "not_released" && card.releaseAt && !card.confidential && !card.held ? (
+          <div className="flex flex-col gap-0.5 sm:col-span-2">
+            <dt className="text-xs font-semibold text-muted">Sign-up</dt>
+            <dd className="m-0" data-testid="opens-at">
+              Opens {card.opensEarlyForYou ? "for you " : ""}
+              {dateTime(card.releaseAt)}
             </dd>
           </div>
         ) : null}

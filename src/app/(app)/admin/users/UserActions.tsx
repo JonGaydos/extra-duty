@@ -19,6 +19,7 @@ import {
   reactivateUserAction,
   resendInviteAction,
   revokeFlagAction,
+  setHireDateAction,
   setManagedVendorsAction,
   suspendUserAction,
   updateUserAction,
@@ -534,6 +535,41 @@ export function EditMailingAddress({ userId, mailingAddress }: Readonly<{ userId
       <div className="flex flex-wrap gap-2">
         <Button type="submit" busy={busy}>
           Save mailing address
+        </Button>
+        <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+          Close
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Sets or corrects the date of hire; blank clears it. Ends the deputy's open request for it. */
+export function EditHireDate({ userId, hireDate, today }: Readonly<{ userId: string; hireDate: string | null; today: string }>) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(hireDate ?? "");
+  const { run, busy } = useCoordAction();
+  if (!open)
+    return (
+      <Button variant="secondary" size="sm" onClick={() => setOpen(true)} className="w-fit">
+        {hireDate ? "Correct date of hire" : "Set date of hire"}
+      </Button>
+    );
+  return (
+    <form
+      aria-label="Date of hire"
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => setHireDateAction({ userId, hireDate: value }), () => setOpen(false));
+      }}
+    >
+      <FormField label="Date of hire" hint="Years of service count from it. Leave it blank to clear it.">
+        <Input type="date" value={value} max={today} onChange={(e) => setValue(e.target.value)} className="md:max-w-48" />
+      </FormField>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" busy={busy}>
+          Save date of hire
         </Button>
         <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
           Close

@@ -17,6 +17,7 @@ export function todoCount(t: CoordinatorTodo): number {
     t.flagRequests.length +
     t.signupRequests.length +
     t.shiftRequests.length +
+    t.hireDateRequests.length +
     t.missingContract.length +
     t.invoices.length +
     t.issues.length +
@@ -60,6 +61,7 @@ export function firstTodoItems(t: CoordinatorTodo, limit = 3): TodoItem[] {
     ...t.flagRequests.map((f) => ({ key: `flag-${f.id}`, text: `Flag request: ${f.userName}, ${f.qualificationName}`, href: TODO })),
     ...t.signupRequests.map((r) => ({ key: `signup-${r.id}`, text: `Sign-up request: ${r.userName}, #${r.number} ${r.title}`, href: `${TODO}#signup-requests` })),
     ...t.shiftRequests.map((r) => ({ key: `shift-${r.id}`, text: `Shift request: ${r.userName}, ${r.requested}`, href: `${TODO}#shift-requests` })),
+    ...t.hireDateRequests.map((r) => ({ key: `hire-${r.id}`, text: `Date of hire to approve: ${r.userName}`, href: `${TODO}#hire-date-requests` })),
     ...t.missingContract.map((m) => ({ key: `mc-${m.jobId}`, text: `Missing a contract: #${m.number} ${m.title}, ${m.vendorName}`, href: manageHref(m.number) })),
     ...t.invoices.map((i) => ({ key: `inv-${i.id}`, text: `Invoice to review: ${i.payeeName}, ${i.vendorName}, ${dollars(i.totalCents)}`, href: invoicePath(i.formattedNumber) })),
     ...t.sendInvoices.map((b) => ({ key: `send-${b.vendorId}`, text: `Invoices to send: ${b.vendorName}`, href: `/coordinate/send-invoices#vendor-${b.vendorId}` })),

@@ -16,7 +16,7 @@ import { PageTitle } from "../../../_personnel/TabLinks";
 import { dateLabel, dateTime, dayLabel } from "../../../_personnel/format";
 import { ROLE_LABEL } from "../../_admin/labels";
 import { managementActor } from "../../_admin/session";
-import { AccessActions, EditAccount, EditMailingAddress, GrantFlag, ManagedVendors, LiftSuspension, ReactivateForm, RevokeFlag, SuspendForm, WriteOffDetail } from "../UserActions";
+import { AccessActions, EditAccount, EditHireDate, EditMailingAddress, GrantFlag, ManagedVendors, LiftSuspension, ReactivateForm, RevokeFlag, SuspendForm, WriteOffDetail } from "../UserActions";
 import { UNPAID_STATUS_LABEL } from "../departure-labels";
 import { ActionLink, ButtonLink } from "@/ui/components/Button";
 import { dollars } from "@/ui/components/PayLabel";
@@ -36,6 +36,7 @@ import { AddressChip } from "../status-chips";
 import { invoicePath, jobHref } from "@/domain/links";
 import { currentShiftText, listShiftSetup } from "@/domain/shifts/manage";
 import { ownOpenShiftRequest } from "@/domain/shifts/shift-requests";
+import { hireDateText, ownOpenHireDateRequest } from "@/domain/users/hire-date";
 import { dayText } from "@/domain/w9/w9";
 import { ShiftPicker } from "../../shifts/ShiftPicker";
 
@@ -219,6 +220,26 @@ function ShiftCard({ rec, shift }: Readonly<{ rec: UserRec; shift: ShiftSetup }>
   );
 }
 
+/**
+ * Date of hire and years of service (the earlier sign-up by years of service uses it). A deputy enters it once for
+ * approval; afterward only coordinators and admins change it, here.
+ */
+function HireDateCard({ rec, request, today, now }: Readonly<{ rec: UserRec; request: { hireDate: string } | null; today: string; now: Date }>) {
+  const u = rec.user;
+  return (
+    <Card id="hire-date" className="scroll-mt-24">
+      <CardTitle>Date of hire</CardTitle>
+      <p className="m-0">{u.hireDate ? hireDateText(u.hireDate, now) : "No date of hire set. Counts as 0 years of service."}</p>
+      {request ? (
+        <p className="m-0 text-sm">
+          Entered by them for approval: {dayText(request.hireDate)}. <Link href="/coordinate#hire-date-requests">Answer it on To-do</Link>
+        </p>
+      ) : null}
+      {rec.canChange ? <EditHireDate key={u.hireDate ?? ""} userId={u.id} hireDate={u.hireDate} today={today} /> : null}
+    </Card>
+  );
+}
+
 function FlagsCard({ rec, flags }: Readonly<{ rec: UserRec; flags: Array<{ id: string; name: string }> }>) {
   const u = rec.user;
   const held = new Set(rec.flags.map((f) => f.qualificationId));
@@ -377,14 +398,15 @@ export default async function UserPage({ params }: Readonly<Props>) {
         current: await currentShiftText(tx, rec.user),
         request: await ownOpenShiftRequest(tx, id),
       };
-      return { rec, apiKeys, w9, w9s, vendorList, managed, shift, ranks: (await listRanks(tx)).filter((r) => r.active), flags: (await listQualifications(actor, tx)).filter((f) => f.active) };
+      const hireRequest = await ownOpenHireDateRequest(tx, id);
+      return { rec, apiKeys, w9, w9s, vendorList, managed, shift, hireRequest, ranks: (await listRanks(tx)).filter((r) => r.active), flags: (await listQualifications(actor, tx)).filter((f) => f.active) };
     } catch (e) {
       if (e instanceof NotFoundError) return null;
       throw e;
     }
   });
   if (!data || data.rec.user.role === "vendor") notFound();
-  const { rec, apiKeys, ranks, flags, w9, w9s, vendorList, managed, shift } = data;
+  const { rec, apiKeys, ranks, flags, w9, w9s, vendorList, managed, shift, hireRequest } = data;
   const u = rec.user;
 
   return (
@@ -401,6 +423,7 @@ export default async function UserPage({ params }: Readonly<Props>) {
           <AccountCard rec={rec} ranks={ranks} canPickAdmin={actor.role === "admin"} />
           <FlagsCard rec={rec} flags={flags} />
           <ShiftCard rec={rec} shift={shift} />
+          <HireDateCard rec={rec} request={hireRequest} today={agencyDayKey(now)} now={now} />
           {u.role === "personnel" ? <ManagedVendorsCard rec={rec} vendors={vendorList} managed={managed} /> : null}
         </div>
         {rec.canChange && u.active && u.id !== actor.userId ? <ManageCards rec={rec} today={agencyDayKey(now)} apiKeys={apiKeys} /> : null}

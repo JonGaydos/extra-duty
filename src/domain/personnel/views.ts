@@ -39,6 +39,7 @@ import { scheduledPayCents } from "../planning/recommend";
 import { scheduleShiftsForCaps } from "../planning/schedule";
 import { positionRateCents } from "../jobs/rate";
 import { isReleased } from "../release/release";
+import { hireDateOf, personalReleaseAt } from "../release/seniority";
 import { queuedSendFor } from "../invoices/batch";
 import { getSettings, type AgencySettings } from "../settings/settings";
 import { agencyDateOnly, agencyDateParts, agencyInstant, agencyWeekKey } from "../time/agency-time";
@@ -78,7 +79,10 @@ export type JobCard = {
   flex: { earliestStartAt: Date; latestEndAt: Date; allowShorter: boolean } | null;
   state: Job["state"];
   released: boolean;
+  /** When the detail opens for this person: earlier than the agency release time with years of service. */
   releaseAt: Date | null;
+  /** The person's own opening time is earlier than the agency release time. */
+  opensEarlyForYou: boolean;
   /** Held by a coordinator: off the open lists, no new sign-ups. */
   held: boolean;
   /** Confidential: staff and the people assigned only (owner decision 2026-11-27). */
@@ -149,6 +153,9 @@ export async function loadJobCards(actor: Actor, tx: Tx, rows: Job[], now: Date 
     .from(jobWatches)
     .where(and(eq(jobWatches.userId, actor.userId), inArray(jobWatches.jobId, ids), isNull(jobWatches.endedAt)));
   const watched = new Set(watches.map((w) => w.jobId));
+  // A deputy's own opening times (earlier with years of service when the agency uses it). Staff lists keep the
+  // agency release time.
+  const hireDate = actor.role === "personnel" ? await hireDateOf(tx, actor.userId) : null;
 
   return rows.map((job) => {
     const vendor = vendorById.get(job.vendorId);
@@ -169,7 +176,8 @@ export async function loadJobCards(actor: Actor, tx: Tx, rows: Job[], now: Date 
       });
     const openSpots = positions.reduce((n, p) => n + Math.max(0, p.count - p.filled), 0);
     const mineRow = people.find((a) => a.jobId === job.id && a.userId === actor.userId && LIVE.has(a.status));
-    const isReleased = released(job, now);
+    const ownReleaseAt = personalReleaseAt(job.releaseAt, hireDate, settings);
+    const isReleased = released({ ...job, releaseAt: ownReleaseAt }, now);
     const availability = cardAvailability(job, now, isReleased, openSpots);
     const span = { startAt: job.startAt, endAt: job.endAt };
     // A person on the detail sees their own position's pay; everyone else sees the base and the highest position.
@@ -199,7 +207,8 @@ export async function loadJobCards(actor: Actor, tx: Tx, rows: Job[], now: Date 
           : null,
       state: job.state,
       released: isReleased,
-      releaseAt: job.releaseAt,
+      releaseAt: ownReleaseAt,
+      opensEarlyForYou: ownReleaseAt !== null && job.releaseAt !== null && ownReleaseAt.getTime() < job.releaseAt.getTime(),
       held: job.held,
       confidential: job.confidential,
       availability,

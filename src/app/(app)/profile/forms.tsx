@@ -11,6 +11,7 @@ import { PhoneField } from "@/ui/components/PhoneField";
 import {
   addExceptionAction,
   removeExceptionAction,
+  requestHireDateAction,
   requestShiftAction,
   saveContactAction,
   saveGoalAction,
@@ -19,6 +20,7 @@ import {
   saveScheduleAction,
   setCalendarLinkAction,
   syncCalendarAction,
+  withdrawHireDateRequestAction,
   withdrawShiftRequestAction,
 } from "../_personnel/actions";
 import type { ActionResult } from "../_personnel/result";
@@ -550,6 +552,43 @@ export function WithdrawShiftRequest({ requestId }: Readonly<{ requestId: string
   return (
     <div className="flex flex-col gap-1">
       <Button variant="secondary" size="sm" busy={busy} className="w-fit" onClick={() => run(() => withdrawShiftRequestAction({ requestId }))}>
+        Withdraw request
+      </Button>
+      <ActionStatus result={result} />
+    </div>
+  );
+}
+
+/** The deputy's date of hire, sent once for a coordinator's approval. */
+export function HireDateForm({ today, hasRequest }: Readonly<{ today: string; hasRequest: boolean }>) {
+  const [hireDate, setHireDate] = useState("");
+  const { run, busy, result } = useAction();
+  return (
+    <form
+      aria-label="Date of hire"
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => requestHireDateAction({ hireDate }), () => setHireDate(""));
+      }}
+    >
+      <FormField label="Date of hire" hint="A coordinator checks it. Once approved, only a coordinator can change it.">
+        <Input type="date" value={hireDate} max={today} onChange={(e) => setHireDate(e.target.value)} required className="sm:max-w-48" />
+      </FormField>
+      {hasRequest ? <p className="m-0 text-sm text-muted">A new date replaces the one waiting.</p> : null}
+      <Button type="submit" variant="secondary" busy={busy} className="w-fit">
+        Send for approval
+      </Button>
+      <ActionStatus result={result} />
+    </form>
+  );
+}
+
+export function WithdrawHireDateRequest({ requestId }: Readonly<{ requestId: string }>) {
+  const { run, busy, result } = useAction();
+  return (
+    <div className="flex flex-col gap-1">
+      <Button variant="secondary" size="sm" busy={busy} className="w-fit" onClick={() => run(() => withdrawHireDateRequestAction({ requestId }))}>
         Withdraw request
       </Button>
       <ActionStatus result={result} />

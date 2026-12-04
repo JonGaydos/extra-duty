@@ -94,6 +94,11 @@ export const NOTIFICATION_TYPES = [
   "shift_request.approved",
   "shift_request.denied",
   "shift_request.ended",
+  // Date of hire requests (owner, 2026-12-03)
+  "hire_date_request.new",
+  "hire_date_request.approved",
+  "hire_date_request.rejected",
+  "hire_date_request.ended",
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

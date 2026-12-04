@@ -21,6 +21,7 @@ import { recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
 import { realBillingLockReader } from "../billing/lock";
 import { evaluateCaps } from "../caps/caps";
+import { personalReleaseAt } from "../release/seniority";
 import { evaluateSignup, REQUESTABLE_CHECKS, type EligibilityContext, type EligibilityResult } from "../eligibility/eligibility";
 import { ForbiddenError, NotFoundError, RuleViolation, ValidationError, type CheckName, type CheckResult } from "../errors";
 import { emit } from "../notifications/notify";
@@ -314,7 +315,8 @@ export async function buildContext(tx: Tx, a: ContextArgs): Promise<EligibilityC
       realStartAt: job.startAt,
       state: job.state,
       held: job.held,
-      releaseAt: job.releaseAt,
+      // The person's own opening time: earlier with years of service when the agency uses it.
+      releaseAt: personalReleaseAt(job.releaseAt, user.role === "vendor" ? null : user.hireDate, settings),
       vendorOnPaymentHold: vendor?.paymentHold ?? false,
       confidential: job.confidential,
     },

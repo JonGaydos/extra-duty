@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { withTx } from "@/ui/shell/request";
 import { personShift, shiftOptions } from "@/domain/shifts/shifts";
 import { ownOpenShiftRequest, type ShiftRequest } from "@/domain/shifts/shift-requests";
+import { hireDateText, lastRejectedHireDateRequest, ownOpenHireDateRequest, type HireDateRequest } from "@/domain/users/hire-date";
+import { hireDateOf } from "@/domain/release/seniority";
 import { alertSettings } from "@/domain/personnel/views";
 import { appUrl } from "@/domain/auth/invites";
 import { getCalendarFeedStatus } from "@/domain/planning/calendar";
@@ -28,7 +30,21 @@ import { ThemeToggle } from "@/ui/theme";
 import { dateLabel, dateTime, dayLabel, hhmmText, monthDay } from "../_personnel/format";
 import { HideVendorButton } from "../_personnel/HideVendorButton";
 import { FeedCard } from "./FeedCard";
-import { AlertPrefs, CalendarLinkForm, ContactForm, ExceptionForm, GoalForm, QuietHoursForm, RemoveException, ScheduleEditor, ShiftRequestForm, W9Upload, WithdrawShiftRequest } from "./forms";
+import {
+  AlertPrefs,
+  CalendarLinkForm,
+  ContactForm,
+  ExceptionForm,
+  GoalForm,
+  HireDateForm,
+  QuietHoursForm,
+  RemoveException,
+  ScheduleEditor,
+  ShiftRequestForm,
+  W9Upload,
+  WithdrawHireDateRequest,
+  WithdrawShiftRequest,
+} from "./forms";
 import { cookies } from "next/headers";
 import { ownPushEndpoints } from "@/domain/notifications/prefs";
 import { LAYOUT_COOKIE, parseLayout } from "@/ui/layout-mode";
@@ -248,6 +264,64 @@ function ShiftSection({ data, required, deputy, today, userId }: Readonly<{ data
   );
 }
 
+type HireDateData = { hireDate: string | null; request: HireDateRequest | null; rejected: HireDateRequest | null };
+
+/** What the deputy reads about a request: waiting, or the last one not approved and why. */
+function HireDateRequestLine({ data }: Readonly<{ data: HireDateData }>) {
+  const { request, rejected } = data;
+  if (request) {
+    return (
+      <>
+        <p className="m-0 text-sm">Sent for approval: {dayText(request.hireDate)}. Waiting for a coordinator.</p>
+        <WithdrawHireDateRequest requestId={request.id} />
+      </>
+    );
+  }
+  if (!rejected) return null;
+  return (
+    <p className="m-0 text-sm">
+      The date you entered, {dayText(rejected.hireDate)}, was not approved.{rejected.decisionNote ? ` Note: ${rejected.decisionNote}` : ""} Enter it again below.
+    </p>
+  );
+}
+
+/**
+ * Date of hire and years of service. A deputy enters it once for approval; once set only a coordinator changes it.
+ * Staff set their own on their user page.
+ */
+function HireDateCard({ data, deputy, today, now, userId }: Readonly<{ data: HireDateData; deputy: boolean; today: string; now: Date; userId: string }>) {
+  const { hireDate } = data;
+  let body: React.ReactNode;
+  if (hireDate) {
+    body = (
+      <>
+        <p className="m-0">{hireDateText(hireDate, now)}.</p>
+        <p className="m-0 text-sm text-muted">Ask a coordinator to correct it.</p>
+      </>
+    );
+  } else if (deputy) {
+    body = (
+      <>
+        <p className="m-0">No date of hire yet. Until one is approved, you count as 0 years of service.</p>
+        <HireDateRequestLine data={data} />
+        <HireDateForm today={today} hasRequest={data.request !== null} />
+      </>
+    );
+  } else {
+    body = (
+      <p className="m-0">
+        No date of hire set. Set your own on <Link href={`/admin/users/${userId}#hire-date`}>your user page</Link>.
+      </p>
+    );
+  }
+  return (
+    <Card id="hire-date" className="scroll-mt-24">
+      <CardTitle>Date of hire</CardTitle>
+      {body}
+    </Card>
+  );
+}
+
 /** The W-9 card, only for an agency that uses W-9s. */
 function ProfileW9({ on, w9 }: Readonly<{ on: boolean; w9: React.ComponentProps<typeof W9Card>["w9"] }>) {
   return on ? <W9Card w9={w9} /> : null;
@@ -289,6 +363,11 @@ export default async function ProfilePage() {
           },
           schedule,
           shift: { shift: await personShift(tx, actor.userId), options: await shiftOptions(tx), request: await ownOpenShiftRequest(tx, actor.userId) },
+          hire: {
+            hireDate: await hireDateOf(tx, actor.userId),
+            request: await ownOpenHireDateRequest(tx, actor.userId),
+            rejected: await lastRejectedHireDateRequest(tx, actor.userId),
+          },
           exceptions,
           dutyDays: new Set(duty.map((d) => agencyDayKey(d.startAt))),
           calendar: await getCalendarFeedStatus(actor, tx, actor.userId),
@@ -373,6 +452,8 @@ export default async function ProfilePage() {
                 <p className="m-0 text-xs text-muted">To change your name or email, contact the extra duty office.</p>
                 <ContactForm phone={data.contact.phone ?? ""} mailingAddress={data.contact.mailingAddress ?? ""} />
               </Card>
+
+              <HireDateCard data={data.hire} deputy={actor.role === "personnel"} today={today} now={now} userId={actor.userId} />
 
               <ProfileW9 on={w9Enabled} w9={data.w9} />
 

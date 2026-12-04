@@ -56,6 +56,7 @@ function convert(f: Field, v: unknown): unknown {
     case "reviewers":
     case "hourChoices":
     case "backupTurns":
+    case "seniorityTiers":
       return listValue(f, Array.isArray(v) ? v : []);
     case "positionType":
       return s || null;
@@ -77,10 +78,21 @@ function turnRow(text: string): { fromHours: number; minutes: number | null } {
   return { fromHours: n(hours), minutes: minutes === "first" ? null : n(minutes) };
 }
 
+/** One years of service range from the form's "years|minutes early"; anything unreadable is NaN for the list's checks. */
+function tierRow(text: string): { fromYears: number; minutesEarly: number } {
+  const [years = "", minutes = ""] = text.split("|").map((s) => s.trim());
+  const n = (s: string) => {
+    const v = intValue(s);
+    return Number.isFinite(v) ? v : Number.NaN;
+  };
+  return { fromYears: n(years), minutesEarly: n(minutes) };
+}
+
 /** A list field's rows as the schema expects them. */
 function listValue(f: Field, rows: unknown[]): unknown[] {
   if (f.kind === "hourChoices") return rows.map(Number);
   if (f.kind === "backupTurns") return rows.map((row) => turnRow(String(row)));
+  if (f.kind === "seniorityTiers") return rows.map((row) => tierRow(String(row)));
   return rows.filter((x): x is string => typeof x === "string");
 }
 
@@ -139,10 +151,11 @@ function addIssueMessages(group: Group, issues: readonly $ZodIssue[], fields: Re
   for (const issue of issues) {
     const key = issue.path.join(".");
     const f = group.fields.find((x) => x.key === key || key.startsWith(`${x.key}.`));
-    if (f?.kind === "backupTurns" && issue.path.length > 1) {
-      // Beside its row; the field itself says to look below.
+    if ((f?.kind === "backupTurns" || f?.kind === "seniorityTiers") && issue.path.length > 1) {
+      // Beside its row; the field itself says to look below. Years of service rows are checked as typed.
       const row = Number(issue.path[1]);
-      fields[`${f.key}.${turnRows[row] ?? row}`] ??= message(f, issue);
+      const at = f.kind === "backupTurns" ? (turnRows[row] ?? row) : row;
+      fields[`${f.key}.${at}`] ??= message(f, issue);
       fields[f.key] ??= "Check the ranges below.";
     } else if (f && !fields[f.key]) fields[f.key] = message(f, issue);
   }

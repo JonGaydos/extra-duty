@@ -6,6 +6,7 @@ import { Button } from "@/ui/components/Button";
 import { FormField, Input, Select, TextArea } from "@/ui/components/FormField";
 import {
   approveAddressAction,
+  approveHireDateRequestAction,
   approveInvoiceAction,
   approveShiftRequestAction,
   approveSignupRequestAction,
@@ -15,6 +16,7 @@ import {
   denyShiftRequestAction,
   denySignupRequestAction,
   liftLockAction,
+  rejectHireDateRequestAction,
   reviewNoteAction,
 } from "./_coordinator/actions";
 import { useCoordAction } from "./_coordinator/status";
@@ -171,7 +173,12 @@ export function FlagDecision({ requestId, who }: Readonly<{ requestId: string; w
  * Approve or deny a deputy's request, with an optional note they are told. A request that ended instead of being
  * approved reports why, and the list reloads without it.
  */
-function RequestDecision({ who, approve, deny }: Readonly<{ who: string; approve: (note: string) => Promise<ActionResult>; deny: (note: string) => Promise<ActionResult> }>) {
+function RequestDecision({
+  who,
+  approve,
+  deny,
+  denyLabel = "Deny",
+}: Readonly<{ who: string; approve: (note: string) => Promise<ActionResult>; deny: (note: string) => Promise<ActionResult>; denyLabel?: string }>) {
   const [note, setNote] = useState("");
   const { run, busy } = useCoordAction();
   const router = useRouter();
@@ -190,8 +197,8 @@ function RequestDecision({ who, approve, deny }: Readonly<{ who: string; approve
         <Button size="sm" busy={busy} onClick={approveIt} aria-label={`Approve, ${who}`}>
           Approve
         </Button>
-        <Button size="sm" variant="secondary" busy={busy} onClick={() => run(() => deny(note))} aria-label={`Deny, ${who}`}>
-          Deny
+        <Button size="sm" variant="secondary" busy={busy} onClick={() => run(() => deny(note))} aria-label={`${denyLabel}, ${who}`}>
+          {denyLabel}
         </Button>
       </div>
     </div>
@@ -206,6 +213,18 @@ export function SignupRequestDecision({ requestId, who }: Readonly<{ requestId: 
 /** A deputy's shift request: Approve sets their shift today. */
 export function ShiftRequestDecision({ requestId, who }: Readonly<{ requestId: string; who: string }>) {
   return <RequestDecision who={who} approve={(note) => approveShiftRequestAction({ requestId, note })} deny={(note) => denyShiftRequestAction({ requestId, note })} />;
+}
+
+/** A deputy's date of hire: Approve writes it; Reject lets them enter it again. */
+export function HireDateRequestDecision({ requestId, who }: Readonly<{ requestId: string; who: string }>) {
+  return (
+    <RequestDecision
+      who={who}
+      approve={(note) => approveHireDateRequestAction({ requestId, note })}
+      deny={(note) => rejectHireDateRequestAction({ requestId, note })}
+      denyLabel="Reject"
+    />
+  );
 }
 
 /** Lifts one person's sign-up lock for a few days, with a reason they are told. */

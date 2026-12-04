@@ -10,6 +10,7 @@ import { editDeputyNote, retireDeputyNote, reviewDeputyNote } from "@/domain/dep
 import { ValidationError } from "@/domain/errors";
 import { approveSignupRequest, denySignupRequest, type EndReason } from "@/domain/shifts/requests";
 import { approveShiftRequest, denyShiftRequest, type ShiftEndReason } from "@/domain/shifts/shift-requests";
+import { approveHireDateRequest, rejectHireDateRequest, type HireDateEndReason } from "@/domain/users/hire-date";
 import { sendInvoiceBatch, setWaitForAllDeputies } from "@/domain/invoices/batch";
 import { approveInvoice, editInvoice, resendInvoice, sendApprovedInvoice, sendBackInvoice } from "@/domain/invoices/review";
 import type { SendSchedule } from "@/domain/invoices/send-schedule";
@@ -458,6 +459,27 @@ export async function denyShiftRequestAction(input: { requestId: string; note: s
   return act(async (actor, tx) => {
     await denyShiftRequest(actor, tx, input.requestId, { note: input.note });
     return { ok: true, message: "Request denied." };
+  });
+}
+
+const HIRE_DATE_ENDED: Record<HireDateEndReason, string> = {
+  replaced: "the date of hire was set another way",
+  inactive: "the account was turned off or is no longer a deputy's",
+};
+
+/** Approves a date of hire and writes it; one that ended instead comes back as an error naming why (`fields.ended`). */
+export async function approveHireDateRequestAction(input: { requestId: string; note: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    const out = await approveHireDateRequest(actor, tx, input.requestId, { note: input.note });
+    if (out.outcome === "ended") return { ok: false, error: `This request ended: ${HIRE_DATE_ENDED[out.reason]}.`, fields: { ended: out.reason } };
+    return { ok: true, message: "Date of hire approved." };
+  });
+}
+
+export async function rejectHireDateRequestAction(input: { requestId: string; note: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await rejectHireDateRequest(actor, tx, input.requestId, { note: input.note });
+    return { ok: true, message: "Date of hire not approved. The deputy can enter it again." };
   });
 }
 
