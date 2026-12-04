@@ -462,7 +462,7 @@ describe("scripts/update.sh", () => {
     });
 
     test("a release without a published image, or with one not pinned by digest, is refused in image mode and changes nothing", () => {
-      for (const files of [{}, { "release-image": "ghcr.io/example/extra-duty:latest\n" }, { "release-image": `docker.io/someone/extra-duty@sha256:${"ab12".repeat(16)}\n` }]) {
+      for (const files of [{} as Record<string, string>, { "release-image": "ghcr.io/example/extra-duty:latest\n" }, { "release-image": `docker.io/someone/extra-duty@sha256:${"ab12".repeat(16)}\n` }]) {
         rmSync(install, { recursive: true, force: true });
         mkdirSync(install);
         makeInstall();
