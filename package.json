@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "test:scripts": "node scripts/test-scripts.mjs",
     "test:e2e": "playwright test",
     "worker": "tsx --tsconfig tsconfig.node.json src/jobs/worker.ts",
     "db:migrate": "tsx --tsconfig tsconfig.node.json --env-file-if-exists=.env.local src/db/migrate.ts",

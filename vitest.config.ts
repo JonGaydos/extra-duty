@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
 
 const env = {
@@ -11,6 +11,8 @@ const env = {
 /** tsconfig keeps JSX for Next; tests compile it with the automatic runtime. */
 const oxc = { jsx: { runtime: "automatic" as const } };
 const alias = { "@": fileURLToPath(new URL("./src", import.meta.url)) };
+/** On Windows the shell script tests run in WSL instead (npm run test:scripts): they need Linux locks, modes and links. */
+const unitExclude = process.platform === "win32" ? [...configDefaults.exclude, "tests/unit/scripts/**"] : configDefaults.exclude;
 
 export default defineConfig({
   test: {
@@ -18,7 +20,7 @@ export default defineConfig({
       {
         resolve: { alias },
         oxc,
-        test: { name: "unit", env, include: ["tests/unit/**/*.test.ts", "tests/unit/**/*.test.tsx"] },
+        test: { name: "unit", env, include: ["tests/unit/**/*.test.ts", "tests/unit/**/*.test.tsx"], exclude: unitExclude },
       },
       {
         resolve: { alias },
