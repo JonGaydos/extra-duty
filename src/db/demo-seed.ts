@@ -328,12 +328,12 @@ export function buildDemoData(today: Date): DemoData {
   const turn: Record<string, number> = {};
   const pick = (pos: PositionName, taken: Set<string>): DemoUser => {
     const pool = pools[pos];
-    for (let k = 0; k < pool.length; k++) {
-      turn[pos] = ((turn[pos] ?? -1) + 1) % pool.length;
-      const u = pool[turn[pos]];
-      if (!taken.has(u.id)) return u;
-    }
-    throw new Error(`No one left for ${pos}`);
+    // The first one free, starting after the last one picked.
+    const next = ((turn[pos] ?? -1) + 1) % pool.length;
+    const u = [...pool.slice(next), ...pool.slice(0, next)].find((p) => !taken.has(p.id));
+    if (!u) throw new Error(`No one left for ${pos}`);
+    turn[pos] = pool.indexOf(u);
+    return u;
   };
 
   // Time: agency wall clock relative to today.
