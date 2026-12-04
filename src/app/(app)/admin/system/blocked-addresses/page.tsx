@@ -14,8 +14,8 @@ export const metadata: Metadata = { title: "Blocked addresses" };
 function timeLeft(ms: number): string {
   if (ms < 3_600_000) return waitText(ms);
   const minutes = Math.ceil(ms / 60_000);
-  const rest = minutes % 60;
-  return `${plural(Math.floor(minutes / 60), "hour")}${rest ? ` ${plural(rest, "minute")}` : ""}`;
+  const hours = plural(Math.floor(minutes / 60), "hour");
+  return minutes % 60 ? `${hours} ${plural(minutes % 60, "minute")}` : hours;
 }
 
 /** Admins only: addresses blocked after failed sign-ins, with time left, and a Lift button for each. */

@@ -55,6 +55,9 @@ function Group({ title, links }: Readonly<{ title: string; links: Link[] }>) {
   );
 }
 
+/** "2 addresses blocked after failed sign-ins", or none. */
+const blockedMeta = (n: number) => (n ? `${plural(n, "address", "addresses")} blocked after failed sign-ins` : "No address is blocked");
+
 /** The W-9s tile, only for an agency that uses W-9s (Reminders and locks, Use W-9s). */
 function w9Links(on: boolean, w9: { pending: number; open: number }): Link[] {
   if (!on) return [];
@@ -184,7 +187,7 @@ export default async function ManagementPage() {
                 {
                   title: "Blocked addresses",
                   href: "/admin/system/blocked-addresses",
-                  meta: counts.blocked ? `${plural(counts.blocked, "address", "addresses")} blocked after failed sign-ins` : "No address is blocked",
+                  meta: blockedMeta(counts.blocked),
                 },
                 { title: "API access", href: "/admin/api", meta: "Keys for other systems, and the API reference" },
               ]}
