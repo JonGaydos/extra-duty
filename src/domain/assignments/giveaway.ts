@@ -8,7 +8,7 @@ import { assignmentVendorId } from "../auth/scope";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { emit } from "../notifications/notify";
 import { getSettings } from "../settings/settings";
-import { AGENCY_TZ } from "../time/agency-time";
+import { agencyTimeZone } from "../time/agency-time";
 import { endSurplusOffers, openSpot } from "./backups";
 import { assignPerson } from "./coordinator";
 import { loadLocked, lockUser, signedUpCount, type Assignment, type Job, type SpotGiveaway } from "./signup";
@@ -16,7 +16,7 @@ import { jobHref } from "@/domain/links";
 import { jobHrefById } from "@/domain/link-lookup";
 
 const HOUR_MS = 3_600_000;
-const day = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, month: "short", day: "numeric" }).format(d);
+const day = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: agencyTimeZone(), month: "short", day: "numeric" }).format(d);
 
 const STARTED = "This detail has started. Ask a coordinator to remove you.";
 const CONFIDENTIAL = "A confidential detail is never offered to others. Ask a coordinator if you cannot work it.";

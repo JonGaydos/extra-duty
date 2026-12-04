@@ -32,6 +32,7 @@ import { ownPushEndpoints } from "@/domain/notifications/prefs";
 import { subscribePushAction, unsubscribePushAction } from "./_personnel/actions";
 import { showsUpdateBar, whatsNewSeen } from "@/domain/whats-new/seen";
 import { UpdateBar } from "@/ui/shell/UpdateBar";
+import { AgencyTimeZone } from "@/ui/shell/AgencyTimeZone";
 import { dismissUpdateAction } from "./help/whats-new/actions";
 
 /**
@@ -76,48 +77,50 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   const mapConfig = mapConfigFor(settings, { staff, extraWarning: googleKeyProblem()?.message });
 
   return (
-    <MapsPreferenceProvider initial={profile.mapsApp}>
-      <MapConfigProvider value={mapConfig}>
-        <div data-shell="app" className="relative flex flex-col max-md:fixed max-md:inset-0 max-md:overflow-hidden">
-          {profile.themePreference !== cookieTheme ? <ThemeSync theme={profile.themePreference} nonce={nonce} /> : null}
-          <a
-            href="#main"
-            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2.5 focus:font-semibold focus:shadow-float"
-          >
-            Skip to content
-          </a>
-          {training ? <TrainingBanner roleLabel={practiceRole ? PRACTICE_ROLE_LABELS[practiceRole] : "Deputy"} backToLive={backToLiveAction} /> : null}
-          <TopNav
-            home={nav.home}
-            items={nav.desktop}
-            staff={nav.staff}
-            name={profile.name}
-            initials={profile.initials}
-            coordinator={staff}
-            theme={profile.themePreference}
-            unreadAlerts={unreadAlerts}
-            logo={logo}
-            switchMode={canSwitch ? switchToTrainingAction : undefined}
-            push={pushKey ? { key: pushKey, known: pushEndpoints } : null}
-            pushActions={{ subscribe: subscribePushAction, unsubscribe: unsubscribePushAction }}
-          />
-          <DesktopSiteNote layout={layout} />
-          {staff ? <PhoneHeader home={nav.home} unreadAlerts={unreadAlerts} logo={logo} /> : null}
-          {ack ? <AckBar text={ack.title} href={ack.href} /> : null}
-          {updated ? <UpdateBar dismiss={dismissUpdateAction} /> : null}
-          <main
-            id="main"
-            className="relative mx-auto w-full max-w-310 px-5 pt-5 pb-7 max-md:min-h-0 max-md:flex-1 max-md:overflow-y-auto max-md:overscroll-contain md:px-6 md:pt-6.5 md:pb-12"
-          >
-            {children}
-          </main>
-          <TabBar nav={nav} />
-          {/* useSearchParams needs a Suspense boundary so pages can still render on the server. */}
-          <Suspense fallback={null}>
-            <ScrollMemory />
-          </Suspense>
-        </div>
-      </MapConfigProvider>
-    </MapsPreferenceProvider>
+    <AgencyTimeZone zone={settings.agencyTimeZone}>
+      <MapsPreferenceProvider initial={profile.mapsApp}>
+        <MapConfigProvider value={mapConfig}>
+          <div data-shell="app" className="relative flex flex-col max-md:fixed max-md:inset-0 max-md:overflow-hidden">
+            {profile.themePreference !== cookieTheme ? <ThemeSync theme={profile.themePreference} nonce={nonce} /> : null}
+            <a
+              href="#main"
+              className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2.5 focus:font-semibold focus:shadow-float"
+            >
+              Skip to content
+            </a>
+            {training ? <TrainingBanner roleLabel={practiceRole ? PRACTICE_ROLE_LABELS[practiceRole] : "Deputy"} backToLive={backToLiveAction} /> : null}
+            <TopNav
+              home={nav.home}
+              items={nav.desktop}
+              staff={nav.staff}
+              name={profile.name}
+              initials={profile.initials}
+              coordinator={staff}
+              theme={profile.themePreference}
+              unreadAlerts={unreadAlerts}
+              logo={logo}
+              switchMode={canSwitch ? switchToTrainingAction : undefined}
+              push={pushKey ? { key: pushKey, known: pushEndpoints } : null}
+              pushActions={{ subscribe: subscribePushAction, unsubscribe: unsubscribePushAction }}
+            />
+            <DesktopSiteNote layout={layout} />
+            {staff ? <PhoneHeader home={nav.home} unreadAlerts={unreadAlerts} logo={logo} /> : null}
+            {ack ? <AckBar text={ack.title} href={ack.href} /> : null}
+            {updated ? <UpdateBar dismiss={dismissUpdateAction} /> : null}
+            <main
+              id="main"
+              className="relative mx-auto w-full max-w-310 px-5 pt-5 pb-7 max-md:min-h-0 max-md:flex-1 max-md:overflow-y-auto max-md:overscroll-contain md:px-6 md:pt-6.5 md:pb-12"
+            >
+              {children}
+            </main>
+            <TabBar nav={nav} />
+            {/* useSearchParams needs a Suspense boundary so pages can still render on the server. */}
+            <Suspense fallback={null}>
+              <ScrollMemory />
+            </Suspense>
+          </div>
+        </MapConfigProvider>
+      </MapsPreferenceProvider>
+    </AgencyTimeZone>
   );
 }

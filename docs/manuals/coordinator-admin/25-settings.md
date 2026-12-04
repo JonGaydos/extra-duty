@@ -96,4 +96,6 @@ An invoice that does not wait for review still follows the vendor's settings:
 
 For an invoice that is reviewed, the coordinator decides: **Approve and send** or **Approve, don't send**. The vendor's **Email approved invoices to this vendor** switch only decides which of the two is offered first. If the vendor is batched, **Approve and send** becomes **Approve for the next send**, and the invoice waits for the batch. See [Reviewing invoices](18-invoice-review.md) and [Batches and the Send invoices page](19-sending-invoices.md).
 
+The agency time zone, under **Agency profile**, is for admins only. See [The agency logo](27-agency-logo.md).
+
 The email server and security settings are for admins only. See [Email server and security](31-email-server-and-security.md).

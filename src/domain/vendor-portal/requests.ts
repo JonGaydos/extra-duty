@@ -35,7 +35,7 @@ import { coordinatorAudience, jobAudience, vendorAudience, vendorStaffAudience }
 import { emit } from "../notifications/notify";
 import { getSettings, type AgencySettings } from "../settings/settings";
 import type { ConflictOverride } from "../jobs/schedule-conflicts";
-import { AGENCY_TZ, agencyDayKey } from "../time/agency-time";
+import { agencyTimeZone, agencyDayKey } from "../time/agency-time";
 import type { Cents } from "../types";
 import { addVendorContact, type VendorContactInput } from "../vendors/contacts";
 import { addLocation, cleanUrl, type LocationInput } from "../vendors/vendors";
@@ -52,7 +52,7 @@ export type JobChangeRequest = typeof jobChangeRequests.$inferSelect;
 
 const HOUR_MS = 3_600_000;
 const HOLD_MESSAGE = "Vendor on payment hold";
-const when = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, dateStyle: "medium", timeStyle: "short" }).format(d);
+const when = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: agencyTimeZone(), dateStyle: "medium", timeStyle: "short" }).format(d);
 /** "on <start>" for one detail, or "<n> dates starting <start>" for a series. */
 const requestDates = (count: number, start: string) => (count === 1 ? `on ${start}` : `${count} dates starting ${start}`);
 const text = (v: string | null | undefined) => (v?.trim() ? v.trim() : null);

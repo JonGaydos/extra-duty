@@ -7,7 +7,7 @@ import type { PlaceholderValues } from "../email-messages/placeholders";
 import { emit } from "../notifications/notify";
 import { scheduledPayCents } from "../planning/recommend";
 import { getSettings, type AgencySettings } from "../settings/settings";
-import { AGENCY_TZ } from "../time/agency-time";
+import { agencyFormatter } from "../time/agency-time";
 import type { Cents } from "../types";
 import { positionRateCents } from "./rate";
 import { REMINDER_CHOICES } from "./reminder-choices";
@@ -31,8 +31,8 @@ export function effectiveReminderHours(job: Pick<Job, "reminderHours">, settings
   return job.reminderHours ?? settings.detailReminderHours;
 }
 
-const DAY = new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, weekday: "short", month: "short", day: "numeric", year: "numeric" });
-const TIME = new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, hour: "numeric", minute: "2-digit" });
+const DAY = agencyFormatter({ weekday: "short", month: "short", day: "numeric", year: "numeric" });
+const TIME = agencyFormatter({ hour: "numeric", minute: "2-digit" });
 const MONEY = (c: Cents) => (c % 100 === 0 ? `$${(c / 100).toLocaleString("en-US")}` : `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 
 /** "Thu, Dec 3, 2026". */

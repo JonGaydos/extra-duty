@@ -6,7 +6,7 @@ import { assertCan } from "../auth/policy";
 import { rowVendorId } from "../auth/scope";
 import { DomainError, NotFoundError, ValidationError } from "../errors";
 import { emit } from "../notifications/notify";
-import { agencyDateParts, agencyInstant, AGENCY_TZ } from "../time/agency-time";
+import { agencyDateParts, agencyInstant, agencyFormatter } from "../time/agency-time";
 import type { Cents } from "../types";
 import { isJobLocked } from "../vendor-portal/holds";
 import { editOne, normalizeForEdit, type Job, type JobChange, type PositionInput } from "./jobs";
@@ -43,7 +43,7 @@ export type EditRow = { jobId: string; number: number; title: string; vendorName
 const MAX_BULK_EDIT = 200;
 
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const DAY = new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, weekday: "short", month: "short", day: "numeric" });
+const DAY = agencyFormatter({ weekday: "short", month: "short", day: "numeric" });
 
 /** The detail's new start and end when the clock times change, on the agency date it starts. */
 export function clockTimes(job: { startAt: Date; endAt: Date }, startTime?: string, endTime?: string): { startAt: Date; endAt: Date } {

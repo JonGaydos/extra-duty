@@ -13,6 +13,7 @@ import { seedDemo } from "./demo-seed";
 import { runMigrations } from "./migrate";
 import { vendors } from "./schema";
 import { seed } from "./seed";
+import { getSettings } from "../domain/settings/settings";
 import { closeDeputyConfirmedInvoices } from "../domain/billing/payments";
 import { auditGrandfatheredW9s } from "../domain/w9/w9";
 import { appEnvFromProcess } from "../lib/env";
@@ -46,6 +47,8 @@ async function prepare(mode: DataMode, url: string, opts: { adminEmail?: string;
   try {
     if (mode === "training") await allowTrainingAuditReset(db);
     await seed(db, { adminEmail: opts.adminEmail });
+    // The live settings set the agency time zone for the steps below, training's included (training runs in it too).
+    if (mode === "live") await runInMode(mode, () => db.transaction((tx) => getSettings(tx)));
     // Owner decision 2026-11-26: invoices the deputy confirmed under the old two-sided rule close as paid.
     const closed = await runInMode(mode, () => db.transaction((tx) => closeDeputyConfirmedInvoices(tx)));
     if (closed) console.log(`release: ${closed} deputy-confirmed invoices closed as paid (${mode})`);

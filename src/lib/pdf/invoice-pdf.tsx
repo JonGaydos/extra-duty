@@ -2,7 +2,7 @@
 /** @jsxImportSource react */
 import { Document, Image, Page, renderToBuffer, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { TrainingMark } from "./training-mark";
-import { AGENCY_TZ } from "@/domain/time/agency-time";
+import { agencyFormatter } from "@/domain/time/agency-time";
 import { containSize, logoSlot } from "@/lib/logo-fit";
 import { keyedByContent } from "@/lib/list-keys";
 
@@ -45,14 +45,13 @@ export function formatMoney(cents: number): string {
   return `${sign}$${dollars}.${String(abs % 100).padStart(2, "0")}`;
 }
 
-const dateFmt = new Intl.DateTimeFormat("en-US", {
-  timeZone: AGENCY_TZ,
+const dateFmt = agencyFormatter({
   weekday: "short",
   month: "short",
   day: "numeric",
   year: "numeric",
 });
-const timeFmt = new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, hour: "numeric", minute: "2-digit" });
+const timeFmt = agencyFormatter({ hour: "numeric", minute: "2-digit" });
 const clean = (s: string) => s.replace(/[  ]/g, " ");
 
 export function formatDate(at: Date): string {

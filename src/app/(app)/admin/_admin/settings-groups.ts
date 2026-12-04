@@ -1,6 +1,8 @@
 import type { BackupTurn } from "@/domain/settings/backup-turns";
 import type { AgencySettings } from "@/domain/settings/settings";
 import { scalarText } from "@/lib/text";
+import { DEFAULT_AGENCY_TIME_ZONE } from "@/domain/time/agency-time";
+import { timeZoneOptions } from "@/domain/time/zones";
 
 /**
  * The settings screens, as data. Each group is one page with one Save; each field names its place in the
@@ -35,7 +37,7 @@ export const GROUPS = {
     saved: "Release settings saved.",
     fields: [
       { key: "releaseDayOfMonth", label: "Release day of month", kind: "int", hint: "Details open on this day of the month before they happen. A day past a month's end uses its last day." },
-      { key: "releaseTime", label: "Release time", kind: "time", hint: "Agency time (Central).", formatHint: "Enter a time such as 4:00 PM." },
+      { key: "releaseTime", label: "Release time", kind: "time", hint: "Agency time, in the time zone set under Agency profile.", formatHint: "Enter a time such as 4:00 PM." },
     ],
   },
   signup: {
@@ -242,6 +244,15 @@ export const GROUPS = {
       { key: "mapTileUrl", label: "Tile address", kind: "text", hint: "OpenStreetMap only. An https address with {z}, {x} and {y} in it.", formatHint: "Enter an https address with {z}, {x} and {y} in it." },
       { key: "mapAttribution", label: "Attribution", kind: "text", hint: "Credit the tile provider as its terms require. Shown as plain text." },
     ],
+  },
+  /** On the Agency profile page, for admins only: the zone every agency-time rule and date uses. */
+  "time-zone": {
+    slug: "time-zone",
+    title: "Time zone",
+    intro: "",
+    save: "Save time zone",
+    saved: "Time zone saved.",
+    fields: [{ key: "agencyTimeZone", label: "Agency time zone", kind: "select", options: timeZoneOptions(DEFAULT_AGENCY_TIME_ZONE) }],
   },
   agency: {
     slug: "agency",

@@ -13,7 +13,7 @@ function field(form: FormData, name: string): string | undefined {
   return typeof v === "string" && v !== "" ? v : undefined;
 }
 
-/** A YYYY-MM-DD field as that agency day (midnight in America/Chicago). */
+/** A YYYY-MM-DD field as that agency day (midnight in the agency time zone). */
 function day(form: FormData, name: string): Date | undefined {
   const v = field(form, name);
   if (v === undefined) return undefined;

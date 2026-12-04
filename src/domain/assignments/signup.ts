@@ -33,7 +33,7 @@ import { readAckLock } from "../messages/acknowledgements";
 import { isRestricted } from "./restrictions";
 import { assertMaySeeJob, maySeeJob } from "../jobs/confidential";
 import { vendorAudience } from "../notifications/audiences";
-import { AGENCY_TZ } from "../time/agency-time";
+import { agencyTimeZone } from "../time/agency-time";
 import { jobHref } from "@/domain/links";
 import { livePosition, livePositionsOf } from "@/domain/jobs/live-position";
 
@@ -152,7 +152,7 @@ export async function openGiveaways(tx: Tx, positionId: string): Promise<SpotGiv
   return rows.map((r) => r.g);
 }
 
-const dayText = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, dateStyle: "medium" }).format(d);
+const dayText = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: agencyTimeZone(), dateStyle: "medium" }).format(d);
 
 /**
  * After `taker` took a spot on the position (the caller holds the job lock): the deputy of the oldest open offer is

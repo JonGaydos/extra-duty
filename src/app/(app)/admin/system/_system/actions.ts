@@ -37,6 +37,14 @@ export async function saveMapTilesAction(slug: string, values: GroupValues): Pro
   });
 }
 
+/** The agency time zone, on the Agency profile page. Admins only: it moves every agency-time rule and date. */
+export async function saveTimeZoneAction(slug: string, values: GroupValues): Promise<ActionResult> {
+  return systemAct((actor, tx) => {
+    if (slug !== "time-zone") throw new ValidationError("Unknown settings group.");
+    return saveGroup(actor, tx, GROUPS["time-zone"], values);
+  });
+}
+
 export type SignInCodes ={ coordinator: boolean; personnel: boolean; vendor: boolean };
 
 /** "Require emailed sign-in codes" per role. Admins are not in the form: they always need a code. Audited. */

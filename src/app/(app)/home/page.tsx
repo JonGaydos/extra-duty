@@ -29,6 +29,7 @@ import { AlertsBell } from "@/ui/shell/AlertsBell";
 import { personnelActor } from "../_personnel/session";
 import { Section } from "../_personnel/TabLinks";
 import { firstTodoItems, todoCount, type TodoItem } from "../coordinate/_coordinator/todo";
+import { agencyTimeZone } from "@/domain/time/agency-time";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -169,7 +170,7 @@ export default async function HomePage() {
   const goal = data.goal;
   const pct = (c: number) => (goal.goalCents ? Math.min(100, (c / goal.goalCents) * 100) : 0);
   const ack = ackBannerText(data.acks);
-  const monthName = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "long" }).format(now);
+  const monthName = new Intl.DateTimeFormat("en-US", { timeZone: agencyTimeZone(), month: "long" }).format(now);
 
   return (
     <div className="flex flex-col gap-4.5 md:gap-6">

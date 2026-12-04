@@ -13,6 +13,7 @@ import { StatusProvider } from "../../coordinate/_coordinator/status";
 import { eventLabel } from "./invoice-events";
 import { InvoicePdfLink } from "./InvoicePdfLink";
 import { StaffInvoiceActions } from "./StaffInvoiceActions";
+import { agencyZoneName } from "@/domain/time/zones";
 
 const PARTY: Record<string, string> = { deputy: "Deputy", vendor: "Vendor", coordinator: "Coordinator" };
 
@@ -213,7 +214,7 @@ export function StaffInvoice({ inv, issue, payeeActions }: Readonly<{ inv: Invoi
               ))}
             </ol>
           )}
-          <p className="m-0 text-xs text-muted">Times are Central.</p>
+          <p className="m-0 text-xs text-muted">Times are in {agencyZoneName()} time.</p>
         </Card>
       </div>
     </StatusProvider>

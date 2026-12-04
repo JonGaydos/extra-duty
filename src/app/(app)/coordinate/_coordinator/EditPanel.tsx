@@ -12,13 +12,14 @@ import { addPosition, changePositionType } from "./detail-summary";
 import { useCoordAction } from "./status";
 import { useRowKeys } from "@/ui/use-row-keys";
 import { jobHref } from "@/domain/links";
+import { agencyFormatter } from "@/domain/time/agency-time";
 
 type Position = { positionTypeId: string; count: number };
 type Option = { id: string; name: string };
 
 const check = "size-4.5 accent-accent";
-const TIME = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" });
-const DAY = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric" });
+const TIME = agencyFormatter({ hour: "numeric", minute: "2-digit" });
+const DAY = agencyFormatter({ weekday: "short", month: "short", day: "numeric" });
 
 /** The rows of positions with Add position (agency default, merging duplicates) and Remove. */
 export function PositionsEditor({ value, onChange, types, defaultTypeId, idPrefix }: Readonly<{ value: Position[]; onChange: (v: Position[]) => void; types: Option[]; defaultTypeId: string; idPrefix: string }>) {

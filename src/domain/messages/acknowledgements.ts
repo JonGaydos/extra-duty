@@ -7,7 +7,7 @@ import { recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { emit } from "../notifications/notify";
-import { AGENCY_TZ, agencyDateOnly, agencyStamp } from "../time/agency-time";
+import { agencyFormatter, agencyDateOnly, agencyStamp } from "../time/agency-time";
 
 /**
  * Messages that require acknowledgement (owner decision 2026-11-27). Staff tick "Require acknowledgement" when they
@@ -21,7 +21,7 @@ export type AckOptions = { dueOn?: string | null; lockSignups?: boolean };
 
 export type AckColumns = { requiresAck: boolean; ackDueAt: Date | null; ackLocksSignups: boolean };
 
-const DUE_DAY = new Intl.DateTimeFormat("en-US", { timeZone: AGENCY_TZ, month: "short", day: "numeric", year: "numeric" });
+const DUE_DAY = agencyFormatter({ month: "short", day: "numeric", year: "numeric" });
 
 /** The due date in words: "Feb 10, 2035" (the due time is the end of that agency day). */
 export const dueDay = (dueAt: Date): string => DUE_DAY.format(dueAt);

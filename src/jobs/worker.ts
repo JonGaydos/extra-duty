@@ -5,9 +5,12 @@ import { getBoss, stopBoss } from "./boss";
 import { registerEmailHandlers } from "./email-worker";
 import { registerNotificationHandlers } from "./notification-worker";
 import { registerSchedule } from "./schedule";
+import { loadAgencyTimeZone } from "@/domain/settings/time-zone";
 
 async function main(): Promise<void> {
   installEmailSender();
+  // Before any schedule or handler: the cron times and every job's dates are in the agency time zone.
+  const zone = await loadAgencyTimeZone();
   const boss = await getBoss({ worker: true, mode: "live" });
   await registerEmailHandlers(boss, "live");
   await registerNotificationHandlers(boss, "live");
@@ -19,7 +22,7 @@ async function main(): Promise<void> {
     await registerEmailHandlers(training, "training");
     await registerNotificationHandlers(training, "training");
   }
-  console.log(`Signal 90 worker started${trainingConfigured() ? " (live and training)" : ""}.`);
+  console.log(`Signal 90 worker started${trainingConfigured() ? " (live and training)" : ""}, agency time zone ${zone}.`);
 
   const shutdown = () => {
     stopBoss().then(

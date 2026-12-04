@@ -1,3 +1,4 @@
+import { DEFAULT_AGENCY_TIME_ZONE } from "../time/agency-time";
 import { DEFAULT_BACKUP_TURNS } from "./backup-turns";
 import type { AgencySettings } from "./settings";
 
@@ -76,6 +77,8 @@ export const DEFAULT_SETTINGS: AgencySettings = {
    * to show the whole country. Each agency sets its own center in Admin, Settings, Map.
    */
   mapDefaultCenter: { lat: 39.83, lng: -98.58, zoom: 4 },
+  /** Central, as before the setting existed, so an install from then changes nothing. Admins change it in Agency profile. */
+  agencyTimeZone: DEFAULT_AGENCY_TIME_ZONE,
   agency: {
     name: "Your Agency",
     sheriffName: "",
