@@ -60,6 +60,9 @@ The image's entry point picks what to run from `ROLE`:
 | `setup-email` | First run only: saves the SMTP server from `SETUP_*` so the first admin can sign in, then exits. Refused once a server is saved, unless run with `--replace` (audited; every admin is alerted in the app and by email). |
 | `rotate-file-key` | Moves encrypted files to a new `FILE_MASTER_KEY`, then exits |
 
+Before any role starts, the entry point loads the secrets from `SECRETS_SOURCE` (self-hosting.md, "Where secrets
+come from"). With the default, `env`, and no `<NAME>_FILE` setting, this step does nothing.
+
 Run **one** web container. The API key rate limit (600 requests a minute per key) is kept in each web process, so
 more web containers would multiply it. Run one worker.
 
@@ -96,6 +99,11 @@ Compose's own secrets go in `.env` (copy `.env.example`). Never put real secrets
 | `MAP_TILE_URL` | No | Where map tiles come from: an https address with `{z}`, `{x}` and `{y}` in it (an http address is not used; maps then show OpenStreetMap and staff see a note). Default `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. OpenStreetMap's free tile servers suit light use under their tile usage policy; a busier install should use a hosted tile provider. A tile address saved in Admin, Settings, Map wins over this. |
 | `MAP_TILE_ATTRIBUTION` | No | The credit shown on every map, as the tile provider's terms require. Default `© OpenStreetMap contributors`. An attribution saved in Admin, Settings, Map wins over this. |
 | `DEMO_PASSWORD` | No | Local development only: the password of the local preview's demo accounts and the screenshot capture's practice deputy. Unset: random for each run, printed once. Never set it on a live site. |
+| `SECRETS_SOURCE` | No | Where the secrets come from: `env` (the default: these settings), `aws` (AWS Secrets Manager) or `infisical`. The secrets are `FILE_MASTER_KEY`, `SECRETS_KEY`, `BETTER_AUTH_SECRET`, the three `VAPID_*` settings, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (and `FILE_MASTER_KEY_OLD` for a rotation). A secret the source holds wins over the environment. See self-hosting.md, "Where secrets come from". |
+| `<NAME>_FILE` | No | With `env`: read that secret from a file instead, such as `SECRETS_KEY_FILE=/run/secrets/secrets_key` (Docker and Kubernetes secrets). Setting both `NAME` and `NAME_FILE` is refused. |
+| `SECRETS_AWS_SECRET_ID`, `SECRETS_AWS_REGION` | For `aws` | The secret's name, or its full ARN for a secret in another account, and its region (else `AWS_REGION`). Credentials come from the server's AWS role. |
+| `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `INFISICAL_PROJECT_ID`, `INFISICAL_ENVIRONMENT` | For `infisical` | A universal auth machine identity that can read the project, the project's ID and the environment's slug (such as `prod`). |
+| `INFISICAL_SITE_URL`, `INFISICAL_SECRET_PATH` | No | For `infisical`: the Infisical address (default `https://app.infisical.com`) and the folder (default `/`). |
 | `NODE_OPTIONS` | No | The image sets `--max-old-space-size=768` (heap per process). Raise it with the container's memory. |
 
 **Comments in env files.** Put each comment on its own line. Docker Compose reads `APP_URL=  # comment` as the value
@@ -104,7 +112,10 @@ Compose's own secrets go in `.env` (copy `.env.example`). Never put real secrets
 whose value starts with `#` as unset, and logs one warning naming each one. Fix the file when you see that warning.
 
 Docker Compose's `.env` holds `SITE_DOMAIN`, `POSTGRES_PASSWORD`, `APP_DB_PASSWORD` and, optionally, `FILES_PATH`
-(a host folder for the files instead of the `files` volume). Compose builds the database settings from them; web and
+(a host folder for the files instead of the `files` volume). For several installs on one server it may also set
+`COMPOSE_PROJECT_NAME` (default `extra-duty`), `EDGE_SUBNET` and `TRUSTED_PROXY` (default `172.30.27.0/29`, the
+network between Caddy and web), and `EXTRA_DUTY_IMAGE` and `EXTRA_DUTY_TAG` (default `extra-duty:latest`); see
+self-hosting.md, "Several apps on one server". Compose builds the database settings from them; web and
 the worker receive only the app role's database URL, never the owner password (see self-hosting.md).
 
 **File storage under Docker Compose.** Each app container reads, in this order, `docker/storage.env` (disk storage:
@@ -182,7 +193,9 @@ Back up three things, every night, and keep copies off the machine:
    copy it or `tar` it), or every object in the live bucket with S3. W-9s in it are encrypted.
 3. **The `.env` and `app.env` files** (or `.env.local`), never in the backup folder: keep them in a password manager
    or a secrets store, apart from the backups. They hold `FILE_MASTER_KEY`, `SECRETS_KEY`, `BETTER_AUTH_SECRET`
-   and the VAPID keys; without them the W-9 files and the saved secrets in a backup cannot be read.
+   and the VAPID keys; without them the W-9 files and the saved secrets in a backup cannot be read. With
+   `SECRETS_SOURCE=aws` or `infisical` these secrets are kept there instead; keep a copy of them in the password
+   manager as well, since a lost account or a deleted secret would otherwise make every W-9 unreadable.
 
 Encrypt the database dump and the files before they leave the machine (self-hosting.md, section 5, uses `age`; `gpg
 --symmetric` works too). Keep the decryption key or passphrase with the keys above, never with the backups.
@@ -200,7 +213,8 @@ Test a restore at least twice a year on a spare machine.
 3. Put the files back with the same names: unpack or copy the backed-up folder into `STORAGE_LOCAL_DIR` (owned by
    the app's user), or copy the objects into the live bucket.
 4. Put the `.env` and `app.env` from the password manager in place. `FILE_MASTER_KEY` and `SECRETS_KEY` must be the
-   ones the backup was made with. Delete the decrypted copy when the restore is done.
+   ones the backup was made with, in `app.env` or in the secrets source. Delete the decrypted copy when the restore
+   is done.
 5. Run the release step (it applies any newer migrations), then start the web app and the worker.
 6. Sign in and open a W-9 to confirm files decrypt.
 
@@ -209,21 +223,44 @@ Docker Compose commands for each step are in self-hosting.md.
 ## Rotating FILE_MASTER_KEY
 
 Rotate it when someone who had it leaves, or if it may have been exposed. Every W-9 has its own data key; rotation
-re-wraps those keys with the new master key, so the files themselves are not re-encrypted.
+re-wraps those keys with the new master key, so the files themselves are not re-encrypted. The rotation
+(`ROLE=rotate-file-key`) needs the old key as `FILE_MASTER_KEY_OLD` and the new one as `FILE_MASTER_KEY`; how they
+reach it depends on `SECRETS_SOURCE`.
 
 1. Make a fresh backup (database, files and the settings files).
-2. Make a new key: `openssl rand -base64 32`.
+2. Make a new key: `openssl rand -base64 32`. Save it in the password manager next to the old one.
 3. Stop the web app and the worker.
-4. Run the image with `ROLE=rotate-file-key`, `FILE_MASTER_KEY_OLD` set to the old key and `FILE_MASTER_KEY` to the
-   new one. It handles live and training, goes through the files in a fixed order, and prints how many moved, how
+4. Give the rotation both keys:
+   - **`env`** (the keys are in `app.env`): pass them on the command line, which wins over `app.env`:
+
+         docker compose run --rm -e ROLE=rotate-file-key \
+           -e FILE_MASTER_KEY_OLD='the old key' -e FILE_MASTER_KEY='the new key' migrate
+
+   - **`aws`**: store the new key as a new version of the same secret. In the AWS console, open the secret, choose
+     Retrieve secret value, then Edit, and change only `FILE_MASTER_KEY` (or use
+     `aws secretsmanager put-secret-value`). The new version becomes `AWSCURRENT` and the one before it
+     `AWSPREVIOUS`. Then run `docker compose run --rm -e ROLE=rotate-file-key migrate`: it reads `FILE_MASTER_KEY`
+     from `AWSCURRENT` and `FILE_MASTER_KEY_OLD` from `AWSPREVIOUS`'s `FILE_MASTER_KEY`. Change nothing else in the
+     secret until the rotation has finished: another new version would move `AWSPREVIOUS` on, and the rotation
+     would then refuse to run because both keys are the same. If that happens, run the `env` command above with
+     `-e SECRETS_SOURCE=env` added, so the two keys come from the command line.
+   - **`infisical`**: add a secret `FILE_MASTER_KEY_OLD` holding the old key, set `FILE_MASTER_KEY` to the new key,
+     then run `docker compose run --rm -e ROLE=rotate-file-key migrate`.
+5. The rotation handles live and training, goes through the files in a fixed order, and prints how many moved, how
    many were already on the new key and which could not be read. Every file records which master key wraps it, so if
    the run stops part way, running it again skips the files already moved. It works with disk storage and S3. On
    disk a file is replaced in one step (written beside it, then renamed), so an interruption never leaves a
-   truncated file; under Docker Compose run it through the `migrate` service, which mounts the files folder. Files it cannot
-   read are listed and skipped, and the run ends with an error; restore them from the backup and run it again.
-5. Put the new key in `app.env` as `FILE_MASTER_KEY` and remove the old one from the machine. Keep the old key in the
-   password manager (not with the backups); the backups made before the rotation still need it.
-6. Start the web app and the worker, and open a W-9 to confirm.
+   truncated file; under Docker Compose run it through the `migrate` service, which mounts the files folder. Files
+   it cannot read are listed and skipped, and the run ends with an error; restore them from the backup and run it
+   again.
+6. Make the new key the only one the app sees:
+   - **`env`**: put the new key in `app.env` as `FILE_MASTER_KEY`.
+   - **`aws`**: nothing to do; `AWSCURRENT` already holds it.
+   - **`infisical`**: delete `FILE_MASTER_KEY_OLD` from Infisical.
+
+   Remove the old key from the machine. Keep it in the password manager (not with the backups); the backups made
+   before the rotation still need it.
+7. Start the web app and the worker, and open a W-9 to confirm.
 
 `SECRETS_KEY` has no rotation tool. Changing it makes the saved email password and provider key unreadable: an admin
 then enters them again (Management, System, Email). The same goes for the Google map keys (Management, Map); until

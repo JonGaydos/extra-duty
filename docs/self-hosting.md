@@ -74,6 +74,7 @@ There are two settings files. Make each secret with the command shown next to it
 | `SEED_ADMIN_EMAIL` | The email address of the first administrator. |
 | `APP_ENV` | `production` for the real site, `staging` for a test copy. |
 | `STAGING_EMAIL_ALLOWLIST` | Staging only: the testers' addresses (see section 9). |
+| `SECRETS_SOURCE` | Optional. Unset keeps the secrets in this file. See "Where secrets come from" for secret files, AWS Secrets Manager or Infisical. |
 
 Leave the lines under "Without Docker Compose only" in `app.env` as they are; Compose sets those itself. Leave the
 file storage lines commented out too, unless you use S3 storage.
@@ -164,7 +165,8 @@ Back up every night and keep copies off this machine. A backup has two parts, ke
   VAPID keys. Never put them in the backup folder. Keep them in a password manager or a secrets store, apart from
   the backups. Without them the W-9 files and the saved email and map passwords in a backup cannot be read, so a
   backup is only as good as the keys kept for it. When a key changes (for example after rotating
-  `FILE_MASTER_KEY`, section 8), save the new one too, and keep the old one for the backups made before.
+  `FILE_MASTER_KEY`, section 8), save the new one too, and keep the old one for the backups made before. With the
+  secrets in AWS Secrets Manager or Infisical ("Where secrets come from"), keep a copy in the password manager too.
 
 **Once: the backup key.** The backups are encrypted with [age](https://age-encryption.org). Install it from your
 system's packages (for example `sudo apt install age` or `sudo dnf install age`), or put the `age` and `age-keygen`
@@ -202,7 +204,8 @@ each release's copy, so it stays current. An install set up with an earlier vers
 `/opt/extra-duty/backup.sh`; point the crontab line at `scripts/backup.sh` instead and delete the old file.
 
 Copy `/var/backups/extra-duty` to another machine or offsite storage, and delete old files on a schedule your records
-policy allows.
+policy allows. To have the script copy each new backup to an S3 bucket itself, set `BACKUP_S3_URI` (see "Backups to
+S3" under "Running on AWS").
 
 While it runs, the script needs free space for about twice the data: the database dump and the packed files sit in a
 temporary folder until they are encrypted. It uses the system's temporary folder (`/tmp`), or the folder in `TMPDIR`
@@ -304,7 +307,8 @@ stops part way (power loss, a closed terminal), run it again: files already on t
 skipped, and a file is never left half written. If it lists files it could not read, it ends with an error: restore
 those files from the backup and run it again. When it finishes with no errors, put the new key in `app.env` as
 `FILE_MASTER_KEY`, save it in the password manager, and start again with `docker compose up -d`. Keep the old key
-in the password manager too (not with the backups): older backups still need it.
+in the password manager too (not with the backups): older backups still need it. With the secrets in AWS Secrets
+Manager or Infisical, follow the steps for that source in operations.md, "Rotating FILE_MASTER_KEY".
 
 ## 9. A staging copy
 
@@ -359,6 +363,256 @@ with the same files; these are the usual differences.
    Leave out `env TMPDIR=<disk folder>` when `/tmp` is on disk; `sudo` drops a `TMPDIR` set before it, so it is
    passed through `env`. The `files` folder from step 2 and `docker-compose.override.yml` from step 3 are kept.
 
+## Where secrets come from
+
+The app's secrets are `FILE_MASTER_KEY`, `SECRETS_KEY`, `BETTER_AUTH_SECRET`, `VAPID_PUBLIC_KEY`,
+`VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (and `FILE_MASTER_KEY_OLD` during
+a key rotation). `SECRETS_SOURCE` in `app.env` chooses where they come from:
+
+| `SECRETS_SOURCE` | Where the secrets are |
+| ---------------- | --------------------- |
+| `env` (the default) | In `app.env`, as in section 2. Any of them can be read from a file instead: set `<NAME>_FILE` to the file's path, such as `SECRETS_KEY_FILE=/run/secrets/secrets_key`, as with Docker or Kubernetes secrets. One line break at the end of the file is ignored. Setting both `NAME` and `NAME_FILE` is refused. |
+| `aws` | In one AWS Secrets Manager secret, read with the server's AWS role ("Running on AWS" below). |
+| `infisical` | In an Infisical project, read with a machine identity ("Infisical" below). |
+
+**How it works.** Each time a container starts, before the app starts, the entry point fetches the secrets inside
+the container and keeps them in that container's memory. Nothing is written to disk, and the log lists the names it
+set, never the values. A secret the source holds wins over `app.env`; one it does not hold keeps the value in
+`app.env`, so you can move secrets over one at a time. Leave the secret lines in `app.env` empty once the source
+holds them. If the source cannot be read, or `FILE_MASTER_KEY`, `SECRETS_KEY` or `BETTER_AUTH_SECRET` is in neither
+place, the container stops with "Cannot start: loading secrets from SECRETS_SOURCE=..." and the setting or secret
+name involved. With `env` and no `<NAME>_FILE` setting, nothing extra runs at start.
+
+A changed secret is read at the next start of each container: `docker compose up -d --force-recreate`.
+
+### Infisical
+
+1. In Infisical, open (or create) a project and an environment, such as `prod`. Add the secrets under the names
+   above, in the environment's root folder or a folder of their own, such as `/signal90`. Secrets imported into that
+   folder are read too; a secret stored in the folder itself wins over an imported one.
+2. Create a machine identity with Universal Auth, give it read access to that project only, and create a client
+   secret for it. Where your Infisical plan allows it, limit the client secret to this server's address.
+3. In `app.env`:
+
+       SECRETS_SOURCE=infisical
+       INFISICAL_CLIENT_ID=<the identity's client ID>
+       INFISICAL_CLIENT_SECRET=<its client secret>
+       INFISICAL_PROJECT_ID=<the project's ID>
+       INFISICAL_ENVIRONMENT=prod
+       INFISICAL_SECRET_PATH=/signal90
+
+   Leave out `INFISICAL_SECRET_PATH` for the root folder. For a self-hosted Infisical, also set
+   `INFISICAL_SITE_URL` to its address (default `https://app.infisical.com`).
+4. `docker compose up -d --force-recreate`, then `docker compose logs migrate`: it shows "Secrets from infisical:
+   set ..." with the names.
+
+The client secret stays in `app.env`, so keep that file private (`chmod 600`) as before. The app uses Infisical's
+REST API: it logs in at `/api/v1/auth/universal-auth/login` and reads `/api/v4/secrets`. For a key rotation, the old
+key goes in a secret of its own, `FILE_MASTER_KEY_OLD` (operations.md, "Rotating FILE_MASTER_KEY").
+
+## Running on AWS
+
+One EC2 instance runs the install as in sections 1 to 7. These are the parts that differ on AWS. Nothing on the
+server holds an AWS access key: the app, the backup script and the `aws` tool use the instance's role.
+
+**The instance role.** Create an IAM role for EC2 and attach it to the instance. Give it only what it uses (replace
+the names, region and account number):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Effect": "Allow", "Action": "secretsmanager:GetSecretValue",
+      "Resource": "arn:aws:secretsmanager:us-east-1:111122223333:secret:signal90/prod-*" },
+    { "Effect": "Allow", "Action": ["ses:SendEmail", "ses:SendRawEmail"],
+      "Resource": "arn:aws:ses:us-east-1:111122223333:identity/agency.org" },
+    { "Effect": "Allow", "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::agency-signal90-backups/signal90/*" }
+  ]
+}
+```
+
+**Let the containers use the role.** The containers reach the instance metadata service through Docker's network,
+one hop further than the host. With the default hop limit of 1 they get no credentials, and the start stops with a
+credentials error. Set the hop limit to 2, keeping IMDSv2 required:
+
+    aws ec2 modify-instance-metadata-options --instance-id i-0123456789abcdef0 \
+      --http-tokens required --http-put-response-hop-limit 2 --http-endpoint enabled
+
+**The secret.** Create one Secrets Manager secret (such as `signal90/prod`) of the type "Other type of secret", in
+plaintext form, holding a JSON object of name and value:
+
+```json
+{
+  "FILE_MASTER_KEY": "<openssl rand -base64 32>",
+  "SECRETS_KEY": "<openssl rand -base64 32>",
+  "BETTER_AUTH_SECRET": "<openssl rand -base64 32>",
+  "VAPID_PUBLIC_KEY": "<from npx web-push generate-vapid-keys>",
+  "VAPID_PRIVATE_KEY": "<from npx web-push generate-vapid-keys>",
+  "VAPID_SUBJECT": "mailto:it@agency.org"
+}
+```
+
+Then, in `app.env`, set `SECRETS_SOURCE=aws`, `SECRETS_AWS_SECRET_ID=signal90/prod` and
+`SECRETS_AWS_REGION=us-east-1`, and leave the secret lines empty. A key rotation stores the new key as a new version
+of this secret; the rotation reads the old key from the version before (operations.md, "Rotating FILE_MASTER_KEY").
+
+**A secret in another AWS account** (for example a security account that holds secrets for several teams). Set
+`SECRETS_AWS_SECRET_ID` to the secret's full ARN; a name alone is looked up in the instance's own account. Three
+things must allow the read:
+
+1. The instance role's policy, as above, with the secret's ARN.
+2. A resource policy on the secret, in the other account, allowing the instance role:
+
+   ```json
+   { "Version": "2012-10-17", "Statement": [ { "Effect": "Allow",
+     "Principal": { "AWS": "arn:aws:iam::111122223333:role/signal90-instance" },
+     "Action": "secretsmanager:GetSecretValue", "Resource": "*" } ] }
+   ```
+
+3. The secret must be encrypted with a customer managed KMS key, not the default `aws/secretsmanager` key, which
+   cannot be used from another account. That key's policy allows the role `kms:Decrypt` through Secrets Manager:
+
+   ```json
+   { "Effect": "Allow", "Principal": { "AWS": "arn:aws:iam::111122223333:role/signal90-instance" },
+     "Action": "kms:Decrypt", "Resource": "*",
+     "Condition": { "StringEquals": { "kms:ViaService": "secretsmanager.us-east-1.amazonaws.com" } } }
+   ```
+
+   Add `kms:Decrypt` on that key's ARN to the instance role's policy as well.
+
+**Domain names with Route 53.** Use one domain and give each site a name under it, such as `signal90.agency.org`.
+Attach an Elastic IP to the instance, and in the domain's Route 53 hosted zone add an `A` record for each name
+pointing at it. Set `SITE_DOMAIN` in `.env` to the name. The instance's security group must let in TCP 80 and 443
+and UDP 443 from anywhere (Caddy needs port 80 to get the certificate); allow SSH only from your own address, or use
+Session Manager instead.
+
+**Email with Amazon SES and the role.** In SES, verify the sending domain (SES can add its DKIM records to Route 53
+for you), then request production access: in the SES sandbox mail goes only to verified addresses, so deputies and
+vendors would get nothing. In the app, an admin opens Management, System, Email, chooses Amazon SES, sets the region
+and saves no API key (if one is saved, tick "Remove the saved API key"). Mail then goes out with the instance role.
+Send a test email.
+
+**Backups to S3.** Install the AWS command line tool (version 2) on the instance. Create a bucket for backups with
+public access blocked, and give the role `s3:PutObject` on the backup prefix (above). Set `BACKUP_S3_URI` in the
+crontab line; root's crontab has a short `PATH`, so add the folder the `aws` tool is in:
+
+    30 1 * * * PATH=/usr/local/bin:/usr/bin:/bin BACKUP_S3_URI=s3://agency-signal90-backups/signal90 /opt/extra-duty/scripts/backup.sh
+
+After each good backup the script copies the new file to `<BACKUP_S3_URI>/<YYYY-MM-DD>.tar.age`; it is already
+encrypted with age. If the copy fails, the local backup is kept, the script says why and exits with an error. Delete
+old copies with a lifecycle rule on the bucket, keeping them as long as your records policy requires:
+
+```json
+{
+  "Rules": [
+    { "ID": "expire-old-signal90-backups", "Status": "Enabled",
+      "Filter": { "Prefix": "signal90/" },
+      "Expiration": { "Days": 90 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 30 } }
+  ]
+}
+```
+
+    aws s3api put-bucket-lifecycle-configuration --bucket agency-signal90-backups --lifecycle-configuration file://lifecycle.json
+
+Uploaded files stay on the instance's disk (an EBS volume) and are in each backup. Still delete old local backups in
+`/var/backups/extra-duty` on a schedule, or the disk fills.
+
+**Several sites on one instance.** See the next section.
+
+## Several apps on one server
+
+Each install has its own folder, its own `.env` and `app.env`, and its own database and files. Only one program can
+use ports 80 and 443, so the installs share one Caddy. In each install's `.env`, give it a name and a network range
+of its own:
+
+    COMPOSE_PROJECT_NAME=signal90-north
+    EDGE_SUBNET=172.30.27.8/29
+    TRUSTED_PROXY=172.30.100.2
+
+`TRUSTED_PROXY` is the shared Caddy's address (below): web believes the client address only from it. Ranges must not
+overlap between installs. If two installs run different versions, also give each its own `EXTRA_DUTY_IMAGE`, such
+as `signal90-north`. Unset, every one of these keeps the single-install value, so an existing install changes
+nothing.
+
+**The shared Caddy** runs from a folder of its own, such as `/opt/caddy-shared`, with this `docker-compose.yml`:
+
+```yaml
+name: caddy-shared
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      shared:
+        ipv4_address: 172.30.100.2
+networks:
+  shared:
+    name: caddy-shared
+    ipam:
+      config:
+        - subnet: 172.30.100.0/24
+volumes:
+  caddy-data: {}
+  caddy-config: {}
+```
+
+Its `Caddyfile` keeps the rules from `docker/caddy/Caddyfile.https` for every site: the HTTPS-only header, the 405
+for writes to Next's static files, and the one client address passed to the app:
+
+```
+(signal90) {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	@staticWrite {
+		path /_next/static/*
+		not method GET HEAD
+	}
+	respond @staticWrite 405
+	reverse_proxy {args[0]} {
+		header_up X-Forwarded-For {remote_host}
+	}
+}
+
+north.agency.org {
+	import signal90 signal90-north-web-1:3000
+}
+
+south.agency.org {
+	import signal90 signal90-south-web-1:3000
+}
+```
+
+`signal90-north-web-1` is the web container's name: the install's `COMPOSE_PROJECT_NAME`, then `-web-1`. Start the
+shared Caddy first (`docker compose up -d` in its folder), since it makes the `caddy-shared` network.
+
+**Each install** then joins that network and stops starting its own Caddy, with a `docker-compose.override.yml` next
+to its `docker-compose.yml` (Compose reads it automatically, and the updater keeps it):
+
+```yaml
+services:
+  caddy:
+    profiles: ["own-caddy"]
+  web:
+    networks: [backend, edge, caddy-shared]
+networks:
+  caddy-shared:
+    external: true
+```
+
+The `profiles` line means the install's own Caddy is never started. Leave `SITE_DOMAIN` empty in the install's
+`.env`; the shared `Caddyfile` holds the names. Check the merged file with `docker compose config` before the first
+start. For backups, give each install's crontab line its own `--install`, `--out` and `BACKUP_S3_URI`.
+
 ## Troubleshooting
 
 | Problem | Check |
@@ -367,7 +621,8 @@ with the same files; these are the usual differences.
 | `web` never becomes healthy | `docker compose logs migrate web`. `migrate` must have exited with code 0. |
 | No HTTPS certificate | DNS for `SITE_DOMAIN` must point here, and ports 80 and 443 must reach this machine. `docker compose logs caddy`. |
 | No email arrives | Management, System, Email: send a test. Then `docker compose logs worker`. |
-| "Too many attempts" for everyone | The edge network range in `docker-compose.yml` must match `TRUSTED_PROXY`. |
+| "Too many attempts" for everyone | `TRUSTED_PROXY` must be where Caddy reaches web from: the edge network, `EDGE_SUBNET` (both default to `172.30.27.0/29`), or the shared Caddy's address. |
+| A container stops with "Cannot start: loading secrets" | The message names the source and the setting or secret that is missing or refused. See "Where secrets come from". |
 | Health | `curl http://localhost/api/health` (or your domain): `"status":"ok"`. |
 
 ## First real build on a Docker host: checklist
