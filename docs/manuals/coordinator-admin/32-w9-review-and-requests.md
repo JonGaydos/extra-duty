@@ -11,6 +11,7 @@ While W-9s are off:
 - Nobody needs a W-9 to sign up.
 - W-9 cards, columns, filters, To-do items, reminders and requests are hidden, and **W-9 requests** says "This agency does not use W-9s."
 - Bills, invoice approval and batch sends offer no W-9, and no invoice email carries one.
+- No W-9 alerts go out, and **Management**, **Notifications** hides the W-9 alert rows. Their switches are kept.
 
 Stored W-9s are kept. Turning **Use W-9s** back on brings everything back as it was: anyone without an approved W-9 is locked out of sign-ups again at once, and so is anyone whose renewal fell due while W-9s were off. Send a new request with a later due date if they need time.
 

@@ -1,0 +1,1 @@
+- While W-9s are off, the W-9 alerts are hidden from the notification settings. Turning W-9s back on brings back the choices made for them.
