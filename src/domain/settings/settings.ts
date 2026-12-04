@@ -460,9 +460,15 @@ async function auditOwnEntries(actor: Actor, tx: Tx, id: string, before: AgencyS
  */
 async function moveReleaseDates(actor: Actor, tx: Tx, before: AgencySettings, after: AgencySettings): Promise<number | null> {
   const zoneChanged = after.agencyTimeZone !== before.agencyTimeZone;
-  if (zoneChanged) setAgencyTimeZone(after.agencyTimeZone);
   if (!zoneChanged && after.releaseDayOfMonth === before.releaseDayOfMonth && after.releaseTime === before.releaseTime) return null;
-  return recomputeReleaseDates(tx, { releaseDayOfMonth: after.releaseDayOfMonth, releaseTime: after.releaseTime }, actor);
+  if (zoneChanged) setAgencyTimeZone(after.agencyTimeZone);
+  try {
+    return await recomputeReleaseDates(tx, { releaseDayOfMonth: after.releaseDayOfMonth, releaseTime: after.releaseTime }, actor);
+  } catch (err) {
+    // The save rolls back, so the saved zone stays current.
+    if (zoneChanged) setAgencyTimeZone(before.agencyTimeZone);
+    throw err;
+  }
 }
 
 /**
