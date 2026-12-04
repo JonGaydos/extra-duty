@@ -23,7 +23,7 @@ export function liftIpBlocks(db: Db, address?: string, now = new Date()): Promis
       .where(address === undefined ? inForce : and(inForce, eq(ipBlocks.address, ipBanKey(address))))
       .returning();
     rows.sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime());
-    for (const row of rows) await recordIpBlockLift(tx, "system", row, "Lifted from the server's command line (lift-ip-blocks).");
+    for (const row of rows) await recordIpBlockLift(tx, "system", row, "Lifted from the server's command line (lift-ip-blocks)."); // NOSONAR: audit entries written in one transaction
     return rows;
   });
 }
