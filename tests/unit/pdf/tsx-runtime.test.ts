@@ -15,7 +15,8 @@ function expectPdfsRender(flags: string[]): void {
   // A tsx parent passes its tsconfig down in TSX_TSCONFIG_PATH; drop it so only the given flags count.
   const env: NodeJS.ProcessEnv = { ...process.env, NODE_ENV: "production" };
   delete env.TSX_TSCONFIG_PATH;
-  const run = spawnSync("node_modules/.bin/tsx", [...flags, "tests/unit/pdf/fixtures/render-pdfs.ts"], { env, encoding: "utf8", timeout: 60_000 });
+  // tsx's own CLI through Node, as node_modules/.bin/tsx runs it; the .bin shim does not start on Windows.
+  const run = spawnSync(process.execPath, ["node_modules/tsx/dist/cli.mjs", ...flags, "tests/unit/pdf/fixtures/render-pdfs.ts"], { env, encoding: "utf8", timeout: 60_000 });
   expect(run.status, run.stderr).toBe(0);
   const pdfs = JSON.parse(run.stdout) as { invoice: string; cover: string };
   for (const pdf of [pdfs.invoice, pdfs.cover]) {

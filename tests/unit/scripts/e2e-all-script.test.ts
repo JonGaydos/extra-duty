@@ -55,7 +55,8 @@ function run(specs: string[]) {
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 }
 
-describe("scripts/e2e-all.sh", () => {
+// The server scripts run on Linux only; they need flock, POSIX symlinks and GNU tar, which Windows lacks. CI runs them.
+describe.skipIf(process.platform === "win32")("scripts/e2e-all.sh", () => {
   test("passes when every spec passed", () => {
     const r = run(["tests/e2e/a.spec.ts", "tests/e2e/b.spec.ts"]);
     expect(r.code, r.out).toBe(0);

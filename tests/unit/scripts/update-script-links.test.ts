@@ -81,7 +81,8 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-describe("scripts/update.sh with links", () => {
+// The server scripts run on Linux only; they need flock, POSIX symlinks and GNU tar, which Windows lacks. CI runs them.
+describe.skipIf(process.platform === "win32")("scripts/update.sh with links", () => {
   test("keeps the files under the real folder when Compose names the files folder through a link", () => {
     makeInstall();
     put(install, { "store/live/w9.bin": "kept\n" });

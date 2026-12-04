@@ -108,7 +108,8 @@ function unpack(file: string): string {
   return plain;
 }
 
-describe("scripts/backup.sh", () => {
+// The server scripts run on Linux only; they need flock, POSIX symlinks and GNU tar, which Windows lacks. CI runs them.
+describe.skipIf(process.platform === "win32")("scripts/backup.sh", () => {
   test("a good run publishes <date>.tar.age holding the dump and the files, and leaves no temporary files", () => {
     const r = run();
     expect(r.code, r.out).toBe(0);
