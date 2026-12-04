@@ -80,7 +80,7 @@ async function captureRole(browser: Browser, access: Access, role: PracticeRole 
     for (const shot of shots.filter((s) => s.role === role)) {
       for (const size of shot.sizes) {
         const context = shot.fresh ? await contextFor(browser, access, role, size) : (contexts.get(size) ?? (await open(browser, access, role, size, contexts)));
-        await captureShot(context, shot, size, { access, role, query, records, failed });
+        await captureShot(context, shot, size, { access, role, query, records, failed }); // NOSONAR: shots of one role share its contexts and session, in order
       }
     }
   } finally {
