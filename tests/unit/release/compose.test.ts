@@ -11,7 +11,12 @@ type Service = {
   environment?: Record<string, string>;
   volumes?: string[];
 };
-type Compose = { services: Record<string, Service>; volumes: Record<string, unknown> };
+type Compose = {
+  name: string;
+  services: Record<string, Service>;
+  volumes: Record<string, unknown>;
+  networks: { edge: { ipam: { config: Array<{ subnet: string }> } } };
+};
 
 const compose = parse(readFileSync("docker-compose.yml", "utf8"), { merge: true }) as Compose;
 const appServices = ["migrate", "web", "worker"] as const;
@@ -48,6 +53,16 @@ describe("docker-compose.yml file storage", () => {
         .map((l) => l.split("=") as [string, string]),
     );
     expect(defaults).toEqual({ STORAGE_DRIVER: "local", STORAGE_LOCAL_DIR: "/data/live", TRAINING_STORAGE_LOCAL_DIR: "/data/training" });
+  });
+});
+
+/** Several installs on one server override these in .env; unset, an existing install keeps today's values. */
+describe("docker-compose.yml per-install settings", () => {
+  test("the project name, image, edge subnet and TRUSTED_PROXY default to the single-install values", () => {
+    expect(compose.name).toBe("${COMPOSE_PROJECT_NAME:-extra-duty}");
+    for (const name of appServices) expect(compose.services[name].image).toBe("${EXTRA_DUTY_IMAGE:-extra-duty}:${EXTRA_DUTY_TAG:-latest}");
+    expect(compose.networks.edge.ipam.config[0].subnet).toBe("${EDGE_SUBNET:-172.30.27.0/29}");
+    expect(compose.services.web.environment?.TRUSTED_PROXY).toBe("${TRUSTED_PROXY:-172.30.27.0/29}");
   });
 });
 
