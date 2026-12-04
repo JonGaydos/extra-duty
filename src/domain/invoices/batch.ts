@@ -447,7 +447,7 @@ async function buildBatchMessage(tx: Tx, batchId: string, storage?: Storage, rea
     const data = await buildInvoicePdfData(tx, inv.id, storage);
     attachments.push({ filename: `${data.number}.pdf`, content: await renderInvoicePdf(data), contentType: "application/pdf" });
     rows.push({ number: data.number, jobNumber: data.job.number, jobTitle: data.job.title, jobStartAt: data.job.startAt, payeeName: data.payee.name, totalCents: data.totalCents, paid: inv.status === "paid" });
-    const w9 = inv.attachW9 && settings.w9Enabled ? await readW9ForInvoiceEmail(tx, inv.id, storage, inv.w9RequestedBy ?? batch.sentBy, undefined, reads) : null;
+    const w9 = inv.attachW9 && settings.w9Enabled ? await readW9ForInvoiceEmail(tx, inv.id, storage, inv.w9RequestedBy ?? batch.sentBy, undefined, reads) : null; // NOSONAR: W-9 reads in one transaction, each writes an audit row
     if (w9) {
       attachments.push({ filename: `W-9 ${data.payee.name}.pdf`, content: w9.body, contentType: "application/pdf" });
       w9Names.push(data.payee.name);

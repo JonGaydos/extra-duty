@@ -207,7 +207,7 @@ export async function openShiftRequests(tx: Tx, now: Date = new Date()): Promise
   const out: ShiftRequestRow[] = [];
   // Sequential: reads in this transaction.
   for (const { r, userName, teamName, timeLabel } of rows) {
-    const clashes = r.shiftTeamId && r.shiftTimeId ? await shiftClashes(tx, r.userId, { shiftTeamId: r.shiftTeamId, shiftTimeId: r.shiftTimeId }, now) : [];
+    const clashes = r.shiftTeamId && r.shiftTimeId ? await shiftClashes(tx, r.userId, { shiftTeamId: r.shiftTeamId, shiftTimeId: r.shiftTimeId }, now) : []; // NOSONAR: reads in one transaction
     out.push({
       id: r.id,
       userId: r.userId,

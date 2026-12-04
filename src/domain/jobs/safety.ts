@@ -68,7 +68,7 @@ export async function resolveSafetyPins(safety: SafetyInput, provider?: GeocodeP
       addresses.push({ ...a, source: a.source === "auto" ? "auto" : "manual", lookedUp: false });
       continue;
     }
-    const pin = await geocodeAddress(a.address, provider ?? (await currentGeocoder()));
+    const pin = await geocodeAddress(a.address, provider ?? (await currentGeocoder())); // NOSONAR: the geocoder allows one lookup at a time
     addresses.push({ ...a, lat: pin?.lat ?? null, lng: pin?.lng ?? null, source: "auto", lookedUp: true });
   }
   return { ...safety, addresses };

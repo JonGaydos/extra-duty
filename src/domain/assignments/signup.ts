@@ -595,7 +595,7 @@ export async function eligibilityByPosition(actor: Actor, tx: Tx, jobId: string,
     const problems = failing(r);
     const canRequest =
       actor.role === "personnel" && !openRequestId && free > 0 && problems.length > 0 && problems.every((c) => REQUESTABLE_CHECKS.has(c.check as CheckName));
-    evaluated.push({ ...r, jobPositionId: position.id, backupPosition: r.canBackup ? await nextBackupPosition(tx, position.id) : 0, canRequest, openRequestId });
+    evaluated.push({ ...r, jobPositionId: position.id, backupPosition: r.canBackup ? await nextBackupPosition(tx, position.id) : 0, canRequest, openRequestId }); // NOSONAR: reads in one transaction
   }
   return evaluated;
 }
@@ -788,10 +788,10 @@ async function confirmJob(tx: Tx, job: Job, settings: AgencySettings, now: Date)
   for (const a of pending) {
     if (!(await tryLockUser(tx, a.userId))) continue;
     const position = await loadPosition(tx, a.jobPositionId);
-    const decision = await shortDecision(tx, job, a, position, settings, now);
+    const decision = await shortDecision(tx, job, a, position, settings, now); // NOSONAR: locks and writes in one transaction, in request order
     if (decision.skip) continue;
     if (decision.reason) {
-      await declineShort(tx, job, a, decision.reason, now);
+      await declineShort(tx, job, a, decision.reason, now); // NOSONAR: writes in one transaction, in request order
       declined++;
     } else {
       await confirmShort(tx, job, position, a, now);

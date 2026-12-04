@@ -64,6 +64,6 @@ export async function endOpenShiftRequests(
     .orderBy(asc(shiftRequests.createdAt))
     .for("update");
   // Sequential: writes in this transaction.
-  for (const r of open) await endRequest(tx, actor, r, reason, now);
+  for (const r of open) await endRequest(tx, actor, r, reason, now); // NOSONAR: writes in one transaction
   return open.length;
 }

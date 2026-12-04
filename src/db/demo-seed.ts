@@ -726,7 +726,7 @@ export async function loadDemoData(tx: Tx, data: DemoData): Promise<void> {
   }
   // Sequential: each W-9 file is stored and recorded in this transaction.
   for (const w of data.w9s) {
-    const file = await storeFile("system", tx, { kind: "w9", filename: "W-9.pdf", contentType: "application/pdf", body: demoW9Pdf(), ownerUserId: w.userId }, { only: "pdf" });
+    const file = await storeFile("system", tx, { kind: "w9", filename: "W-9.pdf", contentType: "application/pdf", body: demoW9Pdf(), ownerUserId: w.userId }, { only: "pdf" }); // NOSONAR: files stored in one transaction
     await tx.insert(w9s).values({ ...w, fileId: file.id, reviewedAt: w.status === "pending" ? null : w.uploadedAt });
   }
   if (data.audit.length) await tx.insert(auditLog).values(data.audit.map((a) => ({ ...a, reason: a.reason ?? null, before: a.before ?? null, after: a.after ?? null })));

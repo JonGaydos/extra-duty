@@ -203,14 +203,14 @@ export async function keepAccessReviewItems(actor: Actor, tx: Tx, itemIds: unkno
   // another reviewer decided since the plan is left as they decided it. Eligibility is checked again under the
   // item and account locks, so an account promoted or otherwise changed since the plan is kept only if included.
   for (const c of chosen) {
-    const [current] = await tx.select({ decision: accessReviewItems.decision }).from(accessReviewItems).where(eq(accessReviewItems.id, c.itemId)).for("update");
+    const [current] = await tx.select({ decision: accessReviewItems.decision }).from(accessReviewItems).where(eq(accessReviewItems.id, c.itemId)).for("update"); // NOSONAR: locks and writes in one transaction, in order
     if (!current || current.decision) continue;
-    const [account] = await tx.select({ role: users.role, lastSignInAt: users.lastSignInAt }).from(users).where(eq(users.id, c.userId)).for("update");
+    const [account] = await tx.select({ role: users.role, lastSignInAt: users.lastSignInAt }).from(users).where(eq(users.id, c.userId)).for("update"); // NOSONAR: locks and writes in one transaction, in order
     if (!account || (keepExclusion(actor, account, now) && !include.includes(c.itemId))) {
       excluded += 1;
       continue;
     }
-    await decideAccessReviewItem(actor, tx, c.itemId, { decision: "keep" }, now, { bulkId });
+    await decideAccessReviewItem(actor, tx, c.itemId, { decision: "keep" }, now, { bulkId }); // NOSONAR: writes in one transaction, in order
     kept += 1;
   }
   return { bulkId, kept, excluded };
@@ -245,7 +245,7 @@ export async function changeThroughReview(actor: Actor, tx: Tx, itemId: string, 
   ];
   let changed = false;
   // Sequential: each change is checked against the result of the one before, in this transaction.
-  for (const a of actions) changed = (await applyUserChange(actor, tx, item.userId, a, bulkId, now)) || changed;
+  for (const a of actions) changed = (await applyUserChange(actor, tx, item.userId, a, bulkId, now)) || changed; // NOSONAR: each change is checked against the one before
   if (!changed) throw new ValidationError("Nothing changed. Choose a different role, rank or flags, or use Keep.");
   const after = await accessSnapshot(tx, item.userId);
   const note = input.note?.trim() || reason;

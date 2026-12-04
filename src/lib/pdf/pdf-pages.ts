@@ -34,13 +34,13 @@ export async function pdfPageImages(body: Buffer): Promise<PageImage[]> {
     const out: PageImage[] = [];
     // Sequential: one page's canvas at a time keeps memory flat.
     for (let n = 1; n <= Math.min(doc.numPages, MAX_PAGES); n++) {
-      const page = await doc.getPage(n);
+      const page = await doc.getPage(n); // NOSONAR: one page at a time keeps memory flat
       const size = page.getViewport({ scale: 1 });
       // A page sized oddly large is drawn smaller rather than filling memory.
       const scale = Math.min(SCALE, Math.sqrt(MAX_PIXELS / Math.max(1, size.width * size.height)));
       const viewport = page.getViewport({ scale });
       const { canvas, context } = (doc.canvasFactory as CanvasFactory).create(Math.ceil(viewport.width), Math.ceil(viewport.height));
-      await page.render({ canvas: canvas as unknown as HTMLCanvasElement, canvasContext: context, viewport, annotationMode: AnnotationMode.ENABLE }).promise;
+      await page.render({ canvas: canvas as unknown as HTMLCanvasElement, canvasContext: context, viewport, annotationMode: AnnotationMode.ENABLE }).promise; // NOSONAR: one page at a time keeps memory flat
       out.push({ png: canvas.toBuffer("image/png"), width: size.width, height: size.height });
       page.cleanup();
     }

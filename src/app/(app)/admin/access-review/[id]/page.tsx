@@ -30,7 +30,7 @@ export default async function AccessReviewReportPage({ params }: Readonly<Props>
       // Decided items show what was confirmed or left; undecided ones show the account as it is now.
       const current = new Map<string, AccessSnapshot>();
       // Sequential: reads in this transaction.
-      for (const i of report.items) if (!i.snapshot) current.set(i.id, await accessSnapshot(tx, i.userId));
+      for (const i of report.items) if (!i.snapshot) current.set(i.id, await accessSnapshot(tx, i.userId)); // NOSONAR: reads in one transaction
       return { report, names, current };
     } catch (e) {
       if (e instanceof NotFoundError) return null;

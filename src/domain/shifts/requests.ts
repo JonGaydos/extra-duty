@@ -165,7 +165,7 @@ async function endOthersIfFull(tx: Tx, actor: Actor, job: Job, position: Positio
     .where(and(eq(signupRequests.jobPositionId, position.id), eq(signupRequests.status, "open")))
     .orderBy(asc(signupRequests.createdAt));
   // Sequential: writes in this transaction.
-  for (const r of open) await endRequest(tx, actor, r, job, "filled", now);
+  for (const r of open) await endRequest(tx, actor, r, job, "filled", now); // NOSONAR: writes in one transaction
 }
 
 /**
@@ -348,12 +348,12 @@ export async function sweepSignupRequests(tx: Tx, now: Date): Promise<number> {
   let ended = 0;
   // Sequential: reads, locks and writes in this transaction, one request at a time.
   for (const r of open) {
-    const [seen] = await tx.select().from(jobs).where(eq(jobs.id, r.jobId));
-    const first = await requestStanding(tx, r, seen, await loadPosition(tx, r.jobPositionId), settings, now);
+    const [seen] = await tx.select().from(jobs).where(eq(jobs.id, r.jobId)); // NOSONAR: steps in one transaction, in order
+    const first = await requestStanding(tx, r, seen, await loadPosition(tx, r.jobPositionId), settings, now); // NOSONAR: steps in one transaction, in order
     if (!("end" in first)) continue;
-    const job = await lockJob(tx, r.jobId);
-    const held = await requestStanding(tx, r, job, await loadPosition(tx, r.jobPositionId), settings, now);
-    if ("end" in held && (await endRequest(tx, "system", r, job, held.end, now))) ended++;
+    const job = await lockJob(tx, r.jobId); // NOSONAR: locks the detail in one transaction
+    const held = await requestStanding(tx, r, job, await loadPosition(tx, r.jobPositionId), settings, now); // NOSONAR: steps in one transaction, in order
+    if ("end" in held && (await endRequest(tx, "system", r, job, held.end, now))) ended++; // NOSONAR: steps in one transaction, in order
   }
   return ended;
 }

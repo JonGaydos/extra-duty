@@ -177,9 +177,9 @@ export async function planBulk(actor: Actor, tx: Tx, ids: unknown, action: BulkU
   const plan: BulkPlan = { summary: actionSummary(action, ctx), apply: [], skip: [] };
   // Sequential: reads in this transaction.
   for (const u of await staffAccounts(tx, list)) {
-    const reason = await skipReason(actor, tx, u, action, ctx);
+    const reason = await skipReason(actor, tx, u, action, ctx); // NOSONAR: reads in one transaction
     if (reason) plan.skip.push({ ...person(u), reason });
-    else plan.apply.push({ ...person(u), change: await changeText(tx, action, u, ctx), clashes: await bulkClashes(tx, action, u.id) });
+    else plan.apply.push({ ...person(u), change: await changeText(tx, action, u, ctx), clashes: await bulkClashes(tx, action, u.id) }); // NOSONAR: reads in one transaction
   }
   return plan;
 }
@@ -254,7 +254,7 @@ export async function runBulk(
   const { ctx, people } = await runTx(async (tx) => ({ ctx: await checkAction(tx, action), people: (await staffAccounts(tx, list)).map(person) }));
   const result: BulkResult = { bulkId: uuidv7(), summary: actionSummary(action, ctx), changed: [], skipped: [] };
   // Sequential: one transaction per person, in order, so each result is final before the next starts.
-  for (const p of people) await runOne(actor, runTx, p, action, ctx, result, now);
+  for (const p of people) await runOne(actor, runTx, p, action, ctx, result, now); // NOSONAR: one transaction per person, in order
   return result;
 }
 
