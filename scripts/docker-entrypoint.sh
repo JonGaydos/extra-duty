@@ -30,6 +30,17 @@ if [ "${STORAGE_DRIVER:-local}" = local ]; then
   fi
 fi
 
+# Secrets (docs/self-hosting.md, "Where secrets come from"). With SECRETS_SOURCE=aws or infisical, or a <NAME>_FILE
+# setting for one of the secret names, load-secrets.ts fetches them now and prints export lines; they are set in this
+# shell's memory for the role below and never written to disk. A failed fetch stops the container. Without either,
+# nothing runs. The names repeat SECRET_NAMES in src/lib/secrets-source/common.ts, plus FILE_MASTER_KEY_OLD.
+if [ "${SECRETS_SOURCE:-env}" != env ] ||
+  env | grep -Eq '^(FILE_MASTER_KEY|FILE_MASTER_KEY_OLD|SECRETS_KEY|BETTER_AUTH_SECRET|VAPID_PUBLIC_KEY|VAPID_PRIVATE_KEY|VAPID_SUBJECT|S3_ACCESS_KEY_ID|S3_SECRET_ACCESS_KEY)_FILE='; then
+  secrets=$(node_modules/.bin/tsx --tsconfig tsconfig.node.json src/bootstrap/load-secrets.ts) || exit $?
+  eval "$secrets"
+  unset secrets
+fi
+
 case "${ROLE:-web}" in
   migrate) exec node_modules/.bin/tsx --tsconfig tsconfig.node.json src/db/release.ts ;;
   web) exec node_modules/.bin/tsx --tsconfig tsconfig.node.json src/server.ts ;;

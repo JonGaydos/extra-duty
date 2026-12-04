@@ -10,6 +10,10 @@
 # while another is going waits for it (a lock on <out>/.lock) and takes the date once it has the lock, so the newest
 # backup is the one kept. The archive holds extra_duty.dump (pg_dump, custom format) and files.tar.gz (the live
 # folder of the files mount, with owners).
+#
+# With BACKUP_S3_URI set (s3://bucket/prefix), the published file is then copied to <uri>/<YYYY-MM-DD>.tar.age with
+# the host's aws command line tool, which uses the server's AWS role. A failed copy keeps the local backup and exits
+# non-zero. Several installs on one server each use their own --install, --out and BACKUP_S3_URI.
 set -euo pipefail
 
 usage() {
@@ -18,6 +22,8 @@ Usage: scripts/backup.sh [--install <folder>] [--out <folder>] [--key <public ke
   --install  The install folder, where docker compose runs. Default: the folder above scripts/.
   --out      Where the encrypted backups go. Default: /var/backups/extra-duty
   --key      The age public key the backups are encrypted to. Default: /root/extra-duty-backup.pub
+Environment:
+  BACKUP_S3_URI  Optional, such as s3://my-backups/extra-duty: also copy each new backup there with the aws tool.
 EOF
 }
 
@@ -35,7 +41,7 @@ cleanup() {
 }
 
 main() {
-  local dir out=/var/backups/extra-duty key=/root/extra-duty-backup.pub
+  local dir out=/var/backups/extra-duty key=/root/extra-duty-backup.pub s3=${BACKUP_S3_URI:-}
   dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -63,6 +69,7 @@ main() {
 
   # Checked before anything runs: without the public key nothing can be encrypted.
   [[ -s "$key" ]] || die "no age public key at $key; nothing was backed up. On a new machine, make it from the backup's secret key: age-keygen -y <secret key file> > $key (self-hosting.md, section 7)"
+  if [[ -n "$s3" && "$s3" != s3://?* ]]; then die "BACKUP_S3_URI must look like s3://bucket/prefix (got \"$s3\"); nothing was backed up"; fi
   [[ -f "$dir/docker-compose.yml" ]] || die "$dir is not a Signal 90 install (no docker-compose.yml); give the install folder with --install"
   command -v age >/dev/null 2>&1 || die "age is not installed (https://age-encryption.org: from the system's packages or an age release); nothing was backed up"
   # docker compose runs in the install folder, so relative paths are taken from here first.
@@ -94,6 +101,15 @@ main() {
   # Only this backup: the folder may hold files the script did not make. umask 077 already made the file private.
   chmod go-rwx "$out/$day.tar.age"
   echo "Backup written: $out/$day.tar.age"
+  if [[ -n "$s3" ]]; then copy_off "$out/$day.tar.age" "${s3%/}/$day.tar.age"; fi
+}
+
+# The local backup is already published, so a failed copy keeps it and only reports the failure.
+copy_off() {
+  command -v aws >/dev/null 2>&1 || die "the aws command line tool is not installed, so $1 was not copied to $2; the local backup is kept"
+  aws s3 cp --only-show-errors "$1" "$2" ||
+    die "copying $1 to $2 failed; the local backup is kept. Check that the server's AWS role may write there (s3:PutObject)"
+  echo "Backup copied: $2"
 }
 
 main "$@"

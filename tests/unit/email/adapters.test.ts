@@ -1,6 +1,6 @@
 import { createTransport } from "nodemailer";
 import { describe, expect, test, vi } from "vitest";
-import { mailgunSender, parseAddress, postmarkSender, sendgridSender, sesSender, smtpSender, smtpTransportOptions, type FetchLike } from "@/lib/email/adapters";
+import { mailgunSender, parseAddress, postmarkSender, sendgridSender, sesClientConfig, sesSender, smtpSender, smtpTransportOptions, type FetchLike } from "@/lib/email/adapters";
 import { emailConfigProblem, REPLY_TO_PROBLEM, senderFromSettings, settingsProblemMessage } from "@/lib/email/provider";
 import type { OutgoingEmail } from "@/lib/email/types";
 import { encryptSecret } from "@/lib/crypto/secrets";
@@ -127,6 +127,13 @@ describe("email adapters", () => {
     expect(raw).toContain(W9.toString("base64"));
   });
 
+  test("ses uses the saved key, or the SDK's default credentials (the server's AWS role) when the key is empty", () => {
+    expect(sesClientConfig("AKIA:sec:ret", "us-east-2")).toMatchObject({ region: "us-east-2", credentials: { accessKeyId: "AKIA", secretAccessKey: "sec:ret" } });
+    const role = sesClientConfig("", "us-east-2");
+    expect(role.region).toBe("us-east-2");
+    expect(role).not.toHaveProperty("credentials");
+  });
+
   test("an smtp transport that throws surfaces its error from send", async () => {
     const down = { sendMail: () => Promise.reject(new Error("connect ECONNREFUSED")) };
     await expect(smtpSender(FROM, { host: "x", port: 587, secure: false, user: "", password: "" }, down).send(msg)).rejects.toThrow("connect ECONNREFUSED");
@@ -158,6 +165,9 @@ describe("provider selection", () => {
     expect(settingsProblemMessage(bad!, "sending invoices")).toBe(
       "Ask an admin to set the email provider API key in the form ACCESS_KEY_ID:SECRET_ACCESS_KEY in Settings before sending invoices.",
     );
+    // No SES key: the server's AWS role sends, so only the region is needed.
+    expect(emailConfigProblem({ ...ses, apiKeyEnc: "" })).toMatchObject({ code: "region_missing" });
+    expect(emailConfigProblem({ ...ses, apiKeyEnc: "", region: "us-east-1" })).toBeNull();
     expect(settingsProblemMessage(REPLY_TO_PROBLEM, "sending invoices")).toBe("Set the billing reply-to address in Settings before sending invoices.");
     expect(emailConfigProblem(base)).toBeNull();
   });
@@ -168,6 +178,7 @@ describe("provider selection", () => {
       expect(senderFromSettings({ ...base, provider, apiKeyEnc: key })).toHaveProperty("send");
     }
     expect(senderFromSettings({ ...base, provider: "ses", apiKeyEnc: encryptSecret("AKIA:secret"), region: "us-east-1" })).toHaveProperty("send");
+    expect(senderFromSettings({ ...base, provider: "ses", region: "us-east-1" })).toHaveProperty("send");
     expect(() => senderFromSettings({ ...base, provider: "mailgun" })).toThrow("Ask an admin to set the email provider API key in Settings before sending email.");
   });
 });

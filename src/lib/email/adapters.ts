@@ -1,4 +1,4 @@
-import { SendEmailCommand, SESv2Client } from "@aws-sdk/client-sesv2";
+import { SendEmailCommand, SESv2Client, type SESv2ClientConfig } from "@aws-sdk/client-sesv2";
 import { createTransport } from "nodemailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport";
 import type { EmailSender, OutgoingEmail } from "./types";
@@ -153,16 +153,20 @@ export function mailgunSender(from: string, apiKey: string, region: string, fetc
 
 type SesClientLike = { send(command: unknown): Promise<unknown> };
 
-/** `credentials` is "ACCESS_KEY_ID:SECRET_ACCESS_KEY". The raw MIME message carries the attachments. */
-export function sesSender(from: string, credentials: string, region: string, client?: SesClientLike): EmailSender {
+/**
+ * The SES client settings. `credentials` is "ACCESS_KEY_ID:SECRET_ACCESS_KEY", or empty to use the SDK's default
+ * chain (on EC2, the instance role), so no key is stored.
+ */
+export function sesClientConfig(credentials: string, region: string): SESv2ClientConfig {
+  const config: SESv2ClientConfig = { region, requestHandler: { connectionTimeout: CONNECT_TIMEOUT_MS, requestTimeout: SEND_TIMEOUT_MS } };
+  if (!credentials) return config;
   const sep = credentials.indexOf(":");
-  const sesClient =
-    client ??
-    new SESv2Client({
-      region,
-      requestHandler: { connectionTimeout: CONNECT_TIMEOUT_MS, requestTimeout: SEND_TIMEOUT_MS },
-      credentials: { accessKeyId: credentials.slice(0, sep), secretAccessKey: credentials.slice(sep + 1) },
-    });
+  return { ...config, credentials: { accessKeyId: credentials.slice(0, sep), secretAccessKey: credentials.slice(sep + 1) } };
+}
+
+/** `credentials` as in sesClientConfig. The raw MIME message carries the attachments. */
+export function sesSender(from: string, credentials: string, region: string, client?: SesClientLike): EmailSender {
+  const sesClient = client ?? new SESv2Client(sesClientConfig(credentials, region));
   const transport = createTransport({ SES: { sesClient: sesClient as never, SendEmailCommand } });
   return {
     async send(msg) {
