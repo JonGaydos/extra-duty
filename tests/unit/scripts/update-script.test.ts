@@ -124,8 +124,7 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-// The server scripts run on Linux only; they need flock, POSIX symlinks and GNU tar, which Windows lacks. CI runs them.
-describe.skipIf(process.platform === "win32")("scripts/update.sh", () => {
+describe("scripts/update.sh", () => {
   test("refuses a folder that is not an install", () => {
     mkdirSync(join(install, "scripts"));
     writeFileSync(join(install, "scripts/update.sh"), readFileSync(SCRIPT));

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, relative } from "node:path";
 import { describe, expect, test } from "vitest";
 import { agencyChannelOn, agencyChannelsProblem, CATALOG, channelsFor, groupFor, RECIPIENT_GROUPS, type CatalogKey } from "@/domain/notifications/catalog";
 import { NOTIFICATION_TYPES } from "@/domain/notifications/types";
@@ -7,8 +7,6 @@ import { isMessageKey } from "@/domain/email-messages/catalog";
 import { byText } from "@/lib/sort";
 
 const ROOT = join(__dirname, "../../..");
-/** A path from the repo root with forward slashes, as the expected lists write them on every system. */
-const repoPath = (path: string) => relative(ROOT, path).split(sep).join("/");
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -61,7 +59,7 @@ describe("notification catalog", () => {
       for (const m of src.matchAll(SEND)) {
         // The definitions themselves are not sends.
         if (/function\s+\w+\($/.test(src.slice(Math.max(0, (m.index ?? 0) - 30), (m.index ?? 0) + m[0].length))) continue;
-        found.push(`${repoPath(path)} ${m[0]}`);
+        found.push(`${relative(ROOT, path)} ${m[0]}`);
       }
     }
     expect(found.toSorted(byText)).toEqual(SEND_SITES.map((s) => `${s.file} ${s.call}`).sort(byText));
@@ -82,7 +80,7 @@ describe("notification catalog", () => {
     ]);
     const builders = files(join(ROOT, "src"))
       .filter((path) => path.endsWith(".ts") && /\bhtml\s*[:,]/.test(readFileSync(path, "utf8")))
-      .map((path) => repoPath(path))
+      .map((path) => relative(ROOT, path))
       .filter((path) => !CARRIERS.has(path));
     expect(builders).toEqual([]);
     // Each place that sends builds its email from a message.

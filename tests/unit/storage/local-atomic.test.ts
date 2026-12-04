@@ -6,8 +6,7 @@ import { createLocalStorage } from "@/lib/storage/local";
 
 // A rotation or upload interrupted mid-write must never leave a truncated file: readers see the old bytes or the
 // new bytes, whole, and nothing else is left in the folder.
-// Renaming over a file a reader holds open is a POSIX guarantee; Windows refuses it. Installs run on Linux, and CI runs this.
-test.skipIf(process.platform === "win32")("a local put replaces a file atomically", async () => {
+test("a local put replaces a file atomically", async () => {
   const dir = await mkdtemp(join(tmpdir(), "extra-duty-atomic-"));
   const store = createLocalStorage(dir);
   const before = Buffer.alloc(1024 * 1024, "a");
