@@ -90,6 +90,7 @@ Compose's own secrets go in `.env` (copy `.env.example`). Never put real secrets
 | `APP_URL` | No | Overrides the address used in alert email links. |
 | `SEED_ADMIN_EMAIL` | First run | The release step creates this admin account if it does not exist. |
 | `TRUSTED_PROXY` | Behind a proxy | Addresses or CIDR ranges of the reverse proxy. Only from these is `X-Forwarded-For` believed; sign-in throttling and the block after 15 failed sign-ins key on the client address. Empty trusts no one and uses the connection's address. |
+| `CADDY_TRUSTED_PROXIES` | Behind Cloudflare | In `.env`: ranges of a proxy in front of Caddy, separated by spaces, or `private_ranges`. Only from these does Caddy take the visitor's address from `CF-Connecting-IP` (else `X-Forwarded-For`). Empty trusts no one. A Cloudflare tunnel on the local network: `private_ranges`; Cloudflare's proxy: its published ranges. See self-hosting.md, "The visitor's address behind Cloudflare". |
 | `PORT`, `HOST` | No | Where the web app listens (default `3000`, `0.0.0.0`). |
 | `STORAGE_DRIVER` | Yes in production | `local` (a folder on disk; the Docker Compose default) or `s3` (any S3-compatible service, such as DigitalOcean Spaces or AWS). Production refuses to start without it. |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | For `s3` | The bucket for live files. `S3_ENDPOINT` is blank for AWS. |
@@ -113,7 +114,7 @@ Compose's own secrets go in `.env` (copy `.env.example`). Never put real secrets
 whose value starts with `#` as unset, and logs one warning naming each one. Fix the file when you see that warning.
 
 Docker Compose's `.env` holds `SITE_DOMAIN`, `POSTGRES_PASSWORD`, `APP_DB_PASSWORD` and, optionally, `FILES_PATH`
-(a host folder for the files instead of the `files` volume). For several installs on one server it may also set
+(a host folder for the files instead of the `files` volume) and `CADDY_TRUSTED_PROXIES` (above). For several installs on one server it may also set
 `COMPOSE_PROJECT_NAME` (default `extra-duty`), `EDGE_SUBNET` (default `172.30.27.0/29`, the network between Caddy
 and web) and `TRUSTED_PROXY` (default: the same range as `EDGE_SUBNET`), and `EXTRA_DUTY_IMAGE` and `EXTRA_DUTY_TAG`
 (default `extra-duty:latest`); see self-hosting.md, "Several apps on one server". Compose builds the database
