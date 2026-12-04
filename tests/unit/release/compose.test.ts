@@ -62,7 +62,8 @@ describe("docker-compose.yml per-install settings", () => {
     expect(compose.name).toBe("${COMPOSE_PROJECT_NAME:-extra-duty}");
     for (const name of appServices) expect(compose.services[name].image).toBe("${EXTRA_DUTY_IMAGE:-extra-duty}:${EXTRA_DUTY_TAG:-latest}");
     expect(compose.networks.edge.ipam.config[0].subnet).toBe("${EDGE_SUBNET:-172.30.27.0/29}");
-    expect(compose.services.web.environment?.TRUSTED_PROXY).toBe("${TRUSTED_PROXY:-172.30.27.0/29}");
+    // Unset, web believes the edge network, so a new EDGE_SUBNET cannot leave it trusting the old range.
+    expect(compose.services.web.environment?.TRUSTED_PROXY).toBe("${TRUSTED_PROXY:-${EDGE_SUBNET:-172.30.27.0/29}}");
   });
 });
 
