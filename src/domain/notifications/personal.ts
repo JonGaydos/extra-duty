@@ -21,7 +21,7 @@ const WORK_ALERTS: PersonalAlertType[] = [
   { type: "signup.short_confirmed", label: "A shorter shift is confirmed" },
   { type: "signup.short_declined", label: "A shorter shift is declined" },
   { type: "billing.ready", label: "A detail is ready to bill" },
-  { type: "billing.unbilled_reminder", label: "Reminders about unbilled details" },
+  { type: "billing.unbilled_reminder", label: "Reminders to bill details and confirm payments" },
   { type: "invoice.returned", label: "An invoice is sent back to you" },
   { type: "invoice.vendor_paid", label: "A vendor reports paying you" },
   { type: "payment_issue.waiting_on", label: "A payment issue needs you" },

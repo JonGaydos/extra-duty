@@ -170,8 +170,9 @@ export const GROUPS = {
       },
       {
         key: "unbilledReminderFrequency",
-        label: "Unbilled details reminder",
+        label: "Billing reminder",
         kind: "select",
+        hint: "One reminder per person, listing their details to bill and the payments past their time to confirm.",
         options: [
           ["daily", "Every day"],
           ["every_other_day", "Every other day"],
