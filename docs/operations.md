@@ -59,6 +59,7 @@ The image's entry point picks what to run from `ROLE`:
 | `worker` | Email, alerts and the scheduled jobs, for live and training |
 | `setup-email` | First run only: saves the SMTP server from `SETUP_*` so the first admin can sign in, then exits. Refused once a server is saved, unless run with `--replace` (audited; every admin is alerted in the app and by email). |
 | `rotate-file-key` | Moves encrypted files to a new `FILE_MASTER_KEY`, then exits |
+| `lift-ip-blocks` | Lifts the block on every address blocked after failed sign-ins, or only on the address given at the end, then exits. For when no admin can sign in to lift blocks in the app (self-hosting.md, "Troubleshooting"). Each lift is recorded in the audit log. |
 
 Before any role starts, the entry point loads the secrets from `SECRETS_SOURCE` (self-hosting.md, "Where secrets
 come from"). With the default, `env`, and no `<NAME>_FILE` setting, this step does nothing.
