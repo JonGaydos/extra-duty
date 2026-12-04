@@ -218,6 +218,34 @@ describe("date of hire requests", () => {
     expect(await hireDateOf(p.userId)).toBeNull();
   });
 
+  test("a new date sent while a coordinator rejects the old one keeps the rejection", async () => {
+    const { db } = get();
+    const p = await f.person();
+    const r = await ask(p);
+    let rejected!: () => void;
+    const reached = new Promise<void>((resolve) => (rejected = resolve));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const reject = db.transaction(async (tx) => {
+      await rejectHireDateRequest(f.coord, tx, r.id, { note: "No" }, NOW);
+      rejected();
+      await gate;
+    });
+    await reached;
+    const again = db.transaction((tx) => requestHireDate(p, tx, { hireDate: "2015-03-09" }, NOW));
+    try {
+      await waitForLockWaits(db);
+    } finally {
+      release();
+      await Promise.allSettled([reject, again]);
+    }
+    const second = await again;
+    expect((await row(r.id)).status).toBe("rejected");
+    expect((await row(second.id)).status).toBe("open");
+    const withdrawn = await db.select().from(auditLog).where(and(eq(auditLog.entityId, r.id), eq(auditLog.action, "hire_date_request.withdraw")));
+    expect(withdrawn).toHaveLength(0);
+  });
+
   test("a staff edit while a deputy sends a date: the edit wins and the request is refused", async () => {
     const { db } = get();
     const p = await f.person();

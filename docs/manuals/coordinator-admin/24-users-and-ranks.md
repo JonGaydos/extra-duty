@@ -20,7 +20,7 @@
 A person's page shows their **Date of hire** and their years of service, counted in full years from it. When the agency opens details earlier by years of service, it uses this date (see [Settings](25-settings.md)). Vendor accounts have none.
 
 1. A deputy enters their own date once, on Profile. It waits on **To-do** under **Date of hire to approve** until you **Approve** or **Reject** it. The person's page shows the date they entered with a link to answer it.
-2. Once a date is set, the deputy can no longer change it. To correct it, choose **Correct date of hire** on their page, enter the date and choose **Save date of hire**. Leave it blank to clear it. Saving ends any date the deputy has waiting, and they are told.
+2. Once a date is set, the deputy can no longer change it. To set or correct it, choose **Set date of hire** or **Correct date of hire** on their page, enter the date and choose **Save date of hire**. Leave it blank to clear it. Saving ends any date the deputy has waiting, and they are told.
 3. Coordinators and admins set their own date the same way on their own page; they do not send it for approval. Only admins change an admin's date.
 
 Every change is kept in the audit log as **Date of hire changed**. No date, or one still waiting for approval, counts as 0 years of service.

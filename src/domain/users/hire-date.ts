@@ -92,7 +92,12 @@ export async function requestHireDate(actor: Actor, tx: Tx, input: { hireDate: s
   const me = await lockPerson(tx, actor.userId);
   if (!me?.active || me.role !== "personnel") throw new ForbiddenError();
   if (me.hireDate) throw new ValidationError("Your date of hire is set. Ask a coordinator to correct it.");
-  const open = await ownOpenHireDateRequest(tx, actor.userId);
+  // Locked, so a rejection or approval of it at the same moment is waited for and then read as answered, not withdrawn.
+  const [open] = await tx
+    .select()
+    .from(hireDateRequests)
+    .where(and(eq(hireDateRequests.userId, actor.userId), eq(hireDateRequests.status, "open")))
+    .for("update");
   if (open) await markWithdrawn(actor, tx, open, now);
   const [row] = await tx.insert(hireDateRequests).values({ userId: actor.userId, hireDate }).returning();
   await recordAudit(tx, { actor, action: "hire_date_request.create", entityType: "hire_date_request", entityId: row.id, before: null, after: row });
