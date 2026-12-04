@@ -116,8 +116,8 @@ Docker Compose's `.env` holds `SITE_DOMAIN`, `POSTGRES_PASSWORD`, `APP_DB_PASSWO
 `COMPOSE_PROJECT_NAME` (default `extra-duty`), `EDGE_SUBNET` (default `172.30.27.0/29`, the network between Caddy
 and web) and `TRUSTED_PROXY` (default: the same range as `EDGE_SUBNET`), and `EXTRA_DUTY_IMAGE` and `EXTRA_DUTY_TAG`
 (default `extra-duty:latest`); see self-hosting.md, "Several apps on one server". Compose builds the database
-settings from them; web and
-the worker receive only the app role's database URL, never the owner password (see self-hosting.md).
+settings from them; web and the worker receive only the app role's database URL, never the owner password (see
+self-hosting.md).
 
 **File storage under Docker Compose.** Each app container reads, in this order, `docker/storage.env` (disk storage:
 `STORAGE_DRIVER=local`, `STORAGE_LOCAL_DIR=/data/live`, `TRAINING_STORAGE_LOCAL_DIR=/data/training`), then
