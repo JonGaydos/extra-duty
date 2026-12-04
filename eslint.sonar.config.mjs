@@ -61,6 +61,12 @@ const sonarConfig = [
       "sonarjs/no-os-command-from-path": "off",
     },
   },
+  {
+    // The private and local network ranges the sign-in IP ban skips: ranges to compare against, not hosts to reach.
+    // Marked NOSONAR on the line for SonarCloud.
+    files: ["src/domain/auth/ip-key.ts"],
+    rules: { "sonarjs/no-hardcoded-ip": "off" },
+  },
 ];
 
 export default sonarConfig;

@@ -12,6 +12,7 @@ import { countIpFailure, pruneThrottle, THROTTLE_WINDOW_MS } from "@/domain/auth
 import { activeIpBlock, IP_FAILURE_LIMIT, liftIpBlock, listIpBlocks, pruneIpBlocks } from "@/domain/auth/ip-block";
 import { DEFAULT_SETTINGS } from "@/domain/settings/defaults";
 import type { RequestContext } from "@/domain/training/mode";
+import { ipBanKey } from "@/domain/auth/ip-key";
 import { createAuth, type Auth } from "@/lib/auth";
 import { clientAddress, parseTrustedProxies } from "@/lib/client-ip";
 import { createMemorySender } from "@/lib/email/types";
@@ -63,7 +64,7 @@ describe("blocking a client address after failed sign-ins", () => {
   const lengthOf = (b: { startedAt: Date; blockedUntil: Date }) => b.blockedUntil.getTime() - b.startedAt.getTime();
 
   test("fourteen failures leave the address open; the fifteenth is answered as usual and blocks the next request", async () => {
-    const ip = "10.50.0.1";
+    const ip = "192.0.2.1";
     for (let i = 1; i <= 14; i++) expect((await fail(ip)).status, `failure ${i}`).toBe(401);
     expect(await blocksOf(ip)).toHaveLength(0);
     expect((await signIn(ip)).status).toBe(200);
@@ -79,19 +80,19 @@ describe("blocking a client address after failed sign-ins", () => {
   });
 
   test("a blocked address is refused sign-in with the right password, codes and reset emails; other addresses are not", async () => {
-    const ip = "10.50.0.2";
+    const ip = "192.0.2.2";
     for (let i = 0; i < IP_FAILURE_LIMIT; i++) await fail(ip);
     expect((await signIn(ip)).status).toBe(429);
     expect((await http("/two-factor/send-otp", {}, ip)).status).toBe(429);
     expect((await http("/two-factor/verify-otp", { code: "123456" }, ip)).status).toBe(429);
     expect((await http("/request-password-reset", { email: owner, redirectTo: "/reset-password" }, ip)).status).toBe(429);
-    const elsewhere = await signIn("10.50.0.3");
+    const elsewhere = await signIn("192.0.2.3");
     expect(elsewhere.status).toBe(200);
     expect(((await elsewhere.json()) as { twoFactorRedirect?: boolean }).twoFactorRedirect).toBe(true);
   });
 
   test("the block is audited as the system, with the address, how many times in a row and when it ends", async () => {
-    const ip = "10.50.0.4";
+    const ip = "192.0.2.4";
     await failAt(ip, new Date());
     const [block] = await blocksOf(ip);
     const rows = await get().db.select().from(auditLog).where(and(eq(auditLog.action, "auth.ip_block"), eq(auditLog.entityId, block.id)));
@@ -100,7 +101,7 @@ describe("blocking a client address after failed sign-ins", () => {
   });
 
   test("blocks in a row last 15 minutes, 1 hour, then 24 hours each time", async () => {
-    const ip = "10.50.1.1";
+    const ip = "192.0.2.11";
     let at = new Date("2026-12-01T08:00:00Z");
     for (let i = 0; i < 4; i++) {
       await failAt(ip, at); // NOSONAR: each block follows the one before
@@ -116,8 +117,8 @@ describe("blocking a client address after failed sign-ins", () => {
   });
 
   test("a block that starts 24 hours or more after the last one ended is 15 minutes again; sooner, it is longer", async () => {
-    const soon = "10.50.2.1";
-    const late = "10.50.2.2";
+    const soon = "192.0.2.21";
+    const late = "192.0.2.22";
     const start = new Date("2026-12-02T08:00:00Z");
     const firstEnd = start.getTime() + 15 * MIN;
     await failAt(soon, start);
@@ -129,7 +130,7 @@ describe("blocking a client address after failed sign-ins", () => {
   });
 
   test("failures older than 15 minutes leave the count", async () => {
-    const ip = "10.50.3.1";
+    const ip = "192.0.2.31";
     const start = new Date("2026-12-03T08:00:00Z");
     await failAt(ip, start, 14);
     await failAt(ip, new Date(start.getTime() + THROTTLE_WINDOW_MS + 1000), 1);
@@ -137,7 +138,7 @@ describe("blocking a client address after failed sign-ins", () => {
   });
 
   test("parallel failures from one address start one block", async () => {
-    const ip = "10.50.4.1";
+    const ip = "192.0.2.41";
     const results = await Promise.all(Array.from({ length: 30 }, () => fail(ip)));
     expect(results.every((r) => r.status === 401 || r.status === 429)).toBe(true);
     expect(results.filter((r) => r.status === 401).length).toBeGreaterThanOrEqual(IP_FAILURE_LIMIT);
@@ -159,7 +160,7 @@ describe("blocking a client address after failed sign-ins", () => {
   });
 
   test("an admin sees active blocks and lifts one early: the address signs in again and the lift is audited", async () => {
-    const ip = "10.50.5.1";
+    const ip = "192.0.2.51";
     for (let i = 0; i < IP_FAILURE_LIMIT; i++) await fail(ip);
     const listed = await get().db.transaction((tx) => listIpBlocks(admin, tx));
     const block = listed.find((b) => b.address === ip)!;
@@ -177,7 +178,7 @@ describe("blocking a client address after failed sign-ins", () => {
   });
 
   test("only admins list or lift blocks, through the service and the screen's action", async () => {
-    const ip = "10.50.6.1";
+    const ip = "192.0.2.61";
     await failAt(ip, new Date());
     const [block] = await blocksOf(ip);
     await expect(get().db.transaction((tx) => listIpBlocks(coordinator, tx))).rejects.toBeInstanceOf(ForbiddenError);
@@ -192,19 +193,42 @@ describe("blocking a client address after failed sign-ins", () => {
   test("the daily prune drops counted failures past the window and blocks that ended over 24 hours ago", async () => {
     const { db } = get();
     const now = new Date("2026-12-10T08:00:00Z");
-    await failAt("10.50.7.1", new Date(now.getTime() - THROTTLE_WINDOW_MS - MIN), 3);
-    await failAt("10.50.7.2", new Date(now.getTime() - DAY - HOUR));
-    await failAt("10.50.7.3", new Date(now.getTime() - HOUR));
+    await failAt("192.0.2.71", new Date(now.getTime() - THROTTLE_WINDOW_MS - MIN), 3);
+    await failAt("192.0.2.72", new Date(now.getTime() - DAY - HOUR));
+    await failAt("192.0.2.73", new Date(now.getTime() - HOUR));
     await pruneThrottle(db, now);
     await pruneIpBlocks(db, now);
-    expect(await db.select().from(authThrottle).where(and(eq(authThrottle.kind, "ip"), eq(authThrottle.key, "10.50.7.1")))).toHaveLength(0);
-    expect(await blocksOf("10.50.7.2")).toHaveLength(0);
-    expect(await blocksOf("10.50.7.3")).toHaveLength(1);
+    expect(await db.select().from(authThrottle).where(and(eq(authThrottle.kind, "ip"), eq(authThrottle.key, "192.0.2.71")))).toHaveLength(0);
+    expect(await blocksOf("192.0.2.72")).toHaveLength(0);
+    expect(await blocksOf("192.0.2.73")).toHaveLength(1);
   });
 
   test("failures with no client address are not counted, so they never block everyone at once", async () => {
     await failAt("unknown", new Date());
     expect(await blocksOf("unknown")).toHaveLength(0);
+  });
+
+  test("a private or local client address is never counted or blocked: every visitor behind an untrusted proxy shares it", async () => {
+    for (const ip of ["10.50.9.1", "172.18.0.9", "192.168.9.1", "127.0.0.1", "fd00:9::1", "::1"]) {
+      for (let i = 0; i <= IP_FAILURE_LIMIT; i++) expect((await fail(ip)).status, `${ip} failure ${i}`).toBe(401); // NOSONAR: each failure after the one before
+      expect((await signIn(ip)).status, ip).toBe(200);
+      expect(await blocksOf(ipBanKey(ip)), ip).toHaveLength(0);
+    }
+    // A block stored for one (before this rule) is not enforced.
+    const now = Date.now();
+    await get().db.insert(ipBlocks).values({ address: "10.50.9.2", level: 1, startedAt: new Date(now), blockedUntil: new Date(now + HOUR) });
+    expect((await signIn("10.50.9.2")).status).toBe(200);
+  });
+
+  test("from a private address the account's own limit still applies", async () => {
+    const email = "private-net@example.test";
+    const { row } = await makeUser(get().db, "personnel", email);
+    await get().db.insert(accounts).values({ id: uuidv7(), accountId: row.id, providerId: "credential", userId: row.id, password: await hashPassword(PASSWORD) });
+    const attempt = (password: string) => http("/sign-in/email", { email, password }, "10.50.9.3");
+    for (let i = 1; i <= 5; i++) expect((await attempt("wrong password 123")).status, `attempt ${i}`).toBe(401); // NOSONAR: each attempt after the one before
+    const sixth = await attempt(PASSWORD);
+    expect(sixth.status).toBe(429);
+    expect(await sixth.json()).toMatchObject({ code: "TOO_MANY_SIGN_IN_ATTEMPTS" });
   });
 
   test("IPv6 addresses in one /64 share the count and the block; another /64 does not", async () => {
@@ -228,10 +252,10 @@ describe("blocking a client address after failed sign-ins", () => {
     expect(await activeIpBlock(get().db, "2001:db8:50:3:1:2:3:4")).not.toBeNull();
     expect(await activeIpBlock(get().db, "2001:db8:50:4::1")).toBeNull();
 
-    await failAt("::ffff:10.50.8.1", at, 7);
-    await failAt("10.50.8.1", at, IP_FAILURE_LIMIT - 7);
-    expect((await blocksOf("10.50.8.1")).map((b) => b.address)).toEqual(["10.50.8.1"]);
-    expect(await activeIpBlock(get().db, "::ffff:10.50.8.1")).not.toBeNull();
-    expect(await activeIpBlock(get().db, "10.50.8.2")).toBeNull();
+    await failAt("::ffff:192.0.2.81", at, 7);
+    await failAt("192.0.2.81", at, IP_FAILURE_LIMIT - 7);
+    expect((await blocksOf("192.0.2.81")).map((b) => b.address)).toEqual(["192.0.2.81"]);
+    expect(await activeIpBlock(get().db, "::ffff:192.0.2.81")).not.toBeNull();
+    expect(await activeIpBlock(get().db, "192.0.2.82")).toBeNull();
   });
 });

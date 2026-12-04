@@ -43,20 +43,20 @@ describe("lifting blocks from the server (ROLE=lift-ip-blocks)", () => {
   const blocksOf = (...keys: string[]) => get().db.select().from(ipBlocks).where(inArray(ipBlocks.address, keys));
 
   test("with nothing in force it lifts nothing", async () => {
-    await block("10.60.0.9", new Date(Date.now() - 2 * 3_600_000));
+    await block("198.51.100.9", new Date(Date.now() - 2 * 3_600_000));
     expect(await liftIpBlocks(get().db)).toEqual([]);
-    expect((await blocksOf("10.60.0.9"))[0].liftedAt).toBeNull();
+    expect((await blocksOf("198.51.100.9"))[0].liftedAt).toBeNull();
   });
 
   test("with no address it lifts every block in force, by no one, audited as the system", async () => {
-    await block("10.60.0.1");
+    await block("198.51.100.1");
     await block("2001:db8:60:1::1");
     const lifted = await liftIpBlocks(get().db);
-    expect(lifted.map((b) => b.address).sort((a, b) => a.localeCompare(b))).toEqual(["10.60.0.1", "2001:db8:60:1::/64"]);
-    const rows = await blocksOf("10.60.0.1", "2001:db8:60:1::/64", "10.60.0.9");
-    expect(rows.filter((r) => r.address !== "10.60.0.9").every((r) => r.liftedAt !== null && r.liftedBy === null)).toBe(true);
+    expect(lifted.map((b) => b.address).sort((a, b) => a.localeCompare(b))).toEqual(["198.51.100.1", "2001:db8:60:1::/64"]);
+    const rows = await blocksOf("198.51.100.1", "2001:db8:60:1::/64", "198.51.100.9");
+    expect(rows.filter((r) => r.address !== "198.51.100.9").every((r) => r.liftedAt !== null && r.liftedBy === null)).toBe(true);
     // A block that had already ended is left as it was.
-    expect(rows.find((r) => r.address === "10.60.0.9")!.liftedAt).toBeNull();
+    expect(rows.find((r) => r.address === "198.51.100.9")!.liftedAt).toBeNull();
     const audit = await get().db.select().from(auditLog).where(and(eq(auditLog.action, "auth.ip_block_lift"), inArray(auditLog.entityId, lifted.map((b) => b.id))));
     expect(audit).toHaveLength(2);
     for (const b of lifted) {
@@ -73,21 +73,21 @@ describe("lifting blocks from the server (ROLE=lift-ip-blocks)", () => {
   });
 
   test("with an address it lifts only that address's block; an IPv6 address lifts its /64", async () => {
-    await block("10.60.1.1");
-    await block("10.60.1.2");
+    await block("198.51.100.11");
+    await block("198.51.100.12");
     await block("2001:db8:60:2::1");
-    expect((await liftIpBlocks(get().db, "10.60.1.1")).map((b) => b.address)).toEqual(["10.60.1.1"]);
-    expect(await activeIpBlock(get().db, "10.60.1.1")).toBeNull();
-    expect(await activeIpBlock(get().db, "10.60.1.2")).not.toBeNull();
+    expect((await liftIpBlocks(get().db, "198.51.100.11")).map((b) => b.address)).toEqual(["198.51.100.11"]);
+    expect(await activeIpBlock(get().db, "198.51.100.11")).toBeNull();
+    expect(await activeIpBlock(get().db, "198.51.100.12")).not.toBeNull();
     expect((await liftIpBlocks(get().db, "2001:db8:60:2:abcd::5")).map((b) => b.address)).toEqual(["2001:db8:60:2::/64"]);
-    expect(await liftIpBlocks(get().db, "10.60.1.1")).toEqual([]);
-    expect(await activeIpBlock(get().db, "10.60.1.2")).not.toBeNull();
+    expect(await liftIpBlocks(get().db, "198.51.100.11")).toEqual([]);
+    expect(await activeIpBlock(get().db, "198.51.100.12")).not.toBeNull();
   });
 
   test("a lifted address can sign in again", async () => {
-    await block("10.60.2.1");
-    expect((await signIn("10.60.2.1")).status).toBe(429);
-    await liftIpBlocks(get().db, "10.60.2.1");
-    expect((await signIn("10.60.2.1")).status).toBe(200);
+    await block("198.51.100.21");
+    expect((await signIn("198.51.100.21")).status).toBe(429);
+    await liftIpBlocks(get().db, "198.51.100.21");
+    expect((await signIn("198.51.100.21")).status).toBe(200);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ipBanKey } from "@/domain/auth/ip-key";
+import { ipBanApplies, ipBanKey } from "@/domain/auth/ip-key";
 
 describe("ipBanKey", () => {
   test("an IPv6 address counts as its /64 network", () => {
@@ -31,5 +31,43 @@ describe("ipBanKey", () => {
 
   test("anything that is not an address is left as it is", () => {
     expect(ipBanKey("unknown")).toBe("unknown");
+  });
+});
+
+describe("ipBanApplies", () => {
+  test("a public address is counted and blocked, in any form", () => {
+    for (const a of ["203.0.113.5", "8.8.8.8", "172.32.0.1", "11.0.0.1", "::ffff:203.0.113.5", "2001:db8:1:2::5", "2001:0db8:0001:0002:0000:0000:0000:0000", "2001:db8:1:2::/64"]) {
+      expect(ipBanApplies(a), a).toBe(true);
+    }
+  });
+
+  test("a private or local address is never counted or blocked: the real address is unknown, or the install is LAN-only", () => {
+    for (const a of [
+      "10.0.0.1",
+      "10.255.255.255",
+      "172.16.0.1",
+      "172.31.255.255",
+      "192.168.1.20",
+      "127.0.0.1",
+      "169.254.10.1",
+      "::ffff:10.1.2.3",
+      "::ffff:c0a8:0114",
+      "::1",
+      "::",
+      "0000:0000:0000:0000:0000:0000:0000:0000",
+      "fd12:3456:789a:1::1",
+      "fc00::1",
+      "fe80::1",
+      "fe80::1%eth0",
+      "febf:ffff::1",
+      "fd12:3456:789a:1::/64",
+    ]) {
+      expect(ipBanApplies(a), a).toBe(false);
+    }
+  });
+
+  test("anything that is not an address is never counted or blocked", () => {
+    expect(ipBanApplies("unknown")).toBe(false);
+    expect(ipBanApplies("")).toBe(false);
   });
 });

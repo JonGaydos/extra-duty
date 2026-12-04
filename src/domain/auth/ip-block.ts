@@ -4,7 +4,7 @@ import { ipBlocks } from "@/db/schema";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { ValidationError } from "../errors";
-import { ipBanKey } from "./ip-key";
+import { ipBanApplies, ipBanKey } from "./ip-key";
 import { assertCan } from "./policy";
 
 /**
@@ -24,8 +24,12 @@ export const UNKNOWN_ADDRESS = "unknown";
 
 export type IpBlock = typeof ipBlocks.$inferSelect;
 
-/** The block in force for the address (its /64 network for IPv6, see ipBanKey), if any. */
+/**
+ * The block in force for the address (its /64 network for IPv6, see ipBanKey), if any. A private or local address,
+ * or none, is never blocked (ipBanApplies).
+ */
 export async function activeIpBlock(db: Db | Tx, address: string, now = new Date()): Promise<IpBlock | null> {
+  if (!ipBanApplies(address)) return null;
   const [row] = await db
     .select()
     .from(ipBlocks)
