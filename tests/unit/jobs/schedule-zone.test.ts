@@ -47,4 +47,14 @@ describe("scheduled jobs follow the agency time zone", () => {
     expect(schedule).toHaveBeenCalledTimes(SCHEDULE.length);
     log.mockRestore();
   });
+
+  test("a failed schedule update stops the rest: no updates are left running when the tick goes on", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-01T12:00:00Z") });
+    const schedule = vi.fn(() => Promise.reject(new Error("queue down")));
+    const follow = zoneFollower({ schedule } as unknown as PgBoss, SCHEDULE);
+    savedZone = "America/Phoenix";
+    vi.setSystemTime(new Date("2026-12-01T12:01:00Z"));
+    await expect(follow()).rejects.toThrow("queue down");
+    expect(schedule).toHaveBeenCalledTimes(1);
+  });
 });

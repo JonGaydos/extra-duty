@@ -148,8 +148,8 @@ export function zoneFollower(boss: PgBoss, ticks: readonly ScheduledTick[]): () 
     const zone = await loadAgencyTimeZone();
     if (zone === scheduledIn) return;
     scheduledIn = zone;
-    // Independent updates on the queue's own connections, not a transaction: they run together.
-    await Promise.all(ticks.map((t) => boss.schedule(tickQueue(t), t.cron, null, { tz: t.tz })));
+    // One at a time, so a failed update stops the rest and none is still running when the tick goes on.
+    for (const t of ticks) await boss.schedule(tickQueue(t), t.cron, null, { tz: t.tz }); // NOSONAR: stops at the first failed update
     console.log(`Scheduled jobs moved to the agency time zone ${zone}.`);
   };
 }
