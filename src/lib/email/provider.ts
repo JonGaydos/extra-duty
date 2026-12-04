@@ -36,18 +36,23 @@ export function emailConfigProblem(e: EmailSettings): SettingsProblem | null {
   if (e.provider === "smtp") {
     return e.smtp.host.trim() ? null : problem("smtp_host_missing", "the email server host");
   }
+  if (e.provider === "ses") return sesProblem(e);
   if (!e.apiKeyEnc) return problem("api_key_missing", "the email provider API key");
-  if (e.provider === "ses") {
-    if (!e.region.trim()) return problem("region_missing", "the email provider region");
-    let key = "";
-    try {
-      key = decryptSecret(e.apiKeyEnc);
-    } catch {
-      return problem("api_key_invalid", "the email provider API key");
-    }
-    if (!/^[^:\s]+:\S+$/.test(key)) {
-      return problem("api_key_invalid", "the email provider API key in the form ACCESS_KEY_ID:SECRET_ACCESS_KEY");
-    }
+  return null;
+}
+
+/** SES needs a region. The key is optional: none means the server's AWS role (the SDK's default credentials). */
+function sesProblem(e: EmailSettings): SettingsProblem | null {
+  if (!e.region.trim()) return problem("region_missing", "the email provider region");
+  if (!e.apiKeyEnc) return null;
+  let key = "";
+  try {
+    key = decryptSecret(e.apiKeyEnc);
+  } catch {
+    return problem("api_key_invalid", "the email provider API key");
+  }
+  if (!/^[^:\s]+:\S+$/.test(key)) {
+    return problem("api_key_invalid", "the email provider API key in the form ACCESS_KEY_ID:SECRET_ACCESS_KEY");
   }
   return null;
 }
@@ -95,7 +100,7 @@ function adapterFromSettings(e: EmailSettings): EmailSender {
     case "mailgun":
       return mailgunSender(e.from, decryptSecret(e.apiKeyEnc), e.region);
     case "ses":
-      return sesSender(e.from, decryptSecret(e.apiKeyEnc), e.region);
+      return sesSender(e.from, e.apiKeyEnc ? decryptSecret(e.apiKeyEnc) : "", e.region);
   }
 }
 
