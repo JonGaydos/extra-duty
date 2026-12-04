@@ -1,6 +1,6 @@
 # Shift teams and sign-up requests
 
-Shift teams tell Signal 90 when each deputy works for the agency. Sign-up is refused during a deputy's shift and, if the agency sets a rest rule, when a detail ends too close to the next shift. A deputy can ask you to approve a sign-up that only their shift, the rest rule or a missing flag stops.
+Shift teams tell Signal 90 when each deputy works for the agency. Sign-up is refused during a deputy's shift and, if the agency sets a rest rule, when a detail ends too close to the next shift. A deputy can ask you to approve a sign-up that only their shift, the rest rule or a missing flag stops. Deputies ask for their own shift, or a change of shift, from **Profile**, and you approve it on **To-do**.
 
 ## Teams and shift times
 
@@ -17,7 +17,30 @@ Shift teams tell Signal 90 when each deputy works for the agency. Sign-up is ref
 1. When you invite someone, pick their **Team** and **Shift time** on the invite form. For someone already added, open them under **Management**, **Users**. In the **Shift** card pick a **Team** and a **Shift time**, then choose **Save shift**. Choose **None** for both to take them off their shift. A team always needs a shift time, and a shift time a team.
 2. For many people at once, tick them on **Users**, choose **Change selected**, then **Set shift**. Pick the **Team** and **Shift time** and choose **Review change**. People already on that shift are skipped. See [Users and ranks](24-users-and-ranks.md).
 
-The deputy sees "Your shift: Alpha, 6 AM to 6 PM. Set by a coordinator." on **Profile** and cannot change it. Their own **My schedule** stays private to them and is not used for these checks.
+The deputy sees "Your shift: Alpha, 6 AM to 6 PM." on **Profile**. Setting their shift yourself ends any shift request they have waiting, and they are told. Their own **My schedule** stays private to them and is not used for these checks.
+
+## Sign-ups a new shift would block
+
+Before a shift change is saved, Signal 90 lists the person's upcoming sign-ups and backup places that the new shift would block: details during a shift of the new team and time, or ending inside the rest before one. Each line names the detail, its date and time, and links to it.
+
+- In the **Shift** card, the list shows when you choose **Save shift**. Choose **Save anyway** to go ahead, or **Cancel**.
+- In **Set shift** for many people, the review step lists them under each person's name.
+- On **To-do**, each shift request shows the sign-ups approving it would block.
+
+Going ahead leaves those sign-ups as they are. Handle each one on its detail, for example by removing the person or setting their planned times.
+
+## Requiring a shift to sign up
+
+**Management**, **Sign-up**, **Require a shift to sign up** (off by default): while it is on, and the agency has at least one team and one shift time, nobody can sign up, join a backup list or take an offered spot without a shift. The rule reads "Set your shift on Profile before you sign up.", or "Your shift request is waiting for a coordinator's approval." once they have asked. It cannot be approved past with **Request approval**. Deputies with no shift see the same words on **Home**, with **Open Profile**.
+
+## Shift requests
+
+A deputy picks a **Team**, a **Shift time** and the date they want it to start on **Profile**, adds a note if they like, and chooses **Request shift**. Their first shift waits for approval like any change. A new request replaces the one waiting, and they can withdraw it until you answer. Only deputies send shift requests; coordinators and admins set their own shift on their user page.
+
+1. Open **To-do**. **Shift requests** lists them oldest first: the deputy, the shift they ask for, their current shift, the date they want it to start, their note, and the sign-ups it would block. The person's **Shift** card on their user page shows the request too.
+2. Type a **Note** if you want the deputy to see one, then choose **Approve** or **Deny**. **Approve** sets the shift today, whatever date they asked for. **Deny** keeps their shift as it is. The deputy is told either way, with your note.
+
+A request ends on its own when you set the person's shift yourself, when its team or shift time is removed, or when the account is turned off or made a vendor account. The deputy is told.
 
 ## Rest before a shift
 

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { withTx } from "@/ui/shell/request";
-import { personShift } from "@/domain/shifts/shifts";
+import { personShift, shiftOptions } from "@/domain/shifts/shifts";
+import { ownOpenShiftRequest, type ShiftRequest } from "@/domain/shifts/shift-requests";
 import { alertSettings } from "@/domain/personnel/views";
 import { appUrl } from "@/domain/auth/invites";
 import { getCalendarFeedStatus } from "@/domain/planning/calendar";
@@ -26,7 +27,7 @@ import { ThemeToggle } from "@/ui/theme";
 import { dateLabel, dateTime, dayLabel, hhmmText, monthDay } from "../_personnel/format";
 import { HideVendorButton } from "../_personnel/HideVendorButton";
 import { FeedCard } from "./FeedCard";
-import { AlertPrefs, CalendarLinkForm, ContactForm, ExceptionForm, GoalForm, QuietHoursForm, RemoveException, ScheduleEditor, W9Upload } from "./forms";
+import { AlertPrefs, CalendarLinkForm, ContactForm, ExceptionForm, GoalForm, QuietHoursForm, RemoveException, ScheduleEditor, ShiftRequestForm, W9Upload, WithdrawShiftRequest } from "./forms";
 import { cookies } from "next/headers";
 import { ownPushEndpoints } from "@/domain/notifications/prefs";
 import { LAYOUT_COOKIE, parseLayout } from "@/ui/layout-mode";
@@ -210,13 +211,34 @@ function W9Card({ w9 }: Readonly<{ w9: { latest: W9Row | null; approved: W9Row |
 }
 
 /** Profile: contact, W-9, schedule and its preview, calendar link, goal, hidden vendors, alerts, theme. */
-/** The agency shift a coordinator put the person on, read-only; nothing when they are on none. */
-function YourShift({ shift }: Readonly<{ shift: { teamName: string; timeLabel: string } | null }>) {
-  if (!shift) return null;
+type ShiftData = {
+  shift: { teamName: string; timeLabel: string } | null;
+  options: { teams: Array<{ id: string; name: string }>; times: Array<{ id: string; name: string }> };
+  request: ShiftRequest | null;
+};
+
+/**
+ * The agency shift the person is on, set by a coordinator or approved from their request. A deputy asks for one, or a
+ * change, here; staff set their own on their user page. Nothing when the agency has no teams or times and they are on none.
+ */
+function ShiftSection({ data, required, deputy, today }: Readonly<{ data: ShiftData; required: boolean; deputy: boolean; today: string }>) {
+  const { shift, options, request } = data;
+  const lists = options.teams.length > 0 && options.times.length > 0;
+  if (!lists && !shift) return null;
   return (
-    <p className="m-0">
-      Your shift: {shift.teamName}, {shift.timeLabel}. Set by a coordinator.
-    </p>
+    <div id="shift" className="flex scroll-mt-24 flex-col gap-2.5 border-b border-divider pb-3.5">
+      <p className="m-0">{shift ? `Your shift: ${shift.teamName}, ${shift.timeLabel}.` : "No shift set."}</p>
+      {required && !shift && lists ? <p className="m-0 font-semibold">You need a shift to sign up.</p> : null}
+      {request ? (
+        <>
+          <p className="m-0 text-sm">
+            Requested: {request.teamName}, {request.timeLabel}, starting {dayText(request.wantedOn)}. Waiting for a coordinator.
+          </p>
+          <WithdrawShiftRequest requestId={request.id} />
+        </>
+      ) : null}
+      {deputy && lists ? <ShiftRequestForm teams={options.teams} times={options.times} today={today} hasRequest={request !== null} /> : null}
+    </div>
   );
 }
 
@@ -239,7 +261,7 @@ export default async function ProfilePage() {
   const pushEndpoints = pushKey ? await withTx((tx) => ownPushEndpoints(actor, tx)) : [];
   const now = new Date();
   const p = agencyDateParts(now);
-  const { weekStartsOn, w9Enabled } = await withTx((tx) => getSettings(tx));
+  const { weekStartsOn, w9Enabled, shiftRequired } = await withTx((tx) => getSettings(tx));
   // The preview starts on the agency's first day of the week.
   const back = (new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay() - weekStartsOn + 7) % 7;
   const weeksFrom = agencyInstant(p.year, p.month, p.day - back, 0, 0);
@@ -260,7 +282,7 @@ export default async function ProfilePage() {
             lock: await readW9Lock(tx, actor.userId, now),
           },
           schedule,
-          shift: await personShift(tx, actor.userId),
+          shift: { shift: await personShift(tx, actor.userId), options: await shiftOptions(tx), request: await ownOpenShiftRequest(tx, actor.userId) },
           exceptions,
           dutyDays: new Set(duty.map((d) => agencyDayKey(d.startAt))),
           calendar: await getCalendarFeedStatus(actor, tx, actor.userId),
@@ -306,7 +328,7 @@ export default async function ProfilePage() {
             <>
               <Card id="schedule">
                 <CardTitle>My schedule</CardTitle>
-                <YourShift shift={data.shift} />
+                <ShiftSection data={data.shift} required={shiftRequired} deputy={actor.role === "personnel"} today={today} />
                 <p className="m-0 text-sm text-muted">Private to you. Used to show only details you can work and to recommend details.</p>
                 <ScheduleEditor
                   initial={{

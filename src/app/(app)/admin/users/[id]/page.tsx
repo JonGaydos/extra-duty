@@ -35,6 +35,8 @@ import { addressStatus } from "@/domain/users/account-status";
 import { AddressChip } from "../status-chips";
 import { invoicePath, jobHref } from "@/domain/links";
 import { currentShiftText, listShiftSetup } from "@/domain/shifts/manage";
+import { ownOpenShiftRequest } from "@/domain/shifts/shift-requests";
+import { dayText } from "@/domain/w9/w9";
 import { ShiftPicker } from "../../shifts/ShiftPicker";
 
 export const metadata: Metadata = { title: "User" };
@@ -174,7 +176,24 @@ function AccountCard({ rec, ranks, canPickAdmin }: Readonly<{ rec: UserRec; rank
 }
 
 /** The person's special flags, with Revoke and Grant for those who may change them. */
-type ShiftSetup = { teams: Array<{ id: string; name: string }>; times: Array<{ id: string; name: string }>; current: string };
+type ShiftSetup = {
+  teams: Array<{ id: string; name: string }>;
+  times: Array<{ id: string; name: string }>;
+  current: string;
+  /** The person's open shift request, answered on To-do. */
+  request: { teamName: string; timeLabel: string; wantedOn: string; note: string | null } | null;
+};
+
+/** "Requested: Bravo 6 PM to 6 AM, starting Jan 4, 2027. Note: ..." with a link to answer it on To-do. */
+function OpenShiftRequest({ request }: Readonly<{ request: ShiftSetup["request"] }>) {
+  if (!request) return null;
+  return (
+    <p className="m-0 text-sm">
+      Requested: {request.teamName} {request.timeLabel}, starting {dayText(request.wantedOn)}.{request.note ? ` Note: ${request.note}` : ""}{" "}
+      <Link href="/coordinate#shift-requests">Answer it on To-do</Link>
+    </p>
+  );
+}
 
 /** The agency shift the person is on (the sign-up checks use it), with Team and Shift time for those who may change it. */
 function ShiftCard({ rec, shift }: Readonly<{ rec: UserRec; shift: ShiftSetup }>) {
@@ -191,9 +210,10 @@ function ShiftCard({ rec, shift }: Readonly<{ rec: UserRec; shift: ShiftSetup }>
     );
   }
   return (
-    <Card>
+    <Card id="shift" className="scroll-mt-24">
       <CardTitle>Shift</CardTitle>
-      <p className="m-0">{shift.current === "No shift" ? "Not on a shift. Sign-up does not check one." : shift.current}</p>
+      <p className="m-0">{shift.current === "No shift" ? "Not on a shift." : shift.current}</p>
+      <OpenShiftRequest request={shift.request} />
       {change}
     </Card>
   );
@@ -355,6 +375,7 @@ export default async function UserPage({ params }: Readonly<Props>) {
         teams: setup.teams.map((t) => ({ id: t.id, name: t.name })),
         times: setup.times.map((t) => ({ id: t.id, name: t.label })),
         current: await currentShiftText(tx, rec.user),
+        request: await ownOpenShiftRequest(tx, id),
       };
       return { rec, apiKeys, w9, w9s, vendorList, managed, shift, ranks: (await listRanks(tx)).filter((r) => r.active), flags: (await listQualifications(actor, tx)).filter((f) => f.active) };
     } catch (e) {

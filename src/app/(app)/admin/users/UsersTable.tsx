@@ -14,6 +14,7 @@ import { Icon } from "@/ui/icons";
 import { useCoordAction } from "../../coordinate/_coordinator/status";
 import { AddressChip, FlagChips, SignInChip, W9HealthChip } from "./status-chips";
 import { bulkPlanAction, bulkRunAction } from "./user-actions";
+import { ClashList } from "../shifts/ClashList";
 
 export type UserRowView = {
   id: string;
@@ -172,11 +173,26 @@ function ChangeFields({ d, set, flags, ranks, shifts, canAdmin, needsReason }: R
   );
 }
 
+/** For Set shift: each person's sign-ups the new shift would block, with links. The change can still go ahead. */
+function BulkClashes({ apply }: Readonly<{ apply: BulkPlan["apply"] }>) {
+  const hit = apply.filter((p) => p.clashes.length > 0);
+  if (hit.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2" data-testid="bulk-clashes">
+      <h3 className="m-0 text-sm font-semibold">Sign-ups the new shift would block ({hit.length === 1 ? "1 person" : `${hit.length} people`})</h3>
+      {hit.map((p) => (
+        <ClashList key={p.id} clashes={p.clashes} lead={`${p.name}: these stay as they are; handle each on its detail.`} />
+      ))}
+    </div>
+  );
+}
+
 function PlanView({ plan, busy, onRun, onBack }: Readonly<{ plan: BulkPlan; busy: boolean; onRun: () => void; onBack: () => void }>) {
   return (
     <div className="flex flex-col gap-3 rounded-md border border-line p-3">
       <p className="m-0 font-semibold">{plan.summary}</p>
       {plan.apply.length ? <PeopleList title={`Will change (${plan.apply.length})`} people={plan.apply.map((p) => ({ ...p, note: p.change }))} /> : <Notice tone="warning">Nobody selected can take this change.</Notice>}
+      <BulkClashes apply={plan.apply} />
       {plan.skip.length ? <PeopleList title={`Skipped (${plan.skip.length})`} people={plan.skip.map((p) => ({ ...p, note: p.reason }))} /> : null}
       <div className="flex flex-wrap gap-2">
         {plan.apply.length ? (

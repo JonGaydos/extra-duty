@@ -19,7 +19,7 @@
 
 1. Tick the box beside each person, **Select all on this page**, or **Select all (number) matching** to take everyone the filters show. For example, filter **W-9** to **Missing**, then select them.
 2. Choose **Change selected** and pick the change: **Add a special flag**, **Remove a special flag**, **Change rank**, **Change role**, **Set shift**, **Send a password reset email** or **Resend the invite** (for Invited people only). A rank or role change needs a **Reason**.
-3. Choose **Review change**. The list shows who will change and how, and who is skipped and why, such as "Already has Motors." or "You cannot change your own role."
+3. Choose **Review change**. The list shows who will change and how, and who is skipped and why, such as "Already has Motors." or "You cannot change your own role." For **Set shift**, it also lists each person's upcoming sign-ups the new shift would block, with links (see [Shift teams and sign-up requests](39-shift-teams-and-sign-up-requests.md)).
 4. Choose **Change (number) people**. Each person is changed on their own, so one refusal never undoes the others. The result lists who changed and who was skipped. Each change has its own entry in the audit log, all tied to one bulk change.
 
    ![Bulk change](../images/coordinator-admin/24-users-and-ranks-4-desktop.webp)

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { shiftRequests, shiftTeams, shiftTimes, users } from "@/db/schema";
 import { dutyIntervals, type Interval } from "../planning/schedule";
@@ -25,6 +25,13 @@ export async function missingShiftMessage(tx: Tx, userId: string, required: bool
   return open ? SHIFT_REQUEST_WAITING : SET_SHIFT_FIRST;
 }
 export type ShiftClock = { startTime: string; endTime: string };
+
+/** The agency's teams and shift times as choices, for a deputy's shift request (names only). */
+export async function shiftOptions(tx: Tx): Promise<{ teams: Array<{ id: string; name: string }>; times: Array<{ id: string; name: string }> }> {
+  const teams = await tx.select({ id: shiftTeams.id, name: shiftTeams.name }).from(shiftTeams).orderBy(asc(shiftTeams.sortOrder), asc(shiftTeams.name));
+  const times = await tx.select({ id: shiftTimes.id, name: shiftTimes.label }).from(shiftTimes).orderBy(asc(shiftTimes.sortOrder), asc(shiftTimes.startTime), asc(shiftTimes.endTime));
+  return { teams, times };
+}
 
 /**
  * The shifts a team works between `from` and `to`, each from its start time on a work day to its end time that day

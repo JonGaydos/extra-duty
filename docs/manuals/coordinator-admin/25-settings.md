@@ -16,6 +16,11 @@ The agency's rules are settings, so changing one needs no programmer. Every chan
 
    ![Seasons and caps](../images/coordinator-admin/25-settings-2-desktop.webp)
 
+## W-9s and shifts
+
+- **Reminders and locks**, **Use W-9s** (on by default): off means nobody needs a W-9 to sign up and W-9s are hidden everywhere. Stored W-9s are kept. See [W-9 review and requests](32-w9-review-and-requests.md).
+- **Sign-up**, **Require a shift to sign up** (off by default): on means everyone who signs up needs a shift team and shift time. See [Shift teams and sign-up requests](39-shift-teams-and-sign-up-requests.md).
+
 ## Backup turns and given-away spots
 
 **Management**, **Sign-up**, **When a spot opens to backups** sets how long each backup has to claim a spot, by how far away the detail is when their turn starts. Each range reads "Spot opens at least ___ hours before: backup gets ___". The last range, **Less than that**, covers the time left before the start. The starting list is:

@@ -11,6 +11,7 @@ import { PhoneField } from "@/ui/components/PhoneField";
 import {
   addExceptionAction,
   removeExceptionAction,
+  requestShiftAction,
   saveContactAction,
   saveGoalAction,
   savePreferenceAction,
@@ -18,6 +19,7 @@ import {
   saveScheduleAction,
   setCalendarLinkAction,
   syncCalendarAction,
+  withdrawShiftRequestAction,
 } from "../_personnel/actions";
 import type { ActionResult } from "../_personnel/result";
 import { ActionStatus, uploadResult, useAction } from "../_personnel/use-action";
@@ -487,3 +489,70 @@ export function QuietHoursForm({ enabled, start, end }: Readonly<{ enabled: bool
   );
 }
 
+
+type ShiftOption = { id: string; name: string };
+
+/** Ask for a team and shift time, starting on a date (a note for the coordinator). A coordinator approves it. */
+export function ShiftRequestForm({ teams, times, today, hasRequest }: Readonly<{ teams: ShiftOption[]; times: ShiftOption[]; today: string; hasRequest: boolean }>) {
+  const [team, setTeam] = useState("");
+  const [time, setTime] = useState("");
+  const [wantedOn, setWantedOn] = useState(today);
+  const [note, setNote] = useState("");
+  const { run, busy, result } = useAction();
+  return (
+    <form
+      aria-label="Request a shift"
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => requestShiftAction({ shiftTeamId: team, shiftTimeId: time, wantedOn, note }), () => setNote(""));
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FormField label="Team">
+          <Select value={team} onChange={(e) => setTeam(e.target.value)} required>
+            <option value="">Choose a team</option>
+            {teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        <FormField label="Shift time">
+          <Select value={time} onChange={(e) => setTime(e.target.value)} required>
+            <option value="">Choose a shift time</option>
+            {times.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        <FormField label="Starts on" hint="When you want it to start. It takes effect the day a coordinator approves it.">
+          <Input type="date" value={wantedOn} onChange={(e) => setWantedOn(e.target.value)} required />
+        </FormField>
+        <FormField label="Note" hint="Optional. The coordinator sees it.">
+          <Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
+        </FormField>
+      </div>
+      {hasRequest ? <p className="m-0 text-sm text-muted">A new request replaces the one waiting.</p> : null}
+      <Button type="submit" variant="secondary" busy={busy} className="w-fit">
+        Request shift
+      </Button>
+      <ActionStatus result={result} />
+    </form>
+  );
+}
+
+export function WithdrawShiftRequest({ requestId }: Readonly<{ requestId: string }>) {
+  const { run, busy, result } = useAction();
+  return (
+    <div className="flex flex-col gap-1">
+      <Button variant="secondary" size="sm" busy={busy} className="w-fit" onClick={() => run(() => withdrawShiftRequestAction({ requestId }))}>
+        Withdraw request
+      </Button>
+      <ActionStatus result={result} />
+    </div>
+  );
+}
