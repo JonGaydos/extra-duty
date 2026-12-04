@@ -54,6 +54,11 @@ export type EligibilityContext = {
   shift?: { label: string; intervals: Array<{ startAt: Date; endAt: Date }> } | null;
   /** The agency rest rule: no detail may end within this many hours before a shift starts; null is no rule. */
   restHours?: number | null;
+  /**
+   * The required-shift rule: undefined when it does not apply, null when the person has a shift, else the message
+   * (set one on Profile, or the request is waiting).
+   */
+  shiftMissing?: string | null;
 };
 
 export type EligibilityResult = { canSignUp: boolean; canBackup: boolean; checks: CheckResult[] };
@@ -159,6 +164,12 @@ function flagCheck(position: EligibilityContext["position"], person: Eligibility
   return message === null ? { check: "qualification", ok: true, message: "" } : { check: "qualification", ok: false, message, ids: missing.map((q) => q.id) };
 }
 
+/** The shift_required row, or none when the agency does not require a shift. Never approvable by a request. */
+function shiftRequiredRows(missing: EligibilityContext["shiftMissing"]): CheckResult[] {
+  if (missing === undefined) return [];
+  return [{ check: "shift_required", ok: missing === null, message: missing ?? "" }];
+}
+
 /** The w9 check row, or none when the agency does not use W-9s. */
 function w9Rows(lock: EligibilityContext["w9Lock"]): CheckResult[] {
   if (!lock) return [];
@@ -198,6 +209,7 @@ export function evaluateSignup(ctx: EligibilityContext): EligibilityResult {
       a.endAt.getTime() > job.startAt.getTime(),
   );
   add("overlap", overlapping ? `Overlaps Detail #${overlapping.jobNumber}` : null);
+  checks.push(...shiftRequiredRows(ctx.shiftMissing));
   // Only for someone on an agency shift; the rest check only when the agency has a rest rule.
   if (ctx.shift) {
     const shiftCheck = shiftMessages(ctx);

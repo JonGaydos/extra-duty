@@ -14,6 +14,7 @@ export type CheckName =
   | "overlap"
   | "shift"
   | "rest"
+  | "shift_required"
   | "cap_rolling"
   | "cap_week"
   | "cap_month"

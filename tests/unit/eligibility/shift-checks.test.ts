@@ -75,3 +75,25 @@ describe("shift and rest checks", () => {
     expect([...REQUESTABLE_CHECKS].sort((a, b) => a.localeCompare(b))).toEqual(["qualification", "rest", "shift"]);
   });
 });
+
+describe("the required shift check", () => {
+  const start = agencyInstant(2027, 1, 5, 10, 0);
+  const end = agencyInstant(2027, 1, 5, 14, 0);
+
+  it("a missing shift fails shift_required with the Profile message", () => {
+    const c = ctx(start, end, { shiftMissing: "Set your shift on Profile before you sign up." });
+    expect(check(c, "shift_required")).toEqual({ check: "shift_required", ok: false, message: "Set your shift on Profile before you sign up." });
+    expect(evaluateSignup(c).canSignUp).toBe(false);
+    expect(REQUESTABLE_CHECKS.has("shift_required")).toBe(false);
+  });
+
+  it("an open request gives the waiting message", () => {
+    const c = ctx(start, end, { shiftMissing: "Your shift request is waiting for a coordinator's approval." });
+    expect(check(c, "shift_required")?.message).toBe("Your shift request is waiting for a coordinator's approval.");
+  });
+
+  it("no row when the rule does not apply", () => {
+    expect(check(ctx(start, end), "shift_required")).toBeUndefined();
+    expect(check(ctx(start, end, { shiftMissing: null, shift: alpha }), "shift_required")).toEqual({ check: "shift_required", ok: true, message: "" });
+  });
+});

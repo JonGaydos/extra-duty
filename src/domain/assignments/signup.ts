@@ -26,7 +26,7 @@ import { ForbiddenError, NotFoundError, RuleViolation, ValidationError, type Che
 import { emit } from "../notifications/notify";
 import { scheduleShiftsForCaps } from "../planning/schedule";
 import { getSettings, type AgencySettings } from "../settings/settings";
-import { personShift, shiftIntervals } from "../shifts/shifts";
+import { missingShiftMessage, personShift, shiftIntervals } from "../shifts/shifts";
 import { validatePlannedTimes } from "../jobs/status";
 import { readW9Lock } from "../w9/requests";
 import { readAckLock } from "../messages/acknowledgements";
@@ -348,6 +348,7 @@ export async function buildContext(tx: Tx, a: ContextArgs): Promise<EligibilityC
     rollingWindowHours: settings.rollingCapWindowHours,
     shift,
     restHours,
+    shiftMissing: await missingShiftMessage(tx, a.userId, settings.shiftRequired, assigned !== null),
   };
 }
 
