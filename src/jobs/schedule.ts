@@ -127,7 +127,7 @@ const ZONE_CHECK_MS = 60_000;
  * Keeps the cron schedules in the agency time zone: at most once a minute, reads the live settings (which makes their
  * zone current for this process) and, when the zone changed since the ticks were scheduled, schedules them again in it.
  */
-function zoneFollower(boss: PgBoss, ticks: readonly ScheduledTick[]): () => Promise<void> {
+export function zoneFollower(boss: PgBoss, ticks: readonly ScheduledTick[]): () => Promise<void> {
   let scheduledIn = agencyTimeZone();
   let checkedAt = Date.now();
   return async () => {
