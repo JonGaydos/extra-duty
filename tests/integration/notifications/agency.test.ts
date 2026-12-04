@@ -293,6 +293,39 @@ describe("agency notification settings", () => {
     expect(view.channels["job.changed"]?.personnel?.email).toBe(false);
   });
 
+  test("W-9 switches are hidden while W-9s are off and come back as they were, even after a save while off", async () => {
+    const setW9s = (on: boolean) => get().db.transaction((tx) => updateSettings(admin, tx, { w9Enabled: on }));
+    const view = async () => (await get().db.transaction((tx) => agencyNotificationSettings(coord, tx))).channels;
+    const w9Keys = (c: object) => Object.keys(c).filter((k) => k.startsWith("w9."));
+    const w9Choices = { "w9.approved": { personnel: { email: false } }, "w9.renewal_reminder": { personnel: { push: false } } };
+    await save(coord, w9Choices);
+    try {
+      await setW9s(false);
+      expect(w9Keys(await view())).toEqual([]);
+      const saved = await save(coord, { "job.changed": { personnel: { email: false } } });
+      expect(w9Keys(saved)).toEqual([]);
+      // Hidden, not deleted.
+      expect((await get().db.transaction((tx) => getSettings(tx))).notificationChannels).toMatchObject(w9Choices);
+      await setW9s(true);
+      expect(await view()).toEqual({ ...w9Choices, "job.changed": { personnel: { email: false } } });
+    } finally {
+      await setW9s(true);
+    }
+  });
+
+  test("a person's own Alerts list has no W-9 alerts, whether W-9s are on or off", async () => {
+    const deputy = await person("personnel");
+    const setW9s = (on: boolean) => get().db.transaction((tx) => updateSettings(admin, tx, { w9Enabled: on }));
+    const w9Types = async () => (await get().db.transaction((tx) => alertSettings(deputy.actor, tx))).types.filter((t) => t.type.startsWith("w9."));
+    expect(await w9Types()).toEqual([]);
+    try {
+      await setW9s(false);
+      expect(await w9Types()).toEqual([]);
+    } finally {
+      await setW9s(true);
+    }
+  });
+
   test("the personal alert settings say which channels the agency turned off", async () => {
     const deputy = await person("personnel");
     await save(admin, { "job.changed": { personnel: { email: false } }, "billing.ready": { personnel: { push: false } } });

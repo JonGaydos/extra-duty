@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { agencyChannelOn, CATALOG, CATEGORIES, channelsFor, GROUP_LABEL, RECIPIENT_GROUPS, type AgencyChannels, type CatalogEntry, type CatalogKey, type Channel, type RecipientGroup } from "@/domain/notifications/catalog";
+import { agencyChannelOn, CATEGORIES, channelsFor, GROUP_LABEL, listedTypes, RECIPIENT_GROUPS, type AgencyChannels, type CatalogEntry, type CatalogKey, type Channel, type RecipientGroup } from "@/domain/notifications/catalog";
 import { Card } from "@/ui/components/Card";
 import { Icon } from "@/ui/icons";
 import { setAgencyChannelAction } from "../../_admin/actions";
@@ -12,7 +12,6 @@ const CHANNEL_LABEL: Record<Channel, string> = { email: "Email", push: "Push" };
 const COLUMNS: Array<{ group: RecipientGroup; channels: readonly Channel[] }> = RECIPIENT_GROUPS.map((group) => ({ group, channels: group === "vendor" ? ["email"] : ["email", "push"] }));
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, "-");
-const shown = (Object.entries(CATALOG) as Array<[CatalogKey, CatalogEntry]>).filter(([, e]) => !e.unused);
 
 /** A 44 px switch; the visible track is the design system's 30 by 18 px one. */
 function ChannelSwitch({ on, label, disabled, onToggle, children }: Readonly<{ on: boolean; label: string; disabled: boolean; onToggle: () => void; children?: React.ReactNode }>) {
@@ -69,8 +68,10 @@ function TypeText({ entry }: Readonly<{ entry: CatalogEntry }>) {
 /**
  * Management > Notifications: Email and Push per notification type and recipient group. A table on desktop (type
  * rows, group columns); one card per type on a phone. Each switch saves on its own and goes back if the save fails.
+ * W-9 alerts are left out while the agency does not use W-9s (`w9s` false).
  */
-export function NotificationMatrix({ initial }: Readonly<{ initial: AgencyChannels }>) {
+export function NotificationMatrix({ initial, w9s }: Readonly<{ initial: AgencyChannels; w9s: boolean }>) {
+  const shown = listedTypes(w9s);
   const [channels, setChannels] = useState<AgencyChannels>(initial);
   const [pending, setPending] = useState<string | null>(null);
   const { run } = useCoordAction();

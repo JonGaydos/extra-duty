@@ -2,19 +2,28 @@ import type { Tx } from "@/db/client";
 import type { Actor, Role } from "../actor";
 import { assertCan } from "../auth/policy";
 import { getSettings, saveNotificationChannels } from "../settings/settings";
-import { agencyChannelOn, CATALOG, channelsFor, groupFor, type AgencyChannels } from "./catalog";
+import { agencyChannelOn, CATALOG, channelsFor, groupFor, withoutW9Alerts, type AgencyChannels } from "./catalog";
 import { personalAlertTypes } from "./personal";
 import { NOTIFICATION_TYPES, type NotificationType } from "./types";
 
-/** The agency's stored notification switches (anything missing is on). Coordinators and admins. */
+/**
+ * The agency's stored notification switches (anything missing is on), less the W-9 ones while the agency does not
+ * use W-9s. Coordinators and admins.
+ */
 export async function agencyNotificationSettings(actor: Actor, tx: Tx): Promise<{ channels: AgencyChannels }> {
   assertCan(actor, "settings.notifications");
-  return { channels: (await getSettings(tx)).notificationChannels as AgencyChannels };
+  const s = await getSettings(tx);
+  const stored = s.notificationChannels as AgencyChannels;
+  return { channels: s.w9Enabled ? stored : withoutW9Alerts(stored) };
 }
 
-/** Changes the switches in `patch` (type, then group, then channel). Coordinators and admins; audited. */
+/**
+ * Changes the switches in `patch` (type, then group, then channel) and returns them as listed. Switches not sent,
+ * hidden W-9 ones included, stay as stored. Coordinators and admins; audited.
+ */
 export async function saveAgencyNotifications(actor: Actor, tx: Tx, patch: AgencyChannels): Promise<AgencyChannels> {
-  return saveNotificationChannels(actor, tx, patch);
+  const saved = await saveNotificationChannels(actor, tx, patch);
+  return (await getSettings(tx)).w9Enabled ? saved : withoutW9Alerts(saved);
 }
 
 /** For a person's own alert page: the channels the agency turned off for their group, per type. */

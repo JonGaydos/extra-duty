@@ -2,19 +2,22 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { bearer, call, sessionToken, useApiDb } from "./helpers";
 import { makeUser } from "../users/helpers";
 import { seed } from "@/db/seed";
-import { getSettings } from "@/domain/settings/settings";
+import { getSettings, updateSettings } from "@/domain/settings/settings";
+import type { Actor } from "@/domain/actor";
 import { GET, PATCH } from "@/app/api/v1/agency/notifications/route";
 
 describe("/api/v1/agency/notifications", () => {
   const get = useApiDb();
   let coord: string;
   let deputy: string;
+  let admin: Actor;
 
   beforeAll(async () => {
     const { db } = get();
     await seed(db);
     coord = await sessionToken(db, (await makeUser(db, "coordinator", "an-coord@example.test")).row.id);
     deputy = await sessionToken(db, (await makeUser(db, "personnel", "an-deputy@example.test")).row.id);
+    admin = (await makeUser(db, "admin", "an-admin@example.test")).actor;
   });
 
   const patch = (token: string, body: unknown) =>
@@ -36,6 +39,23 @@ describe("/api/v1/agency/notifications", () => {
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toMatch(/cannot be turned off/);
     expect(await channels()).toEqual(before);
+  });
+
+  test("while W-9s are off the W-9 switches are left out of the replies, and kept for when W-9s are back on", async () => {
+    const setW9s = (on: boolean) => get().db.transaction((tx) => updateSettings(admin, tx, { w9Enabled: on }));
+    const read = async () => (await (await call(GET, "/api/v1/agency/notifications", { headers: bearer(coord) })).json()).data.channels;
+    expect((await patch(coord, { channels: { "w9.rejected": { personnel: { email: false } } } })).status).toBe(200);
+    try {
+      await setW9s(false);
+      expect(await read()).not.toHaveProperty("w9.rejected");
+      const res = await patch(coord, { channels: { "job.changed": { personnel: { push: false } } } });
+      expect((await res.json()).data.channels).not.toHaveProperty("w9.rejected");
+      expect(await channels()).toHaveProperty(["w9.rejected"], { personnel: { email: false } });
+      await setW9s(true);
+      expect(await read()).toHaveProperty(["w9.rejected"], { personnel: { email: false } });
+    } finally {
+      await setW9s(true);
+    }
   });
 
   test("personnel are forbidden", async () => {
