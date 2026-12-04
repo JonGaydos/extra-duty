@@ -244,7 +244,17 @@ The training database and files are not backed up; they are rebuilt automaticall
 
 Update with `scripts/update.sh`. It makes the folder match the new release exactly: files the release added or
 changed are copied in, and files it no longer has are removed, so a page taken out of the app cannot stay behind
-and break the build. Then it runs `docker compose up -d --build`.
+and break the build. Then it restarts the app on the new version, in one of two ways:
+
+- **Build here** (the default, or `UPDATE_FROM=build` in `.env`): it runs `docker compose up -d --build`, which takes
+  several minutes and the memory of a build.
+- **Pull the release image** (`UPDATE_FROM=image` in `.env`): each release publishes its image on GitHub's registry
+  (`ghcr.io/<owner>/<repository>`) and names it in the tarball's `release-image` file, pinned by its digest, so the
+  tarball's checksum covers it. The updater pulls that exact image before changing any file (a failed pull changes
+  nothing), tags it as the install's image, and runs `docker compose up -d --no-build`. The server needs to reach
+  ghcr.io; nothing is built on it. A git clone has no `release-image`, so it builds.
+
+`--image` or `--build` chooses for one run, whatever `.env` says.
 
     cd /opt/extra-duty
     sudo scripts/backup.sh
@@ -269,7 +279,8 @@ and break the build. Then it runs `docker compose up -d --build`.
   cannot read the settings), `backups`, `backup.sh`, `var`, `.git` and any file ending in
   `.local`. Put any other file of your own outside the install folder, or it is removed.
 - It refuses to run in a folder that does not look like an install, with a download that is not a release, or with
-  a tarball that does not match its checksum.
+  a tarball that does not match its checksum. With `UPDATE_FROM=image` it also refuses a release with no published
+  image, or one that is not a ghcr.io image pinned by digest; run it with `--build` to build that release instead.
 - It never touches Docker volumes and never runs `docker compose down`, so the database and the files stay.
 
 Do not unpack a release tarball over the folder with `tar`: that keeps files the new release removed.

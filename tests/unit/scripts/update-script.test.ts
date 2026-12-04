@@ -425,4 +425,63 @@ describe("scripts/update.sh", () => {
     expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
     expect(dockerCalls()).toEqual([]);
   });
+
+  describe("release images", () => {
+    const IMAGE = `ghcr.io/example/extra-duty@sha256:${"ab12".repeat(16)}`;
+    const pulling = () => writeFileSync(join(install, ".env"), `FILES_PATH=${join(install, "uploads")}\nUPDATE_FROM=image\n`);
+
+    test("with UPDATE_FROM=image it pulls the release's image by digest before changing files, then starts it without building", () => {
+      makeInstall();
+      pulling();
+      const r = run(["--yes", "--source", makeTarball({ "release-image": `${IMAGE}\n` })]);
+      expect(r.code, r.out).toBe(0);
+      expect(read("src/app/new-page/page.tsx")).toBe("added\n");
+      expect(dockerCalls()).toEqual([`pull ${IMAGE}`, `tag ${IMAGE} extra-duty:latest`, "compose up -d --no-build"]);
+    });
+
+    test("--image pulls for one run, and --build builds even when the install pulls", () => {
+      makeInstall();
+      const tarball = makeTarball({ "release-image": `${IMAGE}\n` });
+      expect(run(["--yes", "--image", "--source", tarball]).code).toBe(0);
+      expect(dockerCalls()).toEqual([`pull ${IMAGE}`, `tag ${IMAGE} extra-duty:latest`, "compose up -d --no-build"]);
+      rmSync(dockerLog);
+      makeInstall();
+      pulling();
+      expect(run(["--yes", "--build", "--source", tarball]).code).toBe(0);
+      expect(dockerCalls()).toEqual(["compose up -d --build"]);
+    });
+
+    test("a pull that fails changes nothing", () => {
+      makeInstall();
+      pulling();
+      const r = run(["--yes", "--source", makeTarball({ "release-image": `${IMAGE}\n` })], "", install, { FAKE_DOCKER_FAIL: `pull ${IMAGE}` });
+      expect(r.code).not.toBe(0);
+      expect(r.out).toContain("could not pull");
+      expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+      expect(existsSync(join(install, "src/app/new-page"))).toBe(false);
+    });
+
+    test("a release without a published image, or with one not pinned by digest, is refused in image mode and changes nothing", () => {
+      for (const files of [{}, { "release-image": "ghcr.io/example/extra-duty:latest\n" }, { "release-image": `docker.io/someone/extra-duty@sha256:${"ab12".repeat(16)}\n` }]) {
+        rmSync(install, { recursive: true, force: true });
+        mkdirSync(install);
+        makeInstall();
+        pulling();
+        const r = run(["--yes", "--source", makeTarball(files)]);
+        expect(r.code, JSON.stringify(files)).not.toBe(0);
+        expect(r.out).toContain("--build");
+        expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+        expect(dockerCalls()).toEqual([]);
+      }
+    });
+
+    test("a dry run says the image it would pull", () => {
+      makeInstall();
+      pulling();
+      const r = run(["--dry-run", "--source", makeTarball({ "release-image": `${IMAGE}\n` })]);
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).toContain(`Then pulls ${IMAGE}`);
+      expect(dockerCalls()).toEqual([]);
+    });
+  });
 });

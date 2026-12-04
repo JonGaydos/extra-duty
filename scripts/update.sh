@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Updates a Signal 90 install in place: the new release replaces the app's files exactly, so a file the release no
-# longer has is removed instead of being left behind, while the install's own files stay. Then it rebuilds and
-# restarts with Docker Compose. It never touches Docker volumes and never runs `docker compose down`.
+# longer has is removed instead of being left behind, while the install's own files stay. Then it restarts with
+# Docker Compose: building the image here, or, with UPDATE_FROM=image in .env (or --image), pulling the image the
+# release names in its release-image file, pinned by digest, before any file changes. It never touches Docker volumes
+# and never runs `docker compose down`.
 #
-#   scripts/update.sh [--dry-run] [--yes] [--source <release tarball URL or file>] [--no-checksum]
+#   scripts/update.sh [--dry-run] [--yes] [--source <release tarball URL or file>] [--no-checksum] [--image | --build]
 #
 # In a git clone it takes the branch's upstream (git fetch); otherwise give the release tarball with --source. A
 # tarball must match the SHA-256 checksum published beside it (<tarball>.sha256, at the same address or in the same
@@ -16,12 +18,14 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: scripts/update.sh [--dry-run] [--yes] [--source <release tarball URL or file>] [--no-checksum]
+Usage: scripts/update.sh [--dry-run] [--yes] [--source <release tarball URL or file>] [--no-checksum] [--image | --build]
   --dry-run      Show what would change, change nothing.
   --yes          Do not ask before applying.
   --source       The release tarball (a https:// address or a file). Needed unless the install is a git clone.
                  Its SHA-256 checksum must be published beside it as <tarball>.sha256.
   --no-checksum  Do not check the tarball's checksum. Only for a source that publishes none.
+  --image        Pull the release's published image instead of building (UPDATE_FROM=image in .env does this always).
+  --build        Build the image here, even when .env says UPDATE_FROM=image.
 EOF
 }
 
@@ -165,6 +169,34 @@ verify_checksum() {
   echo "Checksum matches $named.sha256"
 }
 
+# How the install gets its image: UPDATE_FROM in .env, "image" (pull the release's image) or "build" (build it here,
+# also when unset). Quotes and spaces around the value are ignored; anything else is printed as it is, for the caller
+# to refuse.
+update_from_setting() {
+  local file=$1/.env value=""
+  [[ -f "$file" ]] && value=$(awk '/^[[:space:]]*UPDATE_FROM[[:space:]]*=/ { v = substr($0, index($0, "=") + 1) } END { print v }' "$file")
+  value=$(printf '%s' "$value" | tr -d "\"' \t")
+  echo "${value:-build}"
+}
+
+# The image the release publishes, from its release-image file: a ghcr.io image pinned by its digest. The file is
+# inside the tarball, so the tarball's checksum covers it. Prints nothing when the release has no valid one.
+release_image() {
+  local release=$1 ref=""
+  [[ -f "$release/release-image" ]] && ref=$(awk 'NR == 1 { print $1 }' "$release/release-image")
+  [[ "$ref" =~ ^ghcr\.io/[a-z0-9._-]+/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] && echo "$ref"
+  return 0
+}
+
+# The image name the install's web service runs, as Compose resolves it (EXTRA_DUTY_IMAGE and EXTRA_DUTY_TAG).
+app_image() {
+  local dir=$1
+  (cd "$dir" && docker compose config 2>/dev/null) | awk '
+    /^  [^ ]/ { service = $1 }
+    service == "web:" && $1 == "image:" { print $2; exit }
+  '
+}
+
 # Puts the release in $tmp/release (from --source, or the git upstream).
 fetch_release() {
   local dir=$1 source=$2 tmp=$3 no_checksum=$4
@@ -226,12 +258,14 @@ place() {
 }
 
 main() {
-  local dry_run=0 yes=0 source="" no_checksum=0
+  local dry_run=0 yes=0 source="" no_checksum=0 from=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --dry-run) dry_run=1 ;;
       --yes | -y) yes=1 ;;
       --no-checksum) no_checksum=1 ;;
+      --image) from=image ;;
+      --build) from=build ;;
       --source)
         [[ $# -ge 2 ]] || die "--source needs a URL or a file"
         source=$2
@@ -260,6 +294,8 @@ main() {
   if ! looks_like_app "$dir" || [[ ! -f "$dir/app.env" && ! -f "$dir/.env" ]]; then
     die "$dir does not look like a Signal 90 install (it needs docker-compose.yml, Dockerfile, package.json and app.env); nothing was changed"
   fi
+  [[ -n "$from" ]] || from=$(update_from_setting "$dir")
+  [[ "$from" == image || "$from" == build ]] || die "UPDATE_FROM in .env is \"$from\"; use image or build. Nothing was changed"
   local inside kept
   inside=$(files_path_inside "$dir") || die "could not read the files folder with docker compose config (check .env and docker-compose.yml); nothing was changed"
   while IFS= read -r kept; do
@@ -278,6 +314,18 @@ main() {
   RELEASE=""
   UPSTREAM=""
   fetch_release "$dir" "$source" "$tmp" "$no_checksum"
+  local image="" target=""
+  if [[ "$from" == image ]]; then
+    image=$(release_image "$RELEASE")
+    if [[ -z "$image" ]]; then
+      if [[ -f "$RELEASE/release-image" ]]; then
+        die "the release's image is not a ghcr.io image pinned by digest ($RELEASE/release-image). Run again with --build to build it here. Nothing was changed"
+      fi
+      die "this release has no published image. Run again with --build to build it here. Nothing was changed"
+    fi
+    target=$(app_image "$dir")
+    [[ -n "$target" ]] || die "could not read the web service's image name with docker compose config; nothing was changed"
+  fi
 
   local -a added=() changed=() removed=()
   local p
@@ -334,6 +382,7 @@ main() {
   for p in "${added[@]}"; do echo "+ $p"; done
   for p in "${changed[@]}"; do echo "~ $p"; done
   echo "${#added[@]} added, ${#changed[@]} changed, ${#removed[@]} removed. Kept as they are: .env, app.env, docker-compose.override.yml, the files folder, backups and *.local files."
+  [[ "$from" == image ]] && echo "Then pulls $image and runs it as $target, without building."
 
   if [[ $dry_run -eq 1 ]]; then
     echo "Dry run: nothing was changed."
@@ -341,7 +390,11 @@ main() {
   fi
   if [[ $yes -ne 1 ]]; then
     local answer=""
-    printf 'Apply these changes and rebuild? [y/N] '
+    if [[ "$from" == image ]]; then
+      printf 'Apply these changes and restart with the release image? [y/N] '
+    else
+      printf 'Apply these changes and rebuild? [y/N] '
+    fi
     if ! read -r answer; then
       echo
       die "no answer; nothing was changed (use --yes to skip the question)"
@@ -350,6 +403,12 @@ main() {
       echo "Nothing was changed."
       return 0
     fi
+  fi
+
+  # The image comes down before any file changes, so a failed pull leaves the install as it was.
+  if [[ "$from" == image ]]; then
+    echo "Pulling $image"
+    docker pull "$image" || die "could not pull $image; nothing was changed. Check the server can reach ghcr.io, or run again with --build"
   fi
 
   # Caddy reads its config only when it starts, and Compose does not recreate it for a changed file in its mounted
@@ -386,8 +445,14 @@ main() {
     # The files now match the upstream commit; move the branch there so the clone is clean.
     git -C "$dir" reset --quiet "$UPSTREAM"
   fi
-  echo "Files updated. Rebuilding and restarting (docker compose up -d --build)."
-  (cd "$dir" && docker compose up -d --build)
+  if [[ "$from" == image ]]; then
+    docker tag "$image" "$target"
+    echo "Files updated. Restarting with the release image (docker compose up -d --no-build)."
+    (cd "$dir" && docker compose up -d --no-build)
+  else
+    echo "Files updated. Rebuilding and restarting (docker compose up -d --build)."
+    (cd "$dir" && docker compose up -d --build)
+  fi
   if [[ -e "$pending" ]]; then
     echo "The Caddy config changed. Restarting Caddy (docker compose restart caddy)."
     (cd "$dir" && docker compose restart caddy)
