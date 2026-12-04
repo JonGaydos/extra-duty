@@ -69,7 +69,7 @@ describe("full data access", () => {
     for (const entity of ["users", "vendors", "jobs", "job_positions", "assignments", "invoices", "invoice_events", "payment_issues", "ops_plans", "audit_log", "api_keys"]) {
       expect((await data(`/api/v1/data/${entity}`, entity)).status, entity).toBe(200);
     }
-    for (const secret of ["sessions", "accounts", "verifications", "two_factors", "invites", "auth_throttle", "nothing"]) {
+    for (const secret of ["sessions", "accounts", "verifications", "two_factors", "invites", "auth_throttle", "ip_blocks", "nothing"]) {
       expect((await data(`/api/v1/data/${secret}`, secret)).status, secret).toBe(404);
     }
   });
@@ -99,13 +99,13 @@ describe("full data access", () => {
     expect(exportCoverage(tables)).toEqual({ unlisted: [], unknown: [] });
     // A table added to the schema without a decision is reported.
     expect(exportCoverage([...tables, "new_secret_table"]).unlisted).toEqual(["new_secret_table"]);
-    expect([...EXCLUDED_TABLES].sort(byText)).toEqual(["accounts", "auth_throttle", "invites", "sessions", "training_outbox", "two_factors", "undelivered_alerts", "verifications"]);
+    expect([...EXCLUDED_TABLES].sort(byText)).toEqual(["accounts", "auth_throttle", "invites", "ip_blocks", "sessions", "training_outbox", "two_factors", "undelivered_alerts", "verifications"]);
     expect(EXPORT_TABLES.filter((t) => EXCLUDED_TABLES.includes(t))).toEqual([]);
   });
 
   test("the export is a zip with one file per table and no password hashes or tokens", async () => {
     const tables = (Object.values(schema) as unknown[]).filter((t): t is PgTable => is(t, PgTable)).map((t) => getTableName(t));
-    const secret = new Set(["sessions", "accounts", "verifications", "two_factors", "invites", "auth_throttle", "training_outbox", "undelivered_alerts"]);
+    const secret = new Set(["sessions", "accounts", "verifications", "two_factors", "invites", "auth_throttle", "ip_blocks", "training_outbox", "undelivered_alerts"]);
     expect([...EXPORT_TABLES].sort(byText)).toEqual(tables.filter((t) => !secret.has(t)).sort(byText));
     for (const format of ["json", "csv"] as const) {
       const res = await call(exportGet, `/api/v1/export?format=${format}`, { headers: bearer(readKey) });
