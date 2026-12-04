@@ -8,6 +8,8 @@ export type PageImage = { png: Buffer; width: number; height: number };
 const SCALE = 2;
 /** A W-9 is one page, six with the IRS instructions; anything longer is cut here. */
 const MAX_PAGES = 10;
+/** The largest image drawn for one page, in pixels: a letter page at SCALE is about 1.9 million. */
+const MAX_PIXELS = 8_000_000;
 
 type NodeCanvas = { toBuffer(type: "image/png"): Buffer };
 type CanvasFactory = { create(width: number, height: number): { canvas: NodeCanvas; context: CanvasRenderingContext2D } };
@@ -32,7 +34,9 @@ export async function pdfPageImages(body: Buffer): Promise<PageImage[]> {
     for (let n = 1; n <= Math.min(doc.numPages, MAX_PAGES); n++) {
       const page = await doc.getPage(n);
       const size = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: SCALE });
+      // A page sized oddly large is drawn smaller rather than filling memory.
+      const scale = Math.min(SCALE, Math.sqrt(MAX_PIXELS / Math.max(1, size.width * size.height)));
+      const viewport = page.getViewport({ scale });
       const { canvas, context } = (doc.canvasFactory as CanvasFactory).create(Math.ceil(viewport.width), Math.ceil(viewport.height));
       await page.render({ canvas: canvas as unknown as HTMLCanvasElement, canvasContext: context, viewport, annotationMode: AnnotationMode.ENABLE }).promise;
       out.push({ png: canvas.toBuffer("image/png"), width: size.width, height: size.height });

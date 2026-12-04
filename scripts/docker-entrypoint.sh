@@ -40,6 +40,8 @@ if [ "${SECRETS_SOURCE:-env}" != env ] ||
   eval "$secrets"
   unset secrets
 fi
+# The Infisical login is needed only to fetch the secrets above; the app itself never gets it.
+unset INFISICAL_CLIENT_SECRET
 
 case "${ROLE:-web}" in
   migrate) exec node_modules/.bin/tsx --tsconfig tsconfig.node.json src/db/release.ts ;;
