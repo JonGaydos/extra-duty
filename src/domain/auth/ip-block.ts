@@ -77,15 +77,21 @@ export async function liftIpBlock(actor: Actor, tx: Tx, id: string, now = new Da
     .where(and(eq(ipBlocks.id, id), isNull(ipBlocks.liftedAt), gt(ipBlocks.blockedUntil, now)))
     .returning();
   if (!row) throw new ValidationError("This block has already ended.");
+  await recordIpBlockLift(tx, actor, row);
+  return row;
+}
+
+/** Audits a block just lifted: by an admin in the app, or by the system from the server's command line (lift-ip-blocks). */
+export async function recordIpBlockLift(tx: Tx, actor: Actor | "system", row: IpBlock, reason?: string): Promise<void> {
   await recordAudit(tx, {
     actor,
     action: "auth.ip_block_lift",
     entityType: "ip_block",
-    entityId: id,
+    entityId: row.id,
     before: { address: row.address, level: row.level, blockedUntil: row.blockedUntil, liftedAt: null },
-    after: { address: row.address, level: row.level, blockedUntil: row.blockedUntil, liftedAt: now },
+    after: { address: row.address, level: row.level, blockedUntil: row.blockedUntil, liftedAt: row.liftedAt },
+    reason,
   });
-  return row;
 }
 
 /** Drops blocks that ended (or were lifted) 24 hours or more ago: they no longer lengthen the next one (the daily tick). */

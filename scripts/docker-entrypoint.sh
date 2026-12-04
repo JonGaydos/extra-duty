@@ -5,6 +5,7 @@
 #   worker   the background worker (email, alerts and the scheduled jobs, for live and training)
 #   setup-email  first run only: saves the SMTP server from SETUP_* so the first admin can sign in (refused once one is saved, unless --replace); then exits
 #   rotate-file-key  moves encrypted files from FILE_MASTER_KEY_OLD to FILE_MASTER_KEY (docs/operations.md); then exits
+#   lift-ip-blocks  lifts every sign-in IP block in force, or only the given address's, for when no admin can sign in; then exits
 set -e
 
 # Disk storage (STORAGE_DRIVER=local): make the live and training folders, since a fresh volume or host folder starts
@@ -49,8 +50,9 @@ case "${ROLE:-web}" in
   worker) exec node_modules/.bin/tsx --tsconfig tsconfig.node.json src/jobs/worker.ts ;;
   setup-email) exec node_modules/.bin/tsx --tsconfig tsconfig.node.json src/db/setup-email.ts "$@" ;;
   rotate-file-key) exec node_modules/.bin/tsx --tsconfig tsconfig.node.json src/db/rotate-file-key.ts ;;
+  lift-ip-blocks) exec node_modules/.bin/tsx --tsconfig tsconfig.node.json src/db/lift-ip-blocks.ts "$@" ;;
   *)
-    echo "ROLE must be migrate, web, worker, setup-email or rotate-file-key (got \"${ROLE}\")." >&2
+    echo "ROLE must be migrate, web, worker, setup-email, rotate-file-key or lift-ip-blocks (got \"${ROLE}\")." >&2
     exit 64
     ;;
 esac
