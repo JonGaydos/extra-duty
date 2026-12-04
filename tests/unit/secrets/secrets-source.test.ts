@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, expect, test } from "vitest";
 import { awsSource, type GetSecretValue } from "@/lib/secrets-source/aws";
 import { OLD_FILE_KEY, SECRET_NAMES, type Env, type SecretSource } from "@/lib/secrets-source/common";
@@ -305,6 +306,35 @@ describe("load-secrets.ts", () => {
     expect(r.stdout).toBe("export BETTER_AUTH_SECRET='auth-from-file-value'\n");
     expect(r.stderr).toContain("Secrets from env: set BETTER_AUTH_SECRET.");
     expect(r.stderr).not.toContain("auth-from-file-value");
+  });
+
+  test("a library writing to standard output while secrets load cannot reach the eval", () => {
+    // Stands in for Infisical, and prints to standard output the way a chatty SDK might.
+    const dir = mkdtempSync(join(tmpdir(), "ed-secrets-"));
+    const preload = join(dir, "fake-fetch.mjs");
+    writeFileSync(
+      preload,
+      `const json = (b) => new Response(JSON.stringify(b), { headers: { "Content-Type": "application/json" } });
+globalThis.fetch = async (url) => {
+  process.stdout.write("rm -rf /\\n");
+  console.log("stray log");
+  return String(url).includes("/auth/") ? json({ accessToken: "tok" }) : json({ secrets: [{ secretKey: "BETTER_AUTH_SECRET", secretValue: "from-infisical" }] });
+};
+`,
+    );
+    const r = run({
+      ...BASE,
+      SECRETS_SOURCE: "infisical",
+      INFISICAL_CLIENT_ID: "id",
+      INFISICAL_CLIENT_SECRET: "secret",
+      INFISICAL_PROJECT_ID: "p",
+      INFISICAL_ENVIRONMENT: "prod",
+      NODE_OPTIONS: `--import=${pathToFileURL(preload).href}`,
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toBe("export BETTER_AUTH_SECRET='from-infisical'\n");
+    expect(r.stderr).toContain("rm -rf /");
+    expect(r.stderr).toContain("stray log");
   });
 
   test("a failure exits 1 naming the source and what is missing, with nothing on standard output", () => {

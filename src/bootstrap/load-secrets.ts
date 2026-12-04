@@ -6,9 +6,10 @@
  */
 import { exportLines, resolveSecrets, sourceName } from "../lib/secrets-source";
 
-// Standard output carries only the export lines, so anything a library logs goes to standard error.
-console.log = console.error;
-console.info = console.error;
+// Standard output carries only the export lines: every other write to it, by this script or a library, goes to
+// standard error, so nothing else can reach the entry point's eval.
+const writeLines = process.stdout.write.bind(process.stdout);
+process.stdout.write = process.stderr.write.bind(process.stderr) as typeof process.stdout.write;
 
 const source = sourceName(process.env);
 try {
@@ -16,7 +17,7 @@ try {
   const names = Object.keys(values);
   console.error(names.length > 0 ? `Secrets from ${source}: set ${names.join(", ")}.` : `Secrets from ${source}: none set; the environment's values are used.`);
   // Exit once the lines are written: an SDK or fetch connection kept open must not hold the start.
-  process.stdout.write(exportLines(values), () => process.exit(0));
+  writeLines(exportLines(values), () => process.exit(0));
 } catch (err) {
   console.error(`Cannot start: loading secrets from SECRETS_SOURCE=${source} failed. ${err instanceof Error ? err.message : String(err)}`);
   process.exit(1);
