@@ -1,3 +1,15 @@
+# Proxies in front of Caddy (a Cloudflare tunnel or Cloudflare's proxy) whose word on the visitor's address is believed:
+# CADDY_TRUSTED_PROXIES in .env, ranges separated by spaces or private_ranges (docs/self-hosting.md). Unset: no one,
+# and the address that connected to Caddy is the visitor's. From a trusted proxy the visitor's address is
+# CF-Connecting-IP, else X-Forwarded-For read from the right past the trusted proxies.
+{
+	servers {
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES}
+		trusted_proxies_strict
+		client_ip_headers CF-Connecting-IP X-Forwarded-For
+	}
+}
+
 # Used when SITE_DOMAIN is set: the domain gets a certificate and HTTPS automatically.
 {$SITE_DOMAIN} {
 	encode zstd gzip
@@ -13,8 +25,9 @@
 	respond @staticWrite 405
 
 	reverse_proxy web:3000 {
-		# The one client address the app believes (web trusts this header only from Caddy's network).
-		header_up X-Forwarded-For {remote_host}
+		# The one client address the app believes (web trusts this header only from Caddy's network): the visitor's,
+		# as settled above.
+		header_up X-Forwarded-For {client_ip}
 	}
 }
 
