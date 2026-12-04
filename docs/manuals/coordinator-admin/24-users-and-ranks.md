@@ -12,8 +12,18 @@
    ![Users](../images/coordinator-admin/24-users-and-ranks-1-desktop.webp)
 
 3. Choose **Invite user**. Enter the name, email, phone, **Role** (Personnel, Coordinator or Admin), **Rank** and **Badge number**. Once the agency has shift teams, you can also pick their **Team** and **Shift time**, or leave both on None and set them later. Choose **Send invite**. The link to set a password works for 7 days, and stops working once they set a password another way, such as with a reset link. Someone who already has a password gets no invite; send a password reset instead.
-4. Open a person to edit them, add or fix their **Mailing address** (the same address field as their own Profile), put them on a **Shift** (see [Shift teams and sign-up requests](39-shift-teams-and-sign-up-requests.md)), grant **Special flags** (such as Incident Commander), choose the vendors a deputy manages (see [Vendor managers](34-vendor-managers.md)), review or upload their **W-9** (see [W-9 review and requests](32-w9-review-and-requests.md)), **Resend invite**, suspend them, or **Deactivate user**. Only admins can change admin accounts. Nothing is deleted; history stays.
+4. Open a person to edit them, add or fix their **Mailing address** (the same address field as their own Profile), put them on a **Shift** (see [Shift teams and sign-up requests](39-shift-teams-and-sign-up-requests.md)), set or correct their **Date of hire** (see below), grant **Special flags** (such as Incident Commander), choose the vendors a deputy manages (see [Vendor managers](34-vendor-managers.md)), review or upload their **W-9** (see [W-9 review and requests](32-w9-review-and-requests.md)), **Resend invite**, suspend them, or **Deactivate user**. Only admins can change admin accounts. Nothing is deleted; history stays.
 5. Under **Access**, **Reset password** emails them the usual link to choose a new password. You never see or set their password. It is not sent to a turned-off account, and only admins can send it to an admin. **Sign them out everywhere** ends their sessions on every device. Both ask first and go in the audit log.
+
+## Date of hire
+
+A person's page shows their **Date of hire** and their years of service, counted in full years from it. When the agency opens details earlier by years of service, it uses this date (see [Settings](25-settings.md)). Vendor accounts have none.
+
+1. A deputy enters their own date once, on Profile. It waits on **To-do** under **Date of hire to approve** until you **Approve** or **Reject** it. The person's page shows the date they entered with a link to answer it.
+2. Once a date is set, the deputy can no longer change it. To correct it, choose **Correct date of hire** on their page, enter the date and choose **Save date of hire**. Leave it blank to clear it. Saving ends any date the deputy has waiting, and they are told.
+3. Coordinators and admins set their own date the same way on their own page; they do not send it for approval. Only admins change an admin's date.
+
+Every change is kept in the audit log as **Date of hire changed**. No date, or one still waiting for approval, counts as 0 years of service.
 
 ## Changing many people at once
 

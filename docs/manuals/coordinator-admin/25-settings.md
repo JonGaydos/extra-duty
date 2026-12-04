@@ -4,7 +4,7 @@ The agency's rules are settings, so changing one needs no programmer. Every chan
 
 1. Open **Management**. The sections are:
    - **People**: **Users**, **Ranks**, **Special flags** and **Access review**.
-   - **Sign-up rules**: **Seasons and caps**, **Release** (the monthly release day and time), **Sign-up**, **Vendor limits** and **Ops plan review**.
+   - **Sign-up rules**: **Seasons and caps**, **Release** (the monthly release day and time, and earlier sign-up by years of service), **Sign-up**, **Vendor limits** and **Ops plan review**.
    - **Billing**: **Billing and invoices** and **Reminders and locks**.
    - **Lists**: **Position types**, **Job types**, **Vendor types**, **Payment methods** and **Note presets**.
    - **Agency**: **Agency profile** and **Notifications**.
@@ -15,6 +15,25 @@ The agency's rules are settings, so changing one needs no programmer. Every chan
 3. **Seasons and caps** sets the hour caps: any 24 hours, the week and the month, per season. Seasons cannot overlap.
 
    ![Seasons and caps](../images/coordinator-admin/25-settings-2-desktop.webp)
+
+## Earlier sign-up by years of service
+
+**Management**, **Release**, **Open details earlier by years of service** (off by default) lets people with more years of service sign up before the release time. Years of service are full years from the person's approved date of hire, counted on the release date. No date of hire, or one still waiting for approval, counts as 0 years.
+
+Under **Years of service and how early details open**, each range reads "From ___ years: ___ minutes before the release time". The first range always starts at 0 years. The starting list, with a release at 4:00 PM:
+
+| Years of service | Minutes early | Opens at |
+|------------------|---------------|----------|
+| 0 to 3           | 0             | 4:00 PM  |
+| 4 to 9           | 10            | 3:50 PM  |
+| 10 and up        | 30            | 3:30 PM  |
+
+- Choose **Add a range** for another row, or **Remove** to drop one. Up to 10 ranges.
+- A list that cannot work is refused, with the reason beside the row: years must be whole numbers that go up from one range to the next, and minutes early must be whole minutes from 0 to 1440 that never go down as years go up.
+- Each person sees their own time, such as "Opens for you Feb 15, 2035 at 3:50 PM", on the detail and in their lists. A watched detail alerts each person at their own time.
+- Staff screens, such as **Manage this detail**, keep showing the agency release time. **Release now** opens a detail for everyone at once, as before.
+
+Set dates of hire on each person's page; see [Users and ranks](24-users-and-ranks.md).
 
 ## W-9s and shifts
 
