@@ -33,31 +33,56 @@ function clashReason(intervals: Array<{ startAt: Date; endAt: Date }>, start: nu
 
 /** The person's upcoming sign-ups (planned times when set) that the new team and shift time would block, by start. */
 export async function shiftClashes(tx: Tx, userId: string, choice: { shiftTeamId: string; shiftTimeId: string }, now: Date): Promise<ShiftClash[]> {
-  const [team] = await tx.select().from(shiftTeams).where(eq(shiftTeams.id, choice.shiftTeamId));
-  const [time] = await tx.select().from(shiftTimes).where(eq(shiftTimes.id, choice.shiftTimeId));
-  if (!team || !time) return [];
+  return (await shiftClashesFor(tx, [{ userId, ...choice }], now)).get(userId) ?? [];
+}
+
+/**
+ * shiftClashes for many people at once (one new team and time each, one entry per person), in a few queries whatever
+ * their number. By user id; no entry means nothing is blocked.
+ */
+export async function shiftClashesFor(tx: Tx, asks: Array<{ userId: string; shiftTeamId: string; shiftTimeId: string }>, now: Date): Promise<Map<string, ShiftClash[]>> {
+  const out = new Map<string, ShiftClash[]>();
+  if (!asks.length) return out;
+  const teams = new Map((await tx.select().from(shiftTeams).where(inArray(shiftTeams.id, [...new Set(asks.map((a) => a.shiftTeamId))]))).map((t) => [t.id, t]));
+  const times = new Map((await tx.select().from(shiftTimes).where(inArray(shiftTimes.id, [...new Set(asks.map((a) => a.shiftTimeId))]))).map((t) => [t.id, t]));
+  const known = asks.filter((a) => teams.has(a.shiftTeamId) && times.has(a.shiftTimeId));
+  if (!known.length) return out;
   const startAt = sql<Date>`coalesce(${assignments.plannedStartAt}, ${jobs.startAt})`.mapWith(jobs.startAt);
   const endAt = sql<Date>`coalesce(${assignments.plannedEndAt}, ${jobs.endAt})`.mapWith(jobs.endAt);
   const rows = await tx
-    .select({ jobId: jobs.id, number: jobs.number, title: jobs.title, startAt, endAt, status: assignments.status })
+    .select({ userId: assignments.userId, jobId: jobs.id, number: jobs.number, title: jobs.title, startAt, endAt, status: assignments.status })
     .from(assignments)
     .innerJoin(jobs, eq(jobs.id, assignments.jobId))
     .where(
       and(
-        eq(assignments.userId, userId),
+        inArray(assignments.userId, [...new Set(known.map((a) => a.userId))]),
         inArray(assignments.status, [...HELD]),
         notInArray(jobs.state, ["canceled", "declined"]),
         gt(sql`coalesce(${assignments.plannedEndAt}, ${jobs.endAt})`, now),
       ),
     )
     .orderBy(asc(startAt), asc(jobs.number));
-  if (!rows.length) return [];
+  if (!rows.length) return out;
+  const byUser = new Map<string, Array<Omit<(typeof rows)[number], "userId">>>();
+  for (const { userId, ...r } of rows) {
+    const list = byUser.get(userId) ?? [];
+    list.push(r);
+    byUser.set(userId, list);
+  }
   const restHours = (await getSettings(tx)).shiftRestHours;
-  const from = new Date(Math.min(...rows.map((r) => r.startAt.getTime())) - DAY_MS);
-  const to = new Date(Math.max(...rows.map((r) => r.endAt.getTime())) + DAY_MS + (restHours ?? 0) * HOUR_MS);
-  const intervals = shiftIntervals(team, time, from, to);
-  return rows.flatMap((r) => {
-    const reason = clashReason(intervals, r.startAt.getTime(), r.endAt.getTime(), restHours);
-    return reason ? [{ ...r, status: r.status as ShiftClash["status"], reason }] : [];
-  });
+  for (const a of known) {
+    const mine = byUser.get(a.userId);
+    if (!mine) continue;
+    const from = new Date(Math.min(...mine.map((r) => r.startAt.getTime())) - DAY_MS);
+    const to = new Date(Math.max(...mine.map((r) => r.endAt.getTime())) + DAY_MS + (restHours ?? 0) * HOUR_MS);
+    const intervals = shiftIntervals(teams.get(a.shiftTeamId)!, times.get(a.shiftTimeId)!, from, to);
+    out.set(
+      a.userId,
+      mine.flatMap((r) => {
+        const reason = clashReason(intervals, r.startAt.getTime(), r.endAt.getTime(), restHours);
+        return reason ? [{ ...r, status: r.status as ShiftClash["status"], reason }] : [];
+      }),
+    );
+  }
+  return out;
 }

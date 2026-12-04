@@ -1,1 +1,2 @@
 - While W-9s are off, the W-9 alerts are hidden from the notification settings. Turning W-9s back on brings back the choices made for them.
+- With hundreds of people, the confirm step of a bulk Set shift, the shift requests on To-do, and Keep all in the access review are much faster.

@@ -1,4 +1,4 @@
-import { asc, count, eq } from "drizzle-orm";
+import { asc, count, eq, inArray } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { shiftTeams, shiftTimes, users } from "@/db/schema";
 import type { Actor } from "../actor";
@@ -156,6 +156,22 @@ export async function currentShiftText(tx: Tx, u: { shiftTeamId: string | null; 
   const [team] = await tx.select({ name: shiftTeams.name }).from(shiftTeams).where(eq(shiftTeams.id, u.shiftTeamId));
   const [time] = await tx.select({ label: shiftTimes.label }).from(shiftTimes).where(eq(shiftTimes.id, u.shiftTimeId));
   return team && time ? `${team.name} ${time.label}` : "No shift";
+}
+
+/** currentShiftText for many people at once (two queries whatever their number), by user id. */
+export async function currentShiftTexts(tx: Tx, people: Array<{ id: string; shiftTeamId: string | null; shiftTimeId: string | null }>): Promise<Map<string, string>> {
+  const on = people.filter((p) => p.shiftTeamId && p.shiftTimeId);
+  const teamIds = [...new Set(on.map((p) => p.shiftTeamId!))];
+  const timeIds = [...new Set(on.map((p) => p.shiftTimeId!))];
+  const teams = new Map(teamIds.length ? (await tx.select({ id: shiftTeams.id, name: shiftTeams.name }).from(shiftTeams).where(inArray(shiftTeams.id, teamIds))).map((t) => [t.id, t.name]) : []);
+  const times = new Map(timeIds.length ? (await tx.select({ id: shiftTimes.id, label: shiftTimes.label }).from(shiftTimes).where(inArray(shiftTimes.id, timeIds))).map((t) => [t.id, t.label]) : []);
+  return new Map(
+    people.map((p) => {
+      const team = p.shiftTeamId ? teams.get(p.shiftTeamId) : undefined;
+      const time = p.shiftTimeId ? times.get(p.shiftTimeId) : undefined;
+      return [p.id, team !== undefined && time !== undefined ? `${team} ${time}` : "No shift"];
+    }),
+  );
 }
 
 /** Puts a deputy on a team and shift time, or on none; audited as `user.shift`. Ends their open shift request as replaced. */
