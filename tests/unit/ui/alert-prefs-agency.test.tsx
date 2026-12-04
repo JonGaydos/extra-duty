@@ -25,4 +25,13 @@ describe("personal alert choices under the agency's switches", () => {
     // A type with nothing off has no note.
     expect(html.match(/Turned off by your agency:/g)).toHaveLength(1);
   });
+
+  test("Select all and Unselect all sit above the first alert", () => {
+    const html = renderToStaticMarkup(<AlertPrefs types={types} prefs={{}} />);
+    const select = html.indexOf(">Select all<");
+    const unselect = html.indexOf(">Unselect all<");
+    expect(select).toBeGreaterThan(-1);
+    expect(unselect).toBeGreaterThan(select);
+    expect(unselect).toBeLessThan(html.indexOf("<table"));
+  });
 });

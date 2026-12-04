@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 const push = vi.hoisted(() => ({ setVapidDetails: vi.fn(), sendNotification: vi.fn() }));
 vi.mock("web-push", () => ({ ...push, default: push }));
@@ -7,10 +7,11 @@ vi.mock("web-push", () => ({ ...push, default: push }));
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { makeUser } from "../users/helpers";
-import { notificationPrefs, notifications, pushSubscriptions, quietHours, users } from "@/db/schema";
+import { auditLog, notificationPrefs, notifications, pushSubscriptions, quietHours, users } from "@/db/schema";
 import { ValidationError } from "@/domain/errors";
 import { emit } from "@/domain/notifications/notify";
-import { markRead, setPreference, setQuietHours, subscribePush } from "@/domain/notifications/prefs";
+import { markRead, setAllPreferences, setPreference, setQuietHours, subscribePush } from "@/domain/notifications/prefs";
+import { personalAlertTypes } from "@/domain/notifications/personal";
 import { NOTIFY_EMAIL_QUEUE, NOTIFY_PUSH_QUEUE } from "@/jobs/boss";
 import { setEmailSender } from "@/lib/email/sender";
 import { createMemorySender } from "@/lib/email/types";
@@ -303,5 +304,27 @@ describe("notification core", () => {
     await db.transaction((tx) => markRead(a.actor, tx, [mine.id, theirs.id]));
     expect((await inbox(a.row.id))[0].readAt).not.toBeNull();
     expect((await inbox(b.row.id))[0].readAt).toBeNull();
+  });
+
+  test("Select all and Unselect all set email and push for every alert on the person's own list, and only theirs", async () => {
+    const a = await person();
+    const b = await person();
+    const coord = await person("coordinator");
+    const { db } = get();
+    const own = (userId: string) => db.select().from(notificationPrefs).where(eq(notificationPrefs.userId, userId));
+    await db.transaction((tx) => setPreference(a.actor, tx, "job.changed", { email: true, push: false }));
+    await db.transaction((tx) => setAllPreferences(a.actor, tx, false));
+    const listed = personalAlertTypes(a.actor).map((t) => t.type);
+    expect(new Set((await own(a.row.id)).map((p) => p.type))).toEqual(new Set(listed));
+    expect((await own(a.row.id)).every((p) => !p.email && !p.push)).toBe(true);
+    await db.transaction((tx) => setAllPreferences(a.actor, tx, true));
+    expect((await own(a.row.id)).every((p) => p.email && p.push)).toBe(true);
+    expect(await own(b.row.id)).toHaveLength(0);
+    // A coordinator's list has the vendor request alerts too.
+    await db.transaction((tx) => setAllPreferences(coord.actor, tx, false));
+    expect((await own(coord.row.id)).map((p) => p.type).sort(byText)).toEqual(personalAlertTypes(coord.actor).map((t) => t.type).sort(byText));
+    // One audit entry per click, with the choice.
+    const audit = await db.select().from(auditLog).where(and(eq(auditLog.action, "notification.setAllPreferences"), eq(auditLog.actorUserId, a.row.id)));
+    expect(audit.map((r) => r.after)).toEqual([{ email: false, push: false }, { email: true, push: true }]);
   });
 });
