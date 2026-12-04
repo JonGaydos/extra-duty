@@ -99,11 +99,17 @@ describe("every saved phone is ###-###-####", () => {
     const [a] = await db.insert(users).values({ name: "Mig A", email: "miga@example.test", role: "personnel", phone: "(850) 555-0148" }).returning();
     const [b] = await db.insert(users).values({ name: "Mig B", email: "migb@example.test", role: "personnel", phone: "1 850 555 0149" }).returning();
     const [c] = await db.insert(users).values({ name: "Mig C", email: "migc@example.test", role: "personnel", phone: "ext 12" }).returning();
+    const [d] = await db.insert(users).values({ name: "Mig D", email: "migd@example.test", role: "personnel", phone: "2 850 555 0152" }).returning();
     const [v] = await db.insert(vendors).values({ name: "Mig Vendor", phone: "850.555.0150" }).returning();
+    await db.execute(sql`update settings set value = jsonb_set(value, '{agency,phone}', '"(850) 555-0151"') where value ? 'agency'`);
     const file = readFileSync(join(process.cwd(), "src/db/migrations/0022_normalize_phones.sql"), "utf8");
-    for (const stmt of file.split("--> statement-breakpoint")) await db.execute(sql.raw(stmt));
+    // One transaction on one connection, as the migrator runs it (the file's helper function lives in pg_temp).
+    await db.transaction(async (tx) => {
+      for (const stmt of file.split("--> statement-breakpoint")) await tx.execute(sql.raw(stmt));
+    });
     const phone = async (id: string) => (await db.select({ p: users.phone }).from(users).where(eq(users.id, id)))[0].p;
-    expect([await phone(a.id), await phone(b.id), await phone(c.id)]).toEqual(["850-555-0148", "850-555-0149", "ext 12"]);
+    expect([await phone(a.id), await phone(b.id), await phone(c.id), await phone(d.id)]).toEqual(["850-555-0148", "850-555-0149", "ext 12", "2 850 555 0152"]);
     expect((await db.select({ p: vendors.phone }).from(vendors).where(eq(vendors.id, v.id)))[0].p).toBe("850-555-0150");
+    expect((await run((tx) => getSettings(tx))).agency.phone).toBe("850-555-0151");
   });
 });
