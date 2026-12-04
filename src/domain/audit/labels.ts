@@ -3,6 +3,7 @@
 const EXACT: Record<string, string> = {
   "settings.update": "Settings changed",
   "settings.map_provider": "Map provider or Google key changed",
+  "settings.time_zone": "Time zone changed",
   "jobs.release_recompute": "Release dates recalculated",
   "user.qualification_grant": "Special flag granted",
   "user.managed_vendors": "Vendors this person manages changed",
