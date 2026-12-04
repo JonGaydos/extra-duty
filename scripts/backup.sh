@@ -106,10 +106,11 @@ main() {
 
 # The local backup is already published, so a failed copy keeps it and only reports the failure.
 copy_off() {
-  command -v aws >/dev/null 2>&1 || die "the aws command line tool is not installed, so $1 was not copied to $2; the local backup is kept"
-  aws s3 cp --only-show-errors "$1" "$2" ||
-    die "copying $1 to $2 failed; the local backup is kept. Check that the server's AWS role may write there (s3:PutObject)"
-  echo "Backup copied: $2"
+  local file=$1 dest=$2
+  command -v aws >/dev/null 2>&1 || die "the aws command line tool is not installed, so $file was not copied to $dest; the local backup is kept"
+  aws s3 cp --only-show-errors "$file" "$dest" ||
+    die "copying $file to $dest failed; the local backup is kept. Check that the server's AWS role may write there (s3:PutObject)"
+  echo "Backup copied: $dest"
 }
 
 main "$@"
