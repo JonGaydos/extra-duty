@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { dirname, join, sep } from "node:path";
+import { dirname, join } from "node:path";
 
 /** A page drawn as a PNG, with the page's own size in points. */
 export type PageImage = { png: Buffer; width: number; height: number };
@@ -14,7 +14,8 @@ type CanvasFactory = { create(width: number, height: number): { canvas: NodeCanv
 
 function standardFontsDir(): string {
   const require = createRequire(import.meta.url);
-  return join(dirname(require.resolve("pdfjs-dist/package.json")), "standard_fonts") + sep;
+  // pdfjs wants a trailing forward slash, on Windows too.
+  return join(dirname(require.resolve("pdfjs-dist/package.json")), "standard_fonts") + "/";
 }
 
 /**
