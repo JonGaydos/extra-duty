@@ -72,7 +72,7 @@ for (const [role, viewport] of [
     });
 
     await test.step("the personal calendar link", async () => {
-      await page.goto("/calendar");
+      await page.goto("/profile");
       await page.getByRole("button", { name: /^Make (calendar link|a new link)$/ }).click();
       await expect(page.getByLabel("Your calendar link")).toHaveValue(/\/api\/v1\/calendar\.ics\?token=/);
     });

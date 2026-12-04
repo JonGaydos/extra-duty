@@ -42,7 +42,11 @@ const roundLogo = async () =>
     .toBuffer();
 
 async function upload(page: Page, name: string, mimeType: string, buffer: Buffer) {
-  const res = await page.request.post("/api/v1/agency/logo", { multipart: { logo: { name, mimeType, buffer } } });
+  const res = await page.request.post("/api/v1/agency/logo", {
+    // A cookie-signed write must come from the app's own origin, as the logo form's does.
+    headers: { origin: E2E.baseURL },
+    multipart: { logo: { name, mimeType, buffer } },
+  });
   expect(res.status(), await res.text()).toBe(200);
 }
 

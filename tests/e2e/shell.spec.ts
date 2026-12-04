@@ -330,11 +330,11 @@ test("the theme endpoint accepts day, night or system and rejects anything else"
   await signInAs(context, "themeDeputy");
   await page.goto("/profile");
   for (const theme of ["sepia", null, 3]) {
-    const res = await page.request.put("/api/v1/me/theme", { data: { theme } });
+    const res = await page.request.put("/api/v1/me/theme", { headers: { origin: E2E.baseURL }, data: { theme } });
     expect(res.status()).toBe(400);
   }
   for (const theme of ["night", "system"]) {
-    const res = await page.request.put("/api/v1/me/theme", { data: { theme } });
+    const res = await page.request.put("/api/v1/me/theme", { headers: { origin: E2E.baseURL }, data: { theme } });
     expect(res.status()).toBe(200);
   }
 });
