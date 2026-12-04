@@ -88,7 +88,7 @@ Compose's own secrets go in `.env` (copy `.env.example`). Never put real secrets
 | `BETTER_AUTH_URL` | Yes | The public address people use, such as `https://extraduty.example.org`. Links in email use it. |
 | `APP_URL` | No | Overrides the address used in alert email links. |
 | `SEED_ADMIN_EMAIL` | First run | The release step creates this admin account if it does not exist. |
-| `TRUSTED_PROXY` | Behind a proxy | Addresses or CIDR ranges of the reverse proxy. Only from these is `X-Forwarded-For` believed; sign-in throttling keys on the client address. Empty trusts no one and uses the connection's address. |
+| `TRUSTED_PROXY` | Behind a proxy | Addresses or CIDR ranges of the reverse proxy. Only from these is `X-Forwarded-For` believed; sign-in throttling and the block after 15 failed sign-ins key on the client address. Empty trusts no one and uses the connection's address. |
 | `PORT`, `HOST` | No | Where the web app listens (default `3000`, `0.0.0.0`). |
 | `STORAGE_DRIVER` | Yes in production | `local` (a folder on disk; the Docker Compose default) or `s3` (any S3-compatible service, such as DigitalOcean Spaces or AWS). Production refuses to start without it. |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | For `s3` | The bucket for live files. `S3_ENDPOINT` is blank for AWS. |

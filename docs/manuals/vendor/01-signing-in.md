@@ -14,6 +14,7 @@ The agency sends you an invite email. Use its link to set your password. After t
 - No code arrived: choose **Send a new code**. Codes expire after 15 minutes.
 - Forgot your password: choose **Forgot password?** and follow the email.
 - Your invite link expired: ask the coordinators to send a new invite.
+- "Too many failed sign-ins from this network": too many wrong passwords were entered from your network, on any account. Wait the time shown and try again.
 
 ## Signing out
 
