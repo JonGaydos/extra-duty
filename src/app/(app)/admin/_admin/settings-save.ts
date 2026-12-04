@@ -187,10 +187,12 @@ function releaseMovedMessage(moved: number): string {
 export async function saveGroup(actor: Actor, tx: Tx, group: Group, values: GroupValues): Promise<ActionResult> {
   const before = await getSettings(tx);
   const patch: Record<string, unknown> = {};
-  for (const f of group.fields) setPath(patch, f.key, convert(f, values[f.key]));
+  // A field the form did not send keeps its saved value (a new setting is never cleared by an older form).
+  const sent = group.fields.filter((f) => values[f.key] !== undefined);
+  for (const f of sent) setPath(patch, f.key, convert(f, values[f.key]));
 
   const candidate = structuredClone(before) as unknown as Record<string, unknown>;
-  for (const f of group.fields) setPath(candidate, f.key, getPath(patch, f.key));
+  for (const f of sent) setPath(candidate, f.key, getPath(patch, f.key));
   const phoneErrors = phoneProblems(group, values, before);
   const parsed = agencySettingsSchema.safeParse(candidate);
   if (Object.keys(phoneErrors).length) {
