@@ -220,7 +220,7 @@ export const CATALOG: Record<CatalogKey, CatalogEntry> = {
   "shift_request.ended": {
     category: "Account",
     label: "Shift request ended",
-    description: "The person's shift request ends because a coordinator set their shift or the team or shift time was removed.",
+    description: "The person's shift request ends because a coordinator set their shift, the team or shift time was removed, or their account was turned off or is no longer a deputy's.",
     groups: P,
   },
   "address.corrected": { category: "Account", label: "Address corrected", description: "A coordinator corrects a mailing address or vendor location address that was kept as entered.", groups: ["vendor", "personnel"] },

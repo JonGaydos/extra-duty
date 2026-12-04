@@ -13,7 +13,7 @@ import { forgetTrustedDevices, normalizeEmail, revokeResetTokens } from "../auth
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { cleanChangedPhone, cleanPhone } from "../phone";
 import { shiftChoiceText } from "../shifts/manage";
-import { endOpenShiftRequests } from "../shifts/shift-requests";
+import { endOpenShiftRequests } from "../shifts/shift-request-end";
 import { parseLastDay, signupsAfter, unbilledWork, unpaidInvoices, type DepartureChecklist, type DepartureInvoice, type DepartureSignup, type DepartureUnbilled } from "./departure";
 
 export type User = typeof users.$inferSelect;

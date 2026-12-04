@@ -5,10 +5,11 @@ import { useEmailQueue } from "../../setup/email-queue";
 import { waitForLockWaits } from "../../setup/lock-wait";
 import { makeUser } from "../users/helpers";
 import { setupFixture } from "../assignments/helpers";
+import type { Tx } from "@/db/client";
 import { auditLog, notifications, shiftRequests, shiftTeams, shiftTimes, users } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { ForbiddenError } from "@/domain/errors";
-import { removeShiftTeam, setUserShift } from "@/domain/shifts/manage";
+import { removeShiftTeam, removeShiftTime, setUserShift } from "@/domain/shifts/manage";
 import { approveShiftRequest, denyShiftRequest, openShiftRequests, ownOpenShiftRequest, requestShift } from "@/domain/shifts/shift-requests";
 import { deactivateUser, updateUser } from "@/domain/users/users";
 
@@ -175,6 +176,70 @@ describe("shift requests", () => {
     await f.run((tx) => removeShiftTeam(f.coord, tx, delta.id));
     expect(await row(r.id)).toMatchObject({ status: "ended", endedReason: "removed", shiftTeamId: null, teamName: "Delta", timeLabel: "4 PM to 8 PM" });
     expect(await inbox(p.userId, "shift_request.ended")).toHaveLength(1);
+  });
+
+  test("removing the shift time ends the request as removed and the history keeps the names", async () => {
+    const [late] = await get().db.insert(shiftTimes).values({ label: "10 PM to 2 AM", startTime: "22:00", endTime: "02:00" }).returning();
+    const p = await f.person();
+    const r = await ask(p, alpha, late.id);
+    await f.run((tx) => removeShiftTime(f.coord, tx, late.id));
+    expect(await row(r.id)).toMatchObject({ status: "ended", endedReason: "removed", shiftTimeId: null, teamName: "Alpha", timeLabel: "10 PM to 2 AM" });
+    expect(await inbox(p.userId, "shift_request.ended")).toHaveLength(1);
+  });
+
+  /** Runs `first` up to its gate, starts `approve`, waits until it is blocked on a lock, then lets `first` finish. */
+  async function approveDuring(r: { id: string }, first: (tx: Tx) => Promise<void>, rest: (tx: Tx) => Promise<unknown>) {
+    const { db } = get();
+    let locked!: () => void;
+    const reached = new Promise<void>((resolve) => (locked = resolve));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const other = db.transaction(async (tx) => {
+      await first(tx);
+      locked();
+      await gate;
+      await rest(tx);
+    });
+    await reached;
+    const approve = db.transaction((tx) => approveShiftRequest(f.coord, tx, r.id, {}, NOW)).then(
+      () => "approved",
+      (e: unknown) => (e instanceof Error ? e.message : e),
+    );
+    try {
+      await waitForLockWaits(db);
+    } finally {
+      release();
+      await Promise.allSettled([other, approve]);
+    }
+    return { other, approve: await approve };
+  }
+
+  test("approving while the team is being removed waits for the removal instead of deadlocking", async () => {
+    const [echo] = await get().db.insert(shiftTeams).values({ name: "Echo", cycle: "1", anchorDate: "2035-01-01" }).returning();
+    const p = await f.person();
+    const r = await ask(p, echo.id, day);
+    const { other, approve } = await approveDuring(
+      r,
+      async (tx) => void (await tx.select().from(shiftTeams).where(eq(shiftTeams.id, echo.id)).for("update")),
+      (tx) => removeShiftTeam(f.coord, tx, echo.id),
+    );
+    await expect(other).resolves.toBeUndefined();
+    expect(approve).toBe("This request was already answered.");
+    expect(await row(r.id)).toMatchObject({ status: "ended", endedReason: "removed" });
+  });
+
+  test("approving while the request is being denied waits for the denial instead of deadlocking", async () => {
+    const p = await f.person();
+    const r = await ask(p);
+    const { other, approve } = await approveDuring(
+      r,
+      async (tx) => void (await tx.select().from(shiftRequests).where(eq(shiftRequests.id, r.id)).for("update")),
+      (tx) => denyShiftRequest(f.coord, tx, r.id, { note: "No" }, NOW),
+    );
+    await expect(other).resolves.toBeUndefined();
+    expect(approve).toBe("This request was already answered.");
+    expect((await row(r.id)).status).toBe("denied");
+    expect(await shiftOf(p.userId)).toEqual({ team: null, time: null });
   });
 
   test("turning the account off ends the request as inactive", async () => {

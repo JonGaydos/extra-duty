@@ -6,7 +6,7 @@ import { recordAudit } from "../audit/audit";
 import { assertCan } from "../auth/policy";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { agencyDateOnly } from "../time/agency-time";
-import { endOpenShiftRequests } from "./shift-requests";
+import { endOpenShiftRequests } from "./shift-request-end";
 import { clockLabel, type TeamPattern } from "./shifts";
 
 /**

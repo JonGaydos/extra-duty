@@ -1,4 +1,4 @@
-import { and, asc, eq, type SQL } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Tx } from "@/db/client";
 import { shiftRequests, shiftTeams, shiftTimes, users } from "@/db/schema";
@@ -12,6 +12,7 @@ import { agencyDateOnly } from "../time/agency-time";
 import { dayText } from "../w9/w9";
 import { shiftClashes, type ShiftClash } from "./clashes";
 import { setUserShift } from "./manage";
+import { endRequest, PROFILE_LINK, type ShiftEndReason } from "./shift-request-end";
 import { cleanNote } from "./requests";
 
 /**
@@ -21,21 +22,10 @@ import { cleanNote } from "./requests";
  */
 
 export type ShiftRequest = typeof shiftRequests.$inferSelect;
-export type ShiftEndReason = "replaced" | "removed" | "inactive";
+export type { ShiftEndReason } from "./shift-request-end";
 export type ShiftApproveOutcome = { outcome: "approved"; request: ShiftRequest } | { outcome: "ended"; reason: ShiftEndReason };
 
 const ANSWERED = "This request was already answered.";
-const PROFILE_LINK = "/profile#shift";
-const ENDED_TITLE: Record<ShiftEndReason, string> = {
-  replaced: "a coordinator set your shift",
-  removed: "that team or shift time was removed",
-  inactive: "your account changed",
-};
-const ENDED_BODY: Record<ShiftEndReason, string> = {
-  replaced: "Open Profile to see your shift.",
-  removed: "Ask again for another team or shift time.",
-  inactive: "Your account can no longer ask for a shift.",
-};
 
 const requested = (r: Pick<ShiftRequest, "teamName" | "timeLabel">) => `${r.teamName} ${r.timeLabel}`;
 const withNote = (text: string, note: string | null) => (note ? `${text} Note: ${note}` : text);
@@ -114,14 +104,18 @@ function endReason(user: { active: boolean; role: string } | undefined, choiceGo
 export async function approveShiftRequest(actor: Actor, tx: Tx, id: string, input: { note?: string }, now: Date = new Date()): Promise<ShiftApproveOutcome> {
   assertCan(actor, "shiftRequest.decide");
   const decisionNote = cleanNote(input.note);
-  const [peek] = await tx.select({ userId: shiftRequests.userId }).from(shiftRequests).where(eq(shiftRequests.id, id));
+  const [peek] = await tx
+    .select({ userId: shiftRequests.userId, shiftTeamId: shiftRequests.shiftTeamId, shiftTimeId: shiftRequests.shiftTimeId })
+    .from(shiftRequests)
+    .where(eq(shiftRequests.id, id));
   if (!peek) throw new NotFoundError("Request not found.");
-  // Lock order everywhere: the person, then the request.
-  const [user] = await tx.select({ active: users.active, role: users.role }).from(users).where(eq(users.id, peek.userId)).for("update");
+  // Lock order: the team and time, the person, then the request. Removing a team or time locks it before the requests
+  // on it, so it is waited for here and then reads as gone. The person is locked "no key update" so a denial
+  // notifying them at the same moment is not blocked while it holds the request.
+  const [team] = peek.shiftTeamId ? await tx.select({ id: shiftTeams.id }).from(shiftTeams).where(eq(shiftTeams.id, peek.shiftTeamId)).for("share") : [];
+  const [time] = peek.shiftTimeId ? await tx.select({ id: shiftTimes.id }).from(shiftTimes).where(eq(shiftTimes.id, peek.shiftTimeId)).for("share") : [];
+  const [user] = await tx.select({ active: users.active, role: users.role }).from(users).where(eq(users.id, peek.userId)).for("no key update");
   const request = await lockOpenRequest(tx, id);
-  // Shared locks: a team or time being removed right now is waited for, then reads as gone.
-  const [team] = request.shiftTeamId ? await tx.select({ id: shiftTeams.id }).from(shiftTeams).where(eq(shiftTeams.id, request.shiftTeamId)).for("share") : [];
-  const [time] = request.shiftTimeId ? await tx.select({ id: shiftTimes.id }).from(shiftTimes).where(eq(shiftTimes.id, request.shiftTimeId)).for("share") : [];
   const reason = endReason(user, !team || !time);
   if (reason) {
     await endRequest(tx, actor, request, reason, now);
@@ -171,49 +165,6 @@ export async function denyShiftRequest(actor: Actor, tx: Tx, id: string, input: 
     now,
   );
   return after;
-}
-
-/** Ends one open request and tells the deputy. */
-async function endRequest(tx: Tx, actor: Actor | "system", request: ShiftRequest, reason: ShiftEndReason, now: Date): Promise<void> {
-  const [after] = await tx
-    .update(shiftRequests)
-    .set({ status: "ended", endedReason: reason, decidedAt: now, decidedBy: actor === "system" ? null : actor.userId, updatedAt: now })
-    .where(eq(shiftRequests.id, request.id))
-    .returning();
-  await recordAudit(tx, { actor, action: "shift_request.end", entityType: "shift_request", entityId: request.id, before: request, after, reason });
-  await emit(
-    tx,
-    { recipients: [request.userId], type: "shift_request.ended", title: `Your shift request ended: ${ENDED_TITLE[reason]}`, body: ENDED_BODY[reason], link: PROFILE_LINK },
-    now,
-  );
-}
-
-/**
- * Ends the open requests of a person, or for a team or shift time, and tells each deputy: staff set the shift
- * directly (`replaced`), the team or time is being removed (`removed`), or the account was turned off or is no longer
- * a deputy's (`inactive`). Returns how many ended.
- */
-export async function endOpenShiftRequests(
-  tx: Tx,
-  where: { userId?: string; shiftTeamId?: string; shiftTimeId?: string },
-  reason: ShiftEndReason,
-  now: Date,
-  actor: Actor | "system" = "system",
-): Promise<number> {
-  const conds: SQL[] = [eq(shiftRequests.status, "open")];
-  if (where.userId) conds.push(eq(shiftRequests.userId, where.userId));
-  if (where.shiftTeamId) conds.push(eq(shiftRequests.shiftTeamId, where.shiftTeamId));
-  if (where.shiftTimeId) conds.push(eq(shiftRequests.shiftTimeId, where.shiftTimeId));
-  if (conds.length === 1) throw new Error("endOpenShiftRequests needs a person, team or shift time.");
-  const open = await tx
-    .select()
-    .from(shiftRequests)
-    .where(and(...conds))
-    .orderBy(asc(shiftRequests.createdAt))
-    .for("update");
-  // Sequential: writes in this transaction.
-  for (const r of open) await endRequest(tx, actor, r, reason, now);
-  return open.length;
 }
 
 /** The person's open request, if any. */
