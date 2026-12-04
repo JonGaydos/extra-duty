@@ -2,7 +2,7 @@
 
 Every email the app sends starts with a built-in message. Coordinators and admins can change the subject and the text of each one.
 
-1. Open **Management**, then **Reminders and locks**. Below the reminder settings, **Email messages** lists every email in groups such as **Sign-in and account**, **Detail reminders**, **Details** and **Invoices to vendors**. Each one says who gets it and when it goes out, and **Changed** marks the ones the agency has edited.
+1. Open **Management**, then **Reminders and locks**. Below the reminder settings, **Email messages** lists every email in groups such as **Sign-in and account**, **Detail reminders**, **Details** and **Invoices to vendors**. Each one says who gets it and when it goes out, and **Changed** marks the ones the agency has edited. A changed message has a small **Reset to default** beside it; choose it, then **Reset**, to put the built-in message back (**Keep mine** leaves it as it is).
 
    ![Email messages](../images/coordinator-admin/36-email-messages-1-desktop.webp)
 

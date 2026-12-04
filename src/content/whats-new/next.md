@@ -1,0 +1,4 @@
+- Details: New detail is on the Calendar and Map views as well as the List.
+- Profile, Alerts: Select all and Unselect all turn every alert's email and push on or off at once.
+- Billing reminder: a payment the vendor reported is listed once the deputy's time to confirm it has passed, and repeats on the reminder schedule until it is confirmed or reported, whether or not the lock is on. Each person still gets one reminder for everything, not one per detail or invoice.
+- Email messages: a changed message has a small Reset to default beside it on the list.
