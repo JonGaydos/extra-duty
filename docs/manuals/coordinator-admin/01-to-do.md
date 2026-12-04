@@ -17,7 +17,7 @@ Coordinators and admins see the same tabs and pages as deputies: **Home**, **Det
 
 2. Act from the row, such as **Review**, **Add contract**, **Approve and send** or **Lift lock**, or open the item for the full page.
 3. A line such as "3 invoices scheduled to send Fri, Dec 4" tells you about invoices queued for a vendor's send day that is still ahead. It is for information only and is not counted in the to-do total; it links to **Send invoices**. On the send day the vendor moves to the **Send invoices** group.
-4. **Date of hire to approve** lists each deputy who entered their date of hire, with the years of service it gives today. Add an optional **Note** and choose **Approve** to set it, or **Reject** to send it back; the deputy is told either way, with your note, and can enter it again after a rejection. To set a different date yourself, open the person and use **Date of hire** on their page. See [Users and ranks](24-users-and-ranks.md).
+4. **Date of hire to approve** lists each deputy who entered their date of hire, with the years of service it gives today. Add an optional **Note** and choose **Approve** to set it, or **Deny** to send it back; the deputy is told either way, with your note, and can enter it again after a denial. To set a different date yourself, open the person and use **Date of hire** on their page. See [Users and ranks](24-users-and-ranks.md).
 5. Choose **New detail** to post a detail. When the **Sign-up locks** group lists you, its **Open my billing** button takes you to the details to bill or the payments to confirm.
 
 ## Your staff controls on the shared pages

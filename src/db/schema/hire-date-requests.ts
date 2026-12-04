@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { pk, timestamps, tstz } from "./common";
 import { users } from "./users";
 
-export const hireDateRequestStatus = pgEnum("hire_date_request_status", ["open", "approved", "rejected", "withdrawn", "ended"]);
+export const hireDateRequestStatus = pgEnum("hire_date_request_status", ["open", "approved", "denied", "withdrawn", "ended"]);
 
 /**
  * A deputy entering their date of hire, once, for approval. Nothing changes until a coordinator or admin approves it;

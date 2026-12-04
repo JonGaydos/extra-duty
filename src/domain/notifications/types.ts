@@ -97,7 +97,7 @@ export const NOTIFICATION_TYPES = [
   // Date of hire requests (owner, 2026-12-03)
   "hire_date_request.new",
   "hire_date_request.approved",
-  "hire_date_request.rejected",
+  "hire_date_request.denied",
   "hire_date_request.ended",
 ] as const;
 

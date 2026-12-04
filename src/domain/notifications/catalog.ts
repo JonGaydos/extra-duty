@@ -225,7 +225,7 @@ export const CATALOG: Record<CatalogKey, CatalogEntry> = {
   },
   "hire_date_request.new": { category: "Account", label: "Date of hire to approve", description: "A deputy enters their date of hire for approval.", groups: S },
   "hire_date_request.approved": { category: "Account", label: "Date of hire approved", description: "A coordinator approves the date of hire the person entered.", groups: P },
-  "hire_date_request.rejected": { category: "Account", label: "Date of hire not approved", description: "A coordinator rejects the date of hire the person entered. They can enter it again.", groups: P },
+  "hire_date_request.denied": { category: "Account", label: "Date of hire denied", description: "A coordinator denies the date of hire the person entered. They can enter it again.", groups: P },
   "hire_date_request.ended": {
     category: "Account",
     label: "Date of hire request ended",

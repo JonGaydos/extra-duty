@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { withTx } from "@/ui/shell/request";
 import { personShift, shiftOptions } from "@/domain/shifts/shifts";
 import { ownOpenShiftRequest, type ShiftRequest } from "@/domain/shifts/shift-requests";
-import { hireDateText, lastRejectedHireDateRequest, ownOpenHireDateRequest, type HireDateRequest } from "@/domain/users/hire-date";
+import { hireDateText, lastDeniedHireDateRequest, ownOpenHireDateRequest, type HireDateRequest } from "@/domain/users/hire-date";
 import { hireDateOf } from "@/domain/release/seniority";
 import { alertSettings } from "@/domain/personnel/views";
 import { appUrl } from "@/domain/auth/invites";
@@ -264,11 +264,11 @@ function ShiftSection({ data, required, deputy, today, userId }: Readonly<{ data
   );
 }
 
-type HireDateData = { hireDate: string | null; request: HireDateRequest | null; rejected: HireDateRequest | null };
+type HireDateData = { hireDate: string | null; request: HireDateRequest | null; denied: HireDateRequest | null };
 
-/** What the deputy reads about a request: waiting, or the last one not approved and why. */
+/** What the deputy reads about a request: waiting, or the last one denied and why. */
 function HireDateRequestLine({ data }: Readonly<{ data: HireDateData }>) {
-  const { request, rejected } = data;
+  const { request, denied } = data;
   if (request) {
     return (
       <>
@@ -277,10 +277,10 @@ function HireDateRequestLine({ data }: Readonly<{ data: HireDateData }>) {
       </>
     );
   }
-  if (!rejected) return null;
+  if (!denied) return null;
   return (
     <p className="m-0 text-sm">
-      The date you entered, {dayText(rejected.hireDate)}, was not approved.{rejected.decisionNote ? ` Note: ${rejected.decisionNote}` : ""} Enter it again below.
+      The date you entered, {dayText(denied.hireDate)}, was denied.{denied.decisionNote ? ` Note: ${denied.decisionNote}` : ""} Enter it again below.
     </p>
   );
 }
@@ -366,7 +366,7 @@ export default async function ProfilePage() {
           hire: {
             hireDate: await hireDateOf(tx, actor.userId),
             request: await ownOpenHireDateRequest(tx, actor.userId),
-            rejected: await lastRejectedHireDateRequest(tx, actor.userId),
+            denied: await lastDeniedHireDateRequest(tx, actor.userId),
           },
           exceptions,
           dutyDays: new Set(duty.map((d) => agencyDayKey(d.startAt))),

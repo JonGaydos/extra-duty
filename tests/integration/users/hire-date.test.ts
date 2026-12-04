@@ -13,7 +13,7 @@ import {
   approveHireDateRequest,
   openHireDateRequests,
   ownOpenHireDateRequest,
-  rejectHireDateRequest,
+  denyHireDateRequest,
   requestHireDate,
   setHireDate,
   withdrawHireDateRequest,
@@ -88,13 +88,14 @@ describe("date of hire requests", () => {
     expect(audit[0].after).toEqual({ hireDate: "2015-03-02" });
   });
 
-  test("rejecting keeps no date, tells the deputy with the note, and they can enter it again", async () => {
+  test("denying keeps no date, tells the deputy with the note, and they can enter it again", async () => {
     const p = await f.person();
     const r = await ask(p);
-    await f.run((tx) => rejectHireDateRequest(f.coord, tx, r.id, { note: "Our records show Mar 9" }, NOW));
+    await f.run((tx) => denyHireDateRequest(f.coord, tx, r.id, { note: "Our records show Mar 9" }, NOW));
     expect(await hireDateOf(p.userId)).toBeNull();
-    expect((await row(r.id)).status).toBe("rejected");
-    const told = await inbox(p.userId, "hire_date_request.rejected");
+    expect((await row(r.id)).status).toBe("denied");
+    const told = await inbox(p.userId, "hire_date_request.denied");
+    expect(told[0].title).toBe("Your date of hire was denied");
     expect(told[0].body).toContain("Our records show Mar 9");
     const again = await ask(p, "2015-03-09");
     await approve(again.id);
@@ -148,12 +149,12 @@ describe("date of hire requests", () => {
     await expect(ask(admin)).rejects.toBeInstanceOf(ForbiddenError);
   });
 
-  test("a deputy cannot approve or reject", async () => {
+  test("a deputy cannot approve or deny", async () => {
     const p = await f.person();
     const r = await ask(p);
     const other = await f.person();
     await expect(approve(r.id, other)).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(f.run((tx) => rejectHireDateRequest(other, tx, r.id, {}, NOW))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(f.run((tx) => denyHireDateRequest(other, tx, r.id, {}, NOW))).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   test('two approvals at once: the second gets "This request was already answered."', async () => {
@@ -188,7 +189,7 @@ describe("date of hire requests", () => {
     expect(audits).toHaveLength(1);
   });
 
-  test("approving while the request is being rejected waits for the rejection instead of deadlocking", async () => {
+  test("approving while the request is being denied waits for the denial instead of deadlocking", async () => {
     const { db } = get();
     const p = await f.person();
     const r = await ask(p);
@@ -200,7 +201,7 @@ describe("date of hire requests", () => {
       await tx.select().from(hireDateRequests).where(eq(hireDateRequests.id, r.id)).for("update");
       held();
       await gate;
-      await rejectHireDateRequest(f.coord, tx, r.id, { note: "No" }, NOW);
+      await denyHireDateRequest(f.coord, tx, r.id, { note: "No" }, NOW);
     });
     await reached;
     const approving = db.transaction((tx) => approveHireDateRequest(f.coord, tx, r.id, {}, NOW)).then(
@@ -218,7 +219,7 @@ describe("date of hire requests", () => {
     expect(await hireDateOf(p.userId)).toBeNull();
   });
 
-  test("a new date sent while a coordinator rejects the old one keeps the rejection", async () => {
+  test("a new date sent while a coordinator denies the old one keeps the denial", async () => {
     const { db } = get();
     const p = await f.person();
     const r = await ask(p);
@@ -227,7 +228,7 @@ describe("date of hire requests", () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     const reject = db.transaction(async (tx) => {
-      await rejectHireDateRequest(f.coord, tx, r.id, { note: "No" }, NOW);
+      await denyHireDateRequest(f.coord, tx, r.id, { note: "No" }, NOW);
       rejected();
       await gate;
     });
@@ -240,7 +241,7 @@ describe("date of hire requests", () => {
       await Promise.allSettled([reject, again]);
     }
     const second = await again;
-    expect((await row(r.id)).status).toBe("rejected");
+    expect((await row(r.id)).status).toBe("denied");
     expect((await row(second.id)).status).toBe("open");
     const withdrawn = await db.select().from(auditLog).where(and(eq(auditLog.entityId, r.id), eq(auditLog.action, "hire_date_request.withdraw")));
     expect(withdrawn).toHaveLength(0);

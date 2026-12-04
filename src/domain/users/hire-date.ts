@@ -14,7 +14,7 @@ import { dayText } from "../w9/w9";
 
 /**
  * Date of hire (owner decision 2026-12-03). A deputy enters it once on Profile; coordinators and admins approve or
- * reject it on To-do, and approval writes `users.hire_date`. Once a date is set the deputy can never change it: only
+ * deny it on To-do, and approval writes `users.hire_date`. Once a date is set the deputy can never change it: only
  * coordinators and admins do, on the user page, and staff set their own there too. Vendor accounts have none.
  */
 
@@ -92,7 +92,7 @@ export async function requestHireDate(actor: Actor, tx: Tx, input: { hireDate: s
   const me = await lockPerson(tx, actor.userId);
   if (!me?.active || me.role !== "personnel") throw new ForbiddenError();
   if (me.hireDate) throw new ValidationError("Your date of hire is set. Ask a coordinator to correct it.");
-  // Locked, so a rejection or approval of it at the same moment is waited for and then read as answered, not withdrawn.
+  // Locked, so a denial or approval of it at the same moment is waited for and then read as answered, not withdrawn.
   const [open] = await tx
     .select()
     .from(hireDateRequests)
@@ -199,24 +199,24 @@ export async function approveHireDateRequest(actor: Actor, tx: Tx, id: string, i
   return { outcome: "approved", request: after };
 }
 
-/** Rejects a request, with an optional note for the deputy. They can enter the date again. */
-export async function rejectHireDateRequest(actor: Actor, tx: Tx, id: string, input: { note?: string }, now: Date = new Date()): Promise<HireDateRequest> {
+/** Denies a request, with an optional note for the deputy. They can enter the date again. */
+export async function denyHireDateRequest(actor: Actor, tx: Tx, id: string, input: { note?: string }, now: Date = new Date()): Promise<HireDateRequest> {
   assertCan(actor, "hireDate.decide");
   const decisionNote = cleanNote(input.note);
   const request = await lockOpenRequest(tx, id);
   const [after] = await tx
     .update(hireDateRequests)
-    .set({ status: "rejected", decidedBy: actor.userId, decidedAt: now, decisionNote, updatedAt: now })
+    .set({ status: "denied", decidedBy: actor.userId, decidedAt: now, decisionNote, updatedAt: now })
     .where(eq(hireDateRequests.id, id))
     .returning();
-  await recordAudit(tx, { actor, action: "hire_date_request.reject", entityType: "hire_date_request", entityId: id, before: request, after });
+  await recordAudit(tx, { actor, action: "hire_date_request.deny", entityType: "hire_date_request", entityId: id, before: request, after });
   await emit(
     tx,
     {
       recipients: [request.userId],
-      type: "hire_date_request.rejected",
-      title: "Your date of hire was not approved",
-      body: withNote(`The date of hire you entered, ${dayText(request.hireDate)}, was not approved. Enter it again on Profile.`, decisionNote),
+      type: "hire_date_request.denied",
+      title: "Your date of hire was denied",
+      body: withNote(`The date of hire you entered, ${dayText(request.hireDate)}, was denied. Enter it again on Profile.`, decisionNote),
       link: HIRE_DATE_LINK,
     },
     now,
@@ -265,13 +265,13 @@ export async function openHireDateRequests(tx: Tx, now: Date = new Date()): Prom
   return rows.map(({ r, userName }) => ({ id: r.id, userId: r.userId, userName, hireDate: r.hireDate, years: yearsOfService(r.hireDate, today), requestedAt: r.createdAt }));
 }
 
-/** The person's last closed request when it was rejected, for Profile: it shows the note so they can enter the date again. */
-export async function lastRejectedHireDateRequest(tx: Tx, userId: string): Promise<HireDateRequest | null> {
+/** The person's last closed request when it was denied, for Profile: it shows the note so they can enter the date again. */
+export async function lastDeniedHireDateRequest(tx: Tx, userId: string): Promise<HireDateRequest | null> {
   const [last] = await tx
     .select()
     .from(hireDateRequests)
     .where(and(eq(hireDateRequests.userId, userId), ne(hireDateRequests.status, "open")))
     .orderBy(desc(hireDateRequests.updatedAt), desc(hireDateRequests.createdAt))
     .limit(1);
-  return last?.status === "rejected" ? last : null;
+  return last?.status === "denied" ? last : null;
 }

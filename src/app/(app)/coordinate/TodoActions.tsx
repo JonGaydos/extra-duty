@@ -16,7 +16,7 @@ import {
   denyShiftRequestAction,
   denySignupRequestAction,
   liftLockAction,
-  rejectHireDateRequestAction,
+  denyHireDateRequestAction,
   reviewNoteAction,
 } from "./_coordinator/actions";
 import { useCoordAction } from "./_coordinator/status";
@@ -177,8 +177,7 @@ function RequestDecision({
   who,
   approve,
   deny,
-  denyLabel = "Deny",
-}: Readonly<{ who: string; approve: (note: string) => Promise<ActionResult>; deny: (note: string) => Promise<ActionResult>; denyLabel?: string }>) {
+}: Readonly<{ who: string; approve: (note: string) => Promise<ActionResult>; deny: (note: string) => Promise<ActionResult> }>) {
   const [note, setNote] = useState("");
   const { run, busy } = useCoordAction();
   const router = useRouter();
@@ -197,8 +196,8 @@ function RequestDecision({
         <Button size="sm" busy={busy} onClick={approveIt} aria-label={`Approve, ${who}`}>
           Approve
         </Button>
-        <Button size="sm" variant="secondary" busy={busy} onClick={() => run(() => deny(note))} aria-label={`${denyLabel}, ${who}`}>
-          {denyLabel}
+        <Button size="sm" variant="secondary" busy={busy} onClick={() => run(() => deny(note))} aria-label={`Deny, ${who}`}>
+          Deny
         </Button>
       </div>
     </div>
@@ -215,14 +214,13 @@ export function ShiftRequestDecision({ requestId, who }: Readonly<{ requestId: s
   return <RequestDecision who={who} approve={(note) => approveShiftRequestAction({ requestId, note })} deny={(note) => denyShiftRequestAction({ requestId, note })} />;
 }
 
-/** A deputy's date of hire: Approve writes it; Reject lets them enter it again. */
+/** A deputy's date of hire: Approve writes it; Deny lets them enter it again. */
 export function HireDateRequestDecision({ requestId, who }: Readonly<{ requestId: string; who: string }>) {
   return (
     <RequestDecision
       who={who}
       approve={(note) => approveHireDateRequestAction({ requestId, note })}
-      deny={(note) => rejectHireDateRequestAction({ requestId, note })}
-      denyLabel="Reject"
+      deny={(note) => denyHireDateRequestAction({ requestId, note })}
     />
   );
 }

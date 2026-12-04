@@ -48,7 +48,7 @@ const EXACT: Record<string, string> = {
   "hire_date_request.create": "Date of hire entered for approval",
   "hire_date_request.withdraw": "Date of hire request withdrawn",
   "hire_date_request.approve": "Date of hire approved",
-  "hire_date_request.reject": "Date of hire not approved",
+  "hire_date_request.deny": "Date of hire denied",
   "hire_date_request.end": "Date of hire request ended",
   "user.hire_date": "Date of hire changed",
   "audit.export": "Audit log exported as CSV",

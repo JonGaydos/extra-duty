@@ -1,4 +1,4 @@
-CREATE TYPE "public"."hire_date_request_status" AS ENUM('open', 'approved', 'rejected', 'withdrawn', 'ended');--> statement-breakpoint
+CREATE TYPE "public"."hire_date_request_status" AS ENUM('open', 'approved', 'denied', 'withdrawn', 'ended');--> statement-breakpoint
 CREATE TABLE "hire_date_requests" (
 	"id" text PRIMARY KEY NOT NULL,
 	"user_id" text NOT NULL,

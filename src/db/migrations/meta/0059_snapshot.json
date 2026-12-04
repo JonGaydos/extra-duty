@@ -9887,7 +9887,7 @@
       "values": [
         "open",
         "approved",
-        "rejected",
+        "denied",
         "withdrawn",
         "ended"
       ]

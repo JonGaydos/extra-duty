@@ -10,7 +10,7 @@ import { editDeputyNote, retireDeputyNote, reviewDeputyNote } from "@/domain/dep
 import { ValidationError } from "@/domain/errors";
 import { approveSignupRequest, denySignupRequest, type EndReason } from "@/domain/shifts/requests";
 import { approveShiftRequest, denyShiftRequest, type ShiftEndReason } from "@/domain/shifts/shift-requests";
-import { approveHireDateRequest, rejectHireDateRequest, type HireDateEndReason } from "@/domain/users/hire-date";
+import { approveHireDateRequest, denyHireDateRequest, type HireDateEndReason } from "@/domain/users/hire-date";
 import { sendInvoiceBatch, setWaitForAllDeputies } from "@/domain/invoices/batch";
 import { approveInvoice, editInvoice, resendInvoice, sendApprovedInvoice, sendBackInvoice } from "@/domain/invoices/review";
 import type { SendSchedule } from "@/domain/invoices/send-schedule";
@@ -476,10 +476,10 @@ export async function approveHireDateRequestAction(input: { requestId: string; n
   });
 }
 
-export async function rejectHireDateRequestAction(input: { requestId: string; note: string }): Promise<ActionResult> {
+export async function denyHireDateRequestAction(input: { requestId: string; note: string }): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    await rejectHireDateRequest(actor, tx, input.requestId, { note: input.note });
-    return { ok: true, message: "Date of hire not approved. The deputy can enter it again." };
+    await denyHireDateRequest(actor, tx, input.requestId, { note: input.note });
+    return { ok: true, message: "Date of hire denied. The deputy can enter it again." };
   });
 }
 
