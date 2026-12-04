@@ -11,12 +11,14 @@ import { agencyDateOnly, agencyDateParts, agencyDayKey, agencyInstant } from "@/
 import { Card } from "@/ui/components/Card";
 import { EmptyState } from "@/ui/components/EmptyState";
 import { Notice } from "@/ui/components/Notice";
+import { isVendorManager } from "@/domain/auth/policy";
 import { Icon } from "@/ui/icons";
 import { dayLabel, longDay, monthYear, plural, timeRange } from "../_personnel/format";
 import { scheduleNoteFor } from "../_personnel/filters";
 import { personnelActor } from "../_personnel/session";
 import { PageTitle, TabLinks } from "../_personnel/TabLinks";
 import { activeCount, filterParams, resolveFilters } from "../_shared/detail-filters";
+import { DetailsViews } from "../_shared/DetailsViews";
 import { FilterPanel } from "../_shared/FilterPanel";
 import { SelectableDetails, type SelectableItem } from "../coordinate/_coordinator/SelectableDetails";
 import { CompactEntry, EntryRow, Legend, entryChips, entryHref, withPlace } from "./entries";
@@ -303,17 +305,7 @@ export default async function CalendarPage({ searchParams }: Readonly<Props>) {
   return (
     <div className="flex flex-col gap-4.5">
       <PageTitle
-        action={
-          <TabLinks
-            label="Details views"
-            current="calendar"
-            items={[
-              { key: "list", label: "List", href: `/jobs?${fq}` },
-              { key: "calendar", label: "Calendar", href: `/calendar?${fq}` },
-              { key: "map", label: "Map", href: `/map?${fq}` },
-            ]}
-          />
-        }
+        action={<DetailsViews current="calendar" query={fq} canAdd={staff || isVendorManager(actor)} />}
       >
         Calendar
       </PageTitle>
