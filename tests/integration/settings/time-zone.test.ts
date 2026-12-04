@@ -42,6 +42,47 @@ describe("the agency time zone setting", () => {
     expect(agencyTimeZone()).toBe("America/Chicago");
   });
 
+  test("a zone save that rolls back leaves the saved zone current", async () => {
+    await expect(
+      run(async (tx) => {
+        await saveSettings(admin, tx, { agencyTimeZone: "America/Denver" });
+        throw new Error("rolled back");
+      }),
+    ).rejects.toThrow("rolled back");
+    expect(agencyTimeZone()).toBe("America/Chicago");
+  });
+
+  test("a zone save moves release dates in the new zone without changing the current zone before it commits", async () => {
+    const start = agencyInstant(2035, 7, 10, 8, 0);
+    const release = { releaseDayOfMonth: 15, releaseTime: "16:00" };
+    const id = await run(async (tx) => {
+      const [v] = await tx.insert(vendors).values({ name: "TZ Race Vendor" }).returning({ id: vendors.id });
+      const [t] = await tx.insert(jobTypes).values({ name: "TZ Race Type" }).returning({ id: jobTypes.id });
+      const [j] = await tx
+        .insert(jobs)
+        .values({ vendorId: v.id, typeId: t.id, title: "TZ race", startAt: start, endAt: new Date(start.getTime() + 4 * 3600_000), rateCents: 5000, state: "active", releaseAt: releaseAt(start, release) })
+        .returning({ id: jobs.id });
+      return j.id;
+    });
+    // Other requests read the committed zone meanwhile, so the save must not depend on, or change, the current zone.
+    const during = await run(async (tx) => {
+      await saveSettings(admin, tx, { agencyTimeZone: "America/Denver" });
+      return agencyTimeZone();
+    });
+    expect(during).toBe("America/Chicago");
+    const [row] = await get().db.select({ releaseAt: jobs.releaseAt }).from(jobs).where(eq(jobs.id, id));
+    // 4:00 PM Mountain on June 15.
+    expect(row.releaseAt?.toISOString()).toBe("2035-06-15T22:00:00.000Z");
+    await get().db.delete(jobs).where(eq(jobs.id, id));
+  });
+
+  test("release dates follow the zone they are given, whatever zone is current", async () => {
+    setAgencyTimeZone("America/Chicago");
+    const start = new Date("2035-07-10T14:00:00Z");
+    expect(releaseAt(start, { releaseDayOfMonth: 15, releaseTime: "16:00", timeZone: "America/Denver" }).toISOString()).toBe("2035-06-15T22:00:00.000Z");
+    expect(agencyTimeZone()).toBe("America/Chicago");
+  });
+
   test("saving a zone changes the zone a release time is computed in afterwards, and moves unopened release dates", async () => {
     const start = agencyInstant(2035, 6, 10, 8, 0);
     const release = { releaseDayOfMonth: 15, releaseTime: "16:00" };
@@ -60,6 +101,8 @@ describe("the agency time zone setting", () => {
     const saved = await run((tx) => saveSettings(admin, tx, { agencyTimeZone: "America/Los_Angeles" }));
     expect(saved.settings.agencyTimeZone).toBe("America/Los_Angeles");
     expect(saved.releaseDatesMoved).toBe(1);
+    // The next settings read after the commit makes the saved zone current.
+    await run((tx) => getSettings(tx));
     expect(agencyTimeZone()).toBe("America/Los_Angeles");
     // The same detail instant now releases at 4:00 PM Pacific.
     expect(releaseAt(start, release).toISOString()).toBe("2035-05-15T23:00:00.000Z");
@@ -95,11 +138,13 @@ describe("the agency time zone setting", () => {
     const ok = await run((tx) => saveGroup(admin, tx, group, { agencyTimeZone: "America/Phoenix" }));
     // A new zone reports the release dates it moved, like a new release time.
     expect(ok).toMatchObject({ ok: true, message: expect.stringMatching(/^Saved\. /) });
+    await run((tx) => getSettings(tx));
     expect(agencyTimeZone()).toBe("America/Phoenix");
   });
 
   test("training reads the live zone and cannot change it", async () => {
     await run((tx) => updateSettings(admin, tx, { agencyTimeZone: "America/New_York" }));
+    await run((tx) => getSettings(tx));
     // The same database stands in for training's here: its row says New York, as live does.
     const inTraining = await runInMode("training", () => run((tx) => getSettings(tx)));
     expect(inTraining.agencyTimeZone).toBe("America/New_York");

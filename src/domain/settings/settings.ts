@@ -467,20 +467,14 @@ async function auditOwnEntries(actor: Actor, tx: Tx, id: string, before: AgencyS
 }
 
 /**
- * A new time zone becomes current at once. The release time is agency time, so a new release day, time or zone moves
- * the release of details that have not opened yet; returns how many moved, or null when none of them changed.
+ * The release time is agency time, so a new release day, time or zone moves the release of details that have not
+ * opened yet; returns how many moved, or null when none of them changed. The dates are worked out in the zone being
+ * saved; the process zone follows on the next settings read after the commit, so other requests never see a zone that
+ * may still roll back.
  */
 async function moveReleaseDates(actor: Actor, tx: Tx, before: AgencySettings, after: AgencySettings): Promise<number | null> {
-  const zoneChanged = after.agencyTimeZone !== before.agencyTimeZone;
-  if (!zoneChanged && after.releaseDayOfMonth === before.releaseDayOfMonth && after.releaseTime === before.releaseTime) return null;
-  if (zoneChanged) setAgencyTimeZone(after.agencyTimeZone);
-  try {
-    return await recomputeReleaseDates(tx, { releaseDayOfMonth: after.releaseDayOfMonth, releaseTime: after.releaseTime }, actor);
-  } catch (err) {
-    // The save rolls back, so the saved zone stays current.
-    if (zoneChanged) setAgencyTimeZone(before.agencyTimeZone);
-    throw err;
-  }
+  if (after.agencyTimeZone === before.agencyTimeZone && after.releaseDayOfMonth === before.releaseDayOfMonth && after.releaseTime === before.releaseTime) return null;
+  return recomputeReleaseDates(tx, { releaseDayOfMonth: after.releaseDayOfMonth, releaseTime: after.releaseTime, timeZone: after.agencyTimeZone }, actor);
 }
 
 /**

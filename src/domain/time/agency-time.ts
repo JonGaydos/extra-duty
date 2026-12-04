@@ -66,8 +66,9 @@ export type AgencyDateParts = {
 
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
 
-export function agencyDateParts(at: Date): AgencyDateParts {
-  const z = new TZDate(at.getTime(), agencyTimeZone());
+/** `zone` defaults to the current agency zone. */
+export function agencyDateParts(at: Date, zone: string = agencyTimeZone()): AgencyDateParts {
+  const z = new TZDate(at.getTime(), zone);
   return {
     year: z.getFullYear(),
     month: z.getMonth() + 1,
@@ -90,8 +91,9 @@ export function agencyInstant(
   day: number,
   hour: number,
   minute: number,
+  zone: string = agencyTimeZone(),
 ): Date {
-  const z = new TZDate(year, month - 1, day, hour, minute, 0, 0, agencyTimeZone());
+  const z = new TZDate(year, month - 1, day, hour, minute, 0, 0, zone);
   return new Date(z);
 }
 
