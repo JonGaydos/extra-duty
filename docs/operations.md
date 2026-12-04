@@ -156,6 +156,20 @@ after `SECRETS_KEY` changed), Google refuses the browser key, or Google cannot b
 fall back to OpenStreetMap, and coordinators and admins see a note saying why (on the Map settings page and above
 each map). Saving an address is never affected. A refused server key shows the same note on the Map settings page.
 
+## Agency time zone
+
+Agency time is a setting, not a server setting: admins choose it under Management, Agency profile (Central,
+America/Chicago, until changed). Release times, hour caps, billing locks, reminders, date-only API inputs, the
+scheduled jobs' times (the 2:00 AM training reset, the morning reminders) and every date shown, printed or exported
+use it. The server's own clock and `TZ` do not matter.
+
+- Web and the worker read it at start-up and with every settings read. After a change, the worker moves its
+  scheduled jobs to the new zone within a minute; no restart is needed.
+- Stored times are instants. Changing the zone moves the clock time existing details show at, not the moment they
+  happen. Details that have not opened yet get new release dates.
+- Training has its own settings but always runs in the live time zone; the zone can be changed only in live data.
+- Calendar feeds carry times in UTC, so calendar apps show them in each person's own zone.
+
 ## Account states and sign-in
 
 | State | Sign in | Password reset email | Sign-in codes |

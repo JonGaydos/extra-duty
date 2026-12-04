@@ -68,9 +68,10 @@ logo) under Admin. Every agency-specific value is a setting.
 
 ## Known assumptions
 
-- **Time zone.** Agency time is fixed to America/Chicago (`AGENCY_TZ` in `src/domain/time/agency-time.ts`, and in a
-  few date formatters). Release times, hour caps, billing locks and date-only API inputs all use it. An agency in
-  another time zone must change it in the code for now.
+- **Time zone.** Agency time is the agency time zone, an admin setting under Management, Agency profile (Central,
+  America/Chicago, until changed; the list offers the US time zones). Release times, hour caps, billing locks,
+  reminders, date-only API inputs and every date shown, printed or exported use it. Stored times are instants, so
+  changing the zone moves the clock time existing details show at, not the moment they happen.
 - **United States.** Addresses, phone numbers (10 digits) and the W-9 tax form are US formats.
 - **Technical names.** The app was first called Extra Duty. Its technical names keep that name so existing installs
   keep working: the package, the Docker image, container and Compose project names, folders, databases, cookies, the
