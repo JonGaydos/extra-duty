@@ -9,7 +9,7 @@ test("List, Calendar and Map each carry the filters, and the page's own view is 
     expect(html, current).toContain('href="/calendar?vendor=v1"');
     expect(html, current).toContain('href="/map?vendor=v1"');
     const path = current === "list" ? "jobs" : current;
-    const currentLink = html.match(/<a aria-current="page"[^>]*>/)?.[0] ?? "";
+    const currentLink = /<a aria-current="page"[^>]*>/.exec(html)?.[0] ?? "";
     expect(currentLink, current).toContain(`href="/${path}?vendor=v1"`);
     expect(html.match(/aria-current="page"/g), current).toHaveLength(1);
   }
