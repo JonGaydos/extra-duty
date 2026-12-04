@@ -381,6 +381,6 @@ describe("training mode", () => {
     });
     expect(seen).toEqual(["live", "training"]);
     const reset = SCHEDULE.find((t) => t.name === "training-reset")!;
-    expect(reset).toMatchObject({ cron: "0 2 * * *", tz: "America/Chicago", modes: ["training"] });
+    expect(reset).toMatchObject({ cron: "0 3 * * *", tz: "America/Chicago", modes: ["training"] });
   });
 });

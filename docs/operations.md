@@ -18,7 +18,7 @@ own database (`TRAINING_DATABASE_URL`) and its own file storage (`TRAINING_STORA
 `TRAINING_BUCKET` with S3), filled with made-up demo data. Nothing done in training reaches live data, and no email leaves
 training: every message is kept in the Outbox (an "Outbox" item in the staff menu while in training). Every page and
 every PDF in training shows "TRAINING". Each new sign-in starts in live. Training is reset to the starting demo
-data every night at 2:00 AM agency time (a setting under Reminders and locks), and a coordinator can reset it at
+data every night at 3:00 AM agency time (a setting under Reminders and locks), and a coordinator can reset it at
 any time from the Outbox page.
 
 **Staging** is a separate copy used only to check a new version before production gets it. It runs on demo data
@@ -172,7 +172,7 @@ each map). Saving an address is never affected. A refused server key shows the s
 
 Agency time is a setting, not a server setting: admins choose it under Management, Agency profile (Central,
 America/Chicago, until changed). Release times, hour caps, billing locks, reminders, date-only API inputs, the
-scheduled jobs' times (the 2:00 AM training reset, the morning reminders) and every date shown, printed or exported
+scheduled jobs' times (the 3:00 AM training reset, the morning reminders) and every date shown, printed or exported
 use it. The server's own clock and `TZ` do not matter.
 
 - Web and the worker read it at start-up and with every settings read. After a change, the worker moves its

@@ -55,7 +55,7 @@ export const DEFAULT_SETTINGS: AgencySettings = {
   paymentAckLockMode: "vendor_reported",
   vendorReminderEnabled: false,
   detailReminderHours: [72, 24],
-  /** Training data goes back to the starting demo data every night at 2:00 AM agency time. */
+  /** Training data goes back to the starting demo data every night at 3:00 AM agency time. */
   trainingNightlyReset: true,
   inactivityLockDays: 90,
   accessReviewMonthDay: "01-15",

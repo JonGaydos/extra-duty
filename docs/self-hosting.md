@@ -660,7 +660,7 @@ running the same commands directly, but the first real build needs these checks 
 9. Steps 4 (first sign-in), 5 (backup) and 7 (restore, on a spare machine) of this guide work end to end. Running
    `setup-email` a second time is refused.
 10. Switch to training as a coordinator, practice as a deputy, and confirm the TRAINING banner, the Outbox, and that
-   the nightly reset runs (the worker log has no "failed" lines after 2:00 AM).
+   the nightly reset runs (the worker log has no "failed" lines after 3:00 AM).
 11. `docker compose stop web` then `docker compose start web`: the site comes back without running `migrate` again
    by hand.
 12. With `FILES_PATH` set to a new empty folder not owned by user 1000, `migrate` stops with "Cannot write the file

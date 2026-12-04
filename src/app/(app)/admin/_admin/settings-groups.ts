@@ -192,7 +192,7 @@ export const GROUPS = {
         ],
       },
       { key: "vendorReminderEnabled", label: "Remind vendors about unpaid invoices", kind: "switch" },
-      { key: "trainingNightlyReset", label: "Reset training data to the demo data every night at 2:00 AM", kind: "switch" },
+      { key: "trainingNightlyReset", label: "Reset training data to the demo data every night at 3:00 AM", kind: "switch" },
     ],
   },
   vendors: {

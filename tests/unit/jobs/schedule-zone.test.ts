@@ -39,7 +39,7 @@ describe("scheduled jobs follow the agency time zone", () => {
     vi.setSystemTime(new Date("2026-12-01T12:01:00Z"));
     await follow();
     expect(schedule).toHaveBeenCalledTimes(SCHEDULE.length);
-    expect(schedule).toHaveBeenCalledWith("tick.training-reset", "0 2 * * *", null, { tz: "America/Los_Angeles" });
+    expect(schedule).toHaveBeenCalledWith("tick.training-reset", "0 3 * * *", null, { tz: "America/Los_Angeles" });
 
     // The same zone a minute later: nothing to move.
     vi.setSystemTime(new Date("2026-12-01T12:02:00Z"));

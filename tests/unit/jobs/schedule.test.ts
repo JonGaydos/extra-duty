@@ -39,14 +39,14 @@ describe("job schedule", () => {
     expect(names("20 8 * * *")).toEqual(["w9-renewal-reminders"]);
   });
 
-  test("daily at 2:10 AM: suspensions, inactivity, contracts, access review, old sign-in attempts", () => {
-    expect(names("10 2 * * *")).toEqual(["access-review", "auth-throttle-prune", "contract-expiry", "inactivity-lock", "lift-expired-suspensions"]);
+  test("daily at 3:10 AM, clear of the skipped and repeated hours of daylight saving: suspensions, inactivity, contracts, access review, old sign-in attempts", () => {
+    expect(names("10 3 * * *")).toEqual(["access-review", "auth-throttle-prune", "contract-expiry", "inactivity-lock", "lift-expired-suspensions"]);
     // Sign-in attempts live only in the live database.
     expect(SCHEDULE.find((t) => t.name === "auth-throttle-prune")!.modes).toEqual(["live"]);
   });
 
-  test("daily at 2:00 AM, training only: the training reset", () => {
-    expect(names("0 2 * * *")).toEqual(["training-reset"]);
+  test("daily at 3:00 AM, training only: the training reset", () => {
+    expect(names("0 3 * * *")).toEqual(["training-reset"]);
     expect(SCHEDULE.find((t) => t.name === "training-reset")!.modes).toEqual(["training"]);
   });
 

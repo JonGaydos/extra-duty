@@ -40,10 +40,13 @@ function tickModes(t: Pick<ScheduledTick, "modes">): DataMode[] {
 const EVERY_MINUTE = "* * * * *";
 /** Every 15 minutes. */
 const EVERY_15_MINUTES = "*/15 * * * *";
-/** 2:00 AM every day, agency time. */
-const DAILY_2_00 = "0 2 * * *";
-/** 2:10 AM every day, agency time. */
-const DAILY_2_10 = "10 2 * * *";
+/**
+ * 3:00 AM every day, agency time. The nightly ticks stay out of 1:00 to 2:59 AM: in US zones that hour is skipped when
+ * clocks spring forward or repeated when they fall back.
+ */
+const DAILY_3_00 = "0 3 * * *";
+/** 3:10 AM every day, agency time. */
+const DAILY_3_10 = "10 3 * * *";
 /** 3:20 AM every day, agency time. */
 const DAILY_3_20 = "20 3 * * *";
 /** 7:10 AM every day, agency time. */
@@ -93,14 +96,14 @@ export const SCHEDULE: readonly ScheduledTick[] = [
   agencyTick({ name: "ops-plan-reminders", cron: DAILY_7_40, run: (now) => opsPlanRemindersTick(now) }),
   agencyTick({ name: "unbilled-reminders", cron: DAILY_8_10, run: (now) => unbilledRemindersTick(now) }),
   agencyTick({ name: "w9-renewal-reminders", cron: DAILY_8_20, run: (now) => withTx((tx) => w9RenewalRemindersTick(tx, now)) }),
-  agencyTick({ name: "lift-expired-suspensions", cron: DAILY_2_10, run: (now) => withTx((tx) => liftExpiredSuspensions(tx, now)) }),
-  agencyTick({ name: "inactivity-lock", cron: DAILY_2_10, run: (now) => withTx((tx) => inactivityLockTick(tx, now)) }),
-  agencyTick({ name: "contract-expiry", cron: DAILY_2_10, run: (now) => withTx((tx) => contractExpiryTick(tx, now)) }),
+  agencyTick({ name: "lift-expired-suspensions", cron: DAILY_3_10, run: (now) => withTx((tx) => liftExpiredSuspensions(tx, now)) }),
+  agencyTick({ name: "inactivity-lock", cron: DAILY_3_10, run: (now) => withTx((tx) => inactivityLockTick(tx, now)) }),
+  agencyTick({ name: "contract-expiry", cron: DAILY_3_10, run: (now) => withTx((tx) => contractExpiryTick(tx, now)) }),
   agencyTick({ name: "calendar-feeds", cron: DAILY_3_20, run: (now) => calendarFeedsTick(now) }),
-  agencyTick({ name: "access-review", cron: DAILY_2_10, run: accessReviewDaily }),
+  agencyTick({ name: "access-review", cron: DAILY_3_10, run: accessReviewDaily }),
   // Sign-in attempts are kept only in the live database.
-  agencyTick({ name: "auth-throttle-prune", cron: DAILY_2_10, run: (now) => pruneThrottle(liveDb, now), modes: ["live"] }),
-  agencyTick({ name: "training-reset", cron: DAILY_2_00, run: trainingResetTick, modes: ["training"] }),
+  agencyTick({ name: "auth-throttle-prune", cron: DAILY_3_10, run: (now) => pruneThrottle(liveDb, now), modes: ["live"] }),
+  agencyTick({ name: "training-reset", cron: DAILY_3_00, run: trainingResetTick, modes: ["training"] }),
 ];
 
 export const tickQueue = (t: Pick<ScheduledTick, "name">) => `tick.${t.name}`;
