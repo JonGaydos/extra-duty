@@ -46,9 +46,10 @@ export async function saveTimeZoneAction(slug: string, values: GroupValues): Pro
   });
 }
 
-/** Lifts a block on a client address early (Blocked addresses). Audited. */
+/** Lifts a block on a client address early (Blocked addresses). Live mode only: blocks apply to live sign-ins. Audited. */
 export async function liftIpBlockAction(id: string): Promise<ActionResult> {
   return systemAct(async (actor, tx) => {
+    if ((await requestContext())?.mode !== "live") return { ok: false, error: "Blocked addresses apply to live sign-ins. Leave training to lift a block." };
     const row = await liftIpBlock(actor, tx, id);
     return { ok: true, message: `${row.address} can sign in again.` };
   });

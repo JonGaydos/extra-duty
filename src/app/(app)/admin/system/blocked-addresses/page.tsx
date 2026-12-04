@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { loadShell } from "@/ui/shell/load-shell";
 import { withTx } from "@/ui/shell/request";
 import { listIpBlocks } from "@/domain/auth/ip-block";
 import { waitText } from "@/domain/auth/wait-text";
@@ -27,6 +28,17 @@ function timeLeft(ms: number): string {
  */
 export default async function BlockedAddressesPage() {
   const actor = await systemActor();
+  // Blocks apply to live sign-ins: training has none to show, and a practice admin does not lift live ones.
+  if ((await loadShell())?.mode === "training") {
+    return (
+      <div className="flex flex-col gap-4.5">
+        <p className="m-0 text-sm">
+          <Link href="/admin/system">System</Link>
+        </p>
+        <PageTitle sub="Blocked addresses apply to live sign-ins. Leave training to see or lift them.">Blocked addresses</PageTitle>
+      </div>
+    );
+  }
   const now = new Date();
   const rows: BlockRow[] = (await withTx((tx) => listIpBlocks(actor, tx, now))).map((b) => ({
     id: b.id,

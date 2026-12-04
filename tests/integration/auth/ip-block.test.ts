@@ -190,6 +190,15 @@ describe("blocking a client address after failed sign-ins", () => {
     expect((await blocksOf(ip))[0].liftedAt).not.toBeNull();
   });
 
+  test("an admin in training mode cannot lift a block: blocks apply to live sign-ins", async () => {
+    const ip = "192.0.2.62";
+    await failAt(ip, new Date());
+    const [block] = await blocksOf(ip);
+    const training: RequestContext = { sessionId: "test", user: admin, actor: admin, mode: "training", practiceRole: "admin", run: (fn) => get().db.transaction(fn) };
+    expect(await runInRequest(training, () => liftIpBlockAction(block.id))).toEqual({ ok: false, error: "Blocked addresses apply to live sign-ins. Leave training to lift a block." });
+    expect((await blocksOf(ip))[0].liftedAt).toBeNull();
+  });
+
   test("the daily prune drops counted failures past the window and blocks that ended over 24 hours ago", async () => {
     const { db } = get();
     const now = new Date("2026-12-10T08:00:00Z");
