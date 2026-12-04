@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 // WSL by its full path in the Windows folder, never looked up through PATH.
-const WSL = join(process.env.SystemRoot ?? "C:\Windows", "System32", WSL);
+const WSL = join(process.env.SystemRoot ?? String.raw`C:\Windows`, "System32", "wsl.exe");
 const files = process.argv.slice(2);
 const targets = files.length > 0 ? files : ["tests/unit/scripts"];
 
