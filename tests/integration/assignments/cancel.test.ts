@@ -497,6 +497,8 @@ describe("cancellation, backup offers and watch alerts", () => {
     await f.run((tx) => cancelJob(f.coord, tx, job.id, "Vendor request"));
     expect(await row(pending.id)).toMatchObject({ status: "canceled", removalReason: "Detail canceled" });
     expect(await inbox(me.userId, "signup.short_declined")).toBe(1);
+    const [note] = await get().db.select().from(notifications).where(and(eq(notifications.userId, me.userId), eq(notifications.type, "signup.short_declined")));
+    expect(note.link).toBe(`/jobs/${job.number}`);
   });
 
   test("suspending a signed-up person opens the spot and stores the reason", async () => {

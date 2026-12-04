@@ -1,9 +1,9 @@
 CREATE TYPE "public"."access_review_decision" AS ENUM('keep', 'change', 'deactivate');--> statement-breakpoint
-CREATE TYPE "public"."user_role" AS ENUM('admin', 'coordinator', 'personnel', 'vendor');--> statement-breakpoint
+CREATE TYPE "public"."user_role" AS ENUM('admin', 'coordinator', 'personnel', 'vendor');--> statement-breakpoint -- NOSONAR: enum values; plain SQL has no constants
 CREATE TYPE "public"."geocode_source" AS ENUM('auto', 'manual');--> statement-breakpoint
 CREATE TYPE "public"."vendor_hold_outcome" AS ENUM('fix_coming', 'handled');--> statement-breakpoint
 CREATE TYPE "public"."vendor_document_kind" AS ENUM('contract', 'other');--> statement-breakpoint
-CREATE TYPE "public"."job_state" AS ENUM('requested', 'scheduled', 'active', 'canceled', 'declined');--> statement-breakpoint
+CREATE TYPE "public"."job_state" AS ENUM('requested', 'scheduled', 'active', 'canceled', 'declined');--> statement-breakpoint -- NOSONAR: enum values; plain SQL has no constants
 CREATE TYPE "public"."qualification_request_status" AS ENUM('pending', 'approved', 'denied');--> statement-breakpoint
 CREATE TYPE "public"."spot_offer_mode" AS ENUM('sequential', 'all_backups');--> statement-breakpoint
 CREATE TYPE "public"."spot_offer_status" AS ENUM('open', 'accepted', 'expired');--> statement-breakpoint

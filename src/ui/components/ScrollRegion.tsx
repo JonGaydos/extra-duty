@@ -24,7 +24,7 @@ export function ScrollRegion({ label, className, children }: Readonly<{ label: s
 
   return (
     // A section is a named region only while it has a label, so it is one only while it scrolls.
-    <section ref={ref} className={className} aria-label={scrolls ? label : undefined} tabIndex={scrolls ? 0 : undefined}>
+    <section ref={ref} className={className} aria-label={scrolls ? label : undefined} tabIndex={scrolls ? 0 : undefined} /* NOSONAR: a scroll region must be keyboard-focusable (axe scrollable-region-focusable) */>
       {children}
     </section>
   );

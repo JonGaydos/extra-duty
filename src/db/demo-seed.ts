@@ -328,12 +328,12 @@ export function buildDemoData(today: Date): DemoData {
   const turn: Record<string, number> = {};
   const pick = (pos: PositionName, taken: Set<string>): DemoUser => {
     const pool = pools[pos];
-    for (let k = 0; k < pool.length; k++) {
-      turn[pos] = ((turn[pos] ?? -1) + 1) % pool.length;
-      const u = pool[turn[pos]];
-      if (!taken.has(u.id)) return u;
-    }
-    throw new Error(`No one left for ${pos}`);
+    // The first one free, starting after the last one picked.
+    const next = ((turn[pos] ?? -1) + 1) % pool.length;
+    const u = [...pool.slice(next), ...pool.slice(0, next)].find((p) => !taken.has(p.id));
+    if (!u) throw new Error(`No one left for ${pos}`);
+    turn[pos] = pool.indexOf(u);
+    return u;
   };
 
   // Time: agency wall clock relative to today.
@@ -726,7 +726,7 @@ export async function loadDemoData(tx: Tx, data: DemoData): Promise<void> {
   }
   // Sequential: each W-9 file is stored and recorded in this transaction.
   for (const w of data.w9s) {
-    const file = await storeFile("system", tx, { kind: "w9", filename: "W-9.pdf", contentType: "application/pdf", body: demoW9Pdf(), ownerUserId: w.userId }, { only: "pdf" });
+    const file = await storeFile("system", tx, { kind: "w9", filename: "W-9.pdf", contentType: "application/pdf", body: demoW9Pdf(), ownerUserId: w.userId }, { only: "pdf" }); // NOSONAR: files stored in one transaction
     await tx.insert(w9s).values({ ...w, fileId: file.id, reviewedAt: w.status === "pending" ? null : w.uploadedAt });
   }
   if (data.audit.length) await tx.insert(auditLog).values(data.audit.map((a) => ({ ...a, reason: a.reason ?? null, before: a.before ?? null, after: a.after ?? null })));

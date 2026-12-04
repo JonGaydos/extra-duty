@@ -5,6 +5,7 @@ import type { Tx } from "@/db/client";
 import { requestContext, runInRequest, withTx } from "@/ui/shell/request";
 import type { Actor } from "@/domain/actor";
 import { ValidationError } from "@/domain/errors";
+import { liftIpBlock } from "@/domain/auth/ip-block";
 import { agencySettingsSchema, getSettings, smtpHostChanged, updateSettings } from "@/domain/settings/settings";
 import { sendTestEmail } from "@/domain/settings/test-email";
 import { act, actOutsideTx, type ActionResult } from "../../../_personnel/result";
@@ -42,6 +43,15 @@ export async function saveTimeZoneAction(slug: string, values: GroupValues): Pro
   return systemAct((actor, tx) => {
     if (slug !== "time-zone") throw new ValidationError("Unknown settings group.");
     return saveGroup(actor, tx, GROUPS["time-zone"], values);
+  });
+}
+
+/** Lifts a block on a client address early (Blocked addresses). Live mode only: blocks apply to live sign-ins. Audited. */
+export async function liftIpBlockAction(id: string): Promise<ActionResult> {
+  return systemAct(async (actor, tx) => {
+    if ((await requestContext())?.mode !== "live") return { ok: false, error: "Blocked addresses apply to live sign-ins. Leave training to lift a block." };
+    const row = await liftIpBlock(actor, tx, id);
+    return { ok: true, message: `${row.address} can sign in again.` };
   });
 }
 

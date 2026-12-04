@@ -7,8 +7,8 @@ import { createInvite } from "../auth/invites";
 import { assertCan } from "../auth/policy";
 import { DomainError, NotFoundError, ValidationError } from "../errors";
 import { grantQualification, revokeQualification } from "../jobs/qualifications";
-import { shiftClashes, type ShiftClash } from "../shifts/clashes";
-import { currentShiftText, setUserShift, shiftChoiceText } from "../shifts/manage";
+import { shiftClashesFor, type ShiftClash } from "../shifts/clashes";
+import { currentShiftText, currentShiftTexts, setUserShift, shiftChoiceText } from "../shifts/manage";
 import { sendStaffPasswordReset } from "./staff-access";
 import { updateUser, type User } from "./users";
 
@@ -141,8 +141,9 @@ async function skipReason(actor: Actor, tx: Tx, u: User, a: BulkUserAction, ctx:
   return SKIP[a.kind](actor, tx, u, a, ctx);
 }
 
-async function changeText(tx: Tx, a: BulkUserAction, u: User, ctx: Ctx): Promise<string> {
-  if (a.kind === "shift") return `${await currentShiftText(tx, u)} to ${ctx.shiftText}`;
+/** What changes for this person. `currentShift` (their shift now, as currentShiftText gives it) is read for Set shift only. */
+function changeText(a: BulkUserAction, u: User, ctx: Ctx, currentShift: string): string {
+  if (a.kind === "shift") return `${currentShift} to ${ctx.shiftText}`;
   if (a.kind === "rank") return `${(u.rankId && ctx.ranks.get(u.rankId)) || "No rank"} to ${ctx.rankName ?? "No rank"}`;
   if (a.kind === "role") return `${ROLE_WORD[u.role]} to ${ROLE_WORD[a.role]}`;
   return actionSummary(a, ctx);
@@ -163,10 +164,16 @@ async function staffAccounts(tx: Tx, ids: string[]): Promise<User[]> {
 
 const person = (u: User): BulkPerson => ({ id: u.id, name: u.name, email: u.email });
 
-/** For Set shift to a team and time: the sign-ups it would block. None for any other action or for No shift. */
-async function bulkClashes(tx: Tx, a: BulkUserAction, userId: string): Promise<ShiftClash[]> {
-  if (a.kind !== "shift" || !a.shiftTeamId || !a.shiftTimeId) return [];
-  return shiftClashes(tx, userId, { shiftTeamId: a.shiftTeamId, shiftTimeId: a.shiftTimeId }, new Date());
+/**
+ * For Set shift, everyone's shift now and, for a team and time, the sign-ups it would block (none for No shift), each
+ * read for all of them at once. Empty for any other action.
+ */
+async function shiftFacts(tx: Tx, a: BulkUserAction, people: User[]): Promise<{ current: Map<string, string>; clashes: Map<string, ShiftClash[]> }> {
+  if (a.kind !== "shift") return { current: new Map(), clashes: new Map() };
+  const current = await currentShiftTexts(tx, people);
+  const { shiftTeamId, shiftTimeId } = a;
+  if (!shiftTeamId || !shiftTimeId) return { current, clashes: new Map() };
+  return { current, clashes: await shiftClashesFor(tx, people.map((u) => ({ userId: u.id, shiftTeamId, shiftTimeId })), new Date()) };
 }
 
 /** The confirm step: who will change and how, and who is skipped and why. Nothing is written. */
@@ -175,12 +182,15 @@ export async function planBulk(actor: Actor, tx: Tx, ids: unknown, action: BulkU
   const list = cleanIds(ids);
   const ctx = await checkAction(tx, action);
   const plan: BulkPlan = { summary: actionSummary(action, ctx), apply: [], skip: [] };
+  const applies: User[] = [];
   // Sequential: reads in this transaction.
   for (const u of await staffAccounts(tx, list)) {
-    const reason = await skipReason(actor, tx, u, action, ctx);
+    const reason = await skipReason(actor, tx, u, action, ctx); // NOSONAR: reads in one transaction
     if (reason) plan.skip.push({ ...person(u), reason });
-    else plan.apply.push({ ...person(u), change: await changeText(tx, action, u, ctx), clashes: await bulkClashes(tx, action, u.id) });
+    else applies.push(u);
   }
+  const shift = await shiftFacts(tx, action, applies);
+  for (const u of applies) plan.apply.push({ ...person(u), change: changeText(action, u, ctx, shift.current.get(u.id) ?? ""), clashes: shift.clashes.get(u.id) ?? [] });
   return plan;
 }
 
@@ -225,7 +235,7 @@ async function runOne(actor: Actor, runTx: <T>(fn: (tx: Tx) => Promise<T>) => Pr
       who = person(u);
       const reason = await skipReason(actor, tx, u, action, ctx);
       if (reason) throw new Skip(reason);
-      const text = await changeText(tx, action, u, ctx);
+      const text = changeText(action, u, ctx, action.kind === "shift" ? await currentShiftText(tx, u) : "");
       await applyOne(actor, tx, u, action, result.bulkId, now);
       return text;
     });
@@ -254,7 +264,7 @@ export async function runBulk(
   const { ctx, people } = await runTx(async (tx) => ({ ctx: await checkAction(tx, action), people: (await staffAccounts(tx, list)).map(person) }));
   const result: BulkResult = { bulkId: uuidv7(), summary: actionSummary(action, ctx), changed: [], skipped: [] };
   // Sequential: one transaction per person, in order, so each result is final before the next starts.
-  for (const p of people) await runOne(actor, runTx, p, action, ctx, result, now);
+  for (const p of people) await runOne(actor, runTx, p, action, ctx, result, now); // NOSONAR: one transaction per person, in order
   return result;
 }
 

@@ -137,11 +137,11 @@ export async function emit(tx: Tx, event: NotificationEvent, now: Date = new Dat
   for (const p of active) {
     const pref = prefs.get(p.id);
     if (p.email && agencyOn(p, "email") && (event.mandatory || (pref?.email ?? DEFAULT_CHANNELS[event.type].email))) {
-      await attempt(p, "email", NOTIFY_EMAIL_QUEUE, null, async (sp) => job(p, { rendered: await rendered(sp, p) }));
+      await attempt(p, "email", NOTIFY_EMAIL_QUEUE, null, async (sp) => job(p, { rendered: await rendered(sp, p) })); // NOSONAR: savepoints of one transaction
     }
     if (!pushWanted(event, p, pref, subscribed.has(p.id), agencyOn)) continue;
     const until = event.mandatory ? null : quietHoursEnd(quiet.get(p.id), now);
-    await attempt(p, "push", NOTIFY_PUSH_QUEUE, until, () => Promise.resolve(job(p)));
+    await attempt(p, "push", NOTIFY_PUSH_QUEUE, until, () => Promise.resolve(job(p))); // NOSONAR: savepoints of one transaction
   }
   return { failed };
 }
@@ -161,12 +161,12 @@ export async function retryUndeliveredAlerts(tx: Tx, now: Date): Promise<number>
   // Sequential: each kept alert in its own savepoint of this transaction.
   for (const row of due) {
     if (now.getTime() - row.createdAt.getTime() > RETRY_FOR_MS) {
-      await tx.delete(undeliveredAlerts).where(eq(undeliveredAlerts.id, row.id));
+      await tx.delete(undeliveredAlerts).where(eq(undeliveredAlerts.id, row.id)); // NOSONAR: savepoints of one transaction
       console.error(`An alert ${row.queue} for user ${row.userId} could not be queued for a day; dropped (it stays in their inbox).`);
       continue;
     }
     try {
-      await tx.transaction(async (sp) => {
+      await tx.transaction(async (sp) => { // NOSONAR: savepoints of one transaction
         const id = await boss.send(row.queue, row.data, { ...EMAIL_QUEUE_OPTIONS, ...(row.startAfter ? { startAfter: row.startAfter } : {}), db: txDb(sp) });
         if (!id) throw new Error("The notification could not be queued.");
         await sp.delete(undeliveredAlerts).where(eq(undeliveredAlerts.id, row.id));
@@ -174,7 +174,7 @@ export async function retryUndeliveredAlerts(tx: Tx, now: Date): Promise<number>
       sent++;
     } catch (err) {
       const wait = Math.min(2 ** row.attempts, 60) * 60_000;
-      await tx.update(undeliveredAlerts).set({ attempts: row.attempts + 1, nextAttemptAt: new Date(now.getTime() + wait) }).where(eq(undeliveredAlerts.id, row.id));
+      await tx.update(undeliveredAlerts).set({ attempts: row.attempts + 1, nextAttemptAt: new Date(now.getTime() + wait) }).where(eq(undeliveredAlerts.id, row.id)); // NOSONAR: savepoints of one transaction
       console.error(`An alert ${row.queue} for user ${row.userId} could not be queued again:`, errorForLog(err));
     }
   }

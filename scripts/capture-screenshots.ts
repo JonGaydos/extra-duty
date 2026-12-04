@@ -55,7 +55,8 @@ async function main(): Promise<void> {
 }
 
 /** One shot at one size, in its own page. A broken shot is listed in `failed`; a refusal stops the run. */
-async function captureShot(context: BrowserContext, access: Access, shot: Shot, size: Size, role: string, query: ShotCtx["query"], records: ShotRecord[], failed: string[]): Promise<void> {
+async function captureShot(context: BrowserContext, shot: Shot, size: Size, run: { access: Access; role: string; query: ShotCtx["query"]; records: ShotRecord[]; failed: string[] }): Promise<void> {
+  const { access, role, query, records, failed } = run;
   const page = await context.newPage();
   try {
     records.push(await take(page, access, shot, size, role, query));
@@ -79,7 +80,7 @@ async function captureRole(browser: Browser, access: Access, role: PracticeRole 
     for (const shot of shots.filter((s) => s.role === role)) {
       for (const size of shot.sizes) {
         const context = shot.fresh ? await contextFor(browser, access, role, size) : (contexts.get(size) ?? (await open(browser, access, role, size, contexts)));
-        await captureShot(context, access, shot, size, role, query, records, failed);
+        await captureShot(context, shot, size, { access, role, query, records, failed }); // NOSONAR: shots of one role share its contexts and session, in order
       }
     }
   } finally {

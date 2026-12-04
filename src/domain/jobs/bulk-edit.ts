@@ -11,7 +11,7 @@ import type { Cents } from "../types";
 import { isJobLocked } from "../vendor-portal/holds";
 import { editOne, normalizeForEdit, type Job, type JobChange, type PositionInput } from "./jobs";
 import { conflictFingerprint, ScheduleConflictError, type ScheduleConflict } from "./schedule-conflicts";
-import { jobHrefById } from "@/domain/link-lookup";
+import { jobHref } from "@/domain/links";
 import { livePositionsOf } from "@/domain/jobs/live-position";
 
 /**
@@ -214,7 +214,7 @@ export async function applyEdit(actor: Actor, tx: Tx, ids: string[], patch: Edit
       type: "job.changed",
       title: one ? `Detail changed: #${list[0].number} ${list[0].title}` : `${list.length} of your details changed`,
       body: one ? list[0].details.join(" ") : list.map((c) => `#${c.number} ${c.title}, ${DAY.format(c.startAt)}: ${c.details.join(" ")}`).join("\n"),
-      link: one ? (await jobHrefById(tx, list[0].jobId)) : "/calendar?mine=1",
+      link: one ? jobHref(list[0]) : "/calendar?mine=1",
       jobIds: list.map((c) => c.jobId),
     });
   }

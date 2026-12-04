@@ -1,20 +1,38 @@
 import type { Tx } from "@/db/client";
 import type { Actor, Role } from "../actor";
 import { assertCan } from "../auth/policy";
+import { ValidationError } from "../errors";
 import { getSettings, saveNotificationChannels } from "../settings/settings";
-import { agencyChannelOn, CATALOG, channelsFor, groupFor, type AgencyChannels } from "./catalog";
+import { W9S_OFF } from "../w9/in-use";
+import { agencyChannelOn, CATALOG, channelsFor, groupFor, isW9Alert, withoutW9Alerts, type AgencyChannels } from "./catalog";
 import { personalAlertTypes } from "./personal";
 import { NOTIFICATION_TYPES, type NotificationType } from "./types";
 
-/** The agency's stored notification switches (anything missing is on). Coordinators and admins. */
+/**
+ * The agency's stored notification switches (anything missing is on), less the W-9 ones while the agency does not
+ * use W-9s. Coordinators and admins.
+ */
 export async function agencyNotificationSettings(actor: Actor, tx: Tx): Promise<{ channels: AgencyChannels }> {
   assertCan(actor, "settings.notifications");
-  return { channels: (await getSettings(tx)).notificationChannels as AgencyChannels };
+  const s = await getSettings(tx);
+  const stored = s.notificationChannels as AgencyChannels;
+  return { channels: s.w9Enabled ? stored : withoutW9Alerts(stored) };
 }
 
-/** Changes the switches in `patch` (type, then group, then channel). Coordinators and admins; audited. */
+/**
+ * Changes the switches in `patch` (type, then group, then channel) and returns them as listed. Switches not sent,
+ * hidden W-9 ones included, stay as stored. While the agency does not use W-9s, a patch that sets a W-9 switch is
+ * refused and nothing is saved. Coordinators and admins; audited.
+ */
 export async function saveAgencyNotifications(actor: Actor, tx: Tx, patch: AgencyChannels): Promise<AgencyChannels> {
-  return saveNotificationChannels(actor, tx, patch);
+  assertCan(actor, "settings.notifications");
+  // Settled on the locked settings row, so a save turning W-9s off that commits first governs this one.
+  let w9Enabled = true;
+  const saved = await saveNotificationChannels(actor, tx, patch, (locked) => {
+    w9Enabled = locked.w9Enabled;
+    if (!w9Enabled && Object.keys(patch ?? {}).some(isW9Alert)) throw new ValidationError(W9S_OFF);
+  });
+  return w9Enabled ? saved : withoutW9Alerts(saved);
 }
 
 /** For a person's own alert page: the channels the agency turned off for their group, per type. */

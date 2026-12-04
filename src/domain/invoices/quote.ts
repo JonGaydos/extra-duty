@@ -77,8 +77,8 @@ export async function buildQuote(
     const minutes = billedMinutes(job, vendor, settings, false, times);
     const rateCents = positionRateCents(job.rateCents, { rateDifferentialCents: differential });
     // What the invoice shows.
-    const parties = await invoiceParties(tx, { job, vendor, payee });
-    const w9 = opts.includeW9s ? await readW9ForQuote(actor, tx, { userId: payee.id, vendorId: vendor.id, jobId: job.id }, opts.storage, now) : null;
+    const parties = await invoiceParties(tx, { job, vendor, payee }); // NOSONAR: reads in one transaction
+    const w9 = opts.includeW9s ? await readW9ForQuote(actor, tx, { userId: payee.id, vendorId: vendor.id, jobId: job.id }, opts.storage, now) : null; // NOSONAR: W-9 reads in one transaction, each writes an audit row
     deputies.push({
       page: {
         number: `Quote for detail #${job.number}`,

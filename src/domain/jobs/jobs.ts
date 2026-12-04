@@ -696,7 +696,7 @@ export async function updateJobUnchecked(actor: Actor, tx: Tx, id: string, patch
   const positions = patch.positions ? await normalizePositions(tx, patch.positions, settings) : null;
   const out: Job[] = [];
   // Sequential: each detail of the series is saved in order in this transaction.
-  for (const t of targets) out.push(await updateOne(actor, tx, t, patch, { settings, positions, scope, alertContent: opts.alertContent }));
+  for (const t of targets) out.push(await updateOne(actor, tx, t, patch, { settings, positions, scope, alertContent: opts.alertContent })); // NOSONAR: series saved in order in one transaction
   return out;
 }
 
@@ -780,7 +780,7 @@ export async function cancelJobUnchecked(actor: Actor, tx: Tx, id: string, reaso
   // Sequential: writes and alerts in this transaction.
   for (const a of pending) {
     await recordAudit(tx, { actor, action: "assignment.short_declined", entityType: "assignment", entityId: a.id, before: { ...a, status: "pending_short" }, after: a, reason: "Detail canceled" });
-    await emit(tx, { recipients: [a.userId], type: "signup.short_declined", title: `Shorter shift declined: #${after.number} ${after.title}`, body: "Detail canceled", link: await jobHrefById(tx, id) });
+    await emit(tx, { recipients: [a.userId], type: "signup.short_declined", title: `Shorter shift declined: #${after.number} ${after.title}`, body: "Detail canceled", link: jobHref(after) }); // NOSONAR: alerts in one transaction
   }
   const lateRows = late
     ? await tx

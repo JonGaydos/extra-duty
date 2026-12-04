@@ -29,6 +29,8 @@ const EXACT: Record<string, string> = {
   "email.test": "Test email sent",
   "auth.sign_in": "Signed in",
   "auth.password_reset_blocked": "Password reset refused: account turned off",
+  "auth.ip_block": "Address blocked after failed sign-ins",
+  "auth.ip_block_lift": "Address block lifted early",
   "file.upload": "File uploaded",
   "access_review.decide": "Access review decision",
   "billing.lock_override": "Billing lock lifted",

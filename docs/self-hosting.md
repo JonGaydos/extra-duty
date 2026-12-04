@@ -111,6 +111,25 @@ that name (`Strict-Transport-Security`), so the provider needs no setting of its
 - Point only that one name at this install. Another name sent to the same app with the same `Host` would be told
   to use HTTPS only as well.
 
+**The visitor's address behind Cloudflare.** The sign-in limits and the block after 15 failed sign-ins go by the
+visitor's address. Behind a Cloudflare tunnel or Cloudflare's proxy, Caddy sees only the proxy's address, the same for
+every visitor, unless `CADDY_TRUSTED_PROXIES` in `.env` lists it:
+
+- A Cloudflare tunnel, with `cloudflared` on this machine or on your local network: the address `cloudflared`
+  connects to Caddy from, if it is fixed (for example `CADDY_TRUSTED_PROXIES=10.0.0.5/32`). Otherwise
+  `CADDY_TRUSTED_PROXIES=private_ranges`, which is simpler but also believes any device on your local network about
+  its own address, so such a device could get another address blocked.
+- Cloudflare's proxy in front of Caddy (no tunnel): Cloudflare's published IP ranges, IPv4 and IPv6
+  (https://www.cloudflare.com/ips/), separated by spaces. Check the list again now and then; it changes rarely.
+
+From those addresses only, Caddy takes the visitor's address from `CF-Connecting-IP` (else `X-Forwarded-For`) and
+passes it to the app. Apply a change with `docker compose up -d`. To confirm, sign in as an admin from outside your
+network (a phone off Wi-Fi, for example) and open Management, System, Blocked addresses: "Your address as Signal 90
+sees it" shows your public address. If it shows a private or local address, the page says the ban is off for it:
+the app never blocks such an address, since behind an untrusted proxy every visitor would share it (each account's
+own limits still apply). Check `CADDY_TRUSTED_PROXIES`, and `TRUSTED_PROXY` (see "Several apps on one server"). On
+an install reached only on the local network every visitor has such an address, so the ban is off there.
+
 **Once a browser has been told to use HTTPS only, it keeps that for a year** for the name and every name under it.
 Never switch the name back to plain HTTP. To retire it, keep HTTPS working on it for a year after the app last
 served it, or move people to a new name.
@@ -569,7 +588,9 @@ volumes:
 ```
 
 Its `Caddyfile` keeps the rules from `docker/caddy/Caddyfile.https` for every site: the HTTPS-only header, the 405
-for writes to Next's static files, and the one client address passed to the app:
+for writes to Next's static files, and the one client address passed to the app. Behind Cloudflare, also copy the
+global `servers` block from the top of `Caddyfile.https`, with the ranges written in (see "The visitor's address
+behind Cloudflare"):
 
 ```
 (signal90) {
@@ -581,7 +602,7 @@ for writes to Next's static files, and the one client address passed to the app:
 	}
 	respond @staticWrite 405
 	reverse_proxy {args[0]} {
-		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-For {client_ip}
 	}
 }
 
@@ -626,7 +647,7 @@ the shared Caddy (`docker compose restart` in its folder); the install's own Cad
 | `web` never becomes healthy | `docker compose logs migrate web`. `migrate` must have exited with code 0. |
 | No HTTPS certificate | DNS for `SITE_DOMAIN` must point here, and ports 80 and 443 must reach this machine. `docker compose logs caddy`. |
 | No email arrives | Management, System, Email: send a test. Then `docker compose logs worker`. |
-| "Too many attempts" for everyone | `TRUSTED_PROXY` must be where Caddy reaches web from: the edge network, `EDGE_SUBNET` (the default, `172.30.27.0/29`, when `TRUSTED_PROXY` is unset), or the shared Caddy's address. |
+| "Too many attempts" or "Too many failed sign-ins from this network" for everyone | `TRUSTED_PROXY` must be where Caddy reaches web from: the edge network, `EDGE_SUBNET` (the default, `172.30.27.0/29`, when `TRUSTED_PROXY` is unset), or the shared Caddy's address. Behind Cloudflare, `CADDY_TRUSTED_PROXIES` must list it (see "The visitor's address behind Cloudflare"); Management, System, Blocked addresses shows the address Signal 90 sees for you. After fixing it, an admin lifts any block in Management, System, Blocked addresses. If no admin can sign in, lift every block from the server: `docker compose run --rm -e ROLE=lift-ip-blocks migrate` (add an address at the end to lift only that one). It prints each address it lifted, and each lift is recorded in the audit log. |
 | A container stops with "Cannot start: loading secrets" | The message names the source and the setting or secret that is missing or refused. See "Where secrets come from". |
 | Health | `curl http://localhost/api/health` (or your domain): `"status":"ok"`. |
 

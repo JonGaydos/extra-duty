@@ -18,6 +18,7 @@ import {
   completePasswordReset,
   allowResetEmail,
   applySignInCodeRule,
+  countIpFailure,
   countPasswordFailure,
   dropResetTokenOfInactive,
   mayGetSignInCode,
@@ -28,6 +29,7 @@ import {
   type ThrottleKind,
 } from "@/domain/auth/sign-in-policy";
 import { waitText } from "@/domain/auth/wait-text";
+import { activeIpBlock, UNKNOWN_ADDRESS } from "@/domain/auth/ip-block";
 import { getSettings, type AgencySettings } from "@/domain/settings/settings";
 import { buildEmail } from "@/domain/email-messages/store";
 import { ensureEmailSender } from "@/bootstrap/email";
@@ -87,6 +89,16 @@ function throttleError(kind: ThrottleKind, retryAfterMs: number): APIError {
 }
 
 /**
+ * The refusal for a client address blocked after too many failed sign-ins (ip-block.ts), with the real wait. On the
+ * code screen it says to sign in again: the code challenge may end before the block does.
+ */
+function ipBlockedError(retryAfterMs: number, path: string): APIError {
+  const wait = waitText(retryAfterMs);
+  const then = path.startsWith("/two-factor/") ? "sign in again" : "try again";
+  return new APIError("TOO_MANY_REQUESTS", { code: "TOO_MANY_FAILED_SIGN_INS_FROM_NETWORK", message: `Too many failed sign-ins from this network. Wait ${wait} and ${then}.` });
+}
+
+/**
  * Per-IP ceilings, as abuse protection only: the real limits are per account (sign-in-policy.ts), so deputies who
  * share an office IP never lock each other out. They replace Better Auth's defaults of three per 10 seconds (sign-in,
  * two-factor) and three per minute (password reset requests).
@@ -99,7 +111,14 @@ const IP_RATE_LIMITS = {
 
 const THROTTLED_PATHS = new Set(["/sign-in/email", "/two-factor/send-otp", "/two-factor/verify-otp"]);
 
+/** What a blocked client address is refused: every sign-in step and reset emails. */
+const isIpBlockedPath = (path: string | undefined) => !!path && (path.startsWith("/sign-in/") || path.startsWith("/two-factor/") || path === "/request-password-reset");
+
 type HookCtx = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
+
+/** The client address every sign-in limit keys on: X-Forwarded-For as the web server settled it (client-ip.ts). */
+const addressOf = (headers: Request | Headers, options: HookCtx["context"]["options"]): string => getIP(headers, options) ?? UNKNOWN_ADDRESS;
+const clientIp = (ctx: HookCtx): string => addressOf(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options);
 
 /** The user behind the pending two-factor challenge cookie, if it is still valid. */
 async function pendingTwoFactorUser(ctx: HookCtx): Promise<string | null> {
@@ -119,6 +138,14 @@ function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthP
     hooks: {
       before: [
         {
+          // A blocked address is refused before anything is checked or counted, even with the right password.
+          matcher: (ctx) => isIpBlockedPath(ctx.path),
+          handler: createAuthMiddleware(async (ctx) => {
+            const block = await activeIpBlock(db, clientIp(ctx));
+            if (block) throw ipBlockedError(block.blockedUntil.getTime() - Date.now(), ctx.path);
+          }),
+        },
+        {
           // A link sent before the account was turned off answers like an expired one.
           matcher: (ctx) => isResetUse(ctx.path),
           handler: createAuthMiddleware(async (ctx) => {
@@ -137,8 +164,7 @@ function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthP
               // The account from this address is refused past its limit. Account-wide only failures count, after the
               // check, and they never refuse: a stranger's wrong passwords cannot lock the owner out. Past that limit
               // the right password still needs the emailed code, so a guessed password alone gets nobody in.
-              const ip = getIP(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options) ?? "unknown";
-              const perIp = await takeAttempt(db, "password_ip", `${email}|${ip}`);
+              const perIp = await takeAttempt(db, "password_ip", `${email}|${clientIp(ctx)}`);
               if (!perIp.ok) throw throttleError("password_ip", perIp.retryAfterMs);
               await whenBusy(() => applySignInCodeRule(db, email, security.signInCodes), signInBusy);
               return;
@@ -161,8 +187,12 @@ function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthP
             if (ctx.path === "/sign-in/email") {
               const email = normalizeEmail(ctx.body?.email);
               const returned = ctx.context.returned;
-              // A wrong password (or an unknown address) counts against the account from every address.
-              if (email && isAPIError(returned) && returned.statusCode === 401) await whenBusy(() => countPasswordFailure(db, email), signInBusy);
+              // A wrong password (or an unknown address) counts against the account from every address, and against
+              // the client address across every account.
+              if (isAPIError(returned) && returned.statusCode === 401) {
+                if (email) await whenBusy(() => countPasswordFailure(db, email), signInBusy);
+                await whenBusy(() => countIpFailure(db, clientIp(ctx)), signInBusy);
+              }
             }
             const created = ctx.context.newSession;
             // No session yet: a right password that still needs the code keeps the failures, so the code stays
@@ -172,8 +202,7 @@ function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthP
             const signedIn = normalizeEmail(created.user.email);
             if (signedIn) {
               await clearAttempts(db, "password", signedIn);
-              const ip = getIP(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options) ?? "unknown";
-              await clearAttempts(db, "password_ip", `${signedIn}|${ip}`);
+              await clearAttempts(db, "password_ip", `${signedIn}|${clientIp(ctx)}`);
             }
             // A session here comes from a trusted device (sign-in), a code with "trust this device" ticked, or a
             // role that signs in without a code. Only the first two are trusted; anything else is a browser-session
@@ -327,6 +356,12 @@ export async function getAuth(): Promise<Auth> {
   });
   app = { key, auth, checkedAt: now };
   return auth;
+}
+
+/** The client address the sign-in limits see for a request with these headers (System > Blocked addresses shows it). */
+export async function signInClientAddress(headers: Headers, auth?: Auth): Promise<string> {
+  const a = auth ?? (await getAuth());
+  return addressOf(headers, a.options);
 }
 
 /** Sends the sign-in code for the pending two-factor challenge in `headers`. */

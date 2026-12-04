@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { request, createServer, type Server } from "node:http";
 import { afterEach, describe, expect, test } from "vitest";
 import { getIP } from "better-auth/api";
@@ -58,5 +59,22 @@ describe("the web server's X-Forwarded-For", () => {
 
   test("behind the trusted proxy, sign-in throttling sees the address the proxy set", async () => {
     expect(await seen("127.0.0.1", "203.0.113.9")).toBe("203.0.113.9");
+  });
+});
+
+describe("Caddy", () => {
+  test("sends web the visitor's address, believed from a proxy in front only when CADDY_TRUSTED_PROXIES lists it", () => {
+    for (const file of ["docker/caddy/Caddyfile.https", "docker/caddy/Caddyfile.lan"]) {
+      const caddy = readFileSync(file, "utf8").replaceAll("\r\n", "\n");
+      // Unset, the list is empty: no proxy is trusted and {client_ip} is the address that connected, as before.
+      expect(caddy, file).toContain(
+        "\n{\n\tservers {\n\t\ttrusted_proxies static {$CADDY_TRUSTED_PROXIES}\n\t\ttrusted_proxies_strict\n\t\tclient_ip_headers CF-Connecting-IP X-Forwarded-For\n\t}\n}\n",
+      );
+      expect(caddy, file).toContain("header_up X-Forwarded-For {client_ip}");
+      expect(caddy, file).not.toContain("{remote_host}");
+    }
+    const compose = readFileSync("docker-compose.yml", "utf8");
+    const caddyService = compose.slice(compose.indexOf("\n  caddy:"), compose.indexOf("\nnetworks:"));
+    expect(caddyService).toContain("CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-}");
   });
 });

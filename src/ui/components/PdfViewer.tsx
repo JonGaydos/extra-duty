@@ -63,7 +63,7 @@ export function PdfViewer({
           canvas.setAttribute("aria-label", `${title}, page ${n} of ${doc.numPages}`);
           canvas.className = "block ring-1 ring-line";
           holder.append(canvas);
-          await page.render({ canvas, canvasContext: canvas.getContext("2d")!, viewport }).promise;
+          await page.render({ canvas, canvasContext: canvas.getContext("2d")!, viewport }).promise; // NOSONAR: pages drawn in order, the first shows first
         }
         if (alive) setDrawn({ src, title, state: { status: "ready", pages: doc.numPages } });
       } catch {
@@ -85,7 +85,7 @@ export function PdfViewer({
       <section
         aria-label={title}
         aria-busy={state.status === "loading"}
-        tabIndex={0}
+        tabIndex={0} // NOSONAR: a scroll region must be keyboard-focusable (axe scrollable-region-focusable)
         className={`overflow-auto rounded-md border border-line bg-sunken p-2 ${state.status === "failed" ? "hidden" : ""} ${className}`}
       >
         <div ref={box} className="flex flex-col items-center gap-2" />

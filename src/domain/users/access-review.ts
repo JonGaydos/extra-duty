@@ -25,16 +25,31 @@ export type AccessChanges = { before: AccessSnapshot; after: AccessSnapshot };
 
 /** The account's role, rank and special flags now. */
 export async function accessSnapshot(tx: Tx, userId: string): Promise<AccessSnapshot> {
-  const [u] = await tx.select({ role: users.role, rank: ranks.name }).from(users).leftJoin(ranks, eq(ranks.id, users.rankId)).where(eq(users.id, userId));
-  if (!u) throw new NotFoundError("User not found.");
-  if (u.role === "vendor") return { role: u.role, rank: null, flags: [] };
-  const flags = await tx
-    .select({ name: qualifications.name })
-    .from(userQualifications)
-    .innerJoin(qualifications, eq(qualifications.id, userQualifications.qualificationId))
-    .where(and(eq(userQualifications.userId, userId), isNull(userQualifications.revokedAt)))
-    .orderBy(asc(qualifications.name));
-  return { role: u.role, rank: u.rank, flags: [...new Set(flags.map((f) => f.name))] };
+  const snapshot = (await accessSnapshots(tx, [userId])).get(userId);
+  if (!snapshot) throw new NotFoundError("User not found.");
+  return snapshot;
+}
+
+/** accessSnapshot for many accounts at once (two queries whatever their number), by user id; unknown ids are left out. */
+export async function accessSnapshots(tx: Tx, userIds: string[]): Promise<Map<string, AccessSnapshot>> {
+  const out = new Map<string, AccessSnapshot>();
+  if (!userIds.length) return out;
+  const accounts = await tx.select({ id: users.id, role: users.role, rank: ranks.name }).from(users).leftJoin(ranks, eq(ranks.id, users.rankId)).where(inArray(users.id, userIds));
+  const staff = accounts.filter((u) => u.role !== "vendor").map((u) => u.id);
+  const flags = staff.length
+    ? await tx
+        .select({ userId: userQualifications.userId, name: qualifications.name })
+        .from(userQualifications)
+        .innerJoin(qualifications, eq(qualifications.id, userQualifications.qualificationId))
+        .where(and(inArray(userQualifications.userId, staff), isNull(userQualifications.revokedAt)))
+        .orderBy(asc(qualifications.name))
+    : [];
+  for (const u of accounts) out.set(u.id, u.role === "vendor" ? { role: u.role, rank: null, flags: [] } : { role: u.role, rank: u.rank, flags: [] });
+  for (const f of flags) {
+    const snap = out.get(f.userId)!;
+    if (!snap.flags.includes(f.name)) snap.flags.push(f.name);
+  }
+  return out;
 }
 
 export async function findOpenReview(tx: Tx): Promise<Review | null> {
@@ -113,38 +128,53 @@ export async function decideAccessReviewItem(
     await deactivateUser(actor, tx, before.userId, { reason: input.reason?.trim() || ACCESS_REVIEW_REASON, lastDay: input.lastDay ?? "" }, now);
   }
   // Keep confirms the role, rank and flags as they stand; the report shows what was confirmed.
-  const snapshot = await accessSnapshot(tx, before.userId);
+  const after = await writeDecision(actor, tx, before, { ...input, snapshot: await accessSnapshot(tx, before.userId) }, now, tag);
+  await completeWhenDecided(actor, tx, review.id, now);
+  return after;
+}
+
+/** Writes the decision on an item locked and still undecided, with what it confirmed, and its audit entry. */
+async function writeDecision(
+  actor: Actor,
+  tx: Tx,
+  before: Item,
+  input: { decision: ReviewDecision; note?: string; changes?: AccessChanges; snapshot: AccessSnapshot },
+  now: Date,
+  tag?: { bulkId?: string },
+): Promise<Item> {
   const [after] = await tx
     .update(accessReviewItems)
-    .set({ decision: input.decision, decidedBy: actor.userId, decidedAt: now, note: input.note ?? null, snapshot, ...(input.changes ? { changes: input.changes } : {}) })
-    .where(eq(accessReviewItems.id, itemId))
+    .set({ decision: input.decision, decidedBy: actor.userId, decidedAt: now, note: input.note ?? null, snapshot: input.snapshot, ...(input.changes ? { changes: input.changes } : {}) })
+    .where(eq(accessReviewItems.id, before.id))
     .returning();
   await recordAudit(tx, {
     actor,
     action: "access_review.decide",
     entityType: "access_review_item",
-    entityId: itemId,
+    entityId: before.id,
     before,
     after: tag?.bulkId ? { ...after, bulkId: tag.bulkId } : after,
   });
+  return after;
+}
 
+/** Completes the review once no item is left undecided. */
+async function completeWhenDecided(actor: Actor, tx: Tx, reviewId: string, now: Date): Promise<void> {
   const [open] = await tx
     .select({ id: accessReviewItems.id })
     .from(accessReviewItems)
-    .where(and(eq(accessReviewItems.reviewId, review.id), isNull(accessReviewItems.decision)))
+    .where(and(eq(accessReviewItems.reviewId, reviewId), isNull(accessReviewItems.decision)))
     .limit(1);
-  if (!open) {
-    await tx.update(accessReviews).set({ completedAt: now }).where(eq(accessReviews.id, review.id));
-    await recordAudit(tx, {
-      actor,
-      action: "access_review.complete",
-      entityType: "access_review",
-      entityId: review.id,
-      before: { completedAt: null },
-      after: { completedAt: now },
-    });
-  }
-  return after;
+  if (open) return;
+  await tx.update(accessReviews).set({ completedAt: now }).where(eq(accessReviews.id, reviewId));
+  await recordAudit(tx, {
+    actor,
+    action: "access_review.complete",
+    entityType: "access_review",
+    entityId: reviewId,
+    before: { completedAt: null },
+    after: { completedAt: now },
+  });
 }
 
 /** No sign-in for this many days or more leaves an account out of Keep all (owner request 2026-11-28). */
@@ -197,23 +227,32 @@ export async function keepAccessReviewItems(actor: Actor, tx: Tx, itemIds: unkno
   const plan = await planKeepItems(actor, tx, itemIds, now);
   const chosen = [...plan.keep, ...plan.excluded.filter((e) => include.includes(e.itemId))];
   const bulkId = uuidv7();
-  let kept = 0;
   let excluded = plan.excluded.filter((e) => !include.includes(e.itemId)).length;
-  // Sequential: each decision is written, and the review completed after the last, in this transaction. An item
-  // another reviewer decided since the plan is left as they decided it. Eligibility is checked again under the
-  // item and account locks, so an account promoted or otherwise changed since the plan is kept only if included.
-  for (const c of chosen) {
-    const [current] = await tx.select({ decision: accessReviewItems.decision }).from(accessReviewItems).where(eq(accessReviewItems.id, c.itemId)).for("update");
-    if (!current || current.decision) continue;
-    const [account] = await tx.select({ role: users.role, lastSignInAt: users.lastSignInAt }).from(users).where(eq(users.id, c.userId)).for("update");
-    if (!account || (keepExclusion(actor, account, now) && !include.includes(c.itemId))) {
-      excluded += 1;
-      continue;
-    }
-    await decideAccessReviewItem(actor, tx, c.itemId, { decision: "keep" }, now, { bulkId });
-    kept += 1;
-  }
-  return { bulkId, kept, excluded };
+  if (chosen.length === 0) return { bulkId, kept: 0, excluded };
+  // The chosen items, then the accounts of those still undecided, each set locked in one query: items before
+  // accounts, the order every review decision locks them in. An item another reviewer decided since the plan is left
+  // as they decided it. Eligibility is checked again under the locks, so an account promoted or otherwise changed
+  // since the plan is kept only if included.
+  const items = new Map((await tx.select().from(accessReviewItems).where(inArray(accessReviewItems.id, chosen.map((c) => c.itemId))).orderBy(asc(accessReviewItems.id)).for("update")).map((i) => [i.id, i]));
+  const open = chosen.filter((c) => items.get(c.itemId)?.decision === null);
+  const accounts = new Map(
+    open.length
+      ? (await tx.select({ id: users.id, role: users.role, lastSignInAt: users.lastSignInAt }).from(users).where(inArray(users.id, open.map((c) => c.userId))).orderBy(asc(users.id)).for("update")).map((a) => [a.id, a])
+      : [],
+  );
+  const keep = open.filter((c) => {
+    const account = accounts.get(c.userId);
+    if (account && !(keepExclusion(actor, account, now) && !include.includes(c.itemId))) return true;
+    excluded += 1;
+    return false;
+  });
+  // Keep confirms the role, rank and flags as they stand, read for every kept account at once.
+  const snapshots = await accessSnapshots(tx, keep.map((c) => c.userId));
+  // Sequential: each decision and its audit entry are written in order, and the review completed after the last, in
+  // this transaction.
+  for (const c of keep) await writeDecision(actor, tx, items.get(c.itemId)!, { decision: "keep", snapshot: snapshots.get(c.userId)! }, now, { bulkId }); // NOSONAR: writes in one transaction, in order
+  if (keep.length) await completeWhenDecided(actor, tx, items.get(keep[0].itemId)!.reviewId, now);
+  return { bulkId, kept: keep.length, excluded };
 }
 
 export type ReviewChangeInput = { role?: StaffRole; rankId?: string | null; addFlagIds?: string[]; removeFlagIds?: string[]; reason: string; note?: string };
@@ -245,7 +284,7 @@ export async function changeThroughReview(actor: Actor, tx: Tx, itemId: string, 
   ];
   let changed = false;
   // Sequential: each change is checked against the result of the one before, in this transaction.
-  for (const a of actions) changed = (await applyUserChange(actor, tx, item.userId, a, bulkId, now)) || changed;
+  for (const a of actions) changed = (await applyUserChange(actor, tx, item.userId, a, bulkId, now)) || changed; // NOSONAR: each change is checked against the one before
   if (!changed) throw new ValidationError("Nothing changed. Choose a different role, rank or flags, or use Keep.");
   const after = await accessSnapshot(tx, item.userId);
   const note = input.note?.trim() || reason;

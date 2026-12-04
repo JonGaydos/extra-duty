@@ -371,12 +371,14 @@ export async function setLogoBySystem(tx: Tx, logo: { logoFileId: string; logoWi
 
 /**
  * Changes the agency's notification switches: only the switches in `patch` change. Audited on its own, with the
- * switches before and after. Locked types cannot be turned off.
+ * switches before and after. Locked types cannot be turned off. `check` sees the settings as locked for this save
+ * and may refuse it by throwing, so a change committed meanwhile governs the save.
  */
-export async function saveNotificationChannels(actor: Actor, tx: Tx, patch: AgencyChannels): Promise<AgencyChannels> {
+export async function saveNotificationChannels(actor: Actor, tx: Tx, patch: AgencyChannels, check?: (locked: AgencySettings) => void): Promise<AgencyChannels> {
   assertCan(actor, "settings.notifications");
   if (!isPlainObject(patch)) throw new ValidationError("Send the notification switches as an object.");
   const { rowId, value: before } = await current(tx, { forSave: true });
+  check?.(before);
   const merged = deepMerge(before.notificationChannels as Record<string, unknown>, patch as Record<string, unknown>);
   const parsed = agencySettingsSchema.safeParse({ ...before, notificationChannels: merged });
   if (!parsed.success) throw new ValidationError(parsed.error.issues.map((i) => i.message).join("; "));

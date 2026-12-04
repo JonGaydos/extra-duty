@@ -9,6 +9,8 @@ Switch Email and Push on or off for each kind of alert and each group: vendors, 
 
 3. Changes save as you go.
 
+While your agency does not use W-9s, the W-9 alert rows are hidden. Their switches are kept and come back as they were when W-9s are turned back on.
+
 ## What people see
 
 - When a switch is on, each person's own alert choices still apply.

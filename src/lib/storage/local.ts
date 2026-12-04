@@ -17,7 +17,7 @@ async function renameOver(from: string, to: string): Promise<void> {
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code ?? "";
       if (process.platform !== "win32" || attempt >= 20 || !WINDOWS_BUSY.has(code)) throw err;
-      await new Promise((done) => setTimeout(done, attempt * 10));
+      await new Promise((done) => setTimeout(done, attempt * 10)); // NOSONAR: waits before the next try
     }
   }
 }

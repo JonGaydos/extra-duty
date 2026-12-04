@@ -10,7 +10,7 @@ import { coordinatorAudience } from "../notifications/audiences";
 import { emit } from "../notifications/notify";
 import { agencyDateOnly } from "../time/agency-time";
 import { dayText } from "../w9/w9";
-import { shiftClashes, type ShiftClash } from "./clashes";
+import { shiftClashesFor, type ShiftClash } from "./clashes";
 import { setUserShift } from "./manage";
 import { endRequest, PROFILE_LINK, type ShiftEndReason } from "./shift-request-end";
 import { cleanNote } from "./requests";
@@ -204,21 +204,18 @@ export async function openShiftRequests(tx: Tx, now: Date = new Date()): Promise
     .leftJoin(currentTime, eq(currentTime.id, users.shiftTimeId))
     .where(eq(shiftRequests.status, "open"))
     .orderBy(asc(shiftRequests.createdAt), asc(shiftRequests.id));
-  const out: ShiftRequestRow[] = [];
-  // Sequential: reads in this transaction.
-  for (const { r, userName, teamName, timeLabel } of rows) {
-    const clashes = r.shiftTeamId && r.shiftTimeId ? await shiftClashes(tx, r.userId, { shiftTeamId: r.shiftTeamId, shiftTimeId: r.shiftTimeId }, now) : [];
-    out.push({
-      id: r.id,
-      userId: r.userId,
-      userName,
-      currentShift: teamName && timeLabel ? `${teamName} ${timeLabel}` : "No shift",
-      requested: requested(r),
-      wantedOn: r.wantedOn,
-      note: r.note,
-      requestedAt: r.createdAt,
-      clashes,
-    });
-  }
-  return out;
+  // Everyone's clashes at once (one open request per person).
+  const asks = rows.flatMap(({ r }) => (r.shiftTeamId && r.shiftTimeId ? [{ userId: r.userId, shiftTeamId: r.shiftTeamId, shiftTimeId: r.shiftTimeId }] : []));
+  const clashes = await shiftClashesFor(tx, asks, now);
+  return rows.map(({ r, userName, teamName, timeLabel }) => ({
+    id: r.id,
+    userId: r.userId,
+    userName,
+    currentShift: teamName && timeLabel ? `${teamName} ${timeLabel}` : "No shift",
+    requested: requested(r),
+    wantedOn: r.wantedOn,
+    note: r.note,
+    requestedAt: r.createdAt,
+    clashes: clashes.get(r.userId) ?? [],
+  }));
 }

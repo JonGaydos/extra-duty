@@ -115,6 +115,8 @@ services:
       # A domain name: HTTPS, and every plain-HTTP request (by IP address too) redirects to it. Empty: plain HTTP on
       # the local network only (see docs/self-hosting.md for why a domain is better).
       SITE_DOMAIN: ${SITE_DOMAIN:-}
+      # Proxies in front of Caddy whose word on the visitor's address it believes (see .env.example). Unset: none.
+      CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-}
     command:
       - /bin/sh
       - -c

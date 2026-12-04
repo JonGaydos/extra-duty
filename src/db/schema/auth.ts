@@ -86,7 +86,7 @@ export const invites = pgTable(
 
 /**
  * Attempt log for the sign-in limits: password attempts by email, code sends
- * and code verifications by user. Rows older than the window are pruned per key.
+ * and code verifications by user, and failed sign-ins by client address. Rows older than the window are pruned per key.
  */
 export const authThrottle = pgTable(
   "auth_throttle",
@@ -97,6 +97,24 @@ export const authThrottle = pgTable(
     at: tstz("at").notNull().defaultNow(),
   },
   (t) => [index("auth_throttle_kind_key_at_idx").on(t.kind, t.key, t.at)],
+);
+
+/**
+ * Client addresses refused at sign-in after too many failed sign-ins across every account. `level` counts the blocks
+ * in a row (1, 2, 3 and on) and sets the length. An admin may lift one early: `liftedAt` and `liftedBy`.
+ */
+export const ipBlocks = pgTable(
+  "ip_blocks",
+  {
+    id: pk(),
+    address: text("address").notNull(),
+    level: integer("level").notNull(),
+    startedAt: tstz("started_at").notNull(),
+    blockedUntil: tstz("blocked_until").notNull(),
+    liftedAt: tstz("lifted_at"),
+    liftedBy: text("lifted_by").references(() => users.id),
+  },
+  (t) => [index("ip_blocks_address_started_idx").on(t.address, t.startedAt)],
 );
 
 /**

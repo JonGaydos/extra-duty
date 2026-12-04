@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 const push = vi.hoisted(() => ({ setVapidDetails: vi.fn(), sendNotification: vi.fn() }));
 vi.mock("web-push", () => ({ ...push, default: push }));
 
+import { waitForLockWaits } from "../../setup/lock-wait";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { makeUser } from "../users/helpers";
@@ -291,6 +292,78 @@ describe("agency notification settings", () => {
     await save(coord, { "job.changed": { personnel: { email: false } } });
     const view = await get().db.transaction((tx) => agencyNotificationSettings(admin, tx));
     expect(view.channels["job.changed"]?.personnel?.email).toBe(false);
+  });
+
+  test("W-9 switches are hidden while W-9s are off and come back as they were, even after a save while off", async () => {
+    const setW9s = (on: boolean) => get().db.transaction((tx) => updateSettings(admin, tx, { w9Enabled: on }));
+    const view = async () => (await get().db.transaction((tx) => agencyNotificationSettings(coord, tx))).channels;
+    const w9Keys = (c: object) => Object.keys(c).filter((k) => k.startsWith("w9."));
+    const w9Choices = { "w9.approved": { personnel: { email: false } }, "w9.renewal_reminder": { personnel: { push: false } } };
+    await save(coord, w9Choices);
+    try {
+      await setW9s(false);
+      expect(w9Keys(await view())).toEqual([]);
+      const saved = await save(coord, { "job.changed": { personnel: { email: false } } });
+      expect(w9Keys(saved)).toEqual([]);
+      // Hidden, not deleted.
+      expect((await get().db.transaction((tx) => getSettings(tx))).notificationChannels).toMatchObject(w9Choices);
+      await setW9s(true);
+      expect(await view()).toEqual({ ...w9Choices, "job.changed": { personnel: { email: false } } });
+    } finally {
+      await setW9s(true);
+    }
+  });
+
+  test("while W-9s are off a save that sets a W-9 switch is refused and nothing is saved; other saves go through", async () => {
+    const setW9s = (on: boolean) => get().db.transaction((tx) => updateSettings(admin, tx, { w9Enabled: on }));
+    const stored = async () => (await get().db.transaction((tx) => getSettings(tx))).notificationChannels;
+    try {
+      await setW9s(false);
+      const before = await stored();
+      await expect(save(coord, { "w9.rejected": { personnel: { push: false } } })).rejects.toThrow(new ValidationError("This agency does not use W-9s."));
+      await expect(save(coord, { "w9.approved": { personnel: { email: true } }, "job.canceled": { personnel: { email: false } } })).rejects.toThrow(ValidationError);
+      expect(await stored()).toEqual(before);
+      const saved = await save(coord, { "job.reactivated": { personnel: { push: false } } });
+      expect(saved["job.reactivated"]).toEqual({ personnel: { push: false } });
+      await setW9s(true);
+      expect((await save(coord, { "w9.rejected": { personnel: { push: false } } }))["w9.rejected"]).toEqual({ personnel: { push: false } });
+    } finally {
+      await setW9s(true);
+    }
+  });
+
+  test("a W-9 save that waits on a save turning W-9s off is refused once that commits", async () => {
+    const { db } = get();
+    const setW9s = (on: boolean) => db.transaction((tx) => updateSettings(admin, tx, { w9Enabled: on }));
+    const stored = async () => (await db.transaction((tx) => getSettings(tx))).notificationChannels;
+    try {
+      await setW9s(true); // the settings row exists, so both saves lock the same row
+      const before = await stored();
+      let outcome: Promise<unknown> | undefined;
+      await db.transaction(async (tx) => {
+        await updateSettings(admin, tx, { w9Enabled: false });
+        // Starts while W-9s are still on for everyone else, then waits on the settings row until the change commits.
+        outcome = db.transaction((t2) => saveAgencyNotifications(coord, t2, { "w9.rejected": { personnel: { email: false } } })).then(() => "saved", (err: unknown) => err);
+        await waitForLockWaits(db);
+      });
+      expect(await outcome).toEqual(new ValidationError("This agency does not use W-9s."));
+      expect(await stored()).toEqual(before);
+    } finally {
+      await setW9s(true);
+    }
+  });
+
+  test("a person's own Alerts list has no W-9 alerts, whether W-9s are on or off", async () => {
+    const deputy = await person("personnel");
+    const setW9s = (on: boolean) => get().db.transaction((tx) => updateSettings(admin, tx, { w9Enabled: on }));
+    const w9Types = async () => (await get().db.transaction((tx) => alertSettings(deputy.actor, tx))).types.filter((t) => t.type.startsWith("w9."));
+    expect(await w9Types()).toEqual([]);
+    try {
+      await setW9s(false);
+      expect(await w9Types()).toEqual([]);
+    } finally {
+      await setW9s(true);
+    }
   });
 
   test("the personal alert settings say which channels the agency turned off", async () => {

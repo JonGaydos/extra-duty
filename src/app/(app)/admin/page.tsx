@@ -5,6 +5,7 @@ import { listSeasons } from "@/domain/caps/seasons";
 import { listJobTypes, listNotePresets, listPaymentMethods, listPositionTypes, listVendorTypes } from "@/domain/jobs/job-types";
 import { ladderHighestFirst, listRanks } from "@/domain/ranks/ranks";
 import { getSettings } from "@/domain/settings/settings";
+import { listIpBlocks } from "@/domain/auth/ip-block";
 import { listShiftSetup } from "@/domain/shifts/manage";
 import { emailConfigProblem } from "@/lib/email/provider";
 import { Chip } from "@/ui/components/Chip";
@@ -54,6 +55,9 @@ function Group({ title, links }: Readonly<{ title: string; links: Link[] }>) {
   );
 }
 
+/** "2 addresses blocked after failed sign-ins", or none. */
+const blockedMeta = (n: number) => (n ? `${plural(n, "address", "addresses")} blocked after failed sign-ins` : "No address is blocked");
+
 /** The W-9s tile, only for an agency that uses W-9s (Reminders and locks, Use W-9s). */
 function w9Links(on: boolean, w9: { pending: number; open: number }): Link[] {
   if (!on) return [];
@@ -85,6 +89,7 @@ export default async function ManagementPage() {
       paymentMethods: (await listPaymentMethods(actor, tx)).filter((r) => r.active).length,
       presets: (await listNotePresets(actor, tx)).filter((r) => r.active).length,
       shiftTeams: (await listShiftSetup(actor, tx)).teams.length,
+      blocked: actor.role === "admin" ? (await listIpBlocks(actor, tx)).length : 0,
     },
   }));
   const { settings: s, users, flags, review, ranks, seasons, counts, w9 } = data;
@@ -179,6 +184,11 @@ export default async function ManagementPage() {
                   flag: emailProblem ? <Chip tone="danger">Not set up</Chip> : <Chip tone="success">Ready</Chip>,
                 },
                 { title: "Security", href: "/admin/system/security", meta: `Codes last ${s.security.emailCodeMinutes} minutes. Trusted devices ${s.security.trustedDeviceDays} days` },
+                {
+                  title: "Blocked addresses",
+                  href: "/admin/system/blocked-addresses",
+                  meta: blockedMeta(counts.blocked),
+                },
                 { title: "API access", href: "/admin/api", meta: "Keys for other systems, and the API reference" },
               ]}
             />

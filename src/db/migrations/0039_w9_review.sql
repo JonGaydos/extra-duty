@@ -12,4 +12,4 @@ ALTER TABLE "w9s" ADD CONSTRAINT "w9s_reviewed_by_users_id_fk" FOREIGN KEY ("rev
 CREATE INDEX "w9s_user_idx" ON "w9s" USING btree ("user_id");--> statement-breakpoint
 -- Owner decision 2026-11-27: every W-9 already on file is approved (grandfathered), signature date unknown, so nobody is
 -- sign-up locked by the update. The release step writes a system audit entry for each one.
-UPDATE "w9s" SET "status" = 'approved', "grandfathered" = true, "reviewed_at" = now();
+UPDATE "w9s" SET "status" = 'approved', "grandfathered" = true, "reviewed_at" = now() WHERE "reviewed_at" IS NULL;

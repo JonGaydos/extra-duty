@@ -18,11 +18,9 @@ export function ForgotPasswordForm() {
     setBusy(true);
     try {
       const result = await postAuth("/request-password-reset", { email, redirectTo: "/reset-password" });
-      setMessage(
-        result.status === 429
-          ? { tone: "danger", text: `Too many reset requests from this network. Wait ${waitText((result.retryAfter ?? 600) * 1000)} and try again.` }
-          : { tone: "success", text: "If an account uses that email, we sent a reset link. It expires in 1 hour." },
-      );
+      // A network blocked after failed sign-ins says so, with its own wait; otherwise the per-IP ceiling's.
+      const tooMany = result.data.code?.startsWith("TOO_MANY") && result.data.message ? result.data.message : `Too many reset requests from this network. Wait ${waitText((result.retryAfter ?? 600) * 1000)} and try again.`;
+      setMessage(result.status === 429 ? { tone: "danger", text: tooMany } : { tone: "success", text: "If an account uses that email, we sent a reset link. It expires in 1 hour." });
     } catch {
       setMessage({ tone: "danger", text: "The request failed. Check your connection and try again." });
     } finally {

@@ -106,7 +106,7 @@ async function drawW9s(deputies: QuoteDeputy[]): Promise<Rendered[]> {
       out.push({ deputy, note: deputy.w9Note, w9Pages: [] });
       continue;
     }
-    const pages = await pdfPageImages(deputy.w9).catch((err: unknown) => {
+    const pages = await pdfPageImages(deputy.w9).catch((err: unknown) => { // NOSONAR: one W-9 in memory at a time
       // Logged without the file or the person: the quote says it on the deputy's page.
       console.error("quote: a W-9 could not be drawn:", err instanceof Error ? err.message : err);
       return null;

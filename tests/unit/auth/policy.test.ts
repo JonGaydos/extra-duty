@@ -66,6 +66,7 @@ const unscoped: Array<[Action, boolean, boolean, boolean, boolean]> = [
   ["deputyNote.submit", true, true, true, false],
   ["deputyNote.manage", true, true, false, false],
   ["apiKey.manage", true, false, false, false],
+  ["ipBlock.manage", true, false, false, false],
   ["data.readAll", true, false, false, false],
   ["training.switch", true, true, false, false],
   ["training.reset", true, true, false, false],

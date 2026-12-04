@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, test } from "vitest";
-import { agencyChannelOn, agencyChannelsProblem, CATALOG, channelsFor, groupFor, RECIPIENT_GROUPS, type CatalogKey } from "@/domain/notifications/catalog";
+import { agencyChannelOn, agencyChannelsProblem, CATALOG, channelsFor, groupFor, listedTypes, RECIPIENT_GROUPS, withoutW9Alerts, type CatalogKey } from "@/domain/notifications/catalog";
 import { NOTIFICATION_TYPES } from "@/domain/notifications/types";
 import { isMessageKey } from "@/domain/email-messages/catalog";
 import { byText } from "@/lib/sort";
@@ -128,5 +128,21 @@ describe("notification catalog", () => {
     expect(groupFor("personnel", CATALOG["invoice.email_failed"])).toBe("personnel");
     expect(groupFor("vendor", CATALOG["job.reactivated"])).toBe("vendor");
     expect(RECIPIENT_GROUPS).toEqual(["vendor", "personnel", "staff"]);
+  });
+
+  test("W-9 alerts are listed only while the agency uses W-9s", () => {
+    const W9 = ["w9.approved", "w9.rejected", "w9.renewal_reminder", "w9.renewal_requested"];
+    const keys = (w9s: boolean) => listedTypes(w9s).map(([k]) => k);
+    expect(keys(true)).toEqual(expect.arrayContaining(W9));
+    expect(keys(false).filter((k) => k.startsWith("w9."))).toEqual([]);
+    // Nothing else changes: the same rows less the W-9 ones, and unused types are never listed.
+    expect(keys(false)).toEqual(keys(true).filter((k) => !W9.includes(k)));
+    expect(keys(true).every((k) => !CATALOG[k].unused)).toBe(true);
+  });
+
+  test("stored W-9 switches can be left out of a list without changing what is stored", () => {
+    const stored = { "w9.approved": { personnel: { email: false } }, "job.changed": { personnel: { push: false } } };
+    expect(withoutW9Alerts(stored)).toEqual({ "job.changed": { personnel: { push: false } } });
+    expect(stored["w9.approved"]).toEqual({ personnel: { email: false } });
   });
 });
