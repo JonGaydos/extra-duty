@@ -88,10 +88,14 @@ function throttleError(kind: ThrottleKind, retryAfterMs: number): APIError {
   return new APIError("TOO_MANY_REQUESTS", { code: "TOO_MANY_CODE_ATTEMPTS", message: `Too many incorrect codes. Wait ${wait} and sign in again.` });
 }
 
-/** The refusal for a client address blocked after too many failed sign-ins (ip-block.ts), with the real wait. */
-function ipBlockedError(retryAfterMs: number): APIError {
+/**
+ * The refusal for a client address blocked after too many failed sign-ins (ip-block.ts), with the real wait. On the
+ * code screen it says to sign in again: the code challenge may end before the block does.
+ */
+function ipBlockedError(retryAfterMs: number, path: string): APIError {
   const wait = waitText(retryAfterMs);
-  return new APIError("TOO_MANY_REQUESTS", { code: "TOO_MANY_FAILED_SIGN_INS_FROM_NETWORK", message: `Too many failed sign-ins from this network. Wait ${wait} and try again.` });
+  const then = path.startsWith("/two-factor/") ? "sign in again" : "try again";
+  return new APIError("TOO_MANY_REQUESTS", { code: "TOO_MANY_FAILED_SIGN_INS_FROM_NETWORK", message: `Too many failed sign-ins from this network. Wait ${wait} and ${then}.` });
 }
 
 /**
@@ -138,7 +142,7 @@ function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthP
           matcher: (ctx) => isIpBlockedPath(ctx.path),
           handler: createAuthMiddleware(async (ctx) => {
             const block = await activeIpBlock(db, clientIp(ctx));
-            if (block) throw ipBlockedError(block.blockedUntil.getTime() - Date.now());
+            if (block) throw ipBlockedError(block.blockedUntil.getTime() - Date.now(), ctx.path);
           }),
         },
         {

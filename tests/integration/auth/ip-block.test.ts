@@ -83,7 +83,10 @@ describe("blocking a client address after failed sign-ins", () => {
     const ip = "192.0.2.2";
     for (let i = 0; i < IP_FAILURE_LIMIT; i++) await fail(ip);
     expect((await signIn(ip)).status).toBe(429);
-    expect((await http("/two-factor/send-otp", {}, ip)).status).toBe(429);
+    const codeRefused = await http("/two-factor/send-otp", {}, ip);
+    expect(codeRefused.status).toBe(429);
+    // The code challenge may end before the block does, so the code screen says to start over.
+    expect(((await codeRefused.json()) as { message: string }).message).toBe("Too many failed sign-ins from this network. Wait 15 minutes and sign in again.");
     expect((await http("/two-factor/verify-otp", { code: "123456" }, ip)).status).toBe(429);
     expect((await http("/request-password-reset", { email: owner, redirectTo: "/reset-password" }, ip)).status).toBe(429);
     const elsewhere = await signIn("192.0.2.3");
