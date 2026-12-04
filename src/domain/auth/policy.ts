@@ -36,6 +36,8 @@ const RULES = {
   "invoice.markPaidOwn": { min: "personnel", ownerScoped: true },
   "invoice.vendorMarkPaid": { vendorOnly: true },
   "invoice.close": { min: "coordinator" },
+  /** Print a quote for a detail before it happens: what each deputy's invoice would show (owner decision 2026-12-03). */
+  "invoice.quote": { min: "coordinator" },
   "billing.overrideLock": { min: "coordinator" },
   "paymentIssue.report": { min: "personnel" },
   "paymentIssue.manage": { min: "coordinator" },

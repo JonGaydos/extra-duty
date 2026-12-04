@@ -38,6 +38,7 @@ import {
   WaiveLateCancel,
 } from "./DetailActions";
 import { BackupTurns } from "./BackupTurns";
+import { PrintQuote } from "./PrintQuote";
 import { SignupRequestDecision } from "../../../coordinate/TodoActions";
 import type { DetailData } from "./load";
 
@@ -142,7 +143,14 @@ export function EditDetailCard({ c }: Readonly<{ c: DetailContext }>) {
   return <EditDetail key={JSON.stringify(c.initial)} jobId={job.id} initial={c.initial} date={agencyDayKey(job.startAt)} options={c.d.options} seriesLater={admin.laterInSeries} started={c.started} approved={!!c.d.rateOverride} />;
 }
 
-/** Confidential, hold and release, the invoice hold, reactivate, waive late-cancel pay and cancel. */
+/** Print quote: coordinators and admins, for a live detail that has not ended with someone signed up. */
+function quotable(c: DetailContext): boolean {
+  const { job, admin } = c.d;
+  const live = job.state === "scheduled" || job.state === "active";
+  return c.coordinator && live && c.now.getTime() < job.endAt.getTime() && admin.roster.some((r) => r.status === "signed_up");
+}
+
+/** Confidential, hold and release, the invoice hold, reactivate, waive late-cancel pay, print quote and cancel. */
 export function ManageCard({ c }: Readonly<{ c: DetailContext }>) {
   const { job, admin } = c.d;
   const { closed, started } = c;
@@ -162,6 +170,7 @@ export function ManageCard({ c }: Readonly<{ c: DetailContext }>) {
           <WaiveLateCancel jobId={job.id} />
         </>
       ) : null}
+      {quotable(c) ? <PrintQuote jobId={job.id} number={job.number} w9s={c.d.w9sInUse} /> : null}
       {closed ? null : (
         <CancelDetail
           jobId={job.id}

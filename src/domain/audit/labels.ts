@@ -17,6 +17,7 @@ const EXACT: Record<string, string> = {
   "user.sign_out_everywhere": "Signed out everywhere",
   "user.sign_out_others": "Signed out other devices",
   "invoice.cancel_with_detail": "Invoice canceled with its detail",
+  "invoice.quote": "Quote printed",
   "job.cancel_request": "Cancellation requested",
   "user.user_list_filters": "Users list filters remembered",
   "user.invite_accepted": "Invite accepted",
