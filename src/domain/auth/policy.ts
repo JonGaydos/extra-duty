@@ -92,6 +92,8 @@ const RULES = {
   "deputyNote.submit": { min: "personnel" },
   "deputyNote.manage": { min: "coordinator" },
   "apiKey.manage": { min: "admin" },
+  /** Addresses blocked after failed sign-ins: seeing them and lifting one early (owner decision 2026-12-04). */
+  "ipBlock.manage": { min: "admin" },
   /** The data API and full export: every record, so admins (and admin-made API keys) only. */
   "data.readAll": { min: "admin" },
   "training.switch": { min: "coordinator" },

@@ -12,7 +12,7 @@ import { acceptInvite, createInvite } from "@/domain/auth/invites";
 import { deactivateUser, reactivateUser } from "@/domain/users/users";
 import { getActor, requireActor } from "@/domain/auth/session";
 import { ForbiddenError, UnauthenticatedError, ValidationError } from "@/domain/errors";
-import { applySignInCodeRule, countPasswordFailure, pruneThrottle, THROTTLE_WINDOW_MS } from "@/domain/auth/sign-in-policy";
+import { applySignInCodeRule, countPasswordFailure, MAX_EMAIL_LENGTH, pruneThrottle, THROTTLE_WINDOW_MS } from "@/domain/auth/sign-in-policy";
 import { DEFAULT_SETTINGS } from "@/domain/settings/defaults";
 import { updateSettings } from "@/domain/settings/settings";
 import { createAuth, getAuth, sendSignInCode, type Auth } from "@/lib/auth";
@@ -832,14 +832,16 @@ describe("authentication", () => {
 
     test("the per-IP ceiling refuses the 61st sign-in request in a minute and says how long to wait", async () => {
       const limited = createAuth({ db: get().db, emailSender: mail, security: DEFAULT_SETTINGS.security, ipRateLimit: true });
+      // Over-long addresses are refused before any password check, so the block after 15 failed sign-ins never answers first.
+      const flood = (i: number) => ({ email: `${"a".repeat(MAX_EMAIL_LENGTH)}${i}@example.test`, password: "wrong password 123" });
       for (let i = 1; i <= 60; i++) {
-        expect((await http("/sign-in/email", { email: `flood${i}@example.test`, password: "wrong password 123" }, "10.0.8.1", limited)).status, `request ${i}`).toBe(401);
+        expect((await http("/sign-in/email", flood(i), "10.0.8.1", limited)).status, `request ${i}`).toBe(400);
       }
-      const res = await http("/sign-in/email", { email: "flood61@example.test", password: "wrong password 123" }, "10.0.8.1", limited);
+      const res = await http("/sign-in/email", flood(61), "10.0.8.1", limited);
       expect(res.status).toBe(429);
       expect(Number(res.headers.get("x-retry-after"))).toBeGreaterThan(0);
       // Another address is not affected.
-      expect((await http("/sign-in/email", { email: "flood62@example.test", password: "wrong password 123" }, "10.0.8.2", limited)).status).toBe(401);
+      expect((await http("/sign-in/email", flood(62), "10.0.8.2", limited)).status).toBe(400);
     });
 
     test("failures older than 15 minutes no longer count", async () => {
