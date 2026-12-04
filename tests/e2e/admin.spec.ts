@@ -62,6 +62,7 @@ const SCREENS: Screen[] = [
   { name: "system", path: at("/admin/system"), heading: "System", who: "admin" },
   { name: "email", path: at("/admin/system/email"), heading: "Email", who: "admin" },
   { name: "security", path: at("/admin/system/security"), heading: "Security", who: "admin" },
+  { name: "blocked-addresses", path: at("/admin/system/blocked-addresses"), heading: "Blocked addresses", who: "admin" },
   { name: "api", path: at("/admin/api"), heading: "API access", who: "admin" },
 ];
 
@@ -391,7 +392,7 @@ test("an admin's SMTP test email reaches the server, and the password stays writ
   }
 });
 
-const SYSTEM_URLS = ["/admin/system", "/admin/system/email", "/admin/system/security", "/admin/api"];
+const SYSTEM_URLS = ["/admin/system", "/admin/system/email", "/admin/system/security", "/admin/system/blocked-addresses", "/admin/api"];
 
 test("coordinators get 403 on every System URL", async ({ page, context }) => {
   await signInAs(context, "coordinator");

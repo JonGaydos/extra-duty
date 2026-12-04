@@ -5,6 +5,7 @@ import { listSeasons } from "@/domain/caps/seasons";
 import { listJobTypes, listNotePresets, listPaymentMethods, listPositionTypes, listVendorTypes } from "@/domain/jobs/job-types";
 import { ladderHighestFirst, listRanks } from "@/domain/ranks/ranks";
 import { getSettings } from "@/domain/settings/settings";
+import { listIpBlocks } from "@/domain/auth/ip-block";
 import { listShiftSetup } from "@/domain/shifts/manage";
 import { emailConfigProblem } from "@/lib/email/provider";
 import { Chip } from "@/ui/components/Chip";
@@ -85,6 +86,7 @@ export default async function ManagementPage() {
       paymentMethods: (await listPaymentMethods(actor, tx)).filter((r) => r.active).length,
       presets: (await listNotePresets(actor, tx)).filter((r) => r.active).length,
       shiftTeams: (await listShiftSetup(actor, tx)).teams.length,
+      blocked: actor.role === "admin" ? (await listIpBlocks(actor, tx)).length : 0,
     },
   }));
   const { settings: s, users, flags, review, ranks, seasons, counts, w9 } = data;
@@ -179,6 +181,11 @@ export default async function ManagementPage() {
                   flag: emailProblem ? <Chip tone="danger">Not set up</Chip> : <Chip tone="success">Ready</Chip>,
                 },
                 { title: "Security", href: "/admin/system/security", meta: `Codes last ${s.security.emailCodeMinutes} minutes. Trusted devices ${s.security.trustedDeviceDays} days` },
+                {
+                  title: "Blocked addresses",
+                  href: "/admin/system/blocked-addresses",
+                  meta: counts.blocked ? `${plural(counts.blocked, "address", "addresses")} blocked after failed sign-ins` : "No address is blocked",
+                },
                 { title: "API access", href: "/admin/api", meta: "Keys for other systems, and the API reference" },
               ]}
             />
