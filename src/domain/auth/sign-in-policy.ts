@@ -7,6 +7,7 @@ import { recordAudit } from "../audit/audit";
 import { getSettings, type AgencySettings } from "../settings/settings";
 import { isInactive } from "./inactivity";
 import { activeIpBlock, IP_FAILURE_LIMIT, startIpBlock, UNKNOWN_ADDRESS } from "./ip-block";
+import { ipBanKey } from "./ip-key";
 
 /** All sign-in limits use a sliding 15-minute window. */
 export const THROTTLE_WINDOW_MS = 15 * 60_000;
@@ -85,9 +86,11 @@ export function countPasswordFailure(db: Db, email: string, now = new Date()): P
 /**
  * Counts a failed password check against the client address, after the check, under the address's lock so parallel
  * failures each count. The failure that reaches the limit blocks the address and starts a new count. A failure that
- * finishes while the address is already blocked (its check began before the block) is not counted.
+ * finishes while the address is already blocked (its check began before the block) is not counted. An IPv6 address
+ * counts as its /64 network (ipBanKey).
  */
-export function countIpFailure(db: Db, address: string, now = new Date()): Promise<void> {
+export function countIpFailure(db: Db, clientAddress: string, now = new Date()): Promise<void> {
+  const address = ipBanKey(clientAddress);
   if (address === UNKNOWN_ADDRESS) return Promise.resolve();
   return db.transaction(async (tx) => {
     await lockThrottleKey(tx, "ip", address);

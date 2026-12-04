@@ -9,7 +9,7 @@ import { accounts, auditLog, authThrottle, ipBlocks } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { ForbiddenError, ValidationError } from "@/domain/errors";
 import { countIpFailure, pruneThrottle, THROTTLE_WINDOW_MS } from "@/domain/auth/sign-in-policy";
-import { IP_FAILURE_LIMIT, liftIpBlock, listIpBlocks, pruneIpBlocks } from "@/domain/auth/ip-block";
+import { activeIpBlock, IP_FAILURE_LIMIT, liftIpBlock, listIpBlocks, pruneIpBlocks } from "@/domain/auth/ip-block";
 import { DEFAULT_SETTINGS } from "@/domain/settings/defaults";
 import type { RequestContext } from "@/domain/training/mode";
 import { createAuth, type Auth } from "@/lib/auth";
@@ -205,5 +205,33 @@ describe("blocking a client address after failed sign-ins", () => {
   test("failures with no client address are not counted, so they never block everyone at once", async () => {
     await failAt("unknown", new Date());
     expect(await blocksOf("unknown")).toHaveLength(0);
+  });
+
+  test("IPv6 addresses in one /64 share the count and the block; another /64 does not", async () => {
+    for (let i = 1; i < IP_FAILURE_LIMIT; i++) expect((await fail(`2001:db8:50:1::${i.toString(16)}`)).status).toBe(401);
+    expect(await blocksOf("2001:db8:50:1::/64")).toHaveLength(0);
+    expect((await fail("2001:db8:50:1:aaaa:bbbb:cccc:dddd")).status).toBe(401);
+    expect((await blocksOf("2001:db8:50:1::/64")).map((b) => b.address)).toEqual(["2001:db8:50:1::/64"]);
+    expect((await signIn("2001:db8:50:1:ffff::9")).status).toBe(429);
+    expect((await signIn("2001:db8:50:2::1")).status).toBe(200);
+    const [block] = await blocksOf("2001:db8:50:1::/64");
+    const audit = await get().db.select().from(auditLog).where(and(eq(auditLog.action, "auth.ip_block"), eq(auditLog.entityId, block.id)));
+    expect(audit[0]).toMatchObject({ after: { address: "2001:db8:50:1::/64" } });
+    expect((await get().db.transaction((tx) => listIpBlocks(admin, tx))).map((b) => b.address)).toContain("2001:db8:50:1::/64");
+  });
+
+  test("expanded and compressed forms of one /64 count together; IPv4-mapped IPv6 counts as the IPv4 address", async () => {
+    const at = new Date();
+    await failAt("2001:0db8:0050:0003:0000:0000:0000:0001", at, 7);
+    await failAt("2001:DB8:50:3::2", at, IP_FAILURE_LIMIT - 7);
+    expect((await blocksOf("2001:db8:50:3::/64")).map((b) => b.address)).toEqual(["2001:db8:50:3::/64"]);
+    expect(await activeIpBlock(get().db, "2001:db8:50:3:1:2:3:4")).not.toBeNull();
+    expect(await activeIpBlock(get().db, "2001:db8:50:4::1")).toBeNull();
+
+    await failAt("::ffff:10.50.8.1", at, 7);
+    await failAt("10.50.8.1", at, IP_FAILURE_LIMIT - 7);
+    expect((await blocksOf("10.50.8.1")).map((b) => b.address)).toEqual(["10.50.8.1"]);
+    expect(await activeIpBlock(get().db, "::ffff:10.50.8.1")).not.toBeNull();
+    expect(await activeIpBlock(get().db, "10.50.8.2")).toBeNull();
   });
 });

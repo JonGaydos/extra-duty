@@ -4,6 +4,7 @@ import { ipBlocks } from "@/db/schema";
 import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { ValidationError } from "../errors";
+import { ipBanKey } from "./ip-key";
 import { assertCan } from "./policy";
 
 /**
@@ -23,19 +24,19 @@ export const UNKNOWN_ADDRESS = "unknown";
 
 export type IpBlock = typeof ipBlocks.$inferSelect;
 
-/** The block in force for the address, if any. */
+/** The block in force for the address (its /64 network for IPv6, see ipBanKey), if any. */
 export async function activeIpBlock(db: Db | Tx, address: string, now = new Date()): Promise<IpBlock | null> {
   const [row] = await db
     .select()
     .from(ipBlocks)
-    .where(and(eq(ipBlocks.address, address), isNull(ipBlocks.liftedAt), gt(ipBlocks.blockedUntil, now)))
+    .where(and(eq(ipBlocks.address, ipBanKey(address)), isNull(ipBlocks.liftedAt), gt(ipBlocks.blockedUntil, now)))
     .orderBy(desc(ipBlocks.blockedUntil))
     .limit(1);
   return row ?? null;
 }
 
 /**
- * Blocks the address, audited as the system. The length follows the blocks before it: one level up from the last
+ * Blocks the address (a key from ipBanKey), audited as the system. The length follows the blocks before it: one level up from the last
  * block when that one ended (or was lifted) less than 24 hours ago, otherwise back to 15 minutes. The caller holds the
  * address's lock (countIpFailure).
  */
