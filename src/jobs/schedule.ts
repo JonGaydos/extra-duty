@@ -139,8 +139,8 @@ export function zoneFollower(boss: PgBoss, ticks: readonly ScheduledTick[]): () 
     const zone = await loadAgencyTimeZone();
     if (zone === scheduledIn) return;
     scheduledIn = zone;
-    // Sequential: a handful of schedule updates.
-    for (const t of ticks) await boss.schedule(tickQueue(t), t.cron, null, { tz: t.tz });
+    // Independent updates on the queue's own connections, not a transaction: they run together.
+    await Promise.all(ticks.map((t) => boss.schedule(tickQueue(t), t.cron, null, { tz: t.tz })));
     console.log(`Scheduled jobs moved to the agency time zone ${zone}.`);
   };
 }
