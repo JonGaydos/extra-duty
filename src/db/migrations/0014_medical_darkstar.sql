@@ -1,4 +1,4 @@
-CREATE TYPE "public"."ops_plan_decision" AS ENUM('pending', 'agreed', 'denied');--> statement-breakpoint
+CREATE TYPE "public"."ops_plan_decision" AS ENUM('pending', 'agreed', 'denied');--> statement-breakpoint -- NOSONAR: enum values; plain SQL has no constants
 CREATE TABLE "ops_plan_alerts" (
 	"id" text PRIMARY KEY NOT NULL,
 	"job_id" text NOT NULL,
