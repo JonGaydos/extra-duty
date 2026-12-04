@@ -124,10 +124,15 @@ function fieldControl(f: Field, v: GroupValues[string], set: SetValue, options: 
   );
 }
 
+/** A list of ranges edited row by row: the backup turns or the years of service ranges. */
+function RangeListField({ f, v, err, errors, set }: Readonly<{ f: Field; v: GroupValues[string]; err: string | undefined; errors: Record<string, string>; set: SetValue }>) {
+  const Editor = f.kind === "backupTurns" ? BackupTurnsEditor : SeniorityTiersEditor;
+  return <Editor label={f.label} hint={f.hint} value={Array.isArray(v) ? v : []} error={err} rowErrors={errors} onChange={(rows) => set(f.key, rows)} />;
+}
+
 /** One field of a settings form: a switch, the reviewer checkboxes, or a labeled control. */
 function SettingField({ f, v, err, errors, set, options }: Readonly<{ f: Field; v: GroupValues[string]; err: string | undefined; errors: Record<string, string>; set: SetValue; options: Choices }>) {
-  if (f.kind === "backupTurns") return <BackupTurnsEditor label={f.label} hint={f.hint} value={Array.isArray(v) ? v : []} error={err} rowErrors={errors} onChange={(rows) => set(f.key, rows)} />;
-  if (f.kind === "seniorityTiers") return <SeniorityTiersEditor label={f.label} hint={f.hint} value={Array.isArray(v) ? v : []} error={err} rowErrors={errors} onChange={(rows) => set(f.key, rows)} />;
+  if (f.kind === "backupTurns" || f.kind === "seniorityTiers") return <RangeListField f={f} v={v} err={err} errors={errors} set={set} />;
   if (f.kind === "switch") return <Switch label={f.label} hint={f.hint} checked={v === true} onChange={(on) => set(f.key, on)} />;
   if (f.kind === "hourChoices")
     return (

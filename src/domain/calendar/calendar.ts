@@ -111,6 +111,11 @@ const FILLING = new Set(["signed_up", "pending_short", "billed", "paid", "no_sho
 
 const isStaff = (a: Actor) => a.role === "coordinator" || a.role === "admin";
 
+/** A deputy sees their own opening times (earlier with years of service); staff see the agency release time. */
+async function ownHireDate(actor: Actor, tx: Tx): Promise<string | null> {
+  return isStaff(actor) ? null : hireDateOf(tx, actor.userId);
+}
+
 /** The status word a calendar entry shows; color is never the only signal. */
 function calStatus(job: { state: CalEntry["state"]; held: boolean; releaseAt: Date | null; startAt: Date; endAt: Date }, needed: number, filled: number, now: Date): CalStatus {
   if (job.state === "canceled" || job.state === "declined") return "canceled";
@@ -215,8 +220,7 @@ export async function calendarEntries(actor: Actor, tx: Tx, range: DetailRange, 
 
   const q = f.q.trim().toLowerCase();
   const out: CalEntry[] = [];
-  // A deputy sees their own opening times (earlier with years of service); staff see the agency release time.
-  const hireDate = isStaff(actor) ? null : await hireDateOf(tx, actor.userId);
+  const hireDate = await ownHireDate(actor, tx);
   for (const job of rows) {
     const vendor = vendorById.get(job.vendorId);
     const loc = job.locationId ? locById.get(job.locationId) : undefined;
