@@ -113,7 +113,8 @@ const isIpBlockedPath = (path: string | undefined) => !!path && (path.startsWith
 type HookCtx = Parameters<Parameters<typeof createAuthMiddleware>[0]>[0];
 
 /** The client address every sign-in limit keys on: X-Forwarded-For as the web server settled it (client-ip.ts). */
-const clientIp = (ctx: HookCtx): string => getIP(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options) ?? UNKNOWN_ADDRESS;
+const addressOf = (headers: Request | Headers, options: HookCtx["context"]["options"]): string => getIP(headers, options) ?? UNKNOWN_ADDRESS;
+const clientIp = (ctx: HookCtx): string => addressOf(ctx.request ?? ctx.headers ?? new Headers(), ctx.context.options);
 
 /** The user behind the pending two-factor challenge cookie, if it is still valid. */
 async function pendingTwoFactorUser(ctx: HookCtx): Promise<string | null> {
@@ -351,6 +352,12 @@ export async function getAuth(): Promise<Auth> {
   });
   app = { key, auth, checkedAt: now };
   return auth;
+}
+
+/** The client address the sign-in limits see for a request with these headers (System > Blocked addresses shows it). */
+export async function signInClientAddress(headers: Headers, auth?: Auth): Promise<string> {
+  const a = auth ?? (await getAuth());
+  return addressOf(headers, a.options);
 }
 
 /** Sends the sign-in code for the pending two-factor challenge in `headers`. */

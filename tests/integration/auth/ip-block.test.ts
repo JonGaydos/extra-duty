@@ -13,7 +13,7 @@ import { activeIpBlock, IP_FAILURE_LIMIT, liftIpBlock, listIpBlocks, pruneIpBloc
 import { DEFAULT_SETTINGS } from "@/domain/settings/defaults";
 import type { RequestContext } from "@/domain/training/mode";
 import { ipBanKey } from "@/domain/auth/ip-key";
-import { createAuth, type Auth } from "@/lib/auth";
+import { createAuth, signInClientAddress, type Auth } from "@/lib/auth";
 import { clientAddress, parseTrustedProxies } from "@/lib/client-ip";
 import { createMemorySender } from "@/lib/email/types";
 import { runInRequest } from "@/ui/shell/request";
@@ -229,6 +229,11 @@ describe("blocking a client address after failed sign-ins", () => {
     const sixth = await attempt(PASSWORD);
     expect(sixth.status).toBe(429);
     expect(await sixth.json()).toMatchObject({ code: "TOO_MANY_SIGN_IN_ATTEMPTS" });
+  });
+
+  test("the address the sign-in limits see is the X-Forwarded-For the web server settled", async () => {
+    expect(await signInClientAddress(new Headers({ "x-forwarded-for": "203.0.113.9" }), auth)).toBe("203.0.113.9");
+    expect(await signInClientAddress(new Headers({ "x-forwarded-for": "2001:db8:50:9::1" }), auth)).toBe("2001:0db8:0050:0009:0000:0000:0000:0000");
   });
 
   test("IPv6 addresses in one /64 share the count and the block; another /64 does not", async () => {

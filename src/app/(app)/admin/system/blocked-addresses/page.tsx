@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { withTx } from "@/ui/shell/request";
 import { listIpBlocks } from "@/domain/auth/ip-block";
 import { waitText } from "@/domain/auth/wait-text";
+import { signInClientAddress } from "@/lib/auth";
 import { PageTitle } from "../../../_personnel/TabLinks";
 import { dateTime, plural } from "../../../_personnel/format";
 import { systemActor } from "../../_admin/session";
 import { BlockList, type BlockRow } from "./BlockList";
+import { YourAddress } from "./YourAddress";
 
 export const metadata: Metadata = { title: "Blocked addresses" };
 
@@ -18,7 +21,10 @@ function timeLeft(ms: number): string {
   return minutes % 60 ? `${hours} ${plural(minutes % 60, "minute")}` : hours;
 }
 
-/** Admins only: addresses blocked after failed sign-ins, with time left, and a Lift button for each. */
+/**
+ * Admins only: addresses blocked after failed sign-ins, with time left, and a Lift button for each; and the admin's
+ * own address as the sign-in limits see it, to confirm the proxies pass the real one on.
+ */
 export default async function BlockedAddressesPage() {
   const actor = await systemActor();
   const now = new Date();
@@ -30,6 +36,7 @@ export default async function BlockedAddressesPage() {
     left: timeLeft(b.blockedUntil.getTime() - now.getTime()),
     until: dateTime(b.blockedUntil),
   }));
+  const address = await signInClientAddress(await headers());
   return (
     <div className="flex flex-col gap-4.5">
       <p className="m-0 text-sm">
@@ -38,6 +45,7 @@ export default async function BlockedAddressesPage() {
       <PageTitle sub="An address with 15 failed sign-ins in 15 minutes, across all accounts, cannot sign in for 15 minutes. If it happens again within a day, 1 hour, then 24 hours. Admins only.">
         Blocked addresses
       </PageTitle>
+      <YourAddress address={address} />
       <BlockList rows={rows} />
     </div>
   );
