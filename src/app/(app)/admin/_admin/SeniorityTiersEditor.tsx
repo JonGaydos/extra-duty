@@ -1,6 +1,6 @@
 "use client";
 
-import { MAX_TIER_ROWS } from "@/domain/settings/seniority-tiers";
+import { MAX_TIER_ROWS, tierOpeningTexts } from "@/domain/settings/seniority-tiers";
 import { Button } from "@/ui/components/Button";
 import { FormField, Input } from "@/ui/components/FormField";
 import { useRowKeys } from "@/ui/use-row-keys";
@@ -12,6 +12,7 @@ const parse = (text: string): Row => {
   return { years, minutes };
 };
 const text = (r: Row) => `${r.years.trim()}|${r.minutes.trim()}`;
+const whole = (s: string) => (s.trim() === "" ? Number.NaN : Number(s));
 
 function TierRow({
   row,
@@ -52,6 +53,7 @@ function TierRow({
 /**
  * The years of service ranges (owner decision 2026-12-03): "from N years: details open M minutes before the release
  * time". The first range always starts at 0 years. Rows are checked as typed: years go up, minutes never go down.
+ * Below them, when each range opens at the release time entered above ("HH:MM").
  */
 export function SeniorityTiersEditor({
   label,
@@ -60,8 +62,13 @@ export function SeniorityTiersEditor({
   error,
   rowErrors,
   onChange,
-}: Readonly<{ label: string; hint?: string; value: string[]; error: string | undefined; rowErrors: Record<string, string>; onChange: (v: string[]) => void }>) {
+  releaseTime,
+}: Readonly<{ label: string; hint?: string; value: string[]; error: string | undefined; rowErrors: Record<string, string>; onChange: (v: string[]) => void; releaseTime: string }>) {
   const rows = value.length ? value.map(parse) : [{ years: "0", minutes: "0" }];
+  const openings = tierOpeningTexts(
+    rows.map((r) => ({ fromYears: whole(r.years), minutesEarly: whole(r.minutes) })),
+    releaseTime,
+  );
   const keys = useRowKeys(value);
   const set = (next: Row[]) => onChange(next.map(text));
   const last = rows.at(-1)!;
@@ -90,6 +97,13 @@ export function SeniorityTiersEditor({
         <Button type="button" size="sm" variant="secondary" className="w-fit" onClick={() => set([...rows, { years: "", minutes: last.minutes }])}>
           Add a range
         </Button>
+      ) : null}
+      {openings.length ? (
+        <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sm text-muted" aria-label="When each range opens">
+          {openings.map((o) => (
+            <li key={o}>{o}</li>
+          ))}
+        </ul>
       ) : null}
     </fieldset>
   );

@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { agencySettingsSchema } from "@/domain/settings/settings";
 import { DEFAULT_SETTINGS } from "@/domain/settings/defaults";
-import { DEFAULT_SENIORITY_TIERS, seniorityTierProblems, tierFor, tierYearsText, type SeniorityTier } from "@/domain/settings/seniority-tiers";
+import { DEFAULT_SENIORITY_TIERS, seniorityTierProblems, tierFor, tierOpeningTexts, tierYearsText, type SeniorityTier } from "@/domain/settings/seniority-tiers";
 
 const t = (...rows: Array<[number, number]>): SeniorityTier[] => rows.map(([fromYears, minutesEarly]) => ({ fromYears, minutesEarly }));
 const messages = (rows: SeniorityTier[]) => seniorityTierProblems(rows).map((p) => [p.row, p.field, p.message]);
 
 describe("seniority tiers", () => {
+  it("previews when each range opens, from the release time", () => {
+    expect(tierOpeningTexts(DEFAULT_SENIORITY_TIERS, "16:00")).toEqual(["0 to 3 years open at 4:00 PM", "4 to 9 years open at 3:50 PM", "10 years and up open at 3:30 PM"]);
+    expect(tierOpeningTexts(t([0, 0], [5, 30]), "00:10")).toEqual(["0 to 4 years open at 12:10 AM", "5 years and up open at 11:40 PM the day before"]);
+    // Nothing to preview while the release time or a range is not a valid entry.
+    expect(tierOpeningTexts(DEFAULT_SENIORITY_TIERS, "")).toEqual([]);
+    expect(tierOpeningTexts(t([0, 0], [4, Number.NaN]), "16:00")).toEqual([]);
+  });
+
   it("the default is the owner's example and is valid", () => {
     expect(DEFAULT_SENIORITY_TIERS).toEqual(t([0, 0], [4, 10], [10, 30]));
     expect(seniorityTierProblems(DEFAULT_SENIORITY_TIERS)).toEqual([]);

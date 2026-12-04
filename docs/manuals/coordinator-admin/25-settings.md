@@ -29,6 +29,7 @@ Under **Years of service and how early details open**, each range reads "From __
 | 10 and up        | 30            | 3:30 PM  |
 
 - Choose **Add a range** for another row, or **Remove** to drop one. Up to 10 ranges.
+- Below the ranges, the page shows when each one opens at the release time entered above, such as "4 to 9 years open at 3:50 PM".
 - A list that cannot work is refused, with the reason beside the row: years must be whole numbers that go up from one range to the next, and minutes early must be whole minutes from 0 to 1440 that never go down as years go up.
 - Each person sees their own time, such as "Opens for you Feb 15, 2035 at 3:50 PM", on the detail and in their lists. A watched detail alerts each person at their own time.
 - Staff screens, such as **Manage this detail**, keep showing the agency release time. **Release now** opens a detail for everyone at once, as before.

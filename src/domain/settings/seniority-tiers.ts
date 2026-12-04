@@ -64,3 +64,27 @@ export function tierYearsText(rows: readonly SeniorityTier[], i: number): string
   if (to === from) return `${from} ${from === 1 ? "year" : "years"}`;
   return `${from} to ${to} years`;
 }
+
+const DAY_MINUTES = 24 * 60;
+
+/** "4:00 PM" for minutes after midnight. */
+function clockText(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+/**
+ * When each range opens on the release day, for the Release page: "4 to 9 years open at 3:50 PM", with "the day before"
+ * when the minutes reach back past midnight. Empty while the release time ("HH:MM") or a range is not a valid entry.
+ */
+export function tierOpeningTexts(rows: readonly SeniorityTier[], releaseTime: string): string[] {
+  const match = /^(\d{2}):(\d{2})$/.exec(releaseTime);
+  if (!match || seniorityTierProblems(rows).length) return [];
+  const release = Number(match[1]) * 60 + Number(match[2]);
+  return rows.map((r, i) => {
+    const at = release - r.minutesEarly;
+    const day = at < 0 ? " the day before" : "";
+    return `${tierYearsText(rows, i)} open at ${clockText((at + DAY_MINUTES) % DAY_MINUTES)}${day}`;
+  });
+}
