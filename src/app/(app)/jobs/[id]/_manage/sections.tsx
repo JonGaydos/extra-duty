@@ -143,7 +143,6 @@ export function EditDetailCard({ c }: Readonly<{ c: DetailContext }>) {
   return <EditDetail key={JSON.stringify(c.initial)} jobId={job.id} initial={c.initial} date={agencyDayKey(job.startAt)} options={c.d.options} seriesLater={admin.laterInSeries} started={c.started} approved={!!c.d.rateOverride} />;
 }
 
-/** Confidential, hold and release, the invoice hold, reactivate, waive late-cancel pay and cancel. */
 /** Print quote: coordinators and admins, for a live detail that has not ended with someone signed up. */
 function quotable(c: DetailContext): boolean {
   const { job, admin } = c.d;
@@ -151,6 +150,7 @@ function quotable(c: DetailContext): boolean {
   return c.coordinator && live && c.now.getTime() < job.endAt.getTime() && admin.roster.some((r) => r.status === "signed_up");
 }
 
+/** Confidential, hold and release, the invoice hold, reactivate, waive late-cancel pay, print quote and cancel. */
 export function ManageCard({ c }: Readonly<{ c: DetailContext }>) {
   const { job, admin } = c.d;
   const { closed, started } = c;

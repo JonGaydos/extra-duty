@@ -106,7 +106,7 @@ export async function buildQuote(
     action: "invoice.quote",
     entityType: "job",
     entityId: job.id,
-    after: { jobNumber: job.number, includeW9s: opts.includeW9s, deputies: deputies.length, totalCents, w9sAdded: deputies.filter((d) => d.w9).length },
+    after: { jobNumber: job.number, includeW9s: opts.includeW9s, deputies: deputies.length, totalCents, w9sRead: deputies.filter((d) => d.w9).length },
   });
   return { preparedAt: now, deputies, totalCents };
 }

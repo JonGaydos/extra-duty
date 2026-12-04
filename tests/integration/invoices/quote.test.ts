@@ -9,6 +9,7 @@ import { makeUser } from "../users/helpers";
 import { approveCurrentW9 } from "../w9/helpers";
 import { assignments, auditLog, jobPositions, jobs, users, vendorUsers } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
+import { createApiKey } from "@/domain/api-keys/api-keys";
 import { billAssignment } from "@/domain/billing/bill";
 import { ForbiddenError, RuleViolation, ValidationError } from "@/domain/errors";
 import { buildInvoicePdfData } from "@/domain/invoices/invoices";
@@ -171,7 +172,7 @@ describe("quotes for a detail before it happens", () => {
     expect(await w9Reads()).toBe(1);
 
     const prints = await db.select().from(auditLog).where(and(eq(auditLog.action, "invoice.quote"), eq(auditLog.entityId, job.id))).orderBy(auditLog.at);
-    expect(prints.map((p) => [p.actorUserId, (p.after as { includeW9s: boolean }).includeW9s, (p.after as { w9sAdded: number }).w9sAdded])).toEqual([
+    expect(prints.map((p) => [p.actorUserId, (p.after as { includeW9s: boolean }).includeW9s, (p.after as { w9sRead: number }).w9sRead])).toEqual([
       [fx.coord.userId, false, 0],
       [admin.userId, true, 1],
     ]);
@@ -222,6 +223,15 @@ describe("quotes for a detail before it happens", () => {
       await p2.destroy();
       expect(r2.total).toBe(4);
       expect(r2.text).toContain("No W-9 on file");
+    });
+
+    test("an API key needs the w9 scope only to include W-9s", async () => {
+      const key = async (scopes: Array<"read" | "w9">) => (await get().db.transaction((tx) => createApiKey(admin, tx, { name: `Quote ${scopes.join("+")}`, scopes }))).key;
+      tokens.readKey = await key(["read"]);
+      tokens.w9Key = await key(["read", "w9"]);
+      expect((await fetchQuote("readKey")).status).toBe(200);
+      expect((await fetchQuote("readKey", true)).status).toBe(403);
+      expect((await fetchQuote("w9Key", true)).status).toBe(200);
     });
 
     test("a deputy and a vendor get not found", async () => {
