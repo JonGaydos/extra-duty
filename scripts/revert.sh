@@ -27,7 +27,8 @@ die() {
 
 # One field of var/last-update (lines of name=value).
 record_field() {
-  sed -n "s/^$2=//p" "$1" | head -n 1
+  local file=$1 name=$2
+  sed -n "s/^$name=//p" "$file" | head -n 1
 }
 
 # The database grants docker/postgres/init.sh gives a new install, for a database made here.

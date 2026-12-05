@@ -265,7 +265,8 @@ package_version() {
 
 # One field of var/last-update (lines of name=value).
 record_field() {
-  sed -n "s/^$2=//p" "$1" | head -n 1
+  local file=$1 name=$2
+  sed -n "s/^$name=//p" "$file" | head -n 1
 }
 
 # Writes var/last-update in one step: when the update ran, the versions, the backup made first (or "none"), the saved
@@ -301,8 +302,9 @@ main() {
       --build) from=build ;;
       --no-backup) no_backup=1 ;;
       --backup-out | --backup-key)
-        [[ -n "${2:-}" ]] || die "$1 needs a value"
-        if [[ "$1" == --backup-out ]]; then backup_out=$2; else backup_key=$2; fi
+        local flag=$1 value=${2:-}
+        [[ -n "$value" ]] || die "$flag needs a value"
+        if [[ "$flag" == --backup-out ]]; then backup_out=$value; else backup_key=$value; fi
         shift
         ;;
       --source)
