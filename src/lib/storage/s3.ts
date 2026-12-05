@@ -1,5 +1,5 @@
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import type { Storage } from "./storage";
+import { missingFile, type Storage } from "./storage";
 
 export type S3Config = {
   endpoint?: string;
@@ -22,7 +22,9 @@ export function createS3Storage(cfg: S3Config): Storage {
       await client.send(new PutObjectCommand({ Bucket: cfg.bucket, Key: key, Body: body, ContentType: contentType }));
     },
     async get(key) {
-      const res = await client.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key }));
+      const res = await client.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: key })).catch((err: unknown) => {
+        throw (err as { name?: string }).name === "NoSuchKey" ? missingFile() : err;
+      });
       if (!res.Body) throw new Error("Storage object has no body.");
       return Buffer.from(await res.Body.transformToByteArray());
     },

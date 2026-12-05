@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import type { Storage } from "./storage";
+import { missingFile, type Storage } from "./storage";
 
 const WINDOWS_BUSY = new Set(["EPERM", "EACCES", "EBUSY"]);
 
@@ -46,7 +46,12 @@ export function createLocalStorage(dir: string): Storage {
       }
     },
     async get(key) {
-      return readFile(pathFor(key));
+      try {
+        return await readFile(pathFor(key));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") throw missingFile();
+        throw err;
+      }
     },
     async remove(key) {
       await rm(pathFor(key), { force: true });
