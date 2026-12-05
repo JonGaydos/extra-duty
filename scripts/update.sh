@@ -88,10 +88,12 @@ links_on_path() {
 files_path_inside() {
   local dir=$1 config kind source
   config=$(cd "$dir" && docker compose config 2>/dev/null) || return 1
+  # Only the web service's mount: Compose prints the services by name, and caddy mounts a volume of its own at /data.
   read -r kind source < <(awk '
-    $1 == "-" && $2 == "type:" { kind = $3; source = "" }
-    $1 == "source:" { source = $0; sub(/^[[:space:]]*source:[[:space:]]*/, "", source); gsub(/^"|"$/, "", source) }
-    $1 == "target:" && $2 == "/data" { print kind, source; exit }
+    /^  [^ ]/ { service = $1 }
+    service == "web:" && $1 == "-" && $2 == "type:" { kind = $3; source = "" }
+    service == "web:" && $1 == "source:" { source = $0; sub(/^[[:space:]]*source:[[:space:]]*/, "", source); gsub(/^"|"$/, "", source) }
+    service == "web:" && $1 == "target:" && $2 == "/data" { print kind, source; exit }
   ' <<< "$config") || true
   [[ "$kind" == "bind" && -n "$source" ]] || return 0
   # Both the path as given and, when it is a link, the folder it points to: files under either name stay.
