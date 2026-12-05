@@ -73,4 +73,22 @@ describe("scheduled jobs follow the agency time zone", () => {
     expect(schedule).toHaveBeenLastCalledWith(expect.any(String), expect.any(String), null, { tz: "America/Phoenix" });
     log.mockRestore();
   });
+  test("a move that failed partway is finished in the zone the setting went back to", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-01T12:00:00Z") });
+    const schedule = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("queue down")).mockResolvedValue(undefined);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const follow = zoneFollower({ schedule } as unknown as PgBoss, SCHEDULE);
+    const original = savedZone;
+    savedZone = "America/Phoenix";
+    vi.setSystemTime(new Date("2026-12-01T12:01:00Z"));
+    await expect(follow()).rejects.toThrow("queue down");
+    // The first tick moved to Phoenix before the failure; the setting then goes back.
+    savedZone = original;
+    vi.setSystemTime(new Date("2026-12-01T12:02:00Z"));
+    await follow();
+    const retried = schedule.mock.calls.slice(2);
+    expect(retried).toHaveLength(SCHEDULE.length);
+    expect(retried.every((c) => (c as unknown[])[3] && ((c as unknown[])[3] as { tz: string }).tz === original)).toBe(true);
+    log.mockRestore();
+  });
 });

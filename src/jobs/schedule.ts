@@ -140,13 +140,15 @@ const ZONE_CHECK_MS = 60_000;
  * zone current for this process) and, when the zone changed since the ticks were scheduled, schedules them again in it.
  */
 export function zoneFollower(boss: PgBoss, ticks: readonly ScheduledTick[]): () => Promise<void> {
-  let scheduledIn = agencyTimeZone();
+  // `null` while a move failed partway: some schedules may be in either zone, so the next check moves them all.
+  let scheduledIn: string | null = agencyTimeZone();
   let checkedAt = Date.now();
   return async () => {
     if (Date.now() - checkedAt < ZONE_CHECK_MS) return;
     checkedAt = Date.now();
     const zone = await loadAgencyTimeZone();
     if (zone === scheduledIn) return;
+    scheduledIn = null;
     // One at a time, so a failed update stops the rest and none is still running when the tick goes on.
     for (const t of ticks) await boss.schedule(tickQueue(t), t.cron, null, { tz: t.tz }); // NOSONAR: stops at the first failed update
     // Only once every schedule moved, so a failed move is tried again at the next check.
