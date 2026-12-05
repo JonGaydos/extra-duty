@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { makeUser } from "../users/helpers";
-import { assignments, auditLog, jobPositions, jobs, jobWatches, notifications, positionTypes, ranks, vendors } from "@/db/schema";
+import { assignments, auditLog, jobPositions, jobs, jobWatches, notifications, positionTypes, ranks, spotOffers, vendors } from "@/db/schema";
 import { seed } from "@/db/seed";
 import type { Actor } from "@/domain/actor";
 import {
@@ -252,6 +252,22 @@ describe("sign-up", () => {
       await run((tx) => liftSuspension(coord, tx, me.userId));
       const full = await run((tx) => changePlannedTimes(me, tx, pending.id, { startAt: at(18, 0), endAt: at(24, 0, 0) }, now));
       expect(full.status).toBe("signed_up");
+    });
+
+    test("turning a pending request into a full sign-up leaves a spot held for a backup's open offer alone", async () => {
+      const { job, positionId, at } = await mkJob({ flex: { ...flex, allowShorter: true } });
+      const me = await person();
+      const now = new Date(job.startAt.getTime() - 72 * HOUR);
+      const pending = await sign(me, positionId, { now, plannedStartAt: at(18, 0), plannedEndAt: at(23, 0) });
+      // The one free spot is offered to the backups first.
+      await get().db.insert(spotOffers).values({ jobPositionId: positionId, mode: "all_backups", endsAt: new Date(job.startAt.getTime() - 48 * HOUR) });
+      const refused = await run((tx) => changePlannedTimes(me, tx, pending.id, { startAt: at(18, 0), endAt: at(24, 0, 0) }, now)).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(refused).toBeInstanceOf(RuleViolation);
+      expect((refused as RuleViolation).checks).toContainEqual({ check: "state", ok: false, message: "Backups have first chance at this spot" });
+      expect((await get().db.select().from(assignments).where(eq(assignments.id, pending.id)))[0].status).toBe("pending_short");
     });
 
     test("a pending request the person has since double-booked is declined with the overlap reason", async () => {
