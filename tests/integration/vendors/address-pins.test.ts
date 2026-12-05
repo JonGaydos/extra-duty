@@ -43,10 +43,10 @@ describe("pins from the address field", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   test("a location saved with a pin from the field stores it and skips the lookup", async () => {
-    const auto = await run((tx) => addLocation(coord, tx, vendorId, { name: "Auto", address: "1 Auto St", pin: { lat: 30.1, lng: -86.1, source: "auto" } }));
-    expect(auto).toMatchObject({ lat: 30.1, lng: -86.1, geocodeSource: "auto" });
-    const manual = await run((tx) => addLocation(coord, tx, vendorId, { name: "Manual", address: "2 Hand St", pin: { lat: 30.2, lng: -86.2, source: "manual" } }));
-    expect(manual).toMatchObject({ lat: 30.2, lng: -86.2, geocodeSource: "manual" });
+    const auto = await run((tx) => addLocation(coord, tx, vendorId, { name: "Auto", address: "1 Auto St", pin: { lat: 25.1, lng: -80.1, source: "auto" } }));
+    expect(auto).toMatchObject({ lat: 25.1, lng: -80.1, geocodeSource: "auto" });
+    const manual = await run((tx) => addLocation(coord, tx, vendorId, { name: "Manual", address: "2 Hand St", pin: { lat: 25.2, lng: -80.2, source: "manual" } }));
+    expect(manual).toMatchObject({ lat: 25.2, lng: -80.2, geocodeSource: "manual" });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -65,7 +65,7 @@ describe("pins from the address field", () => {
   });
 
   test("a stored safety pin overrides the lookup, and moving it on an existing address updates it", async () => {
-    const pins = await resolveSafetyPins({ notes: "", addresses: [{ address: "9 Safety Rd", description: "Dog", lat: 30.5, lng: -86.5 }] });
+    const pins = await resolveSafetyPins({ notes: "", addresses: [{ address: "9 Safety Rd", description: "Dog", lat: 25.5, lng: -80.5 }] });
     expect(fetchMock).not.toHaveBeenCalled();
     const input: JobInput = {
       vendorId,
@@ -86,9 +86,9 @@ describe("pins from the address field", () => {
       safety: pins,
     };
     const job = await run((tx) => createJob(coord, tx, input));
-    await run((tx) => updateJob(coord, tx, job.id, { safety: { notes: "", addresses: [{ address: "9 Safety Rd", description: "Dog", lat: 30.51, lng: -86.49 }] } }, "one"));
+    await run((tx) => updateJob(coord, tx, job.id, { safety: { notes: "", addresses: [{ address: "9 Safety Rd", description: "Dog", lat: 25.51, lng: -80.49 }] } }, "one"));
     const [row] = await get().db.select().from(jobSafetyAddresses).where(eq(jobSafetyAddresses.jobId, job.id));
-    expect(row).toMatchObject({ lat: 30.51, lng: -86.49 });
+    expect(row).toMatchObject({ lat: 25.51, lng: -80.49 });
   });
 
   const jobWith = (safety: JobInput["safety"]): JobInput => ({
@@ -112,27 +112,27 @@ describe("pins from the address field", () => {
   const stored = async (jobId: string) => (await get().db.select().from(jobSafetyAddresses).where(eq(jobSafetyAddresses.jobId, jobId))).map((r) => ({ address: r.address, lat: r.lat, lng: r.lng, source: r.geocodeSource }));
 
   test("a hand-placed safety pin survives a REST PATCH that sends no coordinates", async () => {
-    const job = await run((tx) => createJob(coord, tx, jobWith({ notes: "", addresses: [{ address: "12 Gate Rd", description: "Dog", lat: 30.11, lng: -86.11, source: "manual" }] })));
-    expect(await stored(job.id)).toEqual([{ address: "12 Gate Rd", lat: 30.11, lng: -86.11, source: "manual" }]);
+    const job = await run((tx) => createJob(coord, tx, jobWith({ notes: "", addresses: [{ address: "12 Gate Rd", description: "Dog", lat: 25.11, lng: -80.11, source: "manual" }] })));
+    expect(await stored(job.id)).toEqual([{ address: "12 Gate Rd", lat: 25.11, lng: -80.11, source: "manual" }]);
     // The REST body carries the same address with no lat or lng; the lookup answers somewhere else.
     const patch = await parseJobBody(coord, "job.update", { safety: { notes: "Updated", addresses: [{ address: "12 Gate Rd", description: "Dog" }] } });
     await run((tx) => updateJob(coord, tx, job.id, patch, "one"));
-    expect(await stored(job.id)).toEqual([{ address: "12 Gate Rd", lat: 30.11, lng: -86.11, source: "manual" }]);
+    expect(await stored(job.id)).toEqual([{ address: "12 Gate Rd", lat: 25.11, lng: -80.11, source: "manual" }]);
   });
 
   test("a geocoded safety pin follows a changed address", async () => {
     const pins = await resolveSafetyPins({ notes: "", addresses: [{ address: "1 Old St", description: "" }] });
     const job = await run((tx) => createJob(coord, tx, jobWith(pins)));
     expect(await stored(job.id)).toEqual([{ address: "1 Old St", lat: 41.5, lng: -90.5, source: "auto" }]);
-    fetchMock.mockResolvedValueOnce(nominatim("30.3", "-86.3"));
+    fetchMock.mockResolvedValueOnce(nominatim("25.3", "-80.3"));
     const patch = await parseJobBody(coord, "job.update", { safety: { notes: "", addresses: [{ address: "2 New St", description: "" }] } });
     await run((tx) => updateJob(coord, tx, job.id, patch, "one"));
-    expect(await stored(job.id)).toEqual([{ address: "2 New St", lat: 30.3, lng: -86.3, source: "auto" }]);
+    expect(await stored(job.id)).toEqual([{ address: "2 New St", lat: 25.3, lng: -80.3, source: "auto" }]);
   });
 
   test("the coordinator safety form round-trips each pin's source", async () => {
     const job = await run((tx) =>
-      createJob(coord, tx, jobWith({ notes: "", addresses: [{ address: "5 Hand St", description: "", lat: 30.5, lng: -86.5, source: "manual" }, { address: "6 Auto St", description: "", lat: 30.6, lng: -86.6, source: "auto" }] })),
+      createJob(coord, tx, jobWith({ notes: "", addresses: [{ address: "5 Hand St", description: "", lat: 25.5, lng: -80.5, source: "manual" }, { address: "6 Auto St", description: "", lat: 25.6, lng: -80.6, source: "auto" }] })),
     );
     const view = await run((tx) => loadSafety(tx, job.id));
     const rows = safetyRows(view!.addresses.map((a) => ({ address: a.address, description: a.description ?? "", lat: a.lat, lng: a.lng, source: a.source })));
@@ -141,8 +141,8 @@ describe("pins from the address field", () => {
     expect(wire.map((w) => w.source)).toEqual(["manual", "auto"]);
     await run(async (tx) => updateJob(coord, tx, job.id, { safety: await resolveSafetyPins({ notes: "", addresses: wire }) }, "one"));
     expect(await stored(job.id)).toEqual([
-      { address: "5 Hand St", lat: 30.5, lng: -86.5, source: "manual" },
-      { address: "6 Auto St", lat: 30.6, lng: -86.6, source: "auto" },
+      { address: "5 Hand St", lat: 25.5, lng: -80.5, source: "manual" },
+      { address: "6 Auto St", lat: 25.6, lng: -80.6, source: "auto" },
     ]);
     expect(fetchMock).not.toHaveBeenCalled();
   });

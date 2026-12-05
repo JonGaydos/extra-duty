@@ -50,7 +50,7 @@ describe("the OpenStreetMap fallback after a refused key", () => {
 
   test("a fallback whose wait fits the time left still gets its turn", async () => {
     vi.mocked(fetch).mockImplementation((url: string | URL | Request) =>
-      Promise.resolve(hrefOf(url).startsWith("http://google.test") ? answer({ status: "REQUEST_DENIED" }) : answer([{ lat: "30.4", lon: "-86.2", display_name: "1 Main St, Town, Florida, United States", address: { state: "Florida" } }])),
+      Promise.resolve(hrefOf(url).startsWith("http://google.test") ? answer({ status: "REQUEST_DENIED" }) : answer([{ lat: "25.4", lon: "-80.2", display_name: "1 Main St, Town, Florida, United States", address: { state: "Florida" } }])),
     );
     const r = lookupAddress("Quick Way", { provider: GOOGLE });
     await vi.advanceTimersByTimeAsync(2000);

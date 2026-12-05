@@ -114,7 +114,7 @@ describe("bulk dates, copy and series", () => {
   });
 
   test("safety addresses are looked up once for the whole batch", async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify([{ lat: "30.5", lon: "-86.1" }]), { status: 200 })));
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify([{ lat: "25.5", lon: "-80.1" }]), { status: 200 })));
     vi.stubGlobal("fetch", fetchMock);
     try {
       const out = await run((tx) =>
@@ -123,7 +123,7 @@ describe("bulk dates, copy and series", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const rows = await get().db.select().from(jobSafetyAddresses).where(eq(jobSafetyAddresses.address, "1 Main St"));
       expect(rows.filter((r) => out.some((j) => j.id === r.jobId))).toHaveLength(6);
-      expect(rows[0].lat).toBe(30.5);
+      expect(rows[0].lat).toBe(25.5);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -141,7 +141,7 @@ describe("bulk dates, copy and series", () => {
 
   test("a copy carries the detail itself: vendor, location, text, positions and differentials, rate, flex, safety, contact and attachments", async () => {
     const { db } = get();
-    const [loc] = await db.insert(vendorLocations).values({ vendorId, name: "North lot", address: "9 Bay Rd", lat: 30.4, lng: -86.2 }).returning();
+    const [loc] = await db.insert(vendorLocations).values({ vendorId, name: "North lot", address: "9 Bay Rd", lat: 25.4, lng: -80.2 }).returning();
     const flex = { earliestStartAt: agencyInstant(2035, 5, 1, 16, 0), latestEndAt: agencyInstant(2035, 5, 2, 0, 0), allowShorter: true };
     const src = await run((tx) =>
       createJob(
