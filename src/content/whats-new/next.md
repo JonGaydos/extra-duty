@@ -3,3 +3,4 @@
 - Two overlapping seasons saved at the same moment: one is saved and the other is refused, as when they are saved one after the other.
 - An address holding a null character is refused cleanly instead of showing an error page.
 - A download whose file is missing from storage (after a lost disk or a restore without the files) now says so and names the fix, instead of showing an error page.
+- Updating a server: the updater now backs up the database and files before it changes anything, and stops if the backup fails. The new scripts/revert.sh puts back the version before the last update and that backup. The update to this version is still made by the old updater, so back up by hand first that one time.

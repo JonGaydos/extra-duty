@@ -286,7 +286,7 @@ then maps use OpenStreetMap.
 ## Updates
 
 1. Read the release notes: the GitHub release for the version, or What's new under Help after updating.
-2. Back up.
+2. Back up. (`scripts/update.sh` does this itself before changing anything.)
 3. Build or pull the new image and deploy it to staging; check it.
 4. Deploy the same image to production. The release step runs once, then web and the worker start on the new
    version.
@@ -301,4 +301,5 @@ commit and attaches it to the GitHub release with its SHA-256 checksum: `signal-
 before unpacking and refuses a missing or wrong checksum; `--no-checksum` is only for a source that publishes none.
 
 Rolling back to an older image is safe only when the new version added no migrations; otherwise restore the backup
-taken in step 2.
+taken in step 2. With Docker Compose, `scripts/revert.sh` does both: it puts back the release before the last update
+and the backup `scripts/update.sh` made first (self-hosting.md, section 6, "Undoing an update").

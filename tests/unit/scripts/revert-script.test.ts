@@ -1,0 +1,226 @@
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+
+/**
+ * scripts/revert.sh against throwaway folders: an install updated from 1.1.0 to 1.2.0 by the real scripts/update.sh,
+ * then reverted. Stand-ins on PATH: `docker` (records each call, and what it was given on stdin with -T), `age`
+ * (the "encrypted" backup is a plain tar) and `sudo`. Nothing touches a real install, database or Docker.
+ */
+let root: string;
+let install: string;
+let fakeBin: string;
+let dockerLog: string;
+let backups: string;
+let key: string;
+
+function put(dir: string, files: Record<string, string>): void {
+  for (const [path, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), body);
+  }
+}
+
+/** Writes <out>/<name>.tar.age as a plain tar of a database dump and the files, as the real backup's contents. */
+const FAKE_BACKUP = [
+  "#!/bin/sh",
+  'out=""; name=""; install=""',
+  'while [ $# -gt 0 ]; do case "$1" in --out) out=$2; shift ;; --name) name=$2; shift ;; --install) install=$2; shift ;; esac; shift; done',
+  'w=$(mktemp -d); mkdir -p "$w/live"; echo "files of 1.1.0" > "$w/live/file.bin"',
+  'sed -n \'s/.*"version": "\\([^"]*\\)".*/dump of \\1/p\' "$install/package.json" > "$w/extra_duty.dump"',
+  'tar -czf "$w/files.tar.gz" -C "$w" live',
+  'mkdir -p "$out" && tar -cf "$out/$name.tar.age" -C "$w" extra_duty.dump files.tar.gz',
+  "",
+].join("\n");
+
+const SCRIPTS = {
+  "scripts/update.sh": readFileSync(resolve("scripts/update.sh"), "utf8"),
+  "scripts/revert.sh": readFileSync(resolve("scripts/revert.sh"), "utf8"),
+  "scripts/backup.sh": FAKE_BACKUP,
+};
+
+const APP = (version: string) => ({
+  "docker-compose.yml": "services: {}\n",
+  Dockerfile: "FROM node\n",
+  "package.json": `{\n  "name": "extra-duty",\n  "version": "${version}"\n}\n`,
+  ...SCRIPTS,
+});
+
+/** 1.1.0 installed, then updated to 1.2.0 with a backup into `backups`. */
+function updated(extra: string[] = []): void {
+  put(install, {
+    ...APP("1.1.0"),
+    "src/app/old-page/page.tsx": "removed in 1.2.0\n",
+    "src/app/kept/page.tsx": "old body\n",
+    "app.env": "SECRETS_KEY=x\n",
+    ".env": "",
+  });
+  const rel = join(root, "release", "extra-duty-1.2.0");
+  put(rel, { ...APP("1.2.0"), "src/app/kept/page.tsx": "new body\n", "src/app/new-page/page.tsx": "added\n" });
+  const tarball = join(root, "release.tar.gz");
+  expect(spawnSync("tar", ["-czf", tarball, "-C", join(root, "release"), "extra-duty-1.2.0"]).status).toBe(0);
+  const r = spawnSync("bash", [join(install, "scripts/update.sh"), "--yes", "--no-checksum", "--backup-out", backups, ...extra, "--source", tarball], {
+    cwd: install,
+    encoding: "utf8",
+    env: env(),
+  });
+  expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+  expect(read("src/app/kept/page.tsx")).toBe("new body\n");
+  rmSync(dockerLog, { force: true });
+}
+
+function env(extra: Record<string, string> = {}) {
+  return { ...process.env, PATH: `${fakeBin}:${process.env.PATH}`, FAKE_DOCKER_LOG: dockerLog, FAKE_COMPOSE_CONFIG: join(root, "compose-config.yml"), ...extra };
+}
+
+function revert(args: string[], input = "", extra: Record<string, string> = {}) {
+  const r = spawnSync("bash", [join(install, "scripts/revert.sh"), ...args], { cwd: install, input, encoding: "utf8", env: env(extra) });
+  return { code: r.status, out: `${r.stdout}${r.stderr}` };
+}
+
+const read = (path: string) => readFileSync(join(install, path), "utf8");
+const log = () => (existsSync(dockerLog) ? readFileSync(dockerLog, "utf8") : "");
+/** The docker calls, without what they were given on stdin. */
+const calls = () =>
+  log()
+    .split("\n")
+    .filter((l) => l && !l.startsWith("| "));
+const fields = (path: string) =>
+  Object.fromEntries(
+    read(path)
+      .trim()
+      .split("\n")
+      .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
+  );
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "ed-revert-"));
+  install = join(root, "install");
+  fakeBin = join(root, "bin");
+  dockerLog = join(root, "docker.log");
+  backups = join(root, "backups");
+  key = join(root, "backup.key");
+  mkdirSync(install);
+  mkdirSync(fakeBin);
+  writeFileSync(key, "AGE-SECRET-KEY-TEST\n");
+  writeFileSync(
+    join(root, "compose-config.yml"),
+    "name: extra-duty\nservices:\n  web:\n    image: extra-duty:latest\n    volumes:\n      - type: volume\n        source: files\n        target: /data\n        volume: {}\n",
+  );
+  // Records each call; with -T, also what came on stdin. FAKE_DOCKER_FAIL_ON fails any call containing it.
+  writeFileSync(
+    join(fakeBin, "docker"),
+    [
+      "#!/bin/sh",
+      'if [ "$1 $2" = "compose config" ]; then cat "$FAKE_COMPOSE_CONFIG"; exit; fi',
+      'echo "$*" >> "$FAKE_DOCKER_LOG"',
+      'case " $* " in *" -T "*) sed "s/^/| /" >> "$FAKE_DOCKER_LOG" ;; esac',
+      'if [ -n "$FAKE_DOCKER_FAIL_ON" ]; then case "$*" in *"$FAKE_DOCKER_FAIL_ON"*) exit 1 ;; esac; fi',
+      "",
+    ].join("\n"),
+  );
+  writeFileSync(
+    join(fakeBin, "age"),
+    '#!/bin/sh\nk=""\nwhile [ $# -gt 1 ]; do case "$1" in -i) k=$2; shift ;; esac; shift; done\n[ -r "$k" ] || exit 1\ncat "$1"\n',
+  );
+  writeFileSync(join(fakeBin, "sudo"), '#!/bin/sh\nexec "$@"\n');
+  for (const f of ["docker", "age", "sudo"]) chmodSync(join(fakeBin, f), 0o755);
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+describe("scripts/revert.sh", () => {
+  test("puts back the old release, and the database and files from the backup made before the update", () => {
+    updated();
+    const r = revert(["--yes", "--key", key]);
+    expect(r.code, r.out).toBe(0);
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in 1.2.0\n");
+    expect(read("src/app/kept/page.tsx")).toBe("old body\n");
+    expect(existsSync(join(install, "src/app/new-page"))).toBe(false);
+    expect(read("package.json")).toContain('"version": "1.1.0"');
+    expect(read("app.env")).toBe("SECRETS_KEY=x\n");
+
+    const c = calls();
+    const at = (s: string) => {
+      const i = c.findIndex((l) => l.includes(s));
+      expect(i, `${s}\n${c.join("\n")}`).toBeGreaterThanOrEqual(0);
+      return i;
+    };
+    const order = [
+      at("compose up -d postgres"),
+      at("compose stop web worker"),
+      at("pg_restore"),
+      at("compose run --rm --no-deps --user 0 --entrypoint tar"),
+      at("compose up -d --build"),
+    ];
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(c[at("pg_restore")]).toContain("-d extra_duty_revert");
+    expect(c[at("compose run --rm --no-deps --user 0 --entrypoint tar")]).toMatch(/migrate -C \/data -xzf \/backup\/files\.tar\.gz$/);
+    // The dump is the one made before the update; the swap keeps the current database under another name.
+    expect(log()).toContain("| dump of 1.1.0");
+    expect(log()).toMatch(/\| ALTER DATABASE extra_duty RENAME TO extra_duty_before_revert_\d{8}_\d{6};\n\| ALTER DATABASE extra_duty_revert RENAME TO extra_duty;/);
+    expect(log()).toContain("| DROP DATABASE IF EXISTS extra_duty_training WITH (FORCE);");
+    expect(log()).toContain("| GRANT CONNECT, TEMPORARY ON DATABASE extra_duty_training TO extra_duty_app;");
+    expect(log()).toContain("| GRANT CONNECT, TEMPORARY ON DATABASE extra_duty_revert TO extra_duty_app;");
+    expect(r.out).toMatch(/kept as extra_duty_before_revert_\d{8}_\d{6}/);
+
+    // The undone update's record is kept aside; the revert's own update cannot be undone again by mistake.
+    expect(fields("var/reverted-update").to_version).toBe("1.2.0");
+    expect(fields("var/last-update")).toMatchObject({ from_version: "1.2.0", to_version: "1.1.0", backup: "none", status: "finished" });
+  });
+
+  test("says what it will do and what is lost, asks first, and a no changes nothing", () => {
+    updated();
+    const r = revert(["--key", key], "n\n");
+    expect(r.out).toContain("from 1.2.0 to 1.1.0");
+    expect(r.out).toContain("Everything entered on the site since that backup is lost");
+    expect(r.out).toContain("Nothing was changed.");
+    expect(read("src/app/kept/page.tsx")).toBe("new body\n");
+    expect(calls()).toEqual([]);
+  });
+
+  test("refuses, changing nothing, when there is no update to undo, no backup, a missing backup or no key", () => {
+    const cases: [string, () => void, string[], string][] = [
+      ["no record", () => updated(), [], "there is no update to undo"],
+      ["--no-backup", () => updated(["--no-backup"]), [], "--no-backup"],
+      ["missing backup", () => updated(), [], "is missing"],
+      ["no key", () => updated(), ["--key", join(root, "nowhere.key")], "password manager"],
+    ];
+    for (const [label, setup, args, message] of cases) {
+      rmSync(install, { recursive: true, force: true });
+      rmSync(backups, { recursive: true, force: true });
+      mkdirSync(install);
+      setup();
+      if (label === "no record") rmSync(join(install, "var/last-update"));
+      if (label === "missing backup") rmSync(backups, { recursive: true });
+      const r = revert(["--yes", ...(args.length ? args : ["--key", key])]);
+      expect(r.code, label).not.toBe(0);
+      expect(r.out, label).toContain(message);
+      expect(r.out, label).toContain("Nothing was changed");
+      expect(read("src/app/kept/page.tsx"), label).toBe("new body\n");
+      expect(calls(), label).toEqual([]);
+    }
+  });
+
+  test("a restore that fails starts the site again on the current version and changes nothing", () => {
+    updated();
+    const before = read("var/last-update");
+    const r = revert(["--yes", "--key", key], "", { FAKE_DOCKER_FAIL_ON: "pg_restore" });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("still on 1.2.0");
+    expect(calls()).toContain("compose start web worker");
+    expect(log()).not.toContain("RENAME");
+    expect(read("src/app/kept/page.tsx")).toBe("new body\n");
+    expect(read("var/last-update")).toBe(before);
+  });
+
+  test("a failure after the database is back says how to finish", () => {
+    updated();
+    const r = revert(["--yes", "--key", key], "", { FAKE_DOCKER_FAIL_ON: "compose up -d --build" });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("The database and files are back as they were before the update");
+    expect(r.out).toContain("scripts/update.sh --yes --no-backup --source var/revert-release.tar.gz");
+    expect(existsSync(join(install, "var/revert-release.tar.gz"))).toBe(true);
+  });
+});
