@@ -209,7 +209,9 @@ function signInPolicy(db: Db, security: AgencySettings["security"]): BetterAuthP
             // cookie. A role without codes has no trusted devices, since no code step offers the choice.
             const [who] = await db.select({ role: users.role }).from(users).where(eq(users.id, created.user.id));
             const viaTrustedDevice = ctx.path === "/sign-in/email" && signInCodeRequired(who?.role ?? "", security.signInCodes);
-            const trusted = security.trustedDeviceDays > 0 && (viaTrustedDevice || ctx.body?.trustDevice === true);
+            // trustDevice counts only on the code step: a password sign-in carrying it earns nothing.
+            const tickedTrust = ctx.path === "/two-factor/verify-otp" && ctx.body?.trustDevice === true;
+            const trusted = security.trustedDeviceDays > 0 && (viaTrustedDevice || tickedTrust);
             const lifetimeS = trusted ? security.trustedDeviceDays * DAY_S : UNTRUSTED_SESSION_S;
             const expiresAt = new Date(Date.now() + lifetimeS * 1000);
             await db.update(sessions).set({ expiresAt }).where(eq(sessions.id, created.session.id));
