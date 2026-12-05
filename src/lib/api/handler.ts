@@ -106,7 +106,7 @@ function json(status: number, body: unknown, headers: HeadersInit = {}): Respons
 
 /**
  * The response for a thrown error: domain errors map to their status (RuleViolation is 409 with its checks),
- * database refusals to 400, a rate-limited key to 429. With `hideForbidden` (file routes) a forbidden read answers
+ * database refusals to 400 (a busy row or a deadlock to 409), a rate-limited key to 429. With `hideForbidden` (file routes) a forbidden read answers
  * 404 so ids cannot be probed. Anything else is rethrown.
  */
 export function errorResponse(e: unknown, opts: { hideForbidden?: boolean } = {}): Response {

@@ -30,7 +30,7 @@ import {
   vendorUsers,
 } from "@/db/schema";
 import type { Actor } from "../actor";
-import { detailEvents, signupHistory, type DetailEvent, type HistoryEntry } from "../assignments/history";
+import { detailEvents, isPersonnelRemoval, signupHistory, type DetailEvent, type HistoryEntry } from "../assignments/history";
 import { overdueAcknowledgements, type OverdueAck } from "../messages/acknowledgements";
 import { giveawayHistory, offeredNotTaken, openOffersOf, type GiveawayLine, type OfferedNotTaken } from "../assignments/giveaway";
 import { assertCan, isVendorManager } from "../auth/policy";
@@ -968,7 +968,9 @@ export async function jobAdmin(actor: Actor, tx: Tx, jobId: string): Promise<Job
     .orderBy(asc(assignments.requestedAt), asc(assignments.id));
   const holding: readonly string[] = HOLDING_STATUSES;
   // Every row, in sign-up order: a canceled row stays with how it ended; a later sign-up is its own row.
-  const history = await signupHistory(tx, people.map(({ a }) => a));
+  // A deputy who manages the vendor is not staff: suspensions and departures read as plain cancellations.
+  const staff = actor.role === "coordinator" || actor.role === "admin";
+  const history = await signupHistory(tx, people.map(({ a }) => a), staff);
   const offerLines = await giveawayHistory(tx, people.map(({ a }) => a.id));
   // An offer still open once the detail started has ended: the deputy works it.
   const offered = row.job.startAt.getTime() > Date.now() ? await openOffersOf(tx, people.filter(({ a }) => a.status === "signed_up").map(({ a }) => a.id)) : new Map<string, Date>();
@@ -1013,7 +1015,7 @@ export async function jobAdmin(actor: Actor, tx: Tx, jobId: string): Promise<Job
       backupPosition: a.backupPosition,
       isIncidentCommander: a.isIncidentCommander,
       overrideReason: a.overrideReason,
-      removalReason: a.removalReason,
+      removalReason: staff || !isPersonnelRemoval(a.removalReason) ? a.removalReason : null,
       offeredAt: offered.get(a.id) ?? null,
       offerLines: offerLines.get(a.id) ?? [],
     })),

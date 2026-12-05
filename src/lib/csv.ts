@@ -1,8 +1,11 @@
 import type { Cents } from "@/domain/types";
 
-/** RFC 4180 quoting, plus a leading single quote on text that a spreadsheet would run as a formula. */
+/**
+ * RFC 4180 quoting, plus a leading single quote on text that a spreadsheet would run as a formula. A plain negative
+ * number (-2.5) cannot run, so it stays a number.
+ */
 export function csvCell(value: string): string {
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  const safe = /^[=+\-@\t\r]/.test(value) && !/^-\d+(\.\d+)?$/.test(value) ? `'${value}` : value;
   return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 

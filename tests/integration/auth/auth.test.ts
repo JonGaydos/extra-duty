@@ -1084,6 +1084,16 @@ describe("authentication", () => {
       expect(Math.abs(rows.at(-1)!.expiresAt.getTime() - Date.now() - 12 * 3600_000)).toBeLessThan(60_000);
     });
 
+    test("trustDevice sent with the password alone earns no trusted-device session", async () => {
+      const email = "codes-trust-forged@example.test";
+      const id = await userFor("personnel", email);
+      const res = await http("/sign-in/email", { email, password: PASSWORD, trustDevice: true }, "10.9.9.31", authWith(codes({ personnel: false })));
+      expect(res.status).toBe(200);
+      expect(lastSetCookie(res.headers, "session_token")).not.toMatch(/max-age|expires/i);
+      const rows = await get().db.select().from(sessions).where(eq(sessions.userId, id));
+      expect(Math.abs(rows.at(-1)!.expiresAt.getTime() - Date.now() - 12 * 3600_000)).toBeLessThan(60_000);
+    });
+
     test("a change applies at the next sign-in; a session already open stays", async () => {
       const email = "codes-existing@example.test";
       const id = await userFor("personnel", email);

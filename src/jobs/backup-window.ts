@@ -17,7 +17,6 @@ const inOwnTx = <T>(tx: Tx | undefined, fn: (t: Tx) => Promise<T>): Promise<T> =
  * Ends or advances open spot offers. A job inside the first-come window drops its offer and the spot opens
  * first come, first served; an expired sequential offer moves to the next backup; otherwise the spot reopens
  * to everyone. Each job runs in its own transaction, in job id order, unless a transaction is passed (tests).
- * Not scheduled yet.
  */
 export async function backupOfferTick(now: Date, tx?: Tx): Promise<{ ended: number }> {
   const ids = await inOwnTx(tx, listOpenOfferJobIds);
@@ -47,7 +46,7 @@ const RELEASE_WATCH = (now: Date, early: number) =>
 /**
  * Alerts watchers of jobs that released after they started watching (releaseAt >= the watch's createdAt) and
  * that could take a free spot now, each at their own opening time (earlier with years of service). The marker is the watch's own endedAt: an alert ends the watch, so a watch
- * still open has not been alerted. Ineligible or restricted watchers get nothing and keep watching. Not scheduled yet.
+ * still open has not been alerted. Ineligible or restricted watchers get nothing and keep watching.
  */
 export async function watchReleaseTick(now: Date, tx?: Tx): Promise<{ alerted: number }> {
   const early = maxMinutesEarly(await inOwnTx(tx, getSettings));

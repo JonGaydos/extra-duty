@@ -16,6 +16,7 @@ import { watchReleaseTick } from "@/jobs/backup-window";
 import { GROUPS, groupValues } from "@/app/(app)/admin/_admin/settings-groups";
 import { saveGroup } from "@/app/(app)/admin/_admin/settings-save";
 import { cardRow } from "@/app/(app)/_personnel/JobRow";
+import { DEFAULT_SENIORITY_TIERS as DEFAULT_TIERS } from "@/domain/settings/seniority-tiers";
 
 const MIN = 60_000;
 /** The agency release time for the test details: 4:00 PM on Feb 15, 2035. */
@@ -69,7 +70,7 @@ describe("earlier sign-up by years of service", () => {
     expect(await canSignUp(junior, job.id, RELEASE)).toBe(true);
   });
 
-  test("no date of hire, or one waiting for approval, opens at the release time", async () => {
+  test("with the default ranges, no date of hire, or one waiting for approval, opens at the release time", async () => {
     await setSeniority(true);
     const { job } = await mkReleasing();
     for (const p of [none, pending]) {
@@ -132,6 +133,27 @@ describe("earlier sign-up by years of service", () => {
     const [juniorCard] = await f.run((tx) => loadJobCards(junior, tx, [job], before(20)));
     expect(juniorCard).toMatchObject({ availability: "not_released", released: false, releaseAt: RELEASE, opensEarlyForYou: false });
     expect(cardRow(juniorCard, before(20)).when).toContain("opens Feb 15, 2035 at 4:00 PM");
+  });
+
+  test("no date of hire, or one waiting for approval, is 0 years: the 0-year range opens early for them too", async () => {
+    await setSeniority(true);
+    await f.run((tx) => updateSettings(f.coord, tx, { seniorityTiers: [{ fromYears: 0, minutesEarly: 5 }, { fromYears: 4, minutesEarly: 10 }] }));
+    try {
+      const { job } = await mkReleasing();
+      for (const p of [none, pending]) {
+        expect(await canSignUp(p, job.id, before(6))).toBe(false);
+        expect(await canSignUp(p, job.id, before(5))).toBe(true);
+      }
+      // Staff lists and the staff calendar still keep the agency release time.
+      const [card] = await f.run((tx) => loadJobCards(f.coord, tx, [job], before(5)));
+      expect(card).toMatchObject({ availability: "not_released", releaseAt: RELEASE, opensEarlyForYou: false });
+      const range = { from: new Date(job.startAt.getTime() - MIN), to: new Date(job.startAt.getTime() + MIN) };
+      const entries = await f.run((tx) => calendarEntries(f.coord, tx, range, NO_FILTERS, before(5)));
+      expect(entries.entries.find((e) => e.id === job.id)?.status).toBe("not_released");
+      expect((await f.run((tx) => calendarEntries(none, tx, range, NO_FILTERS, before(5)))).entries.find((e) => e.id === job.id)?.status).toBe("open");
+    } finally {
+      await f.run((tx) => updateSettings(f.coord, tx, { seniorityTiers: DEFAULT_TIERS }));
+    }
   });
 
   test("staff lists keep the agency release time", async () => {

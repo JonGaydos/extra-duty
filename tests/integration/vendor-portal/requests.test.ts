@@ -679,12 +679,13 @@ describe("vendor portal", () => {
       ).toBe("on_hold");
     });
 
-    test("a vendor on hold cannot submit, edit or open details", async () => {
+    test("a vendor on hold cannot submit, edit, cancel or open details", async () => {
       const v = await holdVendor();
       const { job } = await jobFor(v.vendorId, 200);
       await place(v.vendorId);
       await expect(run((tx) => submitRequest(v.user, tx, baseInput()))).rejects.toThrow(/Vendor on payment hold/);
       await expect(run((tx) => vendorEditJob(v.user, tx, job.id, { description: "x" }))).rejects.toThrow(/Vendor on payment hold/);
+      await expect(run((tx) => vendorCancelJob(v.user, tx, job.id, "No longer needed"))).rejects.toThrow(/Vendor on payment hold/);
       await expect(run((tx) => vendorViewJob(v.user, tx, job.id))).rejects.toThrow(/Vendor on payment hold/);
       await expect(run((tx) => vendorViewJob(fx.coord, tx, job.id))).resolves.toBeTruthy();
     });

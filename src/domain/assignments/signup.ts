@@ -316,7 +316,7 @@ export async function buildContext(tx: Tx, a: ContextArgs): Promise<EligibilityC
       state: job.state,
       held: job.held,
       // The person's own opening time: earlier with years of service when the agency uses it.
-      releaseAt: personalReleaseAt(job.releaseAt, user.role === "vendor" ? null : user.hireDate, settings),
+      releaseAt: user.role === "vendor" ? job.releaseAt : personalReleaseAt(job.releaseAt, user.hireDate, settings),
       vendorOnPaymentHold: vendor?.paymentHold ?? false,
       confidential: job.confidential,
     },
@@ -679,7 +679,10 @@ export async function changePlannedTimes(
   const position = await loadPosition(tx, before.jobPositionId);
   const taken = await signedUpCount(tx, position.id);
   if (status === "pending_short" && !shorter) {
-    if (position.count - taken <= 0) throw new RuleViolation([FULL_CHECK]);
+    const free = position.count - taken;
+    if (free <= 0) throw new RuleViolation([FULL_CHECK]);
+    // Backups have first chance at a spot an open offer holds, as for a new sign-up.
+    if (free - (await heldByOffers(tx, position.id, before.userId)) <= 0) throw new RuleViolation([OFFER_GATE]);
     status = "signed_up";
   }
   // Only the time checks are used below, so fullness does not matter here. A request that becomes a full sign-up is

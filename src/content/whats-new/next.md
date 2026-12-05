@@ -1,0 +1,12 @@
+- Agency time zone: if moving the nightly jobs to a new time zone fails, the worker tries again a minute later.
+- Updates keep a files folder that FILES_PATH points to inside the install folder.
+- Backups finish on installs that keep files in S3 storage.
+- Sign-in: a long session comes only from "Trust this device" ticked on the code step.
+- Vendors on payment hold can no longer cancel details.
+- Report exports keep negative numbers as numbers.
+- A deputy who manages a vendor sees a peer's suspension or departure as a plain cancellation.
+- Changing a shorter-shift request to the full shift leaves a spot offered to backups for the backups.
+- A backup who leaves the list shows as Withdrew, not Gave away.
+- The data export file name carries the agency's date.
+- A deputy with no approved date of hire gets the 0-year range of earlier sign-up, as their profile says.
+- Open details look 3 months ahead for everyone, so Home's See all count matches the list it opens. Deputies' Details and Map look 3 months ahead; staff's full list keeps two years.

@@ -39,7 +39,7 @@ import { scheduledPayCents } from "../planning/recommend";
 import { scheduleShiftsForCaps } from "../planning/schedule";
 import { positionRateCents } from "../jobs/rate";
 import { isReleased } from "../release/release";
-import { hireDateOf, personalReleaseAt } from "../release/seniority";
+import { hireDateOf, viewerReleaseAt } from "../release/seniority";
 import { queuedSendFor } from "../invoices/batch";
 import { getSettings, type AgencySettings } from "../settings/settings";
 import { agencyDateOnly, agencyDateParts, agencyInstant, agencyWeekKey } from "../time/agency-time";
@@ -155,7 +155,7 @@ export async function loadJobCards(actor: Actor, tx: Tx, rows: Job[], now: Date 
   const watched = new Set(watches.map((w) => w.jobId));
   // A deputy's own opening times (earlier with years of service when the agency uses it). Staff lists keep the
   // agency release time.
-  const hireDate = actor.role === "personnel" ? await hireDateOf(tx, actor.userId) : null;
+  const opening = actor.role === "personnel" ? { hireDate: await hireDateOf(tx, actor.userId) } : null;
 
   return rows.map((job) => {
     const vendor = vendorById.get(job.vendorId);
@@ -176,7 +176,7 @@ export async function loadJobCards(actor: Actor, tx: Tx, rows: Job[], now: Date 
       });
     const openSpots = positions.reduce((n, p) => n + Math.max(0, p.count - p.filled), 0);
     const mineRow = people.find((a) => a.jobId === job.id && a.userId === actor.userId && LIVE.has(a.status));
-    const ownReleaseAt = personalReleaseAt(job.releaseAt, hireDate, settings);
+    const ownReleaseAt = viewerReleaseAt(job.releaseAt, opening, settings);
     const isReleased = released({ ...job, releaseAt: ownReleaseAt }, now);
     const availability = cardAvailability(job, now, isReleased, openSpots);
     const span = { startAt: job.startAt, endAt: job.endAt };
@@ -467,6 +467,7 @@ const ASSIGNMENT_ACTIONS: Record<string, string> = {
   "assignment.signup": "signed up",
   "assignment.backup_join": "joined the backup list",
   "assignment.cancel": "canceled their sign-up",
+  "assignment.withdraw": "withdrew their backup place or request",
   "assignment.assign": "was assigned",
   "assignment.remove": "was removed",
   // Suspension is a personnel matter: other deputies, and the person, see a plain cancellation.
@@ -484,6 +485,7 @@ const ASSIGNMENT_ACTIONS: Record<string, string> = {
 /** The same, in the second person, where it differs: what the person reads about their own sign-up. */
 const YOUR_ASSIGNMENT_ACTIONS: Record<string, string> = {
   "assignment.cancel": "canceled your sign-up",
+  "assignment.withdraw": "withdrew your backup place or request",
   "assignment.offer": "offered your spot to someone else",
   "assignment.offer_withdraw": "withdrew your offer and kept the spot",
   "assignment.taken_over": "gave your spot away",

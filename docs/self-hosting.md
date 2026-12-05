@@ -93,7 +93,8 @@ instead of a folder. In `app.env`, uncomment and fill in `STORAGE_DRIVER=s3`, `S
 `S3_BUCKET`, `TRAINING_BUCKET` (a second bucket, never the live one), `S3_ACCESS_KEY_ID` and
 `S3_SECRET_ACCESS_KEY`. Compose reads its disk defaults from `docker/storage.env` first and `app.env` after it, so
 the `app.env` settings win. Use an access key limited to those two buckets. The `files` volume then stays empty, and
-backups copy the live bucket instead of the folder.
+backups hold the database with an empty files archive: protect the live bucket itself with the provider's versioning
+or replication.
 
 **HTTPS or plain HTTP.** With `SITE_DOMAIN` set, Caddy gets a certificate for the domain and every plain-HTTP request,
 including one typed as the machine's IP address, is redirected to `https://` and the domain. Use this for every
@@ -434,7 +435,10 @@ A changed secret is read at the next start of each container: `docker compose up
        INFISICAL_SECRET_PATH=/signal90
 
    Leave out `INFISICAL_SECRET_PATH` for the root folder. For a self-hosted Infisical, also set
-   `INFISICAL_SITE_URL` to its address (default `https://app.infisical.com`).
+   `INFISICAL_SITE_URL` to its address (default `https://app.infisical.com`). A self-hosted Infisical must be new
+   enough to serve `/api/v4/secrets`: an older one (such as v0.146) answers 404, and the start stops with "Reading
+   Infisical secrets failed with HTTP 404". Update it to a current image, `infisical/infisical:latest` (the
+   `latest-postgres` tag stopped updating in 2025).
 4. `docker compose up -d --force-recreate`, then `docker compose logs migrate`: it shows "Secrets from infisical:
    set ..." with the names.
 

@@ -17,12 +17,16 @@ let dockerLog: string;
 let fakeBin: string;
 let composeConfig: string;
 
-/** What `docker compose config` prints for the files mount: a host folder (a bind mount) or the named volume. */
+/**
+ * What `docker compose config` prints for the files mount: a host folder (a bind mount) or the named volume. Compose
+ * prints the services by name, so caddy, which mounts a volume of its own at /data too, comes before web.
+ */
 function setFilesMount(source: string | null): void {
   const mount = source
     ? `      - type: bind\n        source: ${source}\n        target: /data\n        bind:\n          create_host_path: true\n`
     : "      - type: volume\n        source: files\n        target: /data\n        volume: {}\n";
-  writeFileSync(composeConfig, `name: extra-duty\nservices:\n  web:\n    image: extra-duty:latest\n    volumes:\n${mount}`);
+  const caddy = "  caddy:\n    image: caddy:2\n    volumes:\n      - type: volume\n        source: caddy-data\n        target: /data\n        volume: {}\n";
+  writeFileSync(composeConfig, `name: extra-duty\nservices:\n${caddy}  web:\n    image: extra-duty:latest\n    volumes:\n${mount}`);
 }
 
 function put(dir: string, files: Record<string, string>): void {

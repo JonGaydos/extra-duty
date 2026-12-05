@@ -5,10 +5,14 @@ import { useEmailQueue } from "../../setup/email-queue";
 import { legacyCancel, setupFixture } from "../assignments/helpers";
 import { assignments, users } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
+import { cancelSignup } from "@/domain/assignments/cancel";
 import { removePerson } from "@/domain/assignments/coordinator";
 import { jobAdmin } from "@/domain/coordinator/views";
 import { cancelJob } from "@/domain/jobs/jobs";
 import { jobRoster } from "@/domain/personnel/views";
+import { loadActiveActor } from "@/domain/auth/sign-in-policy";
+import { suspendUser } from "@/domain/users/suspension";
+import { setManagedVendors } from "@/domain/vendors/managers";
 
 describe("sign-up history on a detail's deputy list", () => {
   const get = useTestDb();
@@ -80,5 +84,47 @@ describe("sign-up history on a detail's deputy list", () => {
     const rows = await f.run((tx) => jobRoster(blake, tx, jobId));
     expect(rows.map((r) => [r.name, r.label])).toEqual([["Avery Hist", "Signed up"]]);
     expect(JSON.stringify(rows)).not.toMatch(/uniform|Family event/);
+  });
+
+  test("a backup who leaves the list reads Withdrew, not Gave away", async () => {
+    const { job, positionId } = await f.mkJob();
+    await add(avery, positionId, job.id, new Date("2026-01-06T10:00:00Z"));
+    const [b] = await get().db.insert(assignments).values({ jobId: job.id, jobPositionId: positionId, userId: blake.userId, status: "backup", backupPosition: 1, requestedAt: new Date("2026-01-06T11:00:00Z") }).returning();
+    await f.run((tx) => cancelSignup(blake, tx, b.id, "Can't make it"));
+    const admin = await f.run((tx) => jobAdmin(f.coord, tx, job.id));
+    expect(admin.roster.map((r) => [r.name, r.label])).toEqual([
+      ["Avery Hist", "Signed up"],
+      ["Blake Hist", "Withdrew"],
+    ]);
+    expect(admin.roster[1].ended).toMatchObject({ by: "Blake Hist", reason: "Can't make it" });
+  });
+
+  test("a deputy who manages the vendor sees a suspension removal as a plain cancellation, with no reason", async () => {
+    const { job, positionId } = await f.mkJob();
+    const casey = await f.person();
+    await add(casey, positionId, job.id, new Date("2026-01-05T10:00:00Z"));
+    await f.run((tx) => suspendUser(f.coord, tx, casey.userId, { reason: "Under internal review", until: null, removeFutureAssignments: true }));
+    const plain = await f.person();
+    await f.run((tx) => setManagedVendors(f.coord, tx, plain.userId, [f.vendorId]));
+    const manager = (await f.run((tx) => loadActiveActor(tx, plain.userId)))!;
+
+    const staff = await f.run((tx) => jobAdmin(f.coord, tx, job.id));
+    expect(staff.roster.map((r) => r.label)).toEqual(["Removed by suspension"]);
+    const managed = await f.run((tx) => jobAdmin(manager, tx, job.id));
+    expect(managed.roster.map((r) => [r.label, r.active])).toEqual([["Canceled", false]]);
+    expect(JSON.stringify(managed.roster)).not.toMatch(/Suspend|internal review/);
+  });
+
+  test("a removal whose stored reason is a personnel marker reads as a plain cancellation to a vendor manager", async () => {
+    const { job, positionId } = await f.mkJob();
+    const drew = await f.person();
+    const a = await add(drew, positionId, job.id, new Date("2026-01-07T10:00:00Z"));
+    await f.run((tx) => removePerson(f.coord, tx, a.id, "Left the agency"));
+    const plain = await f.person();
+    await f.run((tx) => setManagedVendors(f.coord, tx, plain.userId, [f.vendorId]));
+    const manager = (await f.run((tx) => loadActiveActor(tx, plain.userId)))!;
+    const managed = await f.run((tx) => jobAdmin(manager, tx, job.id));
+    expect(managed.roster.map((r) => r.label)).toEqual(["Canceled"]);
+    expect(JSON.stringify(managed.roster)).not.toMatch(/Left the agency/);
   });
 });

@@ -2,6 +2,18 @@ import { CAL_STATUSES, JOB_SORTS, NO_FILTERS, sharedOnly, type CalStatus, type D
 
 /** The shared Calendar and Details filters in the address bar, so a filtered view can be linked and reloaded. */
 
+/** How far ahead open details and deputies' lists look: 3 months (owner decision 2026-12-05). Home counts the same. */
+export const OPEN_DAYS = 90;
+/** Staff look two years ahead (they post details that far out); the schedule filter reads 400 days at most. */
+const STAFF_DAYS = 730;
+const WORKABLE_DAYS = 400;
+
+/** Days ahead the Details list and the Map read: staff's full list keeps two years, open details are 90 days. */
+export function listDays(staff: boolean, f: Pick<DetailFilters, "openOnly" | "workable">): number {
+  if (!staff || f.openOnly) return OPEN_DAYS;
+  return f.workable ? WORKABLE_DAYS : STAFF_DAYS;
+}
+
 type Param = string | string[] | undefined;
 type Params = Record<string, Param>;
 const asList = (v: Param): string[] => {

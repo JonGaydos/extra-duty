@@ -5,6 +5,7 @@ import { NotFoundError, ValidationError } from "../errors";
 import { assignments } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { leaveAssignment, type LeaveOptions } from "./backups";
+import { WITHDRAW_ACTION } from "./history";
 import type { Assignment } from "./signup";
 
 export { claimSpot } from "./backups";
@@ -25,7 +26,7 @@ export async function cancelSignup(actor: Actor, tx: Tx, assignmentId: string, r
   if (!why) throw new ValidationError("A reason is required.");
   const opts: LeaveOptions = {
     status: "canceled",
-    auditAction: "assignment.cancel",
+    auditAction: WITHDRAW_ACTION,
     reason: why,
     now,
     guard: (before, job) => {

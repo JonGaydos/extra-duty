@@ -25,9 +25,9 @@ type ResponsibilityInvoice = Pick<Invoice, "status" | "deputyPaidAt" | "vendorPa
 
 /** Events a vendor may see. Anything else (edits, send backs, re-bills, future events) stays staff and payee only. */
 const VENDOR_EVENTS = new Set(["sent", "revised", "responsibility", "vendor_paid", "deputy_paid", "closed_paid", "closed_written_off", "issue_waiting_on"]);
-/** Of those, the events whose note is the payee's or vendor's own and so may be shown to the vendor. */
 /** Writers set `vendorVisible` from this so they cannot disagree with the allowlist. */
 export const vendorEvent = (name: string): boolean => VENDOR_EVENTS.has(name);
+/** Of those, the events whose note is the payee's or vendor's own and so may be shown to the vendor. */
 const VENDOR_NOTE_EVENTS = new Set(["vendor_paid", "deputy_paid"]);
 
 const DAY_MS = 86_400_000;

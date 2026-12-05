@@ -12,6 +12,7 @@ const EXACT: Record<string, string> = {
   "assignment.suspension_remove": "Sign-up removed by suspension",
   "assignment.departure_remove": "Sign-up removed: left the agency",
   "assignment.write_off": "Unbilled detail written off",
+  "assignment.withdraw": "Backup place or shorter-shift request withdrawn",
   "user.reactivate": "Account reactivated",
   "user.contact_update": "Contact details changed",
   "user.password_reset_sent": "Password reset email sent by staff",

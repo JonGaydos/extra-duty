@@ -21,6 +21,13 @@ describe("csv helpers", () => {
     expect(csvCell("=1+1")).toBe("'=1+1");
     expect(toCsv(["A", "B"], [["1", "x,y"]])).toBe('A,B\r\n1,"x,y"\r\n');
   });
+  test("a negative number stays a number; anything else starting with - is still guarded", () => {
+    expect(csvCell("-2.5")).toBe("-2.5");
+    expect(csvCell("-3")).toBe("-3");
+    expect(csvCell(centsText(-250))).toBe("-2.50");
+    expect(csvCell("-1+2")).toBe("'-1+2");
+    expect(csvCell("-cmd|' /C calc'!A0")).toBe("'-cmd|' /C calc'!A0");
+  });
   test("cents as dollars", () => {
     expect(centsText(12345)).toBe("123.45");
     expect(centsText(5)).toBe("0.05");
