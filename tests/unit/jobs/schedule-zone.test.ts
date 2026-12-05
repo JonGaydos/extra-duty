@@ -91,4 +91,32 @@ describe("scheduled jobs follow the agency time zone", () => {
     expect(retried.every((c) => (c as unknown[])[3] && ((c as unknown[])[3] as { tz: string }).tz === original)).toBe(true);
     log.mockRestore();
   });
+  test("a check while a move is still running waits: the older move cannot record its zone over a newer one", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-01T12:00:00Z") });
+    let release = () => {};
+    const stalled = new Promise<void>((resolve) => (release = resolve));
+    const schedule = vi.fn().mockReturnValueOnce(stalled).mockResolvedValue(undefined);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const follow = zoneFollower({ schedule } as unknown as PgBoss, SCHEDULE);
+    savedZone = "America/Phoenix";
+    vi.setSystemTime(new Date("2026-12-01T12:01:00Z"));
+    const first = follow();
+    await vi.waitFor(() => expect(schedule).toHaveBeenCalledTimes(1));
+
+    // The first move stalls past the next check, and the setting changes again meanwhile.
+    savedZone = "America/Denver";
+    vi.setSystemTime(new Date("2026-12-01T12:02:00Z"));
+    await follow();
+    expect(schedule).toHaveBeenCalledTimes(1);
+
+    release();
+    await first;
+    // The next check moves every tick to the newer zone.
+    vi.setSystemTime(new Date("2026-12-01T12:03:00Z"));
+    await follow();
+    const moved = schedule.mock.calls.slice(SCHEDULE.length);
+    expect(moved).toHaveLength(SCHEDULE.length);
+    expect(moved.every((c) => ((c as unknown[])[3] as { tz: string }).tz === "America/Denver")).toBe(true);
+    log.mockRestore();
+  });
 });

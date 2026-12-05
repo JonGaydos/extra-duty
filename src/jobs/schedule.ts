@@ -143,17 +143,25 @@ export function zoneFollower(boss: PgBoss, ticks: readonly ScheduledTick[]): () 
   // `null` while a move failed partway: some schedules may be in either zone, so the next check moves them all.
   let scheduledIn: string | null = agencyTimeZone();
   let checkedAt = Date.now();
+  // One check at a time: a check that starts while an earlier one still runs is skipped, so a stalled older move can
+  // never record its zone over a newer one. The next check after it ends moves the ticks if the zone changed again.
+  let checking = false;
   return async () => {
-    if (Date.now() - checkedAt < ZONE_CHECK_MS) return;
-    checkedAt = Date.now();
-    const zone = await loadAgencyTimeZone();
-    if (zone === scheduledIn) return;
-    scheduledIn = null;
-    // One at a time, so a failed update stops the rest and none is still running when the tick goes on.
-    for (const t of ticks) await boss.schedule(tickQueue(t), t.cron, null, { tz: t.tz }); // NOSONAR: stops at the first failed update
-    // Only once every schedule moved, so a failed move is tried again at the next check.
-    scheduledIn = zone;
-    console.log(`Scheduled jobs moved to the agency time zone ${zone}.`);
+    if (checking || Date.now() - checkedAt < ZONE_CHECK_MS) return;
+    checking = true;
+    try {
+      checkedAt = Date.now();
+      const zone = await loadAgencyTimeZone();
+      if (zone === scheduledIn) return;
+      scheduledIn = null;
+      // One at a time, so a failed update stops the rest and none is still running when the tick goes on.
+      for (const t of ticks) await boss.schedule(tickQueue(t), t.cron, null, { tz: t.tz }); // NOSONAR: stops at the first failed update
+      // Only once every schedule moved, so a failed move is tried again at the next check.
+      scheduledIn = zone;
+      console.log(`Scheduled jobs moved to the agency time zone ${zone}.`);
+    } finally {
+      checking = false;
+    }
   };
 }
 
