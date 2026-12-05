@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { allowLongTransaction } from "@/db/client";
 import { assertCan } from "@/domain/auth/policy";
 import { auditDataAccess, exportTables } from "@/domain/export/export";
+import { agencyDayKey } from "@/domain/time/agency-time";
 import { apiHandler } from "@/lib/api/handler";
 import { routes } from "@/lib/api/registry";
 import { streamFrom, writeZip } from "@/lib/zip";
@@ -25,7 +26,7 @@ export const GET = apiHandler(routes["GET /export"], async ({ actor, principal, 
       await writeZip(exportTables(actor, tx, query.format), emit);
     }),
   );
-  const day = new Date().toISOString().slice(0, 10);
+  const day = agencyDayKey(new Date());
   return new Response(body, {
     headers: {
       "content-type": "application/zip",

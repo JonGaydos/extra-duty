@@ -1,5 +1,5 @@
 import { inflateRawSync } from "node:zlib";
-import { beforeAll, describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test, vi } from "vitest";
 import { and, eq, getTableName, is } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { useApiDb, bearer, call, sessionToken } from "./helpers";
@@ -121,6 +121,18 @@ describe("full data access", () => {
       expect(zip.get("files.txt")).toMatch(/W-9 and other files are not included/);
     }
     expect((await call(exportGet, "/api/v1/export?format=xml", { headers: bearer(readKey) })).status).toBe(400);
+  });
+
+  test("the export's file name carries the agency day, not the UTC day", async () => {
+    // 9 PM on December 4 in every US zone is already December 5 in UTC.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-05T03:00:00Z") });
+    try {
+      const res = await call(exportGet, "/api/v1/export?format=json", { headers: bearer(readKey) });
+      expect(res.headers.get("content-disposition")).toBe('attachment; filename="signal-90-export-2026-12-04-json.zip"');
+      await res.arrayBuffer();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("a signed-in admin's export and data reads are audited; an API key's are audited once, as key requests", async () => {
