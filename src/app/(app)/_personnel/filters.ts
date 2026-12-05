@@ -5,13 +5,12 @@ import { listAllJobs, loadJobCards, type JobCard } from "@/domain/personnel/view
 import { listHiddenVendors } from "@/domain/planning/preferences";
 import { agencyDateOnly, agencyDateParts, agencyInstant, agencyWeekKey } from "@/domain/time/agency-time";
 import { getSettings } from "@/domain/settings/settings";
+import { OPEN_DAYS } from "../_shared/detail-filters";
 
 export type ListFilters = { q: string; open: boolean; mine: boolean; week: boolean; flex: boolean; type: string; workable: boolean; sort: JobSort };
 
 const SORTS: ReadonlySet<JobSort> = new Set<JobSort>(["date", "total_pay", "rate", "vendor"]);
 const DAY_MS = 86_400_000;
-/** How far ahead the lists look. */
-const LIST_DAYS = 120;
 
 type Params = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -39,7 +38,7 @@ export type FilteredJobs = { cards: JobCard[]; hiddenBySchedule: number; hiddenV
  */
 export async function filteredJobs(actor: Actor, tx: Tx, f: ListFilters, now: Date): Promise<FilteredJobs> {
   let from = now;
-  let to = new Date(now.getTime() + LIST_DAYS * DAY_MS);
+  let to = new Date(now.getTime() + OPEN_DAYS * DAY_MS);
   if (f.week) {
     const s = await getSettings(tx);
     const start = agencyDateOnly(agencyWeekKey(now, s.weekStartsOn as 0 | 1 | 2 | 3 | 4 | 5 | 6))!;

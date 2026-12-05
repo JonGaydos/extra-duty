@@ -13,7 +13,7 @@ import { JobRow, RowList } from "../_personnel/JobRow";
 import { personnelActor } from "../_personnel/session";
 import { isVendorManager } from "@/domain/auth/policy";
 import { PageTitle } from "../_personnel/TabLinks";
-import { activeCount, filterParams, resolveFilters } from "../_shared/detail-filters";
+import { activeCount, filterParams, listDays, resolveFilters } from "../_shared/detail-filters";
 import { DetailsViews } from "../_shared/DetailsViews";
 import { FilterPanel } from "../_shared/FilterPanel";
 import { MapView, type MapJob } from "./MapView";
@@ -22,10 +22,6 @@ export const metadata: Metadata = { title: "Map" };
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 const DAY_MS = 86_400_000;
-/** How far ahead the map looks: the Details list's own window (staff: two years; the schedule filter: 400 days at most). */
-const LIST_DAYS = 120;
-const STAFF_DAYS = 730;
-const WORKABLE_DAYS = 400;
 
 /** Details on a map, with the same filter panel and the same filters as the List and the Calendar. */
 export default async function MapPage({ searchParams }: Readonly<Props>) {
@@ -35,8 +31,8 @@ export default async function MapPage({ searchParams }: Readonly<Props>) {
   const now = new Date();
   const prefs = await withTx((tx) => getFilterPrefs(actor, tx));
   const filters = resolveFilters(sp, prefs, { personal: true });
-  const staffDays = filters.workable ? WORKABLE_DAYS : STAFF_DAYS;
-  const days = staff ? staffDays : LIST_DAYS;
+  // The Details list's own window.
+  const days = listDays(staff, filters);
   const range = { from: filters.mine ? new Date(now.getTime() - DAY_MS) : now, to: new Date(now.getTime() + days * DAY_MS), runningAt: now };
   const data = await withTx(async (tx) => {
     const list = await detailCards(actor, tx, range, filters, now, { keepStarted: staff });

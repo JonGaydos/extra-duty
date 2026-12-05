@@ -9,3 +9,4 @@
 - A backup who leaves the list shows as Withdrew, not Gave away.
 - The data export file name carries the agency's date.
 - A deputy with no approved date of hire gets the 0-year range of earlier sign-up, as their profile says.
+- Open details look 3 months ahead for everyone, so Home's See all count matches the list it opens. Deputies' Details and Map look 3 months ahead; staff's full list keeps two years.

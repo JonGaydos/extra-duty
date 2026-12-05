@@ -23,7 +23,7 @@ import { HideVendorButton } from "../_personnel/HideVendorButton";
 import { CONFIDENTIAL_CHIP, cardRow, DetailRowBody, RowList, type RowChip } from "../_personnel/JobRow";
 import { personnelActor } from "../_personnel/session";
 import { PageTitle, TabLinks } from "../_personnel/TabLinks";
-import { activeCount, filterParams, resolveFilters } from "../_shared/detail-filters";
+import { activeCount, filterParams, listDays, resolveFilters } from "../_shared/detail-filters";
 import { DetailsViews } from "../_shared/DetailsViews";
 import { FilterPanel } from "../_shared/FilterPanel";
 
@@ -32,11 +32,8 @@ export const metadata: Metadata = { title: "Details" };
 type Params = Record<string, string | string[] | undefined>;
 type Props = { searchParams: Promise<Params> };
 const DAY_MS = 86_400_000;
-/** How far ahead a deputy's list looks. */
-const LIST_DAYS = 120;
-/** How far ahead staff look (they post details up to two years out), and the most the schedule filter allows. */
+/** How far ahead the staff views of requests and canceled details look (details are posted up to two years out). */
 const STAFF_DAYS = 730;
-const WORKABLE_DAYS = 400;
 
 /**
  * Staff choose which details: Upcoming (everyone's list, with the deputy filters) or the vendor requests, canceled
@@ -108,8 +105,7 @@ type Actor = Awaited<ReturnType<typeof personnelActor>>;
 
 /** Upcoming, everyone's list: job cards with the deputy filters, plus the viewer's own canceled sign-ups when "My details only". */
 async function loadUpcoming(actor: Actor, staff: boolean, filters: DetailFilters, now: Date): Promise<Omit<ListData, "filters" | "remember">> {
-  const workableCap = filters.workable ? WORKABLE_DAYS : STAFF_DAYS;
-  const days = staff ? Math.min(STAFF_DAYS, workableCap) : LIST_DAYS;
+  const days = listDays(staff, filters);
   const range = { from: filters.mine ? new Date(now.getTime() - DAY_MS) : now, to: new Date(now.getTime() + days * DAY_MS), runningAt: now };
   const data = await withTx(async (tx) => ({
     ...(await detailCards(actor, tx, range, filters, now, { keepStarted: staff })),
