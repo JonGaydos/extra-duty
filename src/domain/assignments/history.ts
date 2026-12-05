@@ -107,11 +107,19 @@ export async function canceledWithJob(tx: Tx, rows: Array<{ id: string; status: 
 type Ending = { by: string | null; at: Date; reason: string | null };
 export type HistoryEntry = { label: string; active: boolean; ended: Ending | null };
 
+/** Whether a row's stored removal reason is a personnel marker (a suspension or a departure) only staff may read. */
+export const isPersonnelRemoval = (removalReason: string | null): boolean => removalReason === SUSPENSION_REMOVAL_REASON || removalReason === LEFT_THE_AGENCY;
+
 /**
  * How each sign-up on a detail ended: the label, who did it, when and the reason, read from the audit log in one
- * query. Staff only; callers must have checked that the actor may see removal reasons.
+ * query. Callers must have checked that the actor may see removal reasons. Suspensions and departures are personnel
+ * matters: unless `staff`, those rows read as a plain cancellation with no reason.
  */
-export async function signupHistory(tx: Tx, rows: Array<{ id: string; status: string; updatedAt: Date; removalReason: string | null }>): Promise<Map<string, HistoryEntry>> {
+export async function signupHistory(
+  tx: Tx,
+  rows: Array<{ id: string; status: string; updatedAt: Date; removalReason: string | null }>,
+  staff = true,
+): Promise<Map<string, HistoryEntry>> {
   const ended = rows.filter((r) => ENDED_STATUSES.has(r.status));
   const events = ended.length
     ? await tx
@@ -124,6 +132,7 @@ export async function signupHistory(tx: Tx, rows: Array<{ id: string; status: st
   const latest = new Map<string, (typeof events)[number]>();
   for (const e of events) if (e.entityId && !latest.has(e.entityId)) latest.set(e.entityId, e);
   const bySuspension = await suspensionRemovals(tx, ended);
+  const byDeparture = staff ? new Set<string>() : await departureRemovals(tx, ended);
   return new Map(
     rows.map((r) => {
       const active = !ENDED_STATUSES.has(r.status);
@@ -134,6 +143,7 @@ export async function signupHistory(tx: Tx, rows: Array<{ id: string; status: st
       // Without an audit row, fall back to when the row last changed and the reason stored on it.
       let ending: Ending | null = null;
       if (!active) ending = e ? { by: e.by, at: e.at, reason: e.reason } : { by: null, at: r.updatedAt, reason: r.removalReason };
+      if (!staff && (bySuspension.has(r.id) || byDeparture.has(r.id))) return [r.id, { label: "Canceled", active, ended: ending && { ...ending, reason: null } }];
       return [r.id, { label, active, ended: ending }];
     }),
   );
