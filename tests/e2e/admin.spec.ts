@@ -494,7 +494,7 @@ test("phone fields format while typing and save as ###-###-####", async ({ page,
     await phone.press("Backspace");
     await expect(phone).toHaveValue("555-555-014");
     await phone.fill("");
-    await phone.pressSequentially("85055");
+    await phone.pressSequentially("55555");
     await expect(phone).toHaveValue("555-55");
     await page.getByRole("button", { name: "Save agency profile" }).click();
     await expect(page.getByText("Enter a 10-digit phone number.")).toBeVisible();
