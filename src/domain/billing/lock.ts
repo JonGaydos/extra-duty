@@ -34,6 +34,15 @@ export function acknowledgmentOverdue(inv: UnackInput, now: Date, s: Pick<LockSe
   return s.paymentAckLockMode === "all_invoices" && inv.sentAt.getTime() + (s.responseDays.vendor + s.responseDays.deputy) * DAY_MS <= now.getTime();
 }
 
+/**
+ * The person's reminder lists a vendor-reported payment once their time to confirm it (the deputy response days)
+ * has passed, until they confirm it or report a problem. It does not depend on the lock settings.
+ */
+export function confirmationReminderDue(inv: UnackInput, now: Date, s: Pick<LockSettings, "responseDays">): boolean {
+  if (inv.hasOpenIssue || inv.deputyPaidAt || inv.responsibleParty !== "deputy" || !inv.responsibleSince) return false;
+  return inv.responsibleSince.getTime() + s.responseDays.deputy * DAY_MS <= now.getTime();
+}
+
 export function billingLockStatus(input: {
   unbilled: Array<{ endAt: Date }>;
   unacknowledged: UnackInput[];

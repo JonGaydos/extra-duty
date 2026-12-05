@@ -14,7 +14,7 @@ import { ValidationError } from "@/domain/errors";
 import { hideMessages, markRead, sendMessage, type Audience } from "@/domain/messages/messages";
 import { acknowledgeMessage, remindUnacknowledged, type AckOptions } from "@/domain/messages/acknowledgements";
 import { markAllAlertsRead } from "@/domain/notifications/inbox";
-import { markRead as markAlertsRead, setPreference, setQuietHours, subscribePush, unsubscribePush } from "@/domain/notifications/prefs";
+import { markRead as markAlertsRead, setAllPreferences, setPreference, setQuietHours, subscribePush, unsubscribePush } from "@/domain/notifications/prefs";
 import { reportNonPayment } from "@/domain/payment-issues/issues";
 import { saveCalendarLink, syncCalendarNow } from "@/domain/planning/calendar";
 import { revokeCalendarToken, rotateCalendarToken } from "@/domain/planning/ics-feed";
@@ -273,6 +273,13 @@ export async function savePreferenceAction(input: { type: string; email: boolean
   return act(async (actor, tx) => {
     await setPreference(actor, tx, input.type, { email: input.email, push: input.push });
     return { ok: true, message: "Alert choice saved." };
+  });
+}
+
+export async function saveAllPreferencesAction(on: boolean): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await setAllPreferences(actor, tx, on);
+    return { ok: true, message: on ? "Every alert is on for email and push." : "Every alert is off for email and push." };
   });
 }
 

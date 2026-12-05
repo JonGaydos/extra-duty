@@ -14,6 +14,7 @@ import {
   requestHireDateAction,
   requestShiftAction,
   saveContactAction,
+  saveAllPreferencesAction,
   saveGoalAction,
   savePreferenceAction,
   saveQuietHoursAction,
@@ -406,8 +407,33 @@ export function AlertPrefs({
       setSaving(null);
     }
   };
+  // Select all or Unselect all: every alert's email and push at once, saved at once; a failure puts every box back.
+  const setAll = async (on: boolean) => {
+    if (saving) return;
+    const prev = state;
+    setState(Object.fromEntries(types.map((t) => [t.type, { email: on, push: on }])));
+    setSaving("all");
+    try {
+      const r = await saveAllPreferencesAction(on);
+      setResult(r);
+      if (!r.ok) setState(prev);
+    } catch {
+      setState(prev);
+      setResult({ ok: false, error: "Those alert choices were not saved. Check your connection and try again." });
+    } finally {
+      setSaving(null);
+    }
+  };
   return (
     <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="secondary" busy={saving === "all"} disabled={saving !== null} onClick={() => void setAll(true)}>
+          Select all
+        </Button>
+        <Button size="sm" variant="secondary" busy={saving === "all"} disabled={saving !== null} onClick={() => void setAll(false)}>
+          Unselect all
+        </Button>
+      </div>
       <table className="w-full border-collapse text-body">
         <caption className="sr-only">Alert choices</caption>
         <thead>

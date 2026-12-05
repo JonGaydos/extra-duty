@@ -111,7 +111,7 @@ export const CATALOG: Record<CatalogKey, CatalogEntry> = {
 
   // Billing and invoices
   "billing.ready": { category: "Billing and invoices", label: "Detail ready to bill", description: "A worked detail has ended and can be billed.", groups: P },
-  "billing.unbilled_reminder": { category: "Billing and invoices", label: "Unbilled details reminder", description: "Details are still unbilled after the grace period, on the reminder schedule.", groups: P },
+  "billing.unbilled_reminder": { category: "Billing and invoices", label: "Billing reminder", description: "One reminder per person on the reminder schedule: details still unbilled after the grace period, and payments the vendor reported that are past the time to confirm.", groups: P },
   "billing.lock_overridden": { category: "Billing and invoices", label: "Billing lock lifted", description: "A coordinator lifts a person's billing lock for a time.", groups: P },
   "invoice.edited": { category: "Billing and invoices", label: "Invoice edited", description: "A coordinator edits the person's invoice.", groups: P },
   "invoice.returned": { category: "Billing and invoices", label: "Invoice sent back", description: "A coordinator sends the person's invoice back to fix and bill again.", groups: P },

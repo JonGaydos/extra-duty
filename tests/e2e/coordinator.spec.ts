@@ -586,6 +586,12 @@ test.describe("staff capabilities on the shared Details pages", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Details" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Details views" }).getByRole("link", { name: "List" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("link", { name: "New detail" })).toHaveAttribute("href", "/jobs/new");
+    // New detail is on the Calendar and Map views too.
+    for (const view of ["/calendar", "/map"]) {
+      await page.goto(view);
+      await expect(page.getByRole("link", { name: "New detail" }), view).toHaveAttribute("href", "/jobs/new");
+    }
+    await page.goto("/jobs");
     const views = page.getByRole("navigation", { name: "Which details" });
     await expect(views.getByRole("link")).toHaveText(["Upcoming", "Requests", "Canceled", "Past"]);
     // Every status (vendor requests included), every person, and the deputy filters.
@@ -692,6 +698,11 @@ test.describe("staff capabilities on the shared Details pages", () => {
     await page.goto("/jobs?view=requests");
     await expect(page.getByRole("navigation", { name: "Which details" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "New detail" })).toHaveCount(0);
+    for (const view of ["/calendar", "/map"]) {
+      await page.goto(view);
+      await expect(page.getByRole("link", { name: "New detail" }), view).toHaveCount(0);
+    }
+    await page.goto("/jobs?view=requests");
     await expect(page.getByRole("button", { name: "Edit selected" })).toHaveCount(0);
     await expect(page.getByTestId("home-todo")).toHaveCount(0);
   });

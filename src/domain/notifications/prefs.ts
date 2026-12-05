@@ -5,6 +5,7 @@ import type { Actor } from "../actor";
 import { recordAudit } from "../audit/audit";
 import { ValidationError } from "../errors";
 import { agencyDateParts, agencyInstant } from "../time/agency-time";
+import { personalAlertTypes } from "./personal";
 import { isNotificationType } from "./types";
 import { pushEndpointAllowed } from "@/lib/push/endpoint";
 
@@ -31,6 +32,24 @@ export async function setPreference(actor: Actor, tx: Tx, type: string, choice: 
     .onConflictDoUpdate({ target: [notificationPrefs.userId, notificationPrefs.type], set: { email: choice.email, push: choice.push, updatedAt: new Date() } })
     .returning();
   await recordAudit(tx, { actor, action: "notification.setPreference", entityType: "notification_pref", entityId: after.id, before, after });
+}
+
+/**
+ * Select all or Unselect all on the actor's own Alerts list: email and push for every alert on it, in one save and one
+ * audit entry. The in-app inbox is not a choice and keeps every alert.
+ */
+export async function setAllPreferences(actor: Actor, tx: Tx, on: boolean): Promise<void> {
+  if (typeof on !== "boolean") throw new ValidationError("Choose on or off.");
+  const types = personalAlertTypes(actor).map((t) => t.type);
+  const before = await tx
+    .select({ type: notificationPrefs.type, email: notificationPrefs.email, push: notificationPrefs.push })
+    .from(notificationPrefs)
+    .where(eq(notificationPrefs.userId, actor.userId));
+  await tx
+    .insert(notificationPrefs)
+    .values(types.map((type) => ({ userId: actor.userId, type, email: on, push: on })))
+    .onConflictDoUpdate({ target: [notificationPrefs.userId, notificationPrefs.type], set: { email: on, push: on, updatedAt: new Date() } });
+  await recordAudit(tx, { actor, action: "notification.setAllPreferences", entityType: "notification_pref", entityId: actor.userId, before: { prefs: before }, after: { email: on, push: on } });
 }
 
 /** Sets the actor's daily quiet hours (agency time, may cross midnight), or turns them off with null. */

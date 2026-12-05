@@ -18,3 +18,5 @@ Mark an invoice received when the money reaches you. Your confirmation closes th
 ## When the vendor says they paid
 
 The vendor can mark an invoice paid on their side. You get the alert **A vendor reports paying you**. Confirm it with **Mark received** when the money arrives. If you do not confirm within the agency's limit (30 days by default), your sign-ups lock until you mark it received, or report that it never arrived. See [Locks](18-locks.md).
+
+Once that limit passes, the billing reminder lists the invoice on the agency's reminder schedule (every day by default) until you mark it received or report a problem. This happens whether or not your agency locks sign-ups for it. You get one reminder for everything that needs you, not one per invoice.

@@ -7,14 +7,13 @@ import { editBlockReason } from "@/domain/jobs/bulk-edit";
 import { parseDetailNumber, visibleJobIdByNumber } from "@/domain/jobs/detail-number";
 import type { JobCard } from "@/domain/personnel/views";
 import { listHiddenVendors } from "@/domain/planning/preferences";
-import { ActionLink, Button, ButtonLink } from "@/ui/components/Button";
+import { ActionLink, Button } from "@/ui/components/Button";
 import { isVendorManager, managesVendor } from "@/domain/auth/policy";
 import { FormField, Input } from "@/ui/components/FormField";
 import { Card } from "@/ui/components/Card";
 import { Chip } from "@/ui/components/Chip";
 import { EmptyState } from "@/ui/components/EmptyState";
 import { Notice } from "@/ui/components/Notice";
-import { Icon } from "@/ui/icons";
 import { getCalendarFeedStatus } from "@/domain/planning/calendar";
 import { getWorkSchedule } from "@/domain/planning/schedule";
 import { SelectableDetails, type SelectableItem } from "../coordinate/_coordinator/SelectableDetails";
@@ -25,6 +24,7 @@ import { CONFIDENTIAL_CHIP, cardRow, DetailRowBody, RowList, type RowChip } from
 import { personnelActor } from "../_personnel/session";
 import { PageTitle, TabLinks } from "../_personnel/TabLinks";
 import { activeCount, filterParams, resolveFilters } from "../_shared/detail-filters";
+import { DetailsViews } from "../_shared/DetailsViews";
 import { FilterPanel } from "../_shared/FilterPanel";
 
 export const metadata: Metadata = { title: "Details" };
@@ -244,25 +244,7 @@ export default async function JobsPage({ searchParams }: Readonly<Props>) {
   return (
     <div className="flex flex-col gap-4.5">
       <PageTitle
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            <TabLinks
-              label="Details views"
-              current="list"
-              items={[
-                { key: "list", label: "List", href: `/jobs?${fq}` },
-                { key: "calendar", label: "Calendar", href: `/calendar?${fq}` },
-                { key: "map", label: "Map", href: `/map?${fq}` },
-              ]}
-            />
-            {staff || isVendorManager(actor) ? (
-              <ButtonLink href="/jobs/new">
-                <Icon name="plus" size={20} />
-                New detail
-              </ButtonLink>
-            ) : null}
-          </div>
-        }
+        action={<DetailsViews current="list" query={fq} canAdd={staff || isVendorManager(actor)} />}
       >
         Details
       </PageTitle>

@@ -6,6 +6,7 @@ import { recordAudit } from "../audit/audit";
 import { ValidationError } from "../errors";
 import { ipBanApplies, ipBanKey } from "./ip-key";
 import { assertCan } from "./policy";
+import { isTrustedAddress } from "./trusted-address";
 
 /**
  * Failed sign-ins from one client address, across every account, inside the sliding 15-minute window that block the
@@ -26,10 +27,10 @@ export type IpBlock = typeof ipBlocks.$inferSelect;
 
 /**
  * The block in force for the address (its /64 network for IPv6, see ipBanKey), if any. A private or local address,
- * or none, is never blocked (ipBanApplies).
+ * or none, is never blocked (ipBanApplies), and neither is a trusted office address (trusted-address.ts).
  */
 export async function activeIpBlock(db: Db | Tx, address: string, now = new Date()): Promise<IpBlock | null> {
-  if (!ipBanApplies(address)) return null;
+  if (!ipBanApplies(address) || (await isTrustedAddress(db, address))) return null;
   const [row] = await db
     .select()
     .from(ipBlocks)

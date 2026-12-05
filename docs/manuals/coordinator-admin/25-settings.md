@@ -39,6 +39,7 @@ Set dates of hire on each person's page; see [Users and ranks](24-users-and-rank
 ## W-9s and shifts
 
 - **Reminders and locks**, **Use W-9s** (on by default): off means nobody needs a W-9 to sign up and W-9s are hidden everywhere. Stored W-9s are kept. See [W-9 review and requests](32-w9-review-and-requests.md).
+- **Reminders and locks**, **Billing reminder** (every day by default): how often each person gets one reminder listing their details to bill and the payments the vendor reported that are past their time to confirm. It goes out whether or not the locks are on.
 - **Sign-up**, **Require a shift to sign up** (off by default): on means everyone who signs up needs a shift team and shift time. See [Shift teams and sign-up requests](39-shift-teams-and-sign-up-requests.md).
 
 ## Backup turns and given-away spots

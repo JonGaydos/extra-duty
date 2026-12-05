@@ -252,6 +252,7 @@ test("a vendor marks a sent invoice paid by Ramp and the deputy sees Vendor repo
 test("an oversize request upload is refused with 413 before it is read", async ({ context }) => {
   await signInAs(context, "vendor");
   const res = await context.request.post("/api/v1/vendor-requests", {
+    headers: { origin: E2E.baseURL },
     multipart: { request: "{}", contractFile: { name: "huge.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(21 * 1024 * 1024) } },
   });
   expect(res.status()).toBe(413);

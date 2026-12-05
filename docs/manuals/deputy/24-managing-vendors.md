@@ -12,7 +12,7 @@ On **Details** and **Calendar**, your vendors' details show **Manage**.
 
 ## Creating a detail
 
-1. On **Manage** or **Details**, choose **New detail**. Only your vendors are offered.
+1. On **Manage** or **Details** (List, Calendar or Map), choose **New detail**. Only your vendors are offered.
 2. Fill in the place, title, times, rate and description. The rate must be inside the agency range; only a coordinator can approve an exception.
 3. Under **Positions**, choose who can sign up: **School Resource Deputy** for people with that flag only, or **Deputy Sheriff** for everyone eligible.
 4. Tick **Hold** to keep it off the open lists until you release it. Choose the dates and **Create detail**.

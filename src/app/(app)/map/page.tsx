@@ -11,8 +11,10 @@ import { scheduleNoteFor } from "../_personnel/filters";
 import { plural, whenText } from "../_personnel/format";
 import { JobRow, RowList } from "../_personnel/JobRow";
 import { personnelActor } from "../_personnel/session";
-import { PageTitle, TabLinks } from "../_personnel/TabLinks";
+import { isVendorManager } from "@/domain/auth/policy";
+import { PageTitle } from "../_personnel/TabLinks";
 import { activeCount, filterParams, resolveFilters } from "../_shared/detail-filters";
+import { DetailsViews } from "../_shared/DetailsViews";
 import { FilterPanel } from "../_shared/FilterPanel";
 import { MapView, type MapJob } from "./MapView";
 
@@ -69,17 +71,7 @@ export default async function MapPage({ searchParams }: Readonly<Props>) {
   return (
     <div className="flex flex-col gap-4.5">
       <PageTitle
-        action={
-          <TabLinks
-            label="Details views"
-            current="map"
-            items={[
-              { key: "list", label: "List", href: `/jobs?${fq}` },
-              { key: "calendar", label: "Calendar", href: `/calendar?${fq}` },
-              { key: "map", label: "Map", href: `/map?${fq}` },
-            ]}
-          />
-        }
+        action={<DetailsViews current="map" query={fq} canAdd={staff || isVendorManager(actor)} />}
       >
         Map
       </PageTitle>

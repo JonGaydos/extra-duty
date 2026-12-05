@@ -6,6 +6,7 @@ import { requestContext, runInRequest, withTx } from "@/ui/shell/request";
 import type { Actor } from "@/domain/actor";
 import { ValidationError } from "@/domain/errors";
 import { liftIpBlock } from "@/domain/auth/ip-block";
+import { addTrustedAddress, removeTrustedAddress } from "@/domain/auth/trusted-address";
 import { agencySettingsSchema, getSettings, smtpHostChanged, updateSettings } from "@/domain/settings/settings";
 import { sendTestEmail } from "@/domain/settings/test-email";
 import { act, actOutsideTx, type ActionResult } from "../../../_personnel/result";
@@ -52,6 +53,26 @@ export async function liftIpBlockAction(id: string): Promise<ActionResult> {
     if ((await requestContext())?.mode !== "live") return { ok: false, error: "Blocked addresses apply to live sign-ins. Leave training to lift a block." };
     const row = await liftIpBlock(actor, tx, id);
     return { ok: true, message: `${row.address} can sign in again.` };
+  });
+}
+
+const TRUSTED_TRAINING = "Trusted addresses apply to live sign-ins. Leave training to change them.";
+
+/** Trusts an office address or range for the sign-in block (Blocked addresses). Admins, live mode only. Audited. */
+export async function addTrustedAddressAction(input: { address: string; label: string }): Promise<ActionResult> {
+  return systemAct(async (actor, tx) => {
+    if ((await requestContext())?.mode !== "live") return { ok: false, error: TRUSTED_TRAINING };
+    const row = await addTrustedAddress(actor, tx, input);
+    return { ok: true, message: `${row.network} (${row.label}) is trusted. The sign-in block skips it.` };
+  });
+}
+
+/** Stops trusting an office address (Blocked addresses). Admins, live mode only. Audited. */
+export async function removeTrustedAddressAction(id: string): Promise<ActionResult> {
+  return systemAct(async (actor, tx) => {
+    if ((await requestContext())?.mode !== "live") return { ok: false, error: TRUSTED_TRAINING };
+    const row = await removeTrustedAddress(actor, tx, id);
+    return { ok: true, message: `${row.network} (${row.label}) is no longer trusted.` };
   });
 }
 
