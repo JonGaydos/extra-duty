@@ -14,6 +14,7 @@ import { isReleased } from "../release/release";
 import { hireDateOf, viewerReleaseAt } from "../release/seniority";
 import { getSettings } from "../settings/settings";
 import { keepForYou } from "./for-you";
+import { openOffersOf } from "../assignments/giveaway";
 import type { Cents } from "../types";
 import { livePosition } from "@/domain/jobs/live-position";
 
@@ -175,10 +176,22 @@ type EntryFacts = {
 };
 
 /** A spot the person could still take: as the job card counts it, a pending shorter shift does not hold a spot. */
-function openForThem(job: typeof jobs.$inferSelect, needed: number, on: Array<{ status: string }>, mine: boolean, status: CalStatus, now: Date): boolean {
+function openForThem(job: typeof jobs.$inferSelect, needed: number, on: Array<{ id: string; status: string }>, offered: ReadonlySet<string>, mine: boolean, status: CalStatus, now: Date): boolean {
   if (mine || job.startAt.getTime() <= now.getTime() || status === "not_released" || status === "canceled" || status === "requested") return false;
-  const taken = on.filter((p) => p.status !== "pending_short" && FILLING.has(p.status)).length;
+  // A spot its deputy offers counts as open to everyone else, as on the job card.
+  const taken = on.filter((p) => p.status !== "pending_short" && FILLING.has(p.status) && !offered.has(p.id)).length;
   return needed - taken > 0;
+}
+
+/**
+ * Signed-up spots their deputies offer on details not started yet: open to everyone else (job card rule). Read only
+ * for the Open spots filter.
+ */
+async function offeredSpots(tx: Tx, openOnly: boolean, people: Array<{ id: string; jobId: string; status: string }>, rows: Array<typeof jobs.$inferSelect>, now: Date): Promise<Set<string>> {
+  if (!openOnly) return new Set();
+  const startById = new Map(rows.map((j) => [j.id, j.startAt.getTime()]));
+  const ids = people.filter((a) => a.status === "signed_up" && (startById.get(a.jobId) ?? 0) > now.getTime()).map((a) => a.id);
+  return new Set((await openOffersOf(tx, ids)).keys());
 }
 
 /** Whether a detail passes the shared filters (`q` already trimmed and lowercased). */
@@ -214,13 +227,14 @@ export async function calendarEntries(actor: Actor, tx: Tx, range: DetailRange, 
   const locById = new Map((locIds.length ? await tx.select({ id: vendorLocations.id, name: vendorLocations.name, address: vendorLocations.address, lat: vendorLocations.lat, lng: vendorLocations.lng }).from(vendorLocations).where(inArray(vendorLocations.id, locIds)) : []).map((l) => [l.id, l]));
   const posRows = await tx.select({ id: jobPositions.id, jobId: jobPositions.jobId, count: jobPositions.count, diff: jobPositions.rateDifferentialCents }).from(jobPositions).where(and(inArray(jobPositions.jobId, ids), livePosition()));
   const people = await tx
-    .select({ jobId: assignments.jobId, positionId: assignments.jobPositionId, userId: assignments.userId, status: assignments.status })
+    .select({ id: assignments.id, jobId: assignments.jobId, positionId: assignments.jobPositionId, userId: assignments.userId, status: assignments.status })
     .from(assignments)
     .where(and(inArray(assignments.jobId, ids), inArray(assignments.status, [...LIVE])));
 
   const q = f.q.trim().toLowerCase();
   const out: CalEntry[] = [];
   const opening = await ownOpening(actor, tx);
+  const offered = await offeredSpots(tx, f.openOnly, people, rows, now);
   for (const job of rows) {
     const vendor = vendorById.get(job.vendorId);
     const loc = job.locationId ? locById.get(job.locationId) : undefined;
@@ -236,7 +250,7 @@ export async function calendarEntries(actor: Actor, tx: Tx, range: DetailRange, 
     if (!keptByFilters(f, q, job, { vendorTypeId: vendor?.typeId, vendorName: vendor?.name ?? "", locationName, on, mine, status })) continue;
     // Open spots only: a spot the person could still take, as the job card counts it (a pending shorter shift does
     // not hold a spot), released, not started and not theirs.
-    if (f.openOnly && !openForThem(job, needed, on, mine, status, now)) continue;
+    if (f.openOnly && !openForThem(job, needed, on, offered, mine, status, now)) continue;
 
     const span = { startAt: job.startAt, endAt: job.endAt };
     // As on the job card: a person on the detail sees their own position's pay; everyone else the base and the highest.

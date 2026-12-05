@@ -4,6 +4,8 @@ import { useTestDb } from "../../setup/test-db";
 import { useEmailQueue } from "../../setup/email-queue";
 import { assignments, auditLog, jobPositions, jobs, jobTypes, users, vendorLocations, vendors, vendorTypes } from "@/db/schema";
 import { signUp } from "@/domain/assignments/signup";
+import { offerSpot } from "@/domain/assignments/giveaway";
+import { loadJobCards } from "@/domain/personnel/views";
 import { calendarEntries, detailCards, filterOptions, getFilterPrefs, listedDay, NO_FILTERS, saveFilterPrefs, saveViewFilters } from "@/domain/calendar/calendar";
 import { activeCount, resolveFilters } from "@/app/(app)/_shared/detail-filters";
 import { ForbiddenError } from "@/domain/errors";
@@ -193,6 +195,22 @@ describe("agency calendar", () => {
     expect(await both({ flex: true })).toEqual({ list: [flexOpen.job.id], cal: [flexOpen.job.id] });
     expect(await both({ week: true })).toEqual({ list: [], cal: [] });
     expect(await both({ workable: true })).toEqual({ list: sorted(flexOpen.job.id, plain.job.id, full.job.id), cal: sorted(flexOpen.job.id, plain.job.id, full.job.id) });
+  });
+
+  test("Open spots only counts a spot its deputy offers as open, as Home and the job card do", async () => {
+    const f = await setupFixture(get().db, "cal10");
+    const offered = await f.mkJob({ count: 1 });
+    const p = await f.person();
+    const giver = await f.person();
+    const a = await f.run((tx) => signUp(giver, tx, offered.positionId, { warningVersion: 1 }));
+    await f.run((tx) => offerSpot(giver, tx, a.id, "Plans changed"));
+    const filters = { ...NO_FILTERS, vendorIds: [f.vendorId], openOnly: true };
+    const [card] = await f.run((tx) => loadJobCards(p, tx, [offered.job], NOW));
+    expect(card.availability).toBe("open");
+    expect((await f.run((tx) => detailCards(p, tx, range, filters, NOW))).cards.map((c) => c.id)).toEqual([offered.job.id]);
+    expect((await f.run((tx) => calendarEntries(p, tx, range, filters, NOW))).entries.map((e) => e.id)).toEqual([offered.job.id]);
+    // The giver still holds the spot: it is not open to them.
+    expect((await f.run((tx) => detailCards(giver, tx, range, filters, NOW))).cards).toEqual([]);
   });
 
   test("My details only on the Details list also lists the person's canceled sign-ups with the reason", async () => {
