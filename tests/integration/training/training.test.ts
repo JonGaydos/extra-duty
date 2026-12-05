@@ -399,7 +399,8 @@ describe("training mode", () => {
       const [s] = await liveDb.insert(sessions).values({ token, userId: coordinator.userId, expiresAt: new Date(Date.now() + DAY) }).returning({ id: sessions.id });
       if (mode === "training") await liveDb.transaction((tx) => switchMode(coordinator, tx, s.id, "training", "admin"));
       const signature = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(token).digest("base64");
-      return `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+      const signed = encodeURIComponent(token + "." + signature);
+      return `better-auth.session_token=${signed}`;
     }
     const fetchLogo = (cookie?: string) =>
       getLogo(new Request("http://localhost/api/v1/agency/logo", { headers: cookie ? { cookie } : {} }), { params: Promise.resolve({}) });
