@@ -434,7 +434,10 @@ A changed secret is read at the next start of each container: `docker compose up
        INFISICAL_SECRET_PATH=/signal90
 
    Leave out `INFISICAL_SECRET_PATH` for the root folder. For a self-hosted Infisical, also set
-   `INFISICAL_SITE_URL` to its address (default `https://app.infisical.com`).
+   `INFISICAL_SITE_URL` to its address (default `https://app.infisical.com`). A self-hosted Infisical must be new
+   enough to serve `/api/v4/secrets`: an older one (such as v0.146) answers 404, and the start stops with "Reading
+   Infisical secrets failed with HTTP 404". Update it to a current image, `infisical/infisical:latest` (the
+   `latest-postgres` tag stopped updating in 2025).
 4. `docker compose up -d --force-recreate`, then `docker compose logs migrate`: it shows "Secrets from infisical:
    set ..." with the names.
 

@@ -147,9 +147,10 @@ export function zoneFollower(boss: PgBoss, ticks: readonly ScheduledTick[]): () 
     checkedAt = Date.now();
     const zone = await loadAgencyTimeZone();
     if (zone === scheduledIn) return;
-    scheduledIn = zone;
     // One at a time, so a failed update stops the rest and none is still running when the tick goes on.
     for (const t of ticks) await boss.schedule(tickQueue(t), t.cron, null, { tz: t.tz }); // NOSONAR: stops at the first failed update
+    // Only once every schedule moved, so a failed move is tried again at the next check.
+    scheduledIn = zone;
     console.log(`Scheduled jobs moved to the agency time zone ${zone}.`);
   };
 }
