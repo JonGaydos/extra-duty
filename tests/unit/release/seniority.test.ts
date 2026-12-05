@@ -60,7 +60,8 @@ describe("own release time", () => {
   });
   it("uses any custom ranges", () => {
     const tiers = { seniorityReleaseEnabled: true, seniorityTiers: [{ fromYears: 0, minutesEarly: 5 }, { fromYears: 1, minutesEarly: 60 }] };
-    expect(personalReleaseAt(release, null, tiers)).toEqual(release);
+    // No date of hire is 0 years of service (owner decision 2026-12-05).
+    expect(personalReleaseAt(release, null, tiers)).toEqual(at(15, 55));
     expect(personalReleaseAt(release, "2026-12-01", tiers)).toEqual(at(15, 55));
     expect(personalReleaseAt(release, "2026-01-15", tiers)).toEqual(at(15, 0));
   });

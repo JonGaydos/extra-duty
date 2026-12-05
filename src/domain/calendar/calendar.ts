@@ -111,10 +111,6 @@ const FILLING = new Set(["signed_up", "pending_short", "billed", "paid", "no_sho
 
 const isStaff = (a: Actor) => a.role === "coordinator" || a.role === "admin";
 
-/** A deputy sees their own opening times (earlier with years of service); staff see the agency release time. */
-async function ownHireDate(actor: Actor, tx: Tx): Promise<string | null> {
-  return isStaff(actor) ? null : hireDateOf(tx, actor.userId);
-}
 
 /** The status word a calendar entry shows; color is never the only signal. */
 function calStatus(job: { state: CalEntry["state"]; held: boolean; releaseAt: Date | null; startAt: Date; endAt: Date }, needed: number, filled: number, now: Date): CalStatus {
@@ -220,7 +216,8 @@ export async function calendarEntries(actor: Actor, tx: Tx, range: DetailRange, 
 
   const q = f.q.trim().toLowerCase();
   const out: CalEntry[] = [];
-  const hireDate = await ownHireDate(actor, tx);
+  // A deputy sees their own opening times (earlier with years of service); staff see the agency release time.
+  const opening = isStaff(actor) ? null : { hireDate: await hireDateOf(tx, actor.userId) };
   for (const job of rows) {
     const vendor = vendorById.get(job.vendorId);
     const loc = job.locationId ? locById.get(job.locationId) : undefined;
@@ -231,7 +228,7 @@ export async function calendarEntries(actor: Actor, tx: Tx, range: DetailRange, 
     const positions = posRows.filter((p) => p.jobId === job.id);
     const needed = positions.reduce((n, p) => n + p.count, 0);
     const filled = on.filter((p) => FILLING.has(p.status)).length;
-    const status = calStatus({ ...job, releaseAt: personalReleaseAt(job.releaseAt, hireDate, settings) }, needed, filled, now);
+    const status = calStatus({ ...job, releaseAt: opening ? personalReleaseAt(job.releaseAt, opening.hireDate, settings) : job.releaseAt }, needed, filled, now);
 
     if (!keptByFilters(f, q, job, { vendorTypeId: vendor?.typeId, vendorName: vendor?.name ?? "", locationName, on, mine, status })) continue;
     // Open spots only: a spot the person could still take, as the job card counts it (a pending shorter shift does

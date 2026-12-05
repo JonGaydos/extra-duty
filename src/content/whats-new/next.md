@@ -8,3 +8,4 @@
 - Changing a shorter-shift request to the full shift leaves a spot offered to backups for the backups.
 - A backup who leaves the list shows as Withdrew, not Gave away.
 - The data export file name carries the agency's date.
+- A deputy with no approved date of hire gets the 0-year range of earlier sign-up, as their profile says.

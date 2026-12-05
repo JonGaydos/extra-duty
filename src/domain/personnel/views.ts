@@ -155,7 +155,7 @@ export async function loadJobCards(actor: Actor, tx: Tx, rows: Job[], now: Date 
   const watched = new Set(watches.map((w) => w.jobId));
   // A deputy's own opening times (earlier with years of service when the agency uses it). Staff lists keep the
   // agency release time.
-  const hireDate = actor.role === "personnel" ? await hireDateOf(tx, actor.userId) : null;
+  const opening = actor.role === "personnel" ? { hireDate: await hireDateOf(tx, actor.userId) } : null;
 
   return rows.map((job) => {
     const vendor = vendorById.get(job.vendorId);
@@ -176,7 +176,7 @@ export async function loadJobCards(actor: Actor, tx: Tx, rows: Job[], now: Date 
       });
     const openSpots = positions.reduce((n, p) => n + Math.max(0, p.count - p.filled), 0);
     const mineRow = people.find((a) => a.jobId === job.id && a.userId === actor.userId && LIVE.has(a.status));
-    const ownReleaseAt = personalReleaseAt(job.releaseAt, hireDate, settings);
+    const ownReleaseAt = opening ? personalReleaseAt(job.releaseAt, opening.hireDate, settings) : job.releaseAt;
     const isReleased = released({ ...job, releaseAt: ownReleaseAt }, now);
     const availability = cardAvailability(job, now, isReleased, openSpots);
     const span = { startAt: job.startAt, endAt: job.endAt };

@@ -7,7 +7,8 @@ import { agencyDayKey } from "../time/agency-time";
 /**
  * Each person's own release time (owner decision 2026-12-03): with the agency setting on, a detail opens for someone
  * `minutesEarly` minutes before its release time, by their years of service on the release date. No hire date (or
- * one still waiting for approval) is the 0-year range. Staff views of whether a detail is released use the base time.
+ * one still waiting for approval) is 0 years of service (owner decision 2026-12-05). Staff views of whether a detail
+ * is released use the base time: their callers do not ask for a personal one.
  */
 
 export type SenioritySettings = { seniorityReleaseEnabled: boolean; seniorityTiers: SeniorityTier[] };
@@ -26,10 +27,14 @@ export function yearsOfService(hireDate: string, on: string): number {
   return Math.max(0, years);
 }
 
-/** Minutes early for someone with this hire date on a detail released at `releaseAt` (0 when the setting is off). */
+/**
+ * Minutes early for someone with this hire date on a detail released at `releaseAt` (0 when the setting is off). No
+ * hire date is 0 years, so the 0-year range applies.
+ */
 export function minutesEarly(releaseAt: Date, hireDate: string | null, s: SenioritySettings): number {
-  if (!s.seniorityReleaseEnabled || !hireDate) return 0;
-  return tierFor(s.seniorityTiers, yearsOfService(hireDate, agencyDayKey(releaseAt)))?.minutesEarly ?? 0;
+  if (!s.seniorityReleaseEnabled) return 0;
+  const years = hireDate ? yearsOfService(hireDate, agencyDayKey(releaseAt)) : 0;
+  return tierFor(s.seniorityTiers, years)?.minutesEarly ?? 0;
 }
 
 /** The person's own release time for a detail released at `releaseAt`; null stays null (not released). */

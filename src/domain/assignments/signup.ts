@@ -316,7 +316,7 @@ export async function buildContext(tx: Tx, a: ContextArgs): Promise<EligibilityC
       state: job.state,
       held: job.held,
       // The person's own opening time: earlier with years of service when the agency uses it.
-      releaseAt: personalReleaseAt(job.releaseAt, user.role === "vendor" ? null : user.hireDate, settings),
+      releaseAt: user.role === "vendor" ? job.releaseAt : personalReleaseAt(job.releaseAt, user.hireDate, settings),
       vendorOnPaymentHold: vendor?.paymentHold ?? false,
       confidential: job.confidential,
     },
