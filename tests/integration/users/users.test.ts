@@ -33,7 +33,7 @@ describe("users", () => {
     [{ id: qualId }] = await db.insert(qualifications).values({ name: "Taser" }).returning();
   });
 
-  const input = { email: "New.Person@Example.test", name: "New Person", phone: "850-555-0123", role: "personnel" as const, rankId: null, badgeNumber: "12" };
+  const input = { email: "New.Person@Example.test", name: "New Person", phone: "555-555-0123", role: "personnel" as const, rankId: null, badgeNumber: "12" };
 
   test("personnel and vendors cannot create users", async () => {
     const { db } = get();
@@ -92,8 +92,8 @@ describe("users", () => {
 
   test("updateUser changes fields and audits before and after", async () => {
     const { db } = get();
-    const u = await db.transaction((tx) => updateUser(coordinator, tx, personnel.userId, { phone: "(850) 555-0199", badgeNumber: "7" }));
-    expect(u).toMatchObject({ phone: "850-555-0199", badgeNumber: "7" });
+    const u = await db.transaction((tx) => updateUser(coordinator, tx, personnel.userId, { phone: "(555) 555-0199", badgeNumber: "7" }));
+    expect(u).toMatchObject({ phone: "555-555-0199", badgeNumber: "7" });
     const audit = await db.transaction((tx) => listAudit(coordinator, tx, { entityId: personnel.userId }, 1));
     expect(audit.some((a) => a.action === "user.update")).toBe(true);
   });

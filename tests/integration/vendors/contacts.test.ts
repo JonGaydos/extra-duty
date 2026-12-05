@@ -57,10 +57,10 @@ describe("vendor site contacts", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   test("a coordinator adds, edits and deactivates a contact; each write is audited and nothing is deleted", async () => {
-    const c = await run((tx) => addVendorContact(fx.coord, tx, fx.vendorId, { name: "  Dana Gate ", phone: "(850) 555-0101", email: " Dana@Vendor.example ", notes: "North gate" }));
-    expect(c).toMatchObject({ vendorId: fx.vendorId, name: "Dana Gate", phone: "850-555-0101", email: "dana@vendor.example", notes: "North gate", active: true });
-    const u = await run((tx) => updateVendorContact(admin, tx, c.id, { phone: "8505550199", notes: "" }));
-    expect(u).toMatchObject({ phone: "850-555-0199", notes: null });
+    const c = await run((tx) => addVendorContact(fx.coord, tx, fx.vendorId, { name: "  Dana Gate ", phone: "(555) 555-0101", email: " Dana@Vendor.example ", notes: "North gate" }));
+    expect(c).toMatchObject({ vendorId: fx.vendorId, name: "Dana Gate", phone: "555-555-0101", email: "dana@vendor.example", notes: "North gate", active: true });
+    const u = await run((tx) => updateVendorContact(admin, tx, c.id, { phone: "5555550199", notes: "" }));
+    expect(u).toMatchObject({ phone: "555-555-0199", notes: null });
     const off = await run((tx) => setVendorContactActive(fx.coord, tx, c.id, false));
     expect(off.active).toBe(false);
     expect(await get().db.select().from(vendorContacts).where(eq(vendorContacts.id, c.id))).toHaveLength(1);
@@ -74,11 +74,11 @@ describe("vendor site contacts", () => {
 
   test("the name needs a letter, the phone 10 US digits and the email a valid address", async () => {
     for (const bad of [
-      { name: "123", phone: "850-555-0101" },
-      { name: "", phone: "850-555-0101" },
+      { name: "123", phone: "555-555-0101" },
+      { name: "", phone: "555-555-0101" },
       { name: "Sam", phone: "555-0101" },
       { name: "Sam", phone: "" },
-      { name: "Sam", phone: "850-555-0101", email: "not-an-email" },
+      { name: "Sam", phone: "555-555-0101", email: "not-an-email" },
     ]) {
       await expect(run((tx) => addVendorContact(fx.coord, tx, fx.vendorId, bad))).rejects.toBeInstanceOf(ValidationError);
     }
@@ -91,13 +91,13 @@ describe("vendor site contacts", () => {
   });
 
   test("a vendor manages only its own contacts; another vendor's contact is not found", async () => {
-    const mine = await run((tx) => addVendorContact(vendorUser, tx, fx.vendorId, { name: "Pat Usher", phone: "850-555-0102" }));
-    const theirs = await run((tx) => addVendorContact(otherVendorUser, tx, fx.otherVendorId, { name: "Other Desk", phone: "850-555-0103" }));
+    const mine = await run((tx) => addVendorContact(vendorUser, tx, fx.vendorId, { name: "Pat Usher", phone: "555-555-0102" }));
+    const theirs = await run((tx) => addVendorContact(otherVendorUser, tx, fx.otherVendorId, { name: "Other Desk", phone: "555-555-0103" }));
     await run((tx) => updateVendorContact(vendorUser, tx, mine.id, { notes: "Front desk" }));
 
     await expect(run((tx) => updateVendorContact(vendorUser, tx, theirs.id, { name: "Taken" }))).rejects.toBeInstanceOf(NotFoundError);
     await expect(run((tx) => setVendorContactActive(vendorUser, tx, theirs.id, false))).rejects.toBeInstanceOf(NotFoundError);
-    await expect(run((tx) => addVendorContact(vendorUser, tx, fx.otherVendorId, { name: "Sneak", phone: "850-555-0104" }))).rejects.toBeInstanceOf(NotFoundError);
+    await expect(run((tx) => addVendorContact(vendorUser, tx, fx.otherVendorId, { name: "Sneak", phone: "555-555-0104" }))).rejects.toBeInstanceOf(NotFoundError);
     await expect(run((tx) => listVendorContacts(vendorUser, tx, fx.otherVendorId))).rejects.toBeInstanceOf(NotFoundError);
 
     const listed = await run((tx) => listVendorContacts(vendorUser, tx, fx.vendorId));
@@ -107,11 +107,11 @@ describe("vendor site contacts", () => {
 
   test("personnel cannot list or manage contacts", async () => {
     await expect(run((tx) => listVendorContacts(personnel, tx, fx.vendorId))).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(run((tx) => addVendorContact(personnel, tx, fx.vendorId, { name: "Nope", phone: "850-555-0105" }))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(run((tx) => addVendorContact(personnel, tx, fx.vendorId, { name: "Nope", phone: "555-555-0105" }))).rejects.toBeInstanceOf(ForbiddenError);
   });
 
   test("a chosen contact prefills the detail; a phone changed for this detail leaves the contact as saved", async () => {
-    const c = await run((tx) => addVendorContact(fx.coord, tx, fx.vendorId, { name: "Gate Lead", phone: "850-555-0110" }));
+    const c = await run((tx) => addVendorContact(fx.coord, tx, fx.vendorId, { name: "Gate Lead", phone: "555-555-0110" }));
     const input: JobInput = {
       vendorId: fx.vendorId,
       locationId: null,
@@ -126,14 +126,14 @@ describe("vendor site contacts", () => {
       opsPlanRequired: false,
       opsPlanDueAt: null,
       contactName: c.name,
-      contactPhone: "850-555-0111",
+      contactPhone: "555-555-0111",
       held: false,
       flex: null,
     };
     const job = await run((tx) => createJob(fx.coord, tx, input));
-    expect(job).toMatchObject({ contactName: "Gate Lead", contactPhone: "850-555-0111" });
+    expect(job).toMatchObject({ contactName: "Gate Lead", contactPhone: "555-555-0111" });
     const [saved] = await get().db.select().from(vendorContacts).where(eq(vendorContacts.id, c.id));
-    expect(saved.phone).toBe("850-555-0110");
+    expect(saved.phone).toBe("555-555-0110");
   });
 
   test("a new contact on a vendor request is saved for future details and copied onto the detail", async () => {
@@ -143,14 +143,14 @@ describe("vendor site contacts", () => {
         title: "Youth game",
         startAt: new Date(Date.now() + 100 * HOUR),
         endAt: new Date(Date.now() + 103 * HOUR),
-        newContact: { name: "Riley Coach", phone: "850 555 0120", email: "" },
+        newContact: { name: "Riley Coach", phone: "555 555 0120", email: "" },
       }),
     );
     const [row] = await get().db.select().from(jobs).where(eq(jobs.id, job.id));
-    expect(row).toMatchObject({ contactName: "Riley Coach", contactPhone: "850-555-0120" });
+    expect(row).toMatchObject({ contactName: "Riley Coach", contactPhone: "555-555-0120" });
     const listed = await run((tx) => listVendorContacts(vendorUser, tx, fx.vendorId));
     const made = listed.find((c) => c.name === "Riley Coach");
-    expect(made).toMatchObject({ phone: "850-555-0120", email: null, active: true });
+    expect(made).toMatchObject({ phone: "555-555-0120", email: null, active: true });
     expect(await auditActions(made!.id)).toEqual(["vendor_contact.create"]);
   });
 
@@ -163,7 +163,7 @@ describe("vendor site contacts", () => {
           title: "Youth game",
           startAt: new Date(Date.now() + 100 * HOUR),
           endAt: new Date(Date.now() + 103 * HOUR),
-          newContact: { name: "42", phone: "850-555-0121" },
+          newContact: { name: "42", phone: "555-555-0121" },
         }),
       ),
     ).rejects.toBeInstanceOf(ValidationError);

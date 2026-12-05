@@ -79,7 +79,7 @@ describe("invoices", () => {
       updateSettings(fx.coord, tx, {
         invoiceNumberPrefix: "ED-",
         billingReplyToEmail: "billing@sheriff.example",
-        agency: { name: "Test Sheriff's Office", sheriffName: "Jane Doe", address: "1 Courthouse Sq", phone: "850-555-0100", email: "a@b.test", website: "https://s.test", logoFileId: logo.id },
+        agency: { name: "Test Sheriff's Office", sheriffName: "Jane Doe", address: "1 Courthouse Sq", phone: "555-555-0100", email: "a@b.test", website: "https://s.test", logoFileId: logo.id },
       }),
     );
     const { a, person } = await mkAssignment({

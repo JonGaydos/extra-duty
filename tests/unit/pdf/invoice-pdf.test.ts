@@ -58,7 +58,7 @@ function data(over: Partial<InvoicePdfData> = {}): InvoicePdfData {
       name: "Bayside County Sheriff's Office",
       sheriffName: "Jane Doe",
       address: "1 Courthouse Sq",
-      phone: "850-555-0100",
+      phone: "555-555-0100",
       website: "https://sheriff.example",
       logo: null,
     },

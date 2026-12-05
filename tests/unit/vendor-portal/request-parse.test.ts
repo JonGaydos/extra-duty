@@ -18,7 +18,7 @@ const wire = (over: Partial<VendorRequestWire> = {}): VendorRequestWire => ({
   flex: null,
   positions: [{ positionTypeId: "pos-1", count: 2 }],
   contactName: "Events office",
-  contactPhone: "850-555-0142",
+  contactPhone: "555-555-0142",
   rate: "",
   contract: null,
   safetyNotes: "",

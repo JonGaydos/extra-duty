@@ -37,7 +37,7 @@ import { byText } from "@/lib/sort";
 // Fake fetches are async to match fetch; they answer at once.
 
 const PDF = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.from("contract ".repeat(20))]);
-const input = (name: string) => ({ name, typeId: null, contactName: "Pat", phone: "850-555-0155", billingEmails: ["Bill@Example.test"], defaultRateCents: 4500, notes: null });
+const input = (name: string) => ({ name, typeId: null, contactName: "Pat", phone: "555-555-0155", billingEmails: ["Bill@Example.test"], defaultRateCents: 4500, notes: null });
 const nominatim = (lat: string, lon: string) => new Response(JSON.stringify([{ lat, lon }]), { status: 200 });
 
 describe("vendors", () => {

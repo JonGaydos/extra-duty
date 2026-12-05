@@ -176,7 +176,7 @@ describe("automatic alert wiring", () => {
     test("coordinators and admins get each threshold once, durably", async () => {
       const { db } = get();
       const v = await db.transaction((tx) =>
-        createVendor(f.coord, tx, { name: "Reminder Co", typeId: null, contactName: "Pat", phone: "850-555-0155", billingEmails: ["a@example.test"], defaultRateCents: 4500, notes: null }),
+        createVendor(f.coord, tx, { name: "Reminder Co", typeId: null, contactName: "Pat", phone: "555-555-0155", billingEmails: ["a@example.test"], defaultRateCents: 4500, notes: null }),
       );
       await db.transaction((tx) => addVendorDocument(f.coord, tx, v.id, { kind: "contract", label: "Contract", url: "https://x.test/c", expiresOn: new Date("2037-03-01T18:00:00Z") }));
       const off = (await makeUser(db, "coordinator", "wr-off-coord@example.test")).row.id;

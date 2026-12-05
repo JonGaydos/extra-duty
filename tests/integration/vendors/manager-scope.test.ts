@@ -197,10 +197,10 @@ describe("a vendor manager's scope (owner decision 2026-11-27)", () => {
     const loc = await f.run((tx) => addLocation(sergeant, tx, f.vendorId, { name: "Main gym", address: null, notes: null }));
     expect(await audited("vendor_location.create", loc.id)).toEqual([{ actor: sergeant.userId }]);
     expect((await f.run((tx) => listLocations(sergeant, tx, f.vendorId))).map((l) => l.id)).toContain(loc.id);
-    const c = await f.run((tx) => addVendorContact(sergeant, tx, f.vendorId, { name: "Front office", phone: "850-555-0100" }));
+    const c = await f.run((tx) => addVendorContact(sergeant, tx, f.vendorId, { name: "Front office", phone: "555-555-0100" }));
     expect((await f.run((tx) => listVendorContacts(sergeant, tx, f.vendorId))).map((x) => x.id)).toContain(c.id);
     await expect(f.run((tx) => addLocation(sergeant, tx, f.otherVendorId, { name: "Field", address: null, notes: null }))).rejects.toBeInstanceOf(ForbiddenError);
-    await expect(f.run((tx) => addVendorContact(sergeant, tx, f.otherVendorId, { name: "Office", phone: "850-555-0101" }))).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(f.run((tx) => addVendorContact(sergeant, tx, f.otherVendorId, { name: "Office", phone: "555-555-0101" }))).rejects.toBeInstanceOf(ForbiddenError);
     await expect(f.run((tx) => listLocations(sergeant, tx, f.otherVendorId))).rejects.toBeInstanceOf(ForbiddenError);
   });
 

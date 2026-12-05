@@ -59,11 +59,11 @@ describe("the saved phone rule", async () => {
   test("blank clears; any common format is stored as ###-###-####", () => {
     expect(cleanPhone("  ")).toBeNull();
     expect(cleanPhone(null)).toBeNull();
-    expect(cleanPhone("8505550148")).toBe("850-555-0148");
-    expect(cleanPhone("+1 (850) 555-0148")).toBe("850-555-0148");
+    expect(cleanPhone("5555550148")).toBe("555-555-0148");
+    expect(cleanPhone("+1 (555) 555-0148")).toBe("555-555-0148");
   });
 
   test("anything but 10 US digits is refused", () => {
-    for (const bad of ["555-0100", "999", "2 850 555 0148", "850555014812"]) expect(() => cleanPhone(bad)).toThrow("Enter a 10-digit phone number");
+    for (const bad of ["555-0100", "999", "2 555 555 0148", "555555014812"]) expect(() => cleanPhone(bad)).toThrow("Enter a 10-digit phone number");
   });
 });

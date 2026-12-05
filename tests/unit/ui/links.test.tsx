@@ -37,9 +37,9 @@ describe("link rules (Task 39c)", () => {
   });
 
   test("a phone number is a tel: link with a leading phone icon and the full number", () => {
-    const html = renderToStaticMarkup(<PhoneLink phone="850-555-0199" />);
-    expect(html).toMatch(/^<a href="tel:\+18505550199"[^>]*><svg/);
-    expect(html).toContain("850-555-0199</");
+    const html = renderToStaticMarkup(<PhoneLink phone="555-555-0199" />);
+    expect(html).toMatch(/^<a href="tel:\+15555550199"[^>]*><svg/);
+    expect(html).toContain("555-555-0199</");
   });
 
   test("an email is a mailto: link with a leading mail icon", () => {
@@ -48,9 +48,9 @@ describe("link rules (Task 39c)", () => {
   });
 
   test("the site contact shows the name, then the number on its own line; a bad number shows as typed, flagged to staff only", () => {
-    const good = renderToStaticMarkup(<SiteContact name="Rowan Fairley" phone="850-555-0199" staff={false} />);
+    const good = renderToStaticMarkup(<SiteContact name="Rowan Fairley" phone="555-555-0199" staff={false} />);
     expect(good).toContain("Rowan Fairley");
-    expect(good).toContain('href="tel:+18505550199"');
+    expect(good).toContain('href="tel:+15555550199"');
     const bad = renderToStaticMarkup(<SiteContact name="123" phone="13" staff />);
     expect(bad).toContain(">13<");
     expect(bad).not.toContain("tel:");

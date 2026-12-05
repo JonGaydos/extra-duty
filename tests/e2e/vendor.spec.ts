@@ -105,8 +105,8 @@ test("a vendor requests a detail, a coordinator approves it, and a time change w
   // A new site contact is saved to the vendor for future details.
   await page.getByLabel("Site contact", { exact: true }).selectOption({ label: "Add a new contact" });
   await page.getByLabel("Contact name").fill("Events office");
-  await page.getByLabel("Contact phone").fill("8505550142");
-  await expect(page.getByLabel("Contact phone")).toHaveValue("850-555-0142");
+  await page.getByLabel("Contact phone").fill("5555550142");
+  await expect(page.getByLabel("Contact phone")).toHaveValue("555-555-0142");
   // A file chosen and then put away by closing Attachments is not sent, and the section reopens empty.
   await page.getByRole("button", { name: "Attachments" }).click();
   await page.getByLabel("Contract file").setInputFiles({ name: "draft.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\ndraft") });
@@ -123,8 +123,8 @@ test("a vendor requests a detail, a coordinator approves it, and a time change w
   await expect(page.getByText("Waiting for coordinator approval")).toBeVisible();
   const id = await jobId(title);
   expect(await rows("select id from job_attachments where job_id = $1", [id])).toEqual([]);
-  expect((await rows<{ state: string; contact_phone: string }>("select state, contact_phone from jobs where id = $1", [id]))[0]).toEqual({ state: "requested", contact_phone: "850-555-0142" });
-  expect(await rows("select name, phone, active from vendor_contacts where name = 'Events office'")).toEqual([{ name: "Events office", phone: "850-555-0142", active: true }]);
+  expect((await rows<{ state: string; contact_phone: string }>("select state, contact_phone from jobs where id = $1", [id]))[0]).toEqual({ state: "requested", contact_phone: "555-555-0142" });
+  expect(await rows("select name, phone, active from vendor_contacts where name = 'Events office'")).toEqual([{ name: "Events office", phone: "555-555-0142", active: true }]);
 
   // A coordinator approves it on the existing screen.
   const staff = await browser.newContext();

@@ -155,7 +155,7 @@ describe("bulk dates, copy and series", () => {
           rateCents: 8000,
           flex,
           contactName: "Gate office",
-          contactPhone: "850-555-0101",
+          contactPhone: "555-555-0101",
           safety: { notes: "Watch gate", addresses: [{ address: "2 Oak Ave", description: "Lot", lat: 1, lng: 2 }] },
         }),
       ),
@@ -183,7 +183,7 @@ describe("bulk dates, copy and series", () => {
         notes: "Bring a vest",
         rateCents: 8000,
         contactName: "Gate office",
-        contactPhone: "850-555-0101",
+        contactPhone: "555-555-0101",
         flexAllowShorter: true,
       });
       expect(await diffs(j.id)).toEqual(await diffs(src.id));
