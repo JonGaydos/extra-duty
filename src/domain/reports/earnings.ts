@@ -19,7 +19,7 @@ export const closedPaidAtMs: SQL<number | null> = sql`(select (extract(epoch fro
 
 export const fromMs = (v: unknown): Date | null => (v === null || v === undefined ? null : new Date(Number(v)));
 
-/** Billed totals count pending review, ready to send, sent and paid. Returned and written off invoices never count. */
+/** Billed totals count pending review, ready to send, approved but unsent, sent and paid. Returned and written off invoices never count. */
 export const isBilled = (status: InvoiceStatus): boolean => status === "pending_review" || status === "ready_to_send" || status === "approved_unsent" || status === "sent" || status === "paid";
 
 /**

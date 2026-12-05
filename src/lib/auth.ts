@@ -75,10 +75,10 @@ const DISABLED_PATHS = [
 /** Sessions from a device the person did not mark as trusted. */
 const UNTRUSTED_SESSION_S = 12 * 3600;
 
-/** The refusal for each limit, with the real wait. */
 /** Another sign-in to the same account held its record past the wait limit: say so instead of a server error. */
 const signInBusy = () => new APIError("SERVICE_UNAVAILABLE", { message: "Signing in is busy right now. Try again in a moment." });
 
+/** The refusal for each limit, with the real wait. */
 function throttleError(kind: ThrottleKind, retryAfterMs: number): APIError {
   const wait = waitText(retryAfterMs);
   if (kind === "password" || kind === "password_ip") {

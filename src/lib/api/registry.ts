@@ -333,7 +333,7 @@ export const routes = define({
   "POST /billing/invoices/{id}/close": { tag: "Billing", summary: "Close an invoice as paid or written off", body: z.object({ outcome: z.enum(["paid", "written_off"]), reason: text.optional() }), response: record("The invoice.") },
   "POST /billing/invoices/{id}/mark-paid": { tag: "Billing", summary: "The deputy marks an invoice paid", body: payment, response: record("The invoice.") },
   "POST /billing/invoices/{id}/vendor-mark-paid": { tag: "Billing", summary: "The vendor marks an invoice paid", body: payment, response: record("The invoice.") },
-  "GET /billing/invoices/{id}/timeline": { tag: "Billing", summary: "An invoice's timeline", response: anything("The invoice and its events.") },
+  "GET /billing/invoices/{id}/timeline": { tag: "Billing", summary: "An invoice's timeline", response: anything("The invoice's events, oldest first (a vendor sees only the events shown to vendors).") },
   "GET /invoices/review": { tag: "Billing", summary: "Invoices waiting for review", response: list("An invoice.") },
   "POST /invoices/{id}/approve": {
     tag: "Billing",
@@ -639,7 +639,7 @@ export const routes = define({
   "GET /vendors/{id}/documents/{documentId}/file": {
     tag: "Vendors",
     summary: "Download a vendor document",
-    description: "That vendor's own users, coordinators and admins.",
+    description: "That vendor's own users, deputies who manage the vendor, coordinators and admins.",
     hideForbidden: true,
     response: file("application/octet-stream", "The file."),
   },

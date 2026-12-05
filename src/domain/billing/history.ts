@@ -39,7 +39,7 @@ type HistoryRow = {
 };
 
 export type BillingHistory = {
-  /** `count` and `minutes` cover the invoices that count as earned (pending review, sent and paid). */
+  /** `count` and `minutes` cover the invoices that count as earned (every status but returned and written off). */
   totals: { count: number; minutes: Minutes; earnedCents: Cents; paidCents: Cents; waitingCents: Cents };
   byMonth: Array<{ month: string; earnedCents: Cents }>;
   rows: HistoryRow[];
