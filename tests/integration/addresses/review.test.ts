@@ -20,7 +20,7 @@ describe("address review", () => {
   let fx: Awaited<ReturnType<typeof setupFixture>>;
   let vendor: Actor;
   const run = <T>(fn: (tx: Tx) => Promise<T>) => get().db.transaction(fn);
-  const PIN = { lat: 30.4, lng: -86.2, source: "auto" as const };
+  const PIN = { lat: 25.7, lng: -80.2, source: "auto" as const };
   const open = () => run((tx) => openAddressReviews(fx.coord, tx));
   const alerts = (userId: string) => get().db.select().from(notifications).where(and(eq(notifications.userId, userId), eq(notifications.type, "address.corrected")));
   const audits = async (entityId: string) => (await get().db.select().from(auditLog).where(eq(auditLog.entityId, entityId))).map((a) => a.action);
@@ -34,20 +34,20 @@ describe("address review", () => {
 
   test("a deputy's mailing address kept as entered is saved and goes to review; a later verified one withdraws it", async () => {
     const me = await fx.person();
-    await run((tx) => updateOwnContact(me, tx, { phone: null, mailingAddress: "133 Sheriff Dr, Santa Rosa Beach, Fl", mailingCheck: "kept" }));
+    await run((tx) => updateOwnContact(me, tx, { phone: null, mailingAddress: "133 Sample Palm Dr, Miami, Fl", mailingCheck: "kept" }));
     const mine = (await open()).filter((r) => r.href === `/admin/users/${me.userId}`);
-    expect(mine.map((r) => [r.kind, r.address])).toEqual([["mailing", "133 Sheriff Dr, Santa Rosa Beach, Fl"]]);
+    expect(mine.map((r) => [r.kind, r.address])).toEqual([["mailing", "133 Sample Palm Dr, Miami, Fl"]]);
     // A second kept save updates the same review rather than adding one.
-    await run((tx) => updateOwnContact(me, tx, { phone: null, mailingAddress: "133 Sheriff Drive, Santa Rosa Beach, Fl", mailingCheck: "kept" }));
-    expect((await open()).filter((r) => r.href === `/admin/users/${me.userId}`).map((r) => r.address)).toEqual(["133 Sheriff Drive, Santa Rosa Beach, Fl"]);
-    await run((tx) => updateOwnContact(me, tx, { phone: null, mailingAddress: "133 Sheriff Drive, Santa Rosa Beach, FL 32459", mailingCheck: "verified" }));
+    await run((tx) => updateOwnContact(me, tx, { phone: null, mailingAddress: "133 Sample Palm Drive, Miami, Fl", mailingCheck: "kept" }));
+    expect((await open()).filter((r) => r.href === `/admin/users/${me.userId}`).map((r) => r.address)).toEqual(["133 Sample Palm Drive, Miami, Fl"]);
+    await run((tx) => updateOwnContact(me, tx, { phone: null, mailingAddress: "133 Sample Palm Drive, Miami, FL 33100", mailingCheck: "verified" }));
     expect((await open()).filter((r) => r.href === `/admin/users/${me.userId}`)).toEqual([]);
   });
 
   test("a verified address, an unchanged one, or a coordinator's own keep opens no review", async () => {
     const me = await fx.person();
     await run((tx) => updateOwnContact(me, tx, { phone: null, mailingAddress: "1 Verified Way", mailingCheck: "verified" }));
-    await run((tx) => updateOwnContact(me, tx, { phone: "850-555-0100", mailingAddress: "1 Verified Way", mailingCheck: "kept" }));
+    await run((tx) => updateOwnContact(me, tx, { phone: "305-555-0100", mailingAddress: "1 Verified Way", mailingCheck: "kept" }));
     await run((tx) => updateOwnContact(fx.coord, tx, { phone: null, mailingAddress: "9 Staff St", mailingCheck: "kept" }));
     await run((tx) => updateMailingAddressFor(fx.coord, tx, me.userId, "2 Staff Typed Rd"));
     const hrefs = (await open()).map((r) => r.href);
@@ -83,13 +83,13 @@ describe("address review", () => {
   test("a coordinator correcting the address on the person's page closes it as corrected and alerts the deputy", async () => {
     const me = await fx.person();
     await run((tx) => updateOwnContact(me, tx, { phone: null, mailingAddress: "7 Wrong St", mailingCheck: "kept" }));
-    await run((tx) => updateMailingAddressFor(fx.coord, tx, me.userId, "7 Right St, Destin, FL 32541"));
+    await run((tx) => updateMailingAddressFor(fx.coord, tx, me.userId, "7 Right Sample St, Miami, FL 33100"));
     expect((await open()).filter((r) => r.href === `/admin/users/${me.userId}`)).toEqual([]);
     const [row] = await get().db.select().from(addressReviews).where(eq(addressReviews.userId, me.userId));
     expect(row.outcome).toBe("corrected");
     expect(await audits(me.userId)).toContain("user.address_correct");
     const [alert] = await alerts(me.userId);
-    expect(alert.body).toContain("7 Right St, Destin, FL 32541");
+    expect(alert.body).toContain("7 Right Sample St, Miami, FL 33100");
   });
 
   test("a vendor location saved with no pin goes to review, one with a pin does not, and a coordinator's fix alerts the vendor", async () => {

@@ -15,5 +15,5 @@ var/
 .local-preview/
 # Built by scripts/build-manuals.ts; not committed.
 docs/manuals/pdf/
-# Local Compose changes (for example the Unraid Caddy ports in docs/self-hosting.md).
+# Local Compose changes for one machine (for example different published ports).
 docker-compose.override.yml
