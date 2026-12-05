@@ -25,6 +25,11 @@ jobs:
       ref: ${{ steps.ref.outputs.ref }}
     steps:
       - uses: actions/checkout@v5
+      - name: Check the release notes first
+        # Before anything is published, so a tag the release job would refuse never moves :latest.
+        run: |
+          notes="src/content/whats-new/${GITHUB_REF_NAME#v}.md"
+          [ -f "$notes" ] || { echo "::error::$notes is missing. Every release needs its What's new notes."; exit 1; }
       - name: Name the image
         id: name
         # Registry names are lowercase.
