@@ -559,6 +559,29 @@ pointing at it. Set `SITE_DOMAIN` in `.env` to the name. The instance's security
 and UDP 443 from anywhere (Caddy needs port 80 to get the certificate); allow SSH only from your own address, or use
 Session Manager instead.
 
+**Cloudflare in front of the instance.** When the name's DNS is in Cloudflare instead of Route 53, Cloudflare can
+block addresses before they reach the server: a blocked visitor gets Cloudflare's page and the instance sees nothing.
+Signal 90's own block after 15 failed sign-ins stays as it is; Cloudflare's blocks are separate and do not show in
+Signal 90. Set it up this way:
+
+- In Cloudflare, an `A` record for the name pointing at the Elastic IP, **Proxied** (orange cloud). "DNS only" blocks
+  nothing and shows everyone the instance's address.
+- SSL/TLS mode **Full (strict)**: Cloudflare reaches Caddy over HTTPS and checks its certificate ("Flexible" makes
+  an endless redirect). Leave "Always Use HTTPS" off: Caddy already sends visitors to HTTPS, and it gets its
+  certificate over port 80 through Cloudflare.
+- `CADDY_TRUSTED_PROXIES` in `.env`: Cloudflare's published ranges ("The visitor's address behind Cloudflare" in
+  section 2). Without it every visitor has Cloudflare's address, and 15 failed sign-ins among all of them block
+  everyone.
+- The security group: TCP 80 and 443 only from Cloudflare's IPv4 and IPv6 ranges (https://www.cloudflare.com/ips/),
+  not from anywhere, and no UDP 443. Otherwise anyone can skip Cloudflare, and its blocks, by going to the Elastic IP.
+  A customer-managed prefix list holding the ranges keeps them in one place for every app on the server. Check the
+  list against Cloudflare's now and then; it changes rarely.
+- Blocks, in Cloudflare's Security settings: IP Access Rules block an address, a range, a network (ASN) or a
+  country until someone removes them, which makes them the place for known threats and for permanent bans. A rate
+  limiting rule on `POST /api/auth/sign-in/email` slows guessing before it reaches the server. Test before turning on
+  Bot Fight Mode or a challenge on every page: calendar subscriptions (`/api/v1/calendar.ics`) and scripts using an
+  API key are not browsers and would be refused.
+
 **Email with Amazon SES and the role.** In SES, verify the sending domain (SES can add its DKIM records to Route 53
 for you), then request production access: in the SES sandbox mail goes only to verified addresses, so deputies and
 vendors would get nothing. In the app, an admin opens Management, System, Email, chooses Amazon SES, sets the region
