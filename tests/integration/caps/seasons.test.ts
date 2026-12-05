@@ -45,6 +45,30 @@ describe("seasons", () => {
     expect(await db.select().from(seasons)).toHaveLength(0);
   });
 
+  test("two overlapping seasons saved at the same moment: one is saved and the other is refused (many-user run 2026-12-05)", async () => {
+    const { db } = get();
+    let inserted!: () => void;
+    const aInserted = new Promise<void>((r) => (inserted = r));
+    let release!: () => void;
+    const holdA = new Promise<void>((r) => (release = r));
+    // A saves and holds its transaction open while B saves; B must wait for A and then see A's season.
+    const a = db.transaction(async (tx) => {
+      const row = await createSeason(coord, tx, { name: "Holidays", startMonthDay: "12-01", endMonthDay: "12-31", ...caps });
+      inserted();
+      await holdA;
+      return row;
+    });
+    const b = aInserted.then(() => db.transaction((tx) => createSeason(coord, tx, { name: "December", startMonthDay: "12-01", endMonthDay: "12-31", ...caps })));
+    await aInserted;
+    setTimeout(release, 300);
+    const [ra, rb] = await Promise.allSettled([a, b]);
+    expect(ra.status).toBe("fulfilled");
+    expect(rb.status).toBe("rejected");
+    expect((rb as PromiseRejectedResult).reason).toBeInstanceOf(RuleViolation);
+    expect(await db.select().from(seasons)).toHaveLength(1);
+    await db.delete(seasons);
+  });
+
   test("overlapping seasons are rejected on create and update; personnel are refused", async () => {
     const { db } = get();
     const a = await db.transaction((tx) =>

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { isBusy, LOCK_BUSY_MESSAGE, pgCode, whenBusy } from "@/lib/db-errors";
+import { isBusy, LOCK_BUSY_MESSAGE, pgCode, refusalMessage, whenBusy } from "@/lib/db-errors";
 import { shownMessage, ValidationError } from "@/domain/errors";
 
 describe("database errors", () => {
@@ -21,6 +21,18 @@ describe("database errors", () => {
     expect(shownMessage(new ValidationError("Enter a reason."))).toBe("Enter a reason.");
     expect(shownMessage(Object.assign(new Error("Failed query"), { cause: { code: "55P03" } }))).toBe(LOCK_BUSY_MESSAGE);
     expect(shownMessage(new Error("boom"))).toBeNull();
+  });
+
+  test("a value the database refuses (a duplicate, a missing reference, a null character) has a message; other failures do not", () => {
+    const refused = (code: string) => refusalMessage(Object.assign(new Error("Failed query"), { cause: { code } }));
+    expect(refused("23505")).toBe("That is already in use. Choose a different value.");
+    expect(refused("23503")).toBe("A record this refers to does not exist.");
+    expect(refused("23514")).toBe("A value is missing or not allowed.");
+    expect(refused("22P02")).toBe("A value is not in the right format.");
+    expect(refused("22021")).toBe("A value is not in the right format.");
+    expect(refused("55P03")).toBeNull();
+    expect(refusalMessage(new Error("boom"))).toBeNull();
+    expect(shownMessage(Object.assign(new Error("Failed query"), { cause: { code: "23505" } }))).toBe("That is already in use. Choose a different value.");
   });
 
   test("whenBusy turns a busy row into the caller's own error and passes everything else through", async () => {

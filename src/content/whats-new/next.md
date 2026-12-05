@@ -1,1 +1,4 @@
 - Training: a logo uploaded while practicing now shows in training, until the nightly reset, which brings back the live logo.
+- Two people saving the same name at the same moment (a shift team, rank, flag, position type or job type) now get a plain "already in use" message instead of an error page.
+- Two overlapping seasons saved at the same moment: one is saved and the other is refused, as when they are saved one after the other.
+- An address holding a null character is refused cleanly instead of showing an error page.
