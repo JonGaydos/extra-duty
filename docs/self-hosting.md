@@ -93,7 +93,8 @@ instead of a folder. In `app.env`, uncomment and fill in `STORAGE_DRIVER=s3`, `S
 `S3_BUCKET`, `TRAINING_BUCKET` (a second bucket, never the live one), `S3_ACCESS_KEY_ID` and
 `S3_SECRET_ACCESS_KEY`. Compose reads its disk defaults from `docker/storage.env` first and `app.env` after it, so
 the `app.env` settings win. Use an access key limited to those two buckets. The `files` volume then stays empty, and
-backups copy the live bucket instead of the folder.
+backups hold the database with an empty files archive: protect the live bucket itself with the provider's versioning
+or replication.
 
 **HTTPS or plain HTTP.** With `SITE_DOMAIN` set, Caddy gets a certificate for the domain and every plain-HTTP request,
 including one typed as the machine's IP address, is redirected to `https://` and the domain. Use this for every

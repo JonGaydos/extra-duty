@@ -90,8 +90,9 @@ main() {
 
   docker compose exec -T postgres pg_dump -U extra_duty_owner -d extra_duty --format=custom > "$WORK/extra_duty.dump" ||
     die "the database dump failed; no backup was published"
-  docker compose run --rm --no-deps --user 0 --entrypoint tar -v "$WORK:/backup" migrate \
-    -C /data -czf /backup/files.tar.gz live ||
+  # The live folder is made first: with S3 storage (STORAGE_DRIVER=s3) it never exists, and files.tar.gz is then empty.
+  docker compose run --rm --no-deps --user 0 --entrypoint sh -v "$WORK:/backup" migrate \
+    -c 'mkdir -p /data/live && exec tar -C /data -czf /backup/files.tar.gz live' ||
     die "packing the files failed; no backup was published"
   tar -C "$WORK" -cf "$WORK/backup.tar" extra_duty.dump files.tar.gz ||
     die "packing the backup failed; no backup was published"

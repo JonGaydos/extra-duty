@@ -129,7 +129,8 @@ describe("scripts/backup.sh", () => {
 
     const [dump, files, age] = calls();
     expect(dump).toBe("docker compose exec -T postgres pg_dump -U extra_duty_owner -d extra_duty --format=custom");
-    expect(files).toMatch(/^docker compose run --rm --no-deps --user 0 --entrypoint tar -v \S+:\/backup migrate -C \/data -czf \/backup\/files\.tar\.gz live$/);
+    // The live folder is made first: with S3 storage it never exists, and the database backup must still publish.
+    expect(files).toMatch(/^docker compose run --rm --no-deps --user 0 --entrypoint sh -v \S+:\/backup migrate -c mkdir -p \/data\/live && exec tar -C \/data -czf \/backup\/files\.tar\.gz live$/);
     expect(age).toContain(`age -R ${key} -o ${out}/.${day}.tar.age.`);
     // No BACKUP_S3_URI: nothing is copied off the server.
     expect(calls()).toHaveLength(3);
