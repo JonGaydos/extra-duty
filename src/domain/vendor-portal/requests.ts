@@ -597,6 +597,7 @@ export async function vendorCancelJob(
   // The job row lock, so the state and start that admit the cancel are the ones cancelJobUnchecked then reads.
   const job = await lockJob(tx, jobId);
   authorizeJob(actor, job, "vendorJob.cancel");
+  if (actor.role === "vendor") await assertNotOnHold(tx, job.vendorId);
   const why = reason?.trim();
   if (!why) throw new ValidationError("A cancellation reason is required.");
   if (job.state === "canceled" || job.state === "declined") throw new ValidationError("This job is already closed.");
