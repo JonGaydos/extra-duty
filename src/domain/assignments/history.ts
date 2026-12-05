@@ -147,7 +147,7 @@ export async function signupHistory(
       // Without an audit row, fall back to when the row last changed and the reason stored on it.
       let ending: Ending | null = null;
       if (!active) ending = e ? { by: e.by, at: e.at, reason: e.reason } : { by: null, at: r.updatedAt, reason: r.removalReason };
-      if (!staff && (bySuspension.has(r.id) || byDeparture.has(r.id))) return [r.id, { label: "Canceled", active, ended: ending && { ...ending, reason: null } }];
+      if (!staff && (bySuspension.has(r.id) || byDeparture.has(r.id) || isPersonnelRemoval(r.removalReason))) return [r.id, { label: "Canceled", active, ended: ending && { ...ending, reason: null } }];
       return [r.id, { label, active, ended: ending }];
     }),
   );

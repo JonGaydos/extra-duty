@@ -114,4 +114,17 @@ describe("sign-up history on a detail's deputy list", () => {
     expect(managed.roster.map((r) => [r.label, r.active])).toEqual([["Canceled", false]]);
     expect(JSON.stringify(managed.roster)).not.toMatch(/Suspend|internal review/);
   });
+
+  test("a removal whose stored reason is a personnel marker reads as a plain cancellation to a vendor manager", async () => {
+    const { job, positionId } = await f.mkJob();
+    const drew = await f.person();
+    const a = await add(drew, positionId, job.id, new Date("2026-01-07T10:00:00Z"));
+    await f.run((tx) => removePerson(f.coord, tx, a.id, "Left the agency"));
+    const plain = await f.person();
+    await f.run((tx) => setManagedVendors(f.coord, tx, plain.userId, [f.vendorId]));
+    const manager = (await f.run((tx) => loadActiveActor(tx, plain.userId)))!;
+    const managed = await f.run((tx) => jobAdmin(manager, tx, job.id));
+    expect(managed.roster.map((r) => r.label)).toEqual(["Canceled"]);
+    expect(JSON.stringify(managed.roster)).not.toMatch(/Left the agency/);
+  });
 });
