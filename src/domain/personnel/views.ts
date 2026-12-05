@@ -39,7 +39,7 @@ import { scheduledPayCents } from "../planning/recommend";
 import { scheduleShiftsForCaps } from "../planning/schedule";
 import { positionRateCents } from "../jobs/rate";
 import { isReleased } from "../release/release";
-import { hireDateOf, personalReleaseAt } from "../release/seniority";
+import { hireDateOf, viewerReleaseAt } from "../release/seniority";
 import { queuedSendFor } from "../invoices/batch";
 import { getSettings, type AgencySettings } from "../settings/settings";
 import { agencyDateOnly, agencyDateParts, agencyInstant, agencyWeekKey } from "../time/agency-time";
@@ -176,7 +176,7 @@ export async function loadJobCards(actor: Actor, tx: Tx, rows: Job[], now: Date 
       });
     const openSpots = positions.reduce((n, p) => n + Math.max(0, p.count - p.filled), 0);
     const mineRow = people.find((a) => a.jobId === job.id && a.userId === actor.userId && LIVE.has(a.status));
-    const ownReleaseAt = opening ? personalReleaseAt(job.releaseAt, opening.hireDate, settings) : job.releaseAt;
+    const ownReleaseAt = viewerReleaseAt(job.releaseAt, opening, settings);
     const isReleased = released({ ...job, releaseAt: ownReleaseAt }, now);
     const availability = cardAvailability(job, now, isReleased, openSpots);
     const span = { startAt: job.startAt, endAt: job.endAt };

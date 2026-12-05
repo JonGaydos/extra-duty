@@ -11,7 +11,7 @@ import { listAllJobs, loadJobCards, myDetails, type JobCard, type MyDetail } fro
 import { agencyDateOnly, agencyDateParts, agencyDayKey, agencyInstant, agencyWeekKey } from "../time/agency-time";
 import { scheduledPayCents } from "../planning/recommend";
 import { isReleased } from "../release/release";
-import { hireDateOf, personalReleaseAt } from "../release/seniority";
+import { hireDateOf, viewerReleaseAt } from "../release/seniority";
 import { getSettings } from "../settings/settings";
 import { keepForYou } from "./for-you";
 import type { Cents } from "../types";
@@ -228,7 +228,7 @@ export async function calendarEntries(actor: Actor, tx: Tx, range: DetailRange, 
     const positions = posRows.filter((p) => p.jobId === job.id);
     const needed = positions.reduce((n, p) => n + p.count, 0);
     const filled = on.filter((p) => FILLING.has(p.status)).length;
-    const status = calStatus({ ...job, releaseAt: opening ? personalReleaseAt(job.releaseAt, opening.hireDate, settings) : job.releaseAt }, needed, filled, now);
+    const status = calStatus({ ...job, releaseAt: viewerReleaseAt(job.releaseAt, opening, settings) }, needed, filled, now);
 
     if (!keptByFilters(f, q, job, { vendorTypeId: vendor?.typeId, vendorName: vendor?.name ?? "", locationName, on, mine, status })) continue;
     // Open spots only: a spot the person could still take, as the job card counts it (a pending shorter shift does

@@ -44,6 +44,14 @@ export function personalReleaseAt(releaseAt: Date | null, hireDate: string | nul
   return early ? new Date(releaseAt.getTime() - early * MINUTE_MS) : releaseAt;
 }
 
+/**
+ * The release time a viewer sees: their own when `opening` is given (a deputy, with their approved hire date or null),
+ * the agency release time when it is null (staff views).
+ */
+export function viewerReleaseAt(releaseAt: Date | null, opening: { hireDate: string | null } | null, s: SenioritySettings): Date | null {
+  return opening ? personalReleaseAt(releaseAt, opening.hireDate, s) : releaseAt;
+}
+
 /** The most any range opens early: how far ahead of release a person's own opening can be (0 when off). */
 export function maxMinutesEarly(s: SenioritySettings): number {
   if (!s.seniorityReleaseEnabled) return 0;
