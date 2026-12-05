@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { mkdtemp, readdir } from "node:fs/promises";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
@@ -5,7 +6,9 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { and, count, eq, sql } from "drizzle-orm";
 import { PDFParse } from "pdf-parse";
+import sharp from "sharp";
 import { useTestDb } from "../../setup/test-db";
+import { GET as getLogo } from "@/app/api/v1/agency/logo/route";
 import { closeDb, currentMode, dbFor, liveDb, runInMode, runnerFor, type Db } from "@/db/client";
 import { buildDemoData, seedDemo } from "@/db/demo-seed";
 import { runMigrations } from "@/db/migrate";
@@ -20,6 +23,7 @@ import { ForbiddenError, ValidationError } from "@/domain/errors";
 import { queueInvoiceEmail } from "@/domain/invoices/email";
 import { buildInvoicePdfData } from "@/domain/invoices/invoices";
 import { createJob, type JobInput } from "@/domain/jobs/jobs";
+import { readAgencyLogo, removeAgencyLogo, setAgencyLogo } from "@/domain/settings/logo";
 import { updateSettings } from "@/domain/settings/settings";
 import { contextForSession, practiceActor, switchMode, type PracticeRole } from "@/domain/training/mode";
 import { canOpenOutbox, listOutbox } from "@/domain/training/outbox";
@@ -382,5 +386,54 @@ describe("training mode", () => {
     expect(seen).toEqual(["live", "training"]);
     const reset = SCHEDULE.find((t) => t.name === "training-reset")!;
     expect(reset).toMatchObject({ cron: "0 3 * * *", tz: "America/Chicago", modes: ["training"] });
+  });
+
+  describe("the agency logo (owner, 2026-12-05: training shows its own upload until the nightly reset brings back the live logo)", () => {
+    const png = (background: string) => sharp({ create: { width: 40, height: 20, channels: 3, background } }).png().toBuffer();
+    const logoOf = (mode: "live" | "training") => runnerFor(mode)((tx) => readAgencyLogo(tx));
+    const admin = () => ({ ...coordinator, role: "admin" as const });
+
+    /** The coordinator's signed session cookie, in live or practicing as an admin. */
+    async function cookieFor(mode: "live" | "training"): Promise<string> {
+      const token = `t-${Math.random()}`;
+      const [s] = await liveDb.insert(sessions).values({ token, userId: coordinator.userId, expiresAt: new Date(Date.now() + DAY) }).returning({ id: sessions.id });
+      if (mode === "training") await liveDb.transaction((tx) => switchMode(coordinator, tx, s.id, "training", "admin"));
+      const signature = createHmac("sha256", process.env.BETTER_AUTH_SECRET!).update(token).digest("base64");
+      return `better-auth.session_token=${encodeURIComponent(`${token}.${signature}`)}`;
+    }
+    const fetchLogo = (cookie?: string) =>
+      getLogo(new Request("http://localhost/api/v1/agency/logo", { headers: cookie ? { cookie } : {} }), { params: Promise.resolve({}) });
+
+    test("while practicing, the logo address serves the training upload; signed out or in live it serves the live logo", async () => {
+      await runnerFor("live")(async (tx) => setAgencyLogo(admin(), tx, { filename: "live.png", body: await png("#123c8c") }));
+      await runnerFor("training")(async (tx) => setAgencyLogo((await practiceActor(tx, "admin"))!, tx, { filename: "practice.png", body: await png("#c81e1e") }));
+      const live = (await logoOf("live"))!;
+      const training = (await logoOf("training"))!;
+      expect(training.body.equals(live.body)).toBe(false);
+
+      const practicing = await fetchLogo(await cookieFor("training"));
+      expect(practicing.status).toBe(200);
+      expect(Buffer.from(await practicing.arrayBuffer()).equals(training.body)).toBe(true);
+      // A practice logo is the viewer's own: no shared cache may keep it for others.
+      expect(practicing.headers.get("cache-control")).toContain("private");
+
+      const signedOut = await fetchLogo();
+      expect(Buffer.from(await signedOut.arrayBuffer()).equals(live.body)).toBe(true);
+      const inLive = await fetchLogo(await cookieFor("live"));
+      expect(Buffer.from(await inLive.arrayBuffer()).equals(live.body)).toBe(true);
+    });
+
+    test("a reset gives training the live logo, and no logo when live has none; live is untouched", async () => {
+      const live = (await logoOf("live"))!;
+      await runnerFor("training")((tx) => resetTrainingData("system", tx, today));
+      const copied = (await logoOf("training"))!;
+      expect(copied.body.equals(live.body)).toBe(true);
+      expect({ width: copied.width, height: copied.height }).toEqual({ width: live.width, height: live.height });
+      expect((await logoOf("live"))!.id).toBe(live.id);
+
+      await runnerFor("live")((tx) => removeAgencyLogo(admin(), tx));
+      await runnerFor("training")((tx) => resetTrainingData("system", tx, today));
+      expect(await logoOf("training")).toBeNull();
+    });
   });
 });

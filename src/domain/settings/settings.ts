@@ -357,16 +357,21 @@ export async function rateRangeProblems(tx: Tx, before: AgencySettings, after: A
 }
 
 /**
- * The one settings write with no person behind it: a logo saved before its size or transparency was kept, measured
- * on first use. Changes only the agency logo fields and audits the change as the system.
+ * The settings write with no person behind it: a logo saved before its size or transparency was kept, measured on
+ * first use, or the live logo copied into training by its reset. Changes only the agency logo fields and audits the
+ * change as the system, under `action`.
  */
-export async function setLogoBySystem(tx: Tx, logo: { logoFileId: string; logoWidth: number; logoHeight: number; logoTransparent: boolean }): Promise<void> {
+export async function setLogoBySystem(
+  tx: Tx,
+  logo: { logoFileId: string; logoWidth: number; logoHeight: number; logoTransparent: boolean },
+  action = "settings.logo_upgrade",
+): Promise<void> {
   const { rowId, value: before } = await current(tx, { forSave: true });
   const after = agencySettingsSchema.parse({ ...before, agency: { ...before.agency, ...logo } });
   let id = rowId;
   if (id) await tx.update(settings).set({ value: storedValue(after) }).where(eq(settings.id, id));
   else id = (await tx.insert(settings).values({ value: storedValue(after) }).returning({ id: settings.id }))[0].id;
-  await recordAudit(tx, { actor: "system", action: "settings.logo_upgrade", entityType: "settings", entityId: id, before: { agency: before.agency }, after: { agency: after.agency } });
+  await recordAudit(tx, { actor: "system", action, entityType: "settings", entityId: id, before: { agency: before.agency }, after: { agency: after.agency } });
 }
 
 /**

@@ -1,0 +1,1 @@
+- Training: a logo uploaded while practicing now shows in training, until the nightly reset, which brings back the live logo.

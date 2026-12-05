@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
-import type { Tx } from "@/db/client";
+import { runnerFor, type Tx } from "@/db/client";
 import { files } from "@/db/schema";
 import { getStorage, type Storage } from "@/lib/storage";
 import type { Actor } from "../actor";
@@ -190,4 +190,21 @@ export async function readAgencyLogo(tx: Tx, storage?: Storage): Promise<{ id: s
   const file = await logoFile(tx, info.fileId);
   if (!file) return null;
   return { id: file.id, body: await (storage ?? getStorage()).get(file.storageKey), contentType: file.contentType, width: info.width, height: info.height };
+}
+
+/**
+ * Gives the training database the live logo (or none, when live has none), as the nightly training reset does
+ * (owner, 2026-12-05). `tx` is the training database's, in training mode, so the file goes to training's storage.
+ */
+export async function copyLiveLogoToTraining(tx: Tx): Promise<boolean> {
+  const live = await runnerFor("live")(async (liveTx) => {
+    const info = await agencyLogoInfo(liveTx);
+    const logo = info && (await readAgencyLogo(liveTx));
+    return info && logo ? { info, body: logo.body } : null;
+  });
+  if (!live) return false;
+  const row = await storeFile("system", tx, { kind: "attachment", filename: "logo.png", contentType: "image/png", body: live.body }, { only: "png" });
+  const { width, height, transparent } = live.info;
+  await setLogoBySystem(tx, { logoFileId: row.id, logoWidth: width, logoHeight: height, logoTransparent: transparent }, "training.logo_copy");
+  return true;
 }
