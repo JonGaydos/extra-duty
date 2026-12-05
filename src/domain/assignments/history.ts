@@ -4,9 +4,12 @@ import { auditLog, users } from "@/db/schema";
 
 /**
  * The audit action written when a person canceled their own sign-up (cancelSignup, before 2026-11-27): "gave away"
- * the spot. Those sign-ups stay canceled.
+ * the spot. Those sign-ups stay canceled. Until 2026-12-05 cancelSignup also wrote it for a backup leaving the list
+ * or a withdrawn shorter-shift request; it writes WITHDRAW_ACTION for those now.
  */
 export const GAVE_AWAY_ACTION = "assignment.cancel";
+/** The audit action written when a backup leaves the list or a pending shorter-shift request is withdrawn (cancelSignup). */
+export const WITHDRAW_ACTION = "assignment.withdraw";
 /** The audit action written when someone takes over a spot its deputy offered (takeOverOffered): also "Gave away". */
 export const TAKEN_OVER_ACTION = "assignment.taken_over";
 
@@ -34,6 +37,7 @@ export const LEFT_THE_AGENCY = "Left the agency";
 const ENDING: Record<string, string> = {
   [GAVE_AWAY_ACTION]: "Gave away",
   [TAKEN_OVER_ACTION]: "Gave away",
+  [WITHDRAW_ACTION]: "Withdrew",
   "assignment.remove": "Removed by coordinator",
   [SUSPENSION_REMOVE_ACTION]: REMOVED_BY_SUSPENSION,
   [DEPARTURE_REMOVE_ACTION]: LEFT_THE_AGENCY,

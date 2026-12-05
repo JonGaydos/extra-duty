@@ -5,6 +5,7 @@ import { useEmailQueue } from "../../setup/email-queue";
 import { legacyCancel, setupFixture } from "../assignments/helpers";
 import { assignments, users } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
+import { cancelSignup } from "@/domain/assignments/cancel";
 import { removePerson } from "@/domain/assignments/coordinator";
 import { jobAdmin } from "@/domain/coordinator/views";
 import { cancelJob } from "@/domain/jobs/jobs";
@@ -83,6 +84,19 @@ describe("sign-up history on a detail's deputy list", () => {
     const rows = await f.run((tx) => jobRoster(blake, tx, jobId));
     expect(rows.map((r) => [r.name, r.label])).toEqual([["Avery Hist", "Signed up"]]);
     expect(JSON.stringify(rows)).not.toMatch(/uniform|Family event/);
+  });
+
+  test("a backup who leaves the list reads Withdrew, not Gave away", async () => {
+    const { job, positionId } = await f.mkJob();
+    await add(avery, positionId, job.id, new Date("2026-01-06T10:00:00Z"));
+    const [b] = await get().db.insert(assignments).values({ jobId: job.id, jobPositionId: positionId, userId: blake.userId, status: "backup", backupPosition: 1, requestedAt: new Date("2026-01-06T11:00:00Z") }).returning();
+    await f.run((tx) => cancelSignup(blake, tx, b.id, "Can't make it"));
+    const admin = await f.run((tx) => jobAdmin(f.coord, tx, job.id));
+    expect(admin.roster.map((r) => [r.name, r.label])).toEqual([
+      ["Avery Hist", "Signed up"],
+      ["Blake Hist", "Withdrew"],
+    ]);
+    expect(admin.roster[1].ended).toMatchObject({ by: "Blake Hist", reason: "Can't make it" });
   });
 
   test("a deputy who manages the vendor sees a suspension removal as a plain cancellation, with no reason", async () => {
