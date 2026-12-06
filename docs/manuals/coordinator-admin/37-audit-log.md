@@ -21,6 +21,18 @@ The audit log keeps every action as it happens: who did it, when, what changed a
 
 3. Choose an entry's name to open it in full, with every changed field before and after.
 
+## Tracing how a detail was made
+
+Every detail posted from 6 December 2026 on records how it was made, so a duplicate can be traced to its cause.
+
+- On the detail, **Activity** shows it with the first entry, such as "Pat Lee posted the detail (New detail form)". Only coordinators, admins and vendor managers see the part in brackets.
+- The audit entry for **Detail created** shows:
+  - **Created via**: **New detail form** (or **New detail form, copied from #1042** when the form was opened from another detail), **Copy of #1042**, **Repeat of #1042**, **Vendor request**, or **API key** with the key name.
+  - **Save ID**: one ID per save. Details made by the same save share it, such as every date of a series. Two details with the same time but different save IDs were saved twice, for example by a second click.
+  - The **IP address** and **Device** (the browser) it came from.
+
+To check a suspected duplicate, filter by **Detail number** for each detail, or by the date, and compare the time, who made it, **Created via** and **Save ID**.
+
 ## Exporting and printing
 
 1. Tick the entries you want, or **Select this page**. **Select all N matching** picks every entry the filters match, not only this page.

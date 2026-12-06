@@ -32,6 +32,7 @@ import { jobHref } from "@/domain/links";
 import { jobHrefById } from "@/domain/link-lookup";
 import { containsPattern } from "@/lib/like";
 import { livePositionsOf } from "./live-position";
+import { sourceFields, type CreationSource } from "./creation-source";
 
 export type Job = typeof jobs.$inferSelect;
 type JobPosition = typeof jobPositions.$inferSelect;
@@ -211,12 +212,12 @@ function opsDue(required: boolean, due: Date | null, startAt: Date, hours: numbe
   return due ?? new Date(startAt.getTime() - hours * 3_600_000);
 }
 
-export async function createJob(actor: Actor, tx: Tx, input: JobInput): Promise<Job> {
-  return createJobInSeries(actor, tx, input, null);
+export async function createJob(actor: Actor, tx: Tx, input: JobInput, source?: CreationSource): Promise<Job> {
+  return createJobInSeries(actor, tx, input, null, source ? { source } : {});
 }
 
 /** For vendor requests: the caller has authorized the actor, and the job starts `requested` for a coordinator's decision. */
-export type CreateOptions = { authorized?: boolean; state?: "requested"; requestedByUserId?: string };
+export type CreateOptions = { authorized?: boolean; state?: "requested"; requestedByUserId?: string; source?: CreationSource };
 
 /** createJob's body, shared with bulk creation, which puts every job in one series. */
 export async function createJobInSeries(actor: Actor, tx: Tx, input: JobInput, seriesId: string | null, opts: CreateOptions = {}): Promise<Job> {
@@ -268,7 +269,7 @@ export async function createJobInSeries(actor: Actor, tx: Tx, input: JobInput, s
     .returning();
   await tx.insert(jobPositions).values(positions.map((p) => ({ jobId: row.id, ...p })));
   if (input.safety) await applySafety(actor, tx, row.id, input.safety);
-  await recordAudit(tx, { actor, action: "job.create", entityType: "job", entityId: row.id, before: null, after: { ...row, positions } });
+  await recordAudit(tx, { actor, action: "job.create", entityType: "job", entityId: row.id, before: null, after: { ...row, positions, ...(opts.source ? sourceFields(opts.source) : {}) } });
   if (override) {
     await recordAudit(tx, { actor, action: "job.rate_override", entityType: "job", entityId: row.id, before: null, after: { rateCents: rate, ...override }, reason: override.rateOverrideReason });
   }

@@ -34,6 +34,8 @@ import { addVendorContact, addVendorContactForJob } from "@/domain/vendors/conta
 import { assertCan, isVendorManager } from "@/domain/auth/policy";
 import { jobVendorId } from "@/domain/auth/scope";
 import type { Actor } from "@/domain/actor";
+import { requestInfo } from "@/domain/jobs/creation-source";
+import { headers } from "next/headers";
 import { withTx } from "@/ui/shell/request";
 import { act, actOutsideTx, type ActionResult } from "../../_personnel/result";
 import { detailInput, onDay, overrideSpanOn, parseDollars, type DetailWire } from "./detail-input";
@@ -79,6 +81,7 @@ export async function suggestPlanAction(input: { vendorId: string; title: string
 export async function createDetailsAction(input: { detail: DetailWire; dates: string[]; overrides: Record<string, { startTime?: string; endTime?: string }>; fromJobId?: string }): Promise<ActionResult> {
   return actOutsideTx(async (actor) => {
     assertCan(actor, "job.create", { vendorId: input.detail.vendorId || undefined });
+    const source = { ...requestInfo(await headers()), via: "form" as const };
     const dates = [...new Set(input.dates)].sort(byText);
     if (dates.length === 0) throw new ValidationError("Choose at least one date.");
     let base = detailInput(input.detail, dates[0]);
@@ -103,10 +106,10 @@ export async function createDetailsAction(input: { detail: DetailWire; dates: st
       if (dates.length === 1 && !input.fromJobId) {
         const o = input.overrides[dates[0]];
         const span = o ? overrideSpanOn(dates[0], o.startTime ?? input.detail.startTime, o.endTime ?? input.detail.endTime) : {};
-        const job = await createJob(actor, tx, { ...base, ...span });
+        const job = await createJob(actor, tx, { ...base, ...span }, source);
         return { ok: true, value: job.id, message: "Detail created." };
       }
-      const made = await createJobsOnDates(actor, tx, base, dates, input.overrides, input.fromJobId ? { attachmentsFromJobId: input.fromJobId } : {});
+      const made = await createJobsOnDates(actor, tx, base, dates, input.overrides, { create: { source }, ...(input.fromJobId ? { attachmentsFromJobId: input.fromJobId } : {}) });
       return { ok: true, value: made[0].id, message: made.length === 1 ? "Detail created." : `${made.length} details created in one series.` };
     });
   });
@@ -304,7 +307,7 @@ export async function setDetailTurnAction(input: { jobId: string; minutes: numbe
 /** Copies a detail onto the chosen dates: the detail and its attachments, never the people (each copy starts empty). */
 export async function copyDetailAction(input: { jobId: string; dates: string[] }): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    const r = await copyJob(actor, tx, input.jobId, { kind: "dates", dates: input.dates });
+    const r = await copyJob(actor, tx, input.jobId, { kind: "dates", dates: input.dates }, { info: requestInfo(await headers()) });
     return { ok: true, value: r.jobs[0]?.id, message: `${plural(r.jobs.length, "copy", "copies")} made in one series, with no one signed up yet.` };
   });
 }
@@ -317,7 +320,7 @@ export async function repeatDetailAction(input: { jobId: string; recurrence: Rec
       if (!until) throw new ValidationError("Choose the date the repeat ends.");
       r = { ...input.recurrence, end: { until } } as Recurrence;
     }
-    const made = await createRecurringJobs(actor, tx, input.jobId, r);
+    const made = await createRecurringJobs(actor, tx, input.jobId, r, new Date(), requestInfo(await headers()));
     return { ok: true, message: `${plural(made.length, "more detail")} added to the series.` };
   });
 }

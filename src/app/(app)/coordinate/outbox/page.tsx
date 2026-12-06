@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { canOpenOutbox, listOutbox, OUTBOX_PAGE_SIZE } from "@/domain/training/outbox";
+import { appEnvFromProcess } from "@/lib/env";
 import { Card } from "@/ui/components/Card";
 import { Disclosure } from "@/ui/components/Disclosure";
 import { EmptyState } from "@/ui/components/EmptyState";
@@ -16,7 +17,7 @@ export const metadata: Metadata = { title: "Outbox" };
 
 const kb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
-/** Every email the app kept instead of sending: in training mode, and on the staging site. Nothing here was sent. */
+/** Every email the app kept instead of sending: in training mode, on the staging site, and while outgoing email is paused. Nothing here was sent. */
 export default async function OutboxPage() {
   const actor = await coordinatorActor();
   const shell = await loadShell();
@@ -27,7 +28,7 @@ export default async function OutboxPage() {
   return (
     <div className="flex flex-col gap-5.5">
       <PageTitle
-        sub={`Email the app would have sent ${training ? "in training" : "on this site"}. Nothing here was sent to anyone. The newest ${OUTBOX_PAGE_SIZE} are shown.`}
+        sub={`Email the app would have sent ${training ? "in training" : appEnvFromProcess() === "staging" ? "on this site" : "while outgoing email was paused"}. Nothing here was sent to anyone. The newest ${OUTBOX_PAGE_SIZE} are shown.`}
         action={training ? <ResetTrainingButton /> : null}
       >
         Outbox

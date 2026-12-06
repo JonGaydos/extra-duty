@@ -151,7 +151,7 @@ export async function sendTestMessage(actor: Actor, run: <T>(fn: (tx: Tx) => Pro
   if (!email) throw new ValidationError("Your account has no email address.");
   const r = renderMessage(m, values);
   try {
-    await getEmailSender().send({ to: [email], subject: `Test: ${r.subject}`, text: r.text, html: r.html });
+    await getEmailSender().send({ to: [email], subject: `Test: ${r.subject}`, text: r.text, html: r.html, test: true });
   } catch (e) {
     throw new ValidationError(`The test email was not sent: ${e instanceof Error ? e.message.slice(0, 300) : "unknown error"}`);
   }

@@ -46,6 +46,7 @@ export const DEFAULT_SETTINGS: AgencySettings = {
     smtp: { host: "", port: 587, secure: false, user: "", passwordEnc: "" },
     apiKeyEnc: "",
     region: "",
+    paused: false,
   },
   unbilledReminderFrequency: "daily",
   unbilledGraceHours: 24,

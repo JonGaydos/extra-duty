@@ -6,7 +6,7 @@ import { Card, CardTitle } from "@/ui/components/Card";
 import { FormField, Input, Select } from "@/ui/components/FormField";
 import { useCoordAction } from "../../../coordinate/_coordinator/status";
 import { Check, Switch } from "../../_admin/forms";
-import { saveEmailAction, sendTestEmailAction, type EmailForm as Fields } from "../_system/actions";
+import { saveEmailAction, sendTestEmailAction, setEmailPausedAction, type EmailForm as Fields } from "../_system/actions";
 import { PROVIDER_LABEL } from "../labels";
 
 type Provider = keyof typeof PROVIDER_LABEL;
@@ -114,6 +114,20 @@ export function TestEmail({ to }: Readonly<{ to: string }>) {
       <Button variant="secondary" busy={busy} onClick={() => run(() => sendTestEmailAction(), undefined, { refresh: false })} className="w-full md:w-fit">
         Send test email
       </Button>
+    </Card>
+  );
+}
+
+/** Pause outgoing email (owner decision 2026-12-06): one switch for the whole agency. */
+export function PauseEmail({ paused }: Readonly<{ paused: boolean }>) {
+  const { run } = useCoordAction();
+  return (
+    <Card>
+      <CardTitle>Pause outgoing email</CardTitle>
+      <p className="m-0 max-w-[70ch] text-muted">
+        Stops email for the whole agency, for example while the email server is being changed. Sign-in codes, invites and password resets still go out, so everyone can sign in. Alerts and other messages are kept in the Outbox instead of sent, and are not sent later. Invoices are not emailed: each fails with the reason and can be sent again once email is back on. Push notifications are not affected.
+      </p>
+      <Switch label="Pause outgoing email" checked={paused} onChange={(v) => run(() => setEmailPausedAction(v))} />
     </Card>
   );
 }

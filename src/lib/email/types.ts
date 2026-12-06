@@ -7,6 +7,8 @@ export type OutgoingEmail = {
   attachments?: Array<{ filename: string; content: Buffer; contentType: string }>;
   /** A sign-in email (code, invite or password reset). Only these may leave staging, to STAGING_EMAIL_ALLOWLIST. */
   auth?: true;
+  /** A test an admin asked for: sent even while outgoing email is paused. */
+  test?: true;
 };
 
 export interface EmailSender {

@@ -285,7 +285,7 @@ export function redact(value: unknown, entityType = ""): unknown {
 }
 
 const fieldLabel = (k: string) => {
-  const w = k.replaceAll("_", " ").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+  const w = k.replaceAll("_", " ").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/\b(id|ip)\b/g, (x) => x.toUpperCase());
   return w.charAt(0).toUpperCase() + w.slice(1);
 };
 

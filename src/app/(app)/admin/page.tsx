@@ -181,8 +181,8 @@ export default async function ManagementPage() {
                 {
                   title: "Email",
                   href: "/admin/system/email",
-                  meta: emailProblem ? `Not ready: set ${emailProblem.what}` : `${PROVIDER_LABEL[s.email.provider]}, sending as ${s.email.from}`,
-                  flag: emailProblem ? <Chip tone="danger">Not set up</Chip> : <Chip tone="success">Ready</Chip>,
+                  meta: emailProblem ? `Not ready: set ${emailProblem.what}` : s.email.paused ? "Paused: only sign-in email goes out" : `${PROVIDER_LABEL[s.email.provider]}, sending as ${s.email.from}`,
+                  flag: emailProblem ? <Chip tone="danger">Not set up</Chip> : s.email.paused ? <Chip tone="warning">Paused</Chip> : <Chip tone="success">Ready</Chip>,
                 },
                 { title: "Security", href: "/admin/system/security", meta: `Codes last ${s.security.emailCodeMinutes} minutes. Trusted devices ${s.security.trustedDeviceDays} days` },
                 {

@@ -1,3 +1,4 @@
+import { requestInfo } from "@/domain/jobs/creation-source";
 import { createJob, listJobs, type JobInput } from "@/domain/jobs/jobs";
 import { apiHandler } from "@/lib/api/handler";
 import { routes } from "@/lib/api/registry";
@@ -22,7 +23,8 @@ export const GET = apiHandler(routes["GET /jobs"], async ({ actor, query, run })
   return run((tx) => listJobs(actor, tx, filter, query.page ?? 1));
 });
 
-export const POST = apiHandler(routes["POST /jobs"], async ({ actor, body, run }) => {
+export const POST = apiHandler(routes["POST /jobs"], async ({ actor, body, run, req, principal }) => {
   const input = (await parseJobBody(actor, "job.create", body as Parameters<typeof parseJobBody>[2])) as JobInput;
-  return run((tx) => createJob(actor, tx, input));
+  const source = { ...requestInfo(req.headers, principal?.kind === "apiKey" ? principal.key.name : undefined), via: "api" as const };
+  return run((tx) => createJob(actor, tx, input, source));
 });

@@ -194,6 +194,13 @@ describe("vendor portal", () => {
       expect(await auditActions(job.id)).toContain("job.create");
     });
 
+    test("a vendor request records that it came from a vendor request, with the address and device (owner decision 2026-12-06)", async () => {
+      const info = { saveId: "save-vr", ipAddress: "198.51.100.4", userAgent: "Safari/17" };
+      const [job] = await run((tx) => submitRequest(vendorUser, tx, baseInput(), new Date(), info));
+      const [entry] = await get().db.select().from(auditLog).where(and(eq(auditLog.action, "job.create"), eq(auditLog.entityId, job.id)));
+      expect(entry.after).toMatchObject({ createdVia: "Vendor request", saveId: "save-vr", ipAddress: "198.51.100.4", userAgent: "Safari/17" });
+    });
+
     test("a vendor cannot set the rate unless the setting allows it", async () => {
       const [a] = await run((tx) => submitRequest(vendorUser, tx, baseInput({ rateCents: 9900 })));
       expect(a.rateCents).toBe(7000);

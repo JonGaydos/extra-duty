@@ -2,6 +2,7 @@ import { assertCan } from "@/domain/auth/policy";
 import { ValidationError } from "@/domain/errors";
 import { MAX_FILE_BYTES } from "@/domain/files/files";
 import { resolveSafetyPins } from "@/domain/jobs/safety";
+import { requestInfo } from "@/domain/jobs/creation-source";
 import { submitRequest } from "@/domain/vendor-portal/requests";
 import { apiHandler } from "@/lib/api/handler";
 import { routes } from "@/lib/api/registry";
@@ -33,7 +34,8 @@ export const POST = apiHandler(routes["POST /vendor-requests"], async ({ actor, 
   }
   let input = parseVendorRequest(wire, file, documents);
   if (input.safety) input = { ...input, safety: await resolveSafetyPins(input.safety) };
-  const created = await run((tx) => submitRequest(actor, tx, input));
+  const info = requestInfo(req.headers);
+  const created = await run((tx) => submitRequest(actor, tx, input, new Date(), info));
   if (created.length === 0) throw new ValidationError("Choose at least one date.");
   return { id: created[0].id, number: created[0].number, count: created.length };
 });

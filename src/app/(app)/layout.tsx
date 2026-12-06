@@ -58,7 +58,6 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   const pushKey = !training && actor.role !== "vendor" ? (process.env.VAPID_PUBLIC_KEY ?? null) : null;
   // The page's script nonce (src/proxy.ts), for the one inline script.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
-  const nav = navFor(actor.role, { outbox: (mode === "training" || appEnvFromProcess() === "staging") && canOpenOutbox(actor, mode), manager: isVendorManager(actor) });
   const staff = actor.role === "coordinator" || actor.role === "admin";
   const { unreadAlerts, settings, logo, acks, pushEndpoints, seen } = await withTx(async (tx) => ({
     unreadAlerts: await unreadAlertCount(actor, tx),
@@ -71,6 +70,8 @@ export default async function AppLayout({ children }: Readonly<{ children: React
     // Last: a logo that cannot be read leaves the header as text, and a failed logo write must not abort a query after it.
     logo: await agencyLogoInfo(tx).catch(() => null),
   }));
+  // The Outbox shows where email is kept instead of sent: training, staging, and (admins) while outgoing email is paused.
+  const nav = navFor(actor.role, { outbox: (mode === "training" || appEnvFromProcess() === "staging" || settings.email.paused) && canOpenOutbox(actor, mode), manager: isVendorManager(actor) });
   const ack = ackBannerText(acks);
   const updated = showsUpdateBar(actor.role, settings, seen, mode);
   // The browser key only (a public key, restricted by website); a refused server key shows staff a warning too.

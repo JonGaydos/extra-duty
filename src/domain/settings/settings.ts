@@ -119,6 +119,11 @@ export const agencySettingsSchema = z.object({
     }),
     apiKeyEnc: z.string(),
     region: z.string(),
+    /**
+     * Pause outgoing email (owner decision 2026-12-06): sign-in email and an admin's test still go out, invoices
+     * fail with the reason so they can be sent again, and everything else is kept in the Outbox instead of sent.
+     */
+    paused: z.boolean().default(false),
   }),
   unbilledReminderFrequency: z.enum(["daily", "every_other_day", "weekly"]),
   unbilledGraceHours: hours,

@@ -46,6 +46,7 @@ import { cancelRequestReason, VENDOR_FILLED, vendorEditAllowed, type VendorChang
 import { jobHref } from "@/domain/links";
 import { jobHrefById } from "@/domain/link-lookup";
 import { livePositionsOf } from "@/domain/jobs/live-position";
+import type { RequestInfo } from "@/domain/jobs/creation-source";
 
 export { isJobLocked, lockedDetailsForTodo } from "./holds";
 
@@ -177,7 +178,7 @@ async function requestContract(
  * A vendor (or a coordinator for it) asks for a detail. The jobs start `requested` and go to the
  * coordinators; refused inside the minimum notice, for unrequestable positions and while the vendor is on hold.
  */
-export async function submitRequest(actor: Actor, tx: Tx, input: VendorRequestInput, now: Date = new Date()): Promise<Job[]> {
+export async function submitRequest(actor: Actor, tx: Tx, input: VendorRequestInput, now: Date = new Date(), info?: RequestInfo): Promise<Job[]> {
   const vendor = await requestVendor(actor, tx, input);
   const vendorId = vendor.id;
 
@@ -218,7 +219,7 @@ export async function submitRequest(actor: Actor, tx: Tx, input: VendorRequestIn
     flex: input.flex ?? null,
     safety: input.safety,
   };
-  const create = { authorized: true, state: "requested" as const, requestedByUserId: actor.userId };
+  const create = { authorized: true, state: "requested" as const, requestedByUserId: actor.userId, ...(info ? { source: { ...info, via: "vendor_request" as const } } : {}) };
   const created = dates
     ? await createJobsOnDates(actor, tx, job, dates, input.overrides, { create })
     : [await createJobInSeries(actor, tx, job, null, create)];

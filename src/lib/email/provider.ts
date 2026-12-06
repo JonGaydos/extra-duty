@@ -11,7 +11,11 @@ type EmailSettings = {
   smtp: { host: string; port: number; secure: boolean; user: string; passwordEnc: string };
   apiKeyEnc: string;
   region: string;
+  paused?: boolean;
 };
+
+/** Why an invoice was not emailed while outgoing email is paused. */
+export const EMAIL_PAUSED_MESSAGE = "Outgoing email is paused. An admin can turn it back on in Management, System, Email; then send the invoice again.";
 
 export type SettingsProblem = {
   code: "from_missing" | "smtp_host_missing" | "api_key_missing" | "api_key_invalid" | "region_missing" | "reply_to_missing";
@@ -108,15 +112,17 @@ function adapterFromSettings(e: EmailSettings): EmailSender {
  * A sender that reads the email settings on every send and rebuilds the adapter only when they change,
  * so an admin's edit applies without a restart.
  */
-export function createSettingsSender(load: () => Promise<EmailSettings>): EmailSender {
+export function createSettingsSender(load: () => Promise<EmailSettings>, build: (e: EmailSettings) => EmailSender = senderFromSettings): EmailSender {
   let cached: { key: string; sender: EmailSender } | undefined;
   return {
     async send(msg) {
       // Checked on every send: one process serves live and training requests.
       if (keepInOutbox(msg)) return outboxSender.send(msg);
       const settings = await load();
+      // Paused: only sign-in email and an admin's test go out; everything else is kept in the outbox.
+      if (settings.paused && !msg.auth && !msg.test) return outboxSender.send(msg);
       const key = JSON.stringify(settings);
-      if (cached?.key !== key) cached = { key, sender: senderFromSettings(settings) };
+      if (cached?.key !== key) cached = { key, sender: build(settings) };
       await cached.sender.send(msg);
     },
   };
