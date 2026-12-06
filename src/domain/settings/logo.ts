@@ -10,7 +10,7 @@ import { NotFoundError, ValidationError } from "../errors";
 import { storeFile, type FileRow } from "../files/files";
 import { getSettings, setLogoBySystem, updateSettings } from "./settings";
 
-export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+export const MAX_LOGO_BYTES = 20 * 1024 * 1024;
 /** SVG logos are drawn to a PNG this wide (or tall), so invoices and screens get one safe raster image. */
 const LOGO_PX = 512;
 /** The largest image side accepted before decoding (PNG pixels, or the size an SVG is drawn at). */
@@ -69,7 +69,7 @@ export async function setAgencyLogo(
 ): Promise<FileRow> {
   assertCan(actor, "settings.update.rules");
   if (input.body.length === 0) throw new ValidationError("The file is empty.");
-  if (input.body.length > MAX_LOGO_BYTES) throw new ValidationError("The logo can be at most 2 MB.");
+  if (input.body.length > MAX_LOGO_BYTES) throw new ValidationError("The logo can be at most 20 MB.");
   const logo = await processLogo(input.body);
   const base = input.filename.replace(/\.[^.]*$/, "").trim() || "logo";
   const row = await storeFile(actor, tx, { kind: "attachment", filename: `${base}.png`, contentType: "image/png", body: logo.png }, { only: "png" }, storage);

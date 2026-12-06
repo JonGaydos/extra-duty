@@ -209,7 +209,7 @@ export const routes = define({
 
   // Agency
   "GET /agency/logo": { tag: "Agency", summary: "The agency logo (PNG)", public: true, response: file("image/png", "The logo.") },
-  "POST /agency/logo": { tag: "Agency", summary: "Upload the agency logo", form: { logo: "PNG, SVG, JPG or WebP, up to 2 MB." }, response: z.object({ message: text }) },
+  "POST /agency/logo": { tag: "Agency", summary: "Upload the agency logo", form: { logo: "PNG, SVG, JPG or WebP, up to 20 MB." }, response: z.object({ message: text }) },
   "GET /agency/notifications": {
     tag: "Agency",
     summary: "The agency's notification switches",

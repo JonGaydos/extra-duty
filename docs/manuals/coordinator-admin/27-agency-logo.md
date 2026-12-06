@@ -3,7 +3,7 @@
 The logo shows at sign-in, in the top bar and on every invoice and PDF.
 
 1. Open **Management**, then **Agency profile**. Check the agency name, Sheriff's name and contact lines, which print on invoices. Choose **Save agency profile**.
-2. Under **Logo**, choose the **Logo file**: PNG, SVG, JPG or WebP, up to 2 MB. Choose **Upload logo**.
+2. Under **Logo**, choose the **Logo file**: PNG, SVG, JPG or WebP, up to 20 MB. Choose **Upload logo**.
 
    ![The Logo card](../images/coordinator-admin/27-agency-logo-1-desktop.webp)
 
@@ -26,5 +26,5 @@ Changing it moves when release times, hour-cap days and date-only values fall. E
 
 - Empty margins are trimmed. A logo is never cropped or stretched.
 - A wide logo (about 1.3 to 1 or wider) gets a wider slot.
-- In night mode, a light plate sits behind a logo with no transparent background. A logo with a transparent background sits straight on the dark bar.
+- In day and night mode, the logo sits on a white tile, whether or not its background is transparent.
 - White artwork can disappear on the white day header. Use a logo with color, or one on its own background.

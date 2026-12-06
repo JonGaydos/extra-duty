@@ -1,1 +1,3 @@
 - Invite user: a new "Use the agency address" box starts the person's mailing address as the agency's address. Left unchecked, the address starts blank, as before. They can change it later.
+- Agency logo: in dark mode every logo now sits on a white tile, as in light mode, so a white background shows no grey border and dark artwork on a transparent logo stays readable.
+- Agency logo: logo files can be up to 20 MB (was 2 MB). The app still keeps only a small copy.
