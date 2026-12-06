@@ -12,6 +12,7 @@ import { assertCan } from "../auth/policy";
 import { forgetTrustedDevices, normalizeEmail, revokeResetTokens } from "../auth/sign-in-policy";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { cleanChangedPhone, cleanPhone } from "../phone";
+import { getSettings } from "../settings/settings";
 import { shiftChoiceText } from "../shifts/manage";
 import { endOpenShiftRequests } from "../shifts/shift-request-end";
 import { endOpenHireDateRequests } from "./hire-date";
@@ -32,6 +33,8 @@ export type CreateUserInput = {
   /** The agency shift, both or neither; left out is none. */
   shiftTeamId?: string | null;
   shiftTimeId?: string | null;
+  /** Copies the agency's address into the new account's mailing address, once. Staff accounts only. */
+  useAgencyAddress?: boolean;
 };
 
 export type UpdateUserInput = Partial<
@@ -72,6 +75,14 @@ async function shiftOnCreate(tx: Tx, input: CreateUserInput): Promise<{ shiftTea
   return shift;
 }
 
+/** The agency's address for a new staff account that asked for it: a one-time copy, not a link to the setting. */
+async function agencyAddressOnCreate(tx: Tx, role: Role): Promise<string> {
+  if (role === "vendor") throw new ValidationError("Vendor accounts do not take the agency address.");
+  const address = (await getSettings(tx)).agency.address.trim();
+  if (!address) throw new ValidationError("The agency has no address to copy. Add it under Agency settings first.");
+  return address;
+}
+
 /** Creates the account and emails an invite. Optional qualifications are granted by the creator. */
 export async function createUser(actor: Actor, tx: Tx, input: CreateUserInput): Promise<User> {
   assertCan(actor, "user.manage");
@@ -85,6 +96,7 @@ export async function createUser(actor: Actor, tx: Tx, input: CreateUserInput): 
   if (dup) throw new ValidationError("An account with this email already exists.");
   await assertRankExists(tx, input.rankId);
   const shift = await shiftOnCreate(tx, input);
+  const mailingAddress = input.useAgencyAddress ? await agencyAddressOnCreate(tx, input.role) : null;
 
   const qualificationIds = [...new Set(input.qualificationIds ?? [])];
   if (qualificationIds.length) {
@@ -104,6 +116,7 @@ export async function createUser(actor: Actor, tx: Tx, input: CreateUserInput): 
       role: input.role,
       rankId: input.rankId,
       badgeNumber: input.badgeNumber,
+      mailingAddress,
       ...shift,
     })
     .returning();

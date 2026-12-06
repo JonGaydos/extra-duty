@@ -503,8 +503,9 @@ export const routes = define({
   "POST /users": {
     tag: "Users",
     summary: "Invite a user",
-    description: "Optional `shiftTeamId` and `shiftTimeId` put a staff member on an agency shift: give both or neither. Vendor accounts have no shift.",
-    body: z.object({ email: text, name: text, phone: z.string().nullable().default(null), role: z.enum(["admin", "coordinator", "personnel", "vendor"]), rankId: z.string().nullable().default(null), badgeNumber: z.string().nullable().default(null), qualificationIds: ids.optional(), shiftTeamId: z.string().nullable().optional(), shiftTimeId: z.string().nullable().optional() }),
+    description:
+      "Optional `shiftTeamId` and `shiftTimeId` put a staff member on an agency shift: give both or neither. Vendor accounts have no shift. `useAgencyAddress: true` copies the agency's address into a staff member's mailing address once; left out, the address starts blank.",
+    body: z.object({ email: text, name: text, phone: z.string().nullable().default(null), role: z.enum(["admin", "coordinator", "personnel", "vendor"]), rankId: z.string().nullable().default(null), badgeNumber: z.string().nullable().default(null), qualificationIds: ids.optional(), shiftTeamId: z.string().nullable().optional(), shiftTimeId: z.string().nullable().optional(), useAgencyAddress: z.boolean().optional() }),
     response: record("The user."),
     status: 201,
   },

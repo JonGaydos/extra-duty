@@ -119,14 +119,15 @@ export default async function UsersPage({ searchParams }: Readonly<Props>) {
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().toLowerCase() : "";
   const show: Show = sp.show === "suspended" || sp.show === "inactive" ? sp.show : "active";
-  const { all, ranks, flags, shifts, remembered, w9s } = await withTx(async (tx) => ({
+  const { all, ranks, flags, shifts, remembered, settings } = await withTx(async (tx) => ({
     all: await userDirectory(actor, tx),
     shifts: await listShiftSetup(actor, tx),
     ranks: (await listRanks(tx)).filter((r) => r.active),
     flags: (await listQualifications(actor, tx)).filter((f) => f.active),
     remembered: await savedUserFilters(actor, tx),
-    w9s: (await getSettings(tx)).w9Enabled,
+    settings: await getSettings(tx),
   }));
+  const w9s = settings.w9Enabled;
   // The address bar wins; with nothing in it (and no explicit "f=1" for none), the remembered filters apply.
   const inUrl = sp.f === "1" || FILTER_KEYS.some((k) => typeof sp[k] === "string");
   const chosen = inUrl ? parseUserFilters(sp) : (remembered ?? NO_USER_FILTERS);
@@ -178,6 +179,7 @@ export default async function UsersPage({ searchParams }: Readonly<Props>) {
         ranks={ranks.map((r) => ({ id: r.id, name: r.name }))}
         flags={flags.map((x) => ({ id: x.id, name: x.name }))}
         shifts={{ teams: shifts.teams.map((t) => ({ id: t.id, name: t.name })), times: shifts.times.map((t) => ({ id: t.id, name: t.label })) }}
+        agencyAddress={settings.agency.address.trim()}
       />
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <TabLinks

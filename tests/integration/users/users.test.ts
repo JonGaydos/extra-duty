@@ -13,6 +13,7 @@ import { useEmailQueue } from "../../setup/email-queue";
 import { createUser, deactivateUser, updateUser } from "@/domain/users/users";
 import { byText } from "@/lib/sort";
 import { routes } from "@/lib/api/registry";
+import { updateSettings } from "@/domain/settings/settings";
 
 describe("users", () => {
   const get = useTestDb();
@@ -55,6 +56,29 @@ describe("users", () => {
     expect(q).toMatchObject([{ qualificationId: qualId, grantedBy: coordinator.userId }]);
     const audit = await db.transaction((tx) => listAudit(coordinator, tx, { entityId: u.id }, 1));
     expect(audit.map((a) => a.action).sort(byText)).toEqual(["user.create", "user.invite", "user.qualification_grant"]);
+  });
+
+  test("Use the agency address copies the agency's address once; unchecked leaves it blank", async () => {
+    const { db } = get();
+    await db.transaction((tx) => updateSettings(admin, tx, { agency: { address: "133 Sample Palm Drive, Miami, FL 33100" } }));
+    const copied = await db.transaction((tx) => createUser(coordinator, tx, { ...input, email: "agency-addr@example.test", useAgencyAddress: true }));
+    expect(copied.mailingAddress).toBe("133 Sample Palm Drive, Miami, FL 33100");
+    const blankOne = await db.transaction((tx) => createUser(coordinator, tx, { ...input, email: "no-addr@example.test" }));
+    expect(blankOne.mailingAddress).toBeNull();
+
+    // A one-time copy: a later agency address change leaves the user's address alone.
+    await db.transaction((tx) => updateSettings(admin, tx, { agency: { address: "1 New Office Way, Miami, FL 33100" } }));
+    const [after] = await db.select({ mailingAddress: users.mailingAddress }).from(users).where(eq(users.id, copied.id));
+    expect(after.mailingAddress).toBe("133 Sample Palm Drive, Miami, FL 33100");
+
+    await expect(db.transaction((tx) => createUser(coordinator, tx, { ...input, email: "vendor-addr@example.test", role: "vendor", useAgencyAddress: true }))).rejects.toThrow(
+      "Vendor accounts do not take the agency address.",
+    );
+    await db.transaction((tx) => updateSettings(admin, tx, { agency: { address: "  " } }));
+    await expect(db.transaction((tx) => createUser(coordinator, tx, { ...input, email: "none-set@example.test", useAgencyAddress: true }))).rejects.toThrow(
+      "The agency has no address to copy. Add it under Agency settings first.",
+    );
+    expect(routes["POST /users"].body?.safeParse({ ...input, email: "api-addr@example.test", useAgencyAddress: true }).data).toMatchObject({ useAgencyAddress: true });
   });
 
   test("a shift team and shift time can be set when the user is created, both or neither", async () => {

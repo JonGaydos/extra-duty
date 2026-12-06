@@ -1,0 +1,1 @@
+- Invite user: a new "Use the agency address" box starts the person's mailing address as the agency's address. Left unchecked, the address starts blank, as before. They can change it later.

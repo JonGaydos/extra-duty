@@ -101,7 +101,8 @@ function ShiftFields({ shifts, team, time, onTeam, onTime }: Readonly<{ shifts: 
   );
 }
 
-export function InviteUser({ canInviteAdmins, ranks, flags, shifts }: Readonly<{ canInviteAdmins: boolean; ranks: Option[]; flags: Option[]; shifts: { teams: Option[]; times: Option[] } }>) {
+/** `agencyAddress` is the agency's address; blank hides "Use the agency address". */
+export function InviteUser({ canInviteAdmins, ranks, flags, shifts, agencyAddress }: Readonly<{ canInviteAdmins: boolean; ranks: Option[]; flags: Option[]; shifts: { teams: Option[]; times: Option[] }; agencyAddress: string }>) {
   const empty: Account = { name: "", phone: "", role: "personnel", rankId: "", badgeNumber: "" };
   const [open, setOpen] = useState(false);
   const [v, setV] = useState<Account>(empty);
@@ -109,6 +110,7 @@ export function InviteUser({ canInviteAdmins, ranks, flags, shifts }: Readonly<{
   const [flagIds, setFlagIds] = useState<string[]>([]);
   const [team, setTeam] = useState("");
   const [time, setTime] = useState("");
+  const [useAgencyAddress, setUseAgencyAddress] = useState(false);
   const { run, busy } = useCoordAction();
   if (!open)
     return (
@@ -125,13 +127,14 @@ export function InviteUser({ canInviteAdmins, ranks, flags, shifts }: Readonly<{
         onSubmit={(e) => {
           e.preventDefault();
           run(
-            () => inviteUserAction({ ...v, email, qualificationIds: flagIds, shiftTeamId: team, shiftTimeId: time }),
+            () => inviteUserAction({ ...v, email, qualificationIds: flagIds, shiftTeamId: team, shiftTimeId: time, useAgencyAddress: useAgencyAddress && !!agencyAddress }),
             () => {
               setV(empty);
               setEmail("");
               setFlagIds([]);
               setTeam("");
               setTime("");
+              setUseAgencyAddress(false);
               setOpen(false);
             },
           );
@@ -140,6 +143,14 @@ export function InviteUser({ canInviteAdmins, ranks, flags, shifts }: Readonly<{
         <AccountFields value={v} onChange={setV} ranks={ranks} canPickAdmin={canInviteAdmins} email={{ value: email, set: setEmail }} />
         {flags.length ? <CheckGroup legend="Special flags" options={flags} value={flagIds} onChange={setFlagIds} /> : null}
         {shifts.teams.length && shifts.times.length ? <ShiftFields shifts={shifts} team={team} time={time} onTeam={setTeam} onTime={setTime} /> : null}
+        {agencyAddress ? (
+          <Check
+            label="Use the agency address"
+            hint={`Sets their mailing address to ${agencyAddress}. They can change it later. Left unchecked, it starts blank.`}
+            checked={useAgencyAddress}
+            onChange={setUseAgencyAddress}
+          />
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" busy={busy}>
             Send invite
