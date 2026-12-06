@@ -48,14 +48,15 @@ const APP = (version: string) => ({
   ...SCRIPTS,
 });
 
-/** 1.1.0 installed, then updated to 1.2.0 with a backup into `backups`. */
-function updated(extra: string[] = []): void {
+/** 1.1.0 installed (with `files` added), then updated to 1.2.0 with a backup into `backups`. */
+function updated(extra: string[] = [], files: Record<string, string> = {}): void {
   put(install, {
     ...APP("1.1.0"),
     "src/app/old-page/page.tsx": "removed in 1.2.0\n",
     "src/app/kept/page.tsx": "old body\n",
     "app.env": "SECRETS_KEY=x\n",
     ".env": "",
+    ...files,
   });
   const rel = join(root, "release", "extra-duty-1.2.0");
   put(rel, { ...APP("1.2.0"), "src/app/kept/page.tsx": "new body\n", "src/app/new-page/page.tsx": "added\n" });
@@ -244,9 +245,61 @@ describe("scripts/revert.sh", () => {
       expect(r.code, failOn).not.toBe(0);
       expect(r.out, failOn).toContain("The database is back as it was before the update, but the stored files are not");
       expect(r.out, failOn).not.toContain("The database and files are back");
-      expect(r.out, failOn).toContain("docs/self-hosting.md, section 7");
-      expect(r.out, failOn).toContain("scripts/update.sh --yes --no-backup --source var/revert-release.tar.gz");
+      expect(r.out, failOn).toContain("then run sudo scripts/revert.sh again");
+      expect(fields("var/last-update").reverted_database, failOn).toMatch(/^extra_duty_before_revert_\d{8}_\d{6}$/);
     }
+  });
+
+  test("run again after a failure past the swap, it finishes without restoring the database twice", () => {
+    updated();
+    const first = revert(["--yes", "--key", key], "", { FAKE_DOCKER_FAIL_ON: "--entrypoint tar" });
+    expect(first.code).not.toBe(0);
+    const kept = fields("var/last-update").reverted_database;
+    rmSync(dockerLog, { force: true });
+
+    const r = revert(["--yes", "--key", key]);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain(`an earlier run already put back its database; the one before it is kept as ${kept}`);
+    expect(log()).not.toContain("pg_restore");
+    expect(log()).not.toContain("RENAME");
+    expect(calls().some((l) => l.includes("--entrypoint tar"))).toBe(true);
+    expect(read("src/app/kept/page.tsx")).toBe("old body\n");
+    expect(fields("var/reverted-update").reverted_database).toBe(kept);
+    expect(r.out).toContain(`dropdb -U extra_duty_owner ${kept}`);
+  });
+
+  test("an install on published images pulls the old release's image before anything stops", () => {
+    const image = `ghcr.io/example/extra-duty@sha256:${"a".repeat(64)}`;
+    updated([], { "release-image": `${image}\n` });
+    writeFileSync(join(install, ".env"), "UPDATE_FROM=image\n");
+    const r = revert(["--yes", "--key", key]);
+    expect(r.code, r.out).toBe(0);
+    const c = calls();
+    expect(c.indexOf(`pull ${image}`)).toBeGreaterThanOrEqual(0);
+    expect(c.indexOf(`pull ${image}`)).toBeLessThan(c.indexOf("compose stop web worker"));
+    expect(c).not.toContain("compose up -d --build");
+  });
+
+  test("a pull that fails stops the revert before anything changes", () => {
+    const image = `ghcr.io/example/extra-duty@sha256:${"a".repeat(64)}`;
+    updated([], { "release-image": `${image}\n` });
+    writeFileSync(join(install, ".env"), "UPDATE_FROM=image\n");
+    const before = read("var/last-update");
+    const r = revert(["--yes", "--key", key], "", { FAKE_DOCKER_FAIL_ON: "pull" });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain(`could not pull ${image}`);
+    expect(r.out).toContain("Nothing was changed");
+    expect(calls()).toEqual([`pull ${image}`]);
+    expect(read("var/last-update")).toBe(before);
+    expect(read("src/app/kept/page.tsx")).toBe("new body\n");
+  });
+
+  test("with S3 storage, says the stored files are not in the backup", () => {
+    updated();
+    writeFileSync(join(install, "app.env"), "SECRETS_KEY=x\nSTORAGE_DRIVER=s3\n");
+    const r = revert(["--key", key], "n\n");
+    expect(r.out).toContain("Stored files are in S3 (STORAGE_DRIVER=s3), which backups do not hold");
+    expect(r.out).toContain("bucket's versioning");
   });
 
   test("an install switched to published images still goes back to a release built from source", () => {

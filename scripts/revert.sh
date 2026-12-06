@@ -8,8 +8,13 @@
 #
 # The backup is restored into a new database, which then takes the live one's place; the live one is kept, renamed
 # extra_duty_before_revert_<date>_<time>, until you drop it. Until that swap, a failure starts the site again on the
-# version it was on and changes nothing. The training database is emptied and rebuilt by the release step, since the
-# update changed it too. Then scripts/update.sh puts back the old release's files and restarts the app.
+# version it was on and changes nothing; after it, running this again finishes the revert without restoring the
+# database twice. The training database is emptied and rebuilt by the release step, since the update changed it too.
+# Then scripts/update.sh puts back the old release's files and restarts the app. On an install that pulls published
+# images (UPDATE_FROM=image), the old release's image is pulled before anything stops.
+#
+# With S3 storage (STORAGE_DRIVER=s3 in app.env) backups do not hold the stored files, so the revert leaves them as
+# they are: put them back from the bucket's versioning if they need to be.
 set -euo pipefail
 
 usage() {
@@ -29,6 +34,13 @@ die() {
 record_field() {
   local file=$1 name=$2
   sed -n "s/^$name=//p" "$file" | head -n 1
+}
+
+# The last value of a name=value line in an env file, without quotes or spaces (empty when the file or line is missing).
+env_value() {
+  local file=$1 name=$2 value=""
+  [[ -f "$file" ]] && value=$(awk -v n="$name" '$0 ~ "^[[:space:]]*" n "[[:space:]]*=" { v = substr($0, index($0, "=") + 1) } END { print v }' "$file")
+  printf '%s' "$value" | tr -d "\"' \t"
 }
 
 # The SHA-256 of a file, in lowercase hex (sha256sum on Linux, shasum on macOS).
@@ -53,6 +65,36 @@ ALTER DEFAULT PRIVILEGES FOR ROLE extra_duty_owner GRANT SELECT, INSERT, UPDATE,
 ALTER DEFAULT PRIVILEGES FOR ROLE extra_duty_owner GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO extra_duty_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE extra_duty_owner GRANT EXECUTE ON FUNCTIONS TO extra_duty_app;
 SQL
+}
+
+# Restores the backup's dump into a new database, then swaps it in for the live one (kept as keep_db). Until the swap
+# commits, a failure starts the site again on the version it was on and changes nothing.
+restore_database() {
+  local dump=$1 keep_db=$2 to=$3 failed=""
+  local psql=(docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -q -U extra_duty_owner)
+  echo "Restoring the database from the backup into a new database."
+  {
+    echo "DROP DATABASE IF EXISTS extra_duty_revert;"
+    echo "CREATE DATABASE extra_duty_revert OWNER extra_duty_owner;"
+  } | "${psql[@]}" -d postgres || failed="could not create a database to restore into."
+  [[ -n "$failed" ]] || grants extra_duty_revert | "${psql[@]}" -d extra_duty_revert || failed="could not set up the new database."
+  if [[ -z "$failed" ]]; then
+    docker compose exec -T postgres pg_restore -U extra_duty_owner -d extra_duty_revert --no-owner --exit-on-error --single-transaction \
+      < "$dump" || failed="could not restore the backup's database."
+  fi
+  if [[ -z "$failed" ]]; then
+    {
+      echo "BEGIN;"
+      echo "ALTER DATABASE extra_duty RENAME TO $keep_db;"
+      echo "ALTER DATABASE extra_duty_revert RENAME TO extra_duty;"
+      echo "COMMIT;"
+    } | "${psql[@]}" -d postgres || failed="could not put the restored database in the live one's place."
+  fi
+  if [[ -n "$failed" ]]; then
+    echo "revert: $failed Starting the site again (docker compose start web worker)." >&2
+    docker compose start web worker || true
+    die "the site is still on $to, and nothing was changed."
+  fi
 }
 
 main() {
@@ -97,23 +139,40 @@ main() {
   actual=$(sha256_of "$archive")
   [[ "$expected" =~ ^[0-9a-f]{64}$ && "$actual" == "$expected" ]] || die "the release before the update ($archive) does not match its checksum, so it cannot be put back. Nothing was changed"
   tar -tzf "$archive" >/dev/null 2>&1 || die "the release before the update ($archive) cannot be unpacked, so it cannot be put back. Nothing was changed"
-  # A release with no published image (one built from source) is built again, even when .env says UPDATE_FROM=image.
+  # The old release's image is pulled when the install uses published images and the release names a valid one; any
+  # other release (one built from source) is built again, even when .env says UPDATE_FROM=image.
   local -a update_args=(--yes --no-backup --source "$dir/var/revert-release.tar.gz")
-  local image_ref
+  local image_ref pull=""
   image_ref=$(tar -xzOf "$archive" release-image 2>/dev/null | awk 'NR == 1 { print $1 }') || image_ref=""
-  [[ "$image_ref" =~ ^ghcr\.io/[a-z0-9._-]+/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ ]] || update_args+=(--build)
+  if [[ "$image_ref" =~ ^ghcr\.io/[a-z0-9._-]+/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ && "$(env_value "$dir/.env" UPDATE_FROM)" == image ]]; then
+    pull=$image_ref
+    update_args+=(--image)
+  else
+    update_args+=(--build)
+  fi
   local resume="scripts/update.sh ${update_args[*]/#"$dir"\//}"
   [[ -r "$key" ]] || die "cannot read the backup's secret key $key. Put it back from the password manager (chmod 600) and run this as root (sudo). Nothing was changed"
   command -v age >/dev/null 2>&1 || die "age is not installed (see docs/self-hosting.md, section 5). Nothing was changed"
 
-  local keep_db
-  keep_db="extra_duty_before_revert_$(date +%Y%m%d_%H%M%S)"
+  # An earlier run that got past the swap recorded it: the database is already back, so this run finishes the rest.
+  local keep_db resuming=0
+  keep_db=$(record_field "$record" reverted_database)
+  [[ -z "$keep_db" ]] || resuming=1
   echo "Install: $dir"
   echo "Goes back from $to to $from, as it was before the update of $when:"
   echo "  the app's files from var/previous-release.tar.gz,"
-  echo "  the database and files from $backup."
-  echo "Everything entered on the site since that backup is lost. The database as it is now is kept as $keep_db."
+  if [[ $resuming -eq 1 ]]; then
+    echo "  the files from $backup (an earlier run already put back its database; the one before it is kept as $keep_db)."
+  else
+    keep_db="extra_duty_before_revert_$(date +%Y%m%d_%H%M%S)"
+    echo "  the database and files from $backup."
+    echo "Everything entered on the site since that backup is lost. The database as it is now is kept as $keep_db."
+  fi
   echo "The training database is emptied; the release step fills it again with demo data."
+  if [[ "$(env_value "$dir/app.env" STORAGE_DRIVER)" == s3 ]]; then
+    echo "Stored files are in S3 (STORAGE_DRIVER=s3), which backups do not hold, so they stay as they are. To put them"
+    echo "back as they were before the update, restore them from the bucket's versioning."
+  fi
   if [[ $yes -ne 1 ]]; then
     local answer=""
     printf 'Go back to %s? [y/N] ' "$from"
@@ -125,6 +184,11 @@ main() {
       echo "Nothing was changed."
       return 0
     fi
+  fi
+
+  if [[ -n "$pull" ]]; then
+    echo "Pulling $pull"
+    docker pull "$pull" || die "could not pull $pull, the image of $from. Nothing was changed. Check the server can reach ghcr.io"
   fi
 
   local tmp
@@ -145,49 +209,29 @@ main() {
   echo "Stopping the site (docker compose stop web worker)."
   docker compose up -d postgres || die "could not start the database container. Nothing was changed"
   if ! docker compose stop web worker; then
+    [[ $resuming -eq 0 ]] || die "could not stop web and worker, so the revert stopped. Stop them (docker compose stop web worker), then run this again"
     # One of them may have stopped before the other failed.
     docker compose start web worker || true
     die "could not stop web and worker, so the revert stopped; the database and files were not changed. Tried to start both again: check them with docker compose ps"
   fi
 
-  # Until the swap, a failure leaves the live database as it was.
-  local failed=""
-  echo "Restoring the database from the backup into a new database."
-  {
-    echo "DROP DATABASE IF EXISTS extra_duty_revert;"
-    echo "CREATE DATABASE extra_duty_revert OWNER extra_duty_owner;"
-  } | "${psql[@]}" -d postgres || failed="could not create a database to restore into."
-  [[ -n "$failed" ]] || grants extra_duty_revert | "${psql[@]}" -d extra_duty_revert || failed="could not set up the new database."
-  if [[ -z "$failed" ]]; then
-    docker compose exec -T postgres pg_restore -U extra_duty_owner -d extra_duty_revert --no-owner --exit-on-error --single-transaction \
-      < "$tmp/restore/extra_duty.dump" || failed="could not restore the backup's database."
-  fi
-  if [[ -z "$failed" ]]; then
-    {
-      echo "BEGIN;"
-      echo "ALTER DATABASE extra_duty RENAME TO $keep_db;"
-      echo "ALTER DATABASE extra_duty_revert RENAME TO extra_duty;"
-      echo "COMMIT;"
-    } | "${psql[@]}" -d postgres || failed="could not put the restored database in the live one's place."
-  fi
-  if [[ -n "$failed" ]]; then
-    echo "revert: $failed Starting the site again (docker compose start web worker)." >&2
-    docker compose start web worker || true
-    die "the site is still on $to, and nothing was changed."
+  # After the swap, the database is back but the stored files are still the current ones until they are restored.
+  local again="then run sudo scripts/revert.sh again: it finishes the revert without restoring the database twice"
+  local db_only="The database is back as it was before the update, but the stored files are not, and the revert did not finish."
+  if [[ $resuming -eq 0 ]]; then
+    restore_database "$tmp/restore/extra_duty.dump" "$keep_db" "$to"
+    echo "reverted_database=$keep_db" >> "$record" || die "$db_only Could not note that in $record, so do not run this again: restore the files from $backup (docs/self-hosting.md, section 7), then run: $resume"
   fi
 
-  # Until the files are restored, the database is back but the stored files are still the current ones.
-  local db_only="The database is back as it was before the update, but the stored files are not, and the revert did not finish."
-  local files_step="restore the files from $backup (docs/self-hosting.md, section 7)"
   echo "Emptying the training database."
   {
     echo "DROP DATABASE IF EXISTS extra_duty_training WITH (FORCE);"
     echo "CREATE DATABASE extra_duty_training OWNER extra_duty_owner;"
-  } | "${psql[@]}" -d postgres || die "$db_only Could not empty the training database: drop and create extra_duty_training by hand with the grants in docker/postgres/init.sh, $files_step, then run: $resume"
-  grants extra_duty_training | "${psql[@]}" -d extra_duty_training || die "$db_only Could not set up the training database's grants: give them by hand (see docker/postgres/init.sh), $files_step, then run: $resume"
+  } | "${psql[@]}" -d postgres || die "$db_only Could not empty the training database. Fix what stopped it above, $again"
+  grants extra_duty_training | "${psql[@]}" -d extra_duty_training || die "$db_only Could not set up the training database's grants. Fix what stopped it above, $again"
   echo "Restoring the files from the backup."
   docker compose run --rm --no-deps --user 0 --entrypoint tar -v "$tmp/restore:/backup" migrate -C /data -xzf /backup/files.tar.gz \
-    || die "$db_only Could not restore the files: $files_step, then run: $resume"
+    || die "$db_only Could not restore the files. Fix what stopped it above, $again"
 
   local finish="The database and files are back as they were before the update, but the revert did not finish."
   # The undone update's record is kept aside, so this revert's own update is not taken for one to undo.

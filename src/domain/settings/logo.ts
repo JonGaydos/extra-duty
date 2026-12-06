@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { runnerFor, type Tx } from "@/db/client";
 import { files } from "@/db/schema";
+import { errorForLog } from "@/lib/log-error";
 import { getStorage, type Storage } from "@/lib/storage";
 import type { Actor } from "../actor";
 import { assertCan } from "../auth/policy";
@@ -202,12 +203,13 @@ export async function copyLiveLogoToTraining(tx: Tx): Promise<boolean> {
     // The bytes of the file these sizes describe, not the logo as it is by now (an upload can land in between).
     const file = info && (await logoFile(liveTx, info.fileId));
     if (!info || !file) return null;
-    // A logo whose stored file is missing leaves training without one, rather than failing the reset.
+    // A logo that cannot be read (its stored file missing, or storage failing) leaves training without one, rather
+    // than keeping the practice data the reset is there to clear. A failure other than a missing file is logged.
     const body = await getStorage()
       .get(file.storageKey)
       .catch((err: unknown) => {
-        if (err instanceof NotFoundError) return null;
-        throw err;
+        if (!(err instanceof NotFoundError)) console.error("Training reset: the live logo could not be read, so training has none:", errorForLog(err));
+        return null;
       });
     return body ? { info, body } : null;
   });

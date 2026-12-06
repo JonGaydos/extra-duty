@@ -3,7 +3,7 @@ import { mkdtemp, readdir } from "node:fs/promises";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { and, count, eq, sql } from "drizzle-orm";
 import { PDFParse } from "pdf-parse";
 import sharp from "sharp";
@@ -447,6 +447,22 @@ describe("training mode", () => {
       await runnerFor("training")((tx) => resetTrainingData("system", tx, today));
       expect(await logoOf("training")).toBeNull();
       await runnerFor("live")((tx) => removeAgencyLogo(admin(), tx));
+    });
+
+    test("a reset leaves training without a logo, still finishes, and logs it, when live storage cannot be read", async () => {
+      await runnerFor("live")(async (tx) => setAgencyLogo(admin(), tx, { filename: "live.png", body: await png("#2f5d8a") }));
+      const { fileId } = (await runnerFor("live")((tx) => agencyLogoInfo(tx)))!;
+      // A key storage refuses to read stands in for a storage outage: an error other than a missing file.
+      await liveDb.update(files).set({ storageKey: "../outside-storage" }).where(eq(files.id, fileId));
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        await runnerFor("training")((tx) => resetTrainingData("system", tx, today));
+        expect(await runnerFor("training")((tx) => agencyLogoInfo(tx))).toBeNull();
+        expect(logged.mock.calls.some((c) => String(c[0]).includes("the live logo could not be read"))).toBe(true);
+      } finally {
+        logged.mockRestore();
+        await runnerFor("live")((tx) => removeAgencyLogo(admin(), tx));
+      }
     });
   });
 });

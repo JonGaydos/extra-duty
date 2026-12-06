@@ -314,12 +314,17 @@ since that backup is lost, so decide soon after the update. Put the backup's sec
 
 - It shows the two versions and the backup it will use, and asks first (`--yes` skips the question; `--key <file>`
   reads the secret key from another file).
+- On an install that pulls published images (`UPDATE_FROM=image`), it pulls the old version's image first, so a
+  pull that fails changes nothing.
 - It stops `web` and `worker` and restores the backup into a new database, which then takes the live one's place.
   The database as it was is kept as `extra_duty_before_revert_<date>_<time>`; once the site is checked, drop it with
   the command the script prints. Until that swap, a failure starts the site again on the new version and changes
   nothing.
 - It empties the training database, which the release step fills again with demo data, and puts the backup's files
-  back.
+  back. If either step fails, fix the cause and run `sudo scripts/revert.sh` again: it finishes without restoring the
+  database a second time.
+- With S3 storage (`STORAGE_DRIVER=s3`), backups do not hold the stored files, so the revert leaves them as they
+  are. To put them back as they were before the update, restore them from the bucket's versioning.
 - Then it runs `scripts/update.sh` with the saved release, which restarts the app on the old version. If that step
   fails, the database and files are already back: fix the cause and run the command the script prints.
 
