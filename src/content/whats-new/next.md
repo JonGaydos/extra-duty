@@ -2,3 +2,4 @@
 - Agency logo: in dark mode every logo now sits on a white tile, as in light mode, so a white background shows no grey border and dark artwork on a transparent logo stays readable.
 - Agency logo: logo files can be up to 20 MB (was 2 MB). The app still keeps only a small copy.
 - Updating a server: set UPDATE_SOURCE in .env to the latest release's address, and a plain scripts/update.sh updates to the newest release, with its checksum checked. The update to this version still needs its own address once.
+- Uploads: files over 10 MB, up to the 20 MB limit (contracts, ops plans, W-9s), now upload whole instead of failing.
