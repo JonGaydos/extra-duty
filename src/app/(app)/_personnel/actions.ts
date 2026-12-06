@@ -11,6 +11,7 @@ import { requestSignup, withdrawSignupRequest } from "@/domain/shifts/requests";
 import { requestShift, withdrawShiftRequest } from "@/domain/shifts/shift-requests";
 import { requestHireDate, withdrawHireDateRequest } from "@/domain/users/hire-date";
 import { ValidationError } from "@/domain/errors";
+import { requestQualification } from "@/domain/jobs/qualifications";
 import { hideMessages, markRead, sendMessage, type Audience } from "@/domain/messages/messages";
 import { acknowledgeMessage, remindUnacknowledged, type AckOptions } from "@/domain/messages/acknowledgements";
 import { markAllAlertsRead } from "@/domain/notifications/inbox";
@@ -79,6 +80,14 @@ export async function withdrawShiftRequestAction(input: { requestId: string }): 
   return act(async (actor, tx) => {
     await withdrawShiftRequest(actor, tx, input.requestId);
     return { ok: true, message: "Shift request withdrawn." };
+  });
+}
+
+/** A deputy asks for a flag on Profile; a coordinator approves or denies it on To-do. */
+export async function requestFlagAction(input: { qualificationId: string }): Promise<ActionResult> {
+  return act(async (actor, tx) => {
+    await requestQualification(actor, tx, input.qualificationId);
+    return { ok: true, message: "Flag request sent. Your Profile shows the answer once a coordinator decides." };
   });
 }
 

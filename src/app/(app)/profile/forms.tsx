@@ -11,6 +11,7 @@ import { PhoneField } from "@/ui/components/PhoneField";
 import {
   addExceptionAction,
   removeExceptionAction,
+  requestFlagAction,
   requestHireDateAction,
   requestShiftAction,
   saveContactAction,
@@ -616,6 +617,18 @@ export function WithdrawHireDateRequest({ requestId }: Readonly<{ requestId: str
     <div className="flex flex-col gap-1">
       <Button variant="secondary" size="sm" busy={busy} className="w-fit" onClick={() => run(() => withdrawHireDateRequestAction({ requestId }))}>
         Withdraw request
+      </Button>
+      <ActionStatus result={result} />
+    </div>
+  );
+}
+
+export function RequestFlag({ qualificationId, name }: Readonly<{ qualificationId: string; name: string }>) {
+  const { run, busy, result } = useAction();
+  return (
+    <div className="flex flex-col gap-1">
+      <Button variant="secondary" size="sm" busy={busy} className="w-fit" aria-label={`Request ${name}`} onClick={() => run(() => requestFlagAction({ qualificationId }))}>
+        Request
       </Button>
       <ActionStatus result={result} />
     </div>

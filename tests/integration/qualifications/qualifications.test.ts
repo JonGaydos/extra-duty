@@ -18,6 +18,7 @@ import {
   listMyQualifications,
   listPendingQualificationRequests,
   listUserQualifications,
+  myFlags,
   qualificationHolderCount,
   requestQualification,
   revokeQualification,
@@ -151,5 +152,20 @@ describe("qualifications", () => {
     const audits = await db.select().from(auditLog).where(eq(auditLog.entityId, u.id));
     expect(audits.filter((a) => a.action === "user.qualification_grant")).toHaveLength(2);
     expect(audits.every((a) => a.actorUserId === coord.userId)).toBe(true);
+  });
+
+  test("a deputy's Profile lists each active flag with what they can do about it", async () => {
+    const { db } = get();
+    const me = (await makeUser(db, "personnel", "flags-profile@example.test")).actor;
+    const flags = async () => Object.fromEntries((await run((tx) => myFlags(me, tx))).map((f) => [f.id, f]));
+    expect((await flags())[k9]).toMatchObject({ name: "K9", state: "none" });
+    const req = await run((tx) => requestQualification(me, tx, k9));
+    expect((await flags())[k9]).toMatchObject({ state: "requested" });
+    await run((tx) => decideQualificationRequest(coord, tx, req.id, { approve: false, reason: "Finish the course first" }));
+    expect((await flags())[k9]).toMatchObject({ state: "denied", reason: "Finish the course first" });
+    const again = await run((tx) => requestQualification(me, tx, k9));
+    await run((tx) => decideQualificationRequest(coord, tx, again.id, { approve: true }));
+    expect((await flags())[k9]).toMatchObject({ state: "held" });
+    await expect(run((tx) => myFlags(vendor, tx))).rejects.toBeInstanceOf(ForbiddenError);
   });
 });

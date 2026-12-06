@@ -30,6 +30,8 @@ import { ThemeToggle } from "@/ui/theme";
 import { dateLabel, dateTime, dayLabel, hhmmText, monthDay } from "../_personnel/format";
 import { HideVendorButton } from "../_personnel/HideVendorButton";
 import { FeedCard } from "./FeedCard";
+import { myFlags, type MyFlag } from "@/domain/jobs/qualifications";
+import { Chip } from "@/ui/components/Chip";
 import {
   AlertPrefs,
   CalendarLinkForm,
@@ -38,6 +40,7 @@ import {
   GoalForm,
   HireDateForm,
   QuietHoursForm,
+  RequestFlag,
   RemoveException,
   ScheduleEditor,
   ShiftRequestForm,
@@ -336,6 +339,33 @@ function HireDateCard({ data, deputy, today, now, userId }: Readonly<{ data: Hir
 }
 
 /** The W-9 card, only for an agency that uses W-9s. */
+/** A deputy's flags: the ones they hold, and a request for any other active flag (a coordinator decides on To-do). */
+function FlagsCard({ flags }: Readonly<{ flags: MyFlag[] }>) {
+  return (
+    <Card id="flags" className="scroll-mt-24">
+      <CardTitle>Flags</CardTitle>
+      {flags.length === 0 ? (
+        <p className="m-0 text-sm text-muted">The agency has no flags.</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-2.5 p-0" aria-label="Flags">
+          {flags.map((f) => (
+            <li key={f.id} className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex flex-col">
+                <span>{f.name}</span>
+                {f.state === "denied" ? <span className="text-sm text-muted">Not approved{f.reason ? `: ${f.reason}` : ""}</span> : null}
+              </span>
+              {f.state === "held" ? <Chip tone="success">You have this flag</Chip> : null}
+              {f.state === "requested" ? <Chip tone="attention">Requested</Chip> : null}
+              {f.state === "none" || f.state === "denied" ? <RequestFlag qualificationId={f.id} name={f.name} /> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="m-0 text-xs text-muted">Flags mark training or skills a detail can ask for. A coordinator approves each request.</p>
+    </Card>
+  );
+}
+
 function ProfileW9({ on, w9 }: Readonly<{ on: boolean; w9: React.ComponentProps<typeof W9Card>["w9"] }>) {
   return on ? <W9Card w9={w9} /> : null;
 }
@@ -388,6 +418,7 @@ export default async function ProfilePage() {
           goal: await getEarningsGoal(actor, tx, actor.userId),
           hidden: await listHiddenVendors(actor, tx, actor.userId),
           alerts: await alertSettings(actor, tx),
+          flags: actor.role === "personnel" ? await myFlags(actor, tx) : null,
         };
       });
 
@@ -469,6 +500,8 @@ export default async function ProfilePage() {
               <HireDateCard data={data.hire} deputy={actor.role === "personnel"} today={today} now={now} userId={actor.userId} />
 
               <ProfileW9 on={w9Enabled} w9={data.w9} />
+
+              {data.flags ? <FlagsCard flags={data.flags} /> : null}
 
               <Card id="goal">
                 <CardTitle>Goal and hidden vendors</CardTitle>

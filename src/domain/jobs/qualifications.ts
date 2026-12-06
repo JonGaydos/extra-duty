@@ -168,6 +168,28 @@ function flagsFor(tx: Tx, userId: string): Promise<UserQualification[]> {
     .orderBy(asc(userQualifications.grantedAt));
 }
 
+export type MyFlag = { id: string; name: string; state: "held" | "requested" | "denied" | "none"; reason: string | null };
+
+/** The agency's active flags as a person's own Profile shows them: held, waiting, last refused, or none. */
+export async function myFlags(actor: Actor, tx: Tx): Promise<MyFlag[]> {
+  assertCan(actor, "qualification.request");
+  const flags = await tx.select().from(qualifications).where(eq(qualifications.active, true)).orderBy(asc(qualifications.name));
+  const held = new Set((await flagsFor(tx, actor.userId)).map((f) => f.qualificationId));
+  const requests = await tx
+    .select()
+    .from(qualificationRequests)
+    .where(eq(qualificationRequests.userId, actor.userId))
+    .orderBy(asc(qualificationRequests.createdAt));
+  return flags.map((f) => {
+    const last = requests.filter((r) => r.qualificationId === f.id).at(-1);
+    let state: MyFlag["state"] = "none";
+    if (held.has(f.id)) state = "held";
+    else if (last?.status === "pending") state = "requested";
+    else if (last?.status === "denied") state = "denied";
+    return { id: f.id, name: f.name, state, reason: state === "denied" ? (last?.reason ?? null) : null };
+  });
+}
+
 /** Active people holding an unrevoked flag. Coordinators and admins only. */
 export async function qualificationHolderCount(actor: Actor, tx: Tx, qualificationId: string): Promise<number> {
   assertCan(actor, "qualification.manage");
