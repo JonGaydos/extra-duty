@@ -242,7 +242,17 @@ main() {
   # The undone update's record is kept aside, so this revert's own update is not taken for one to undo.
   mv -f "$record" "$dir/var/reverted-update"
   echo "Putting back $from's files and restarting (scripts/update.sh)."
-  bash "$dir/scripts/update.sh" "${update_args[@]}" || die "$finish Fix what stopped the update above, then run: $resume"
+  if ! bash "$dir/scripts/update.sh" "${update_args[@]}"; then
+    # The update may already have put back the old release's own updater: the command to finish gives it only the
+    # options it knows.
+    local -a known=()
+    local a
+    for a in "${update_args[@]}"; do
+      [[ "$a" != --* ]] || grep -q -- "$a" "$dir/scripts/update.sh" || continue
+      known+=("$a")
+    done
+    die "$finish Fix what stopped the update above, then run: scripts/update.sh ${known[*]/#"$dir"\//}"
+  fi
   rm -f "$dir/var/revert-release.tar.gz" "$dir/var/revert-release.tar.gz.sha256"
   echo "Reverted to $from. The database from before the revert is kept as $keep_db; once the site is checked, drop it:"
   echo "  docker compose exec postgres dropdb -U extra_duty_owner $keep_db"

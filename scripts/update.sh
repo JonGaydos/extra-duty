@@ -356,6 +356,18 @@ main() {
       *) ;;
     esac
   done <<< "$inside"
+  # A backup folder inside the install belongs to the install: this update's, and that of an update that did not
+  # finish, whose backup is still the one scripts/revert.sh goes back to.
+  local held=$backup_out
+  while [[ "$held" == ?*/ || "$held" == */. ]]; do
+    held=${held%/}
+    held=${held%/.}
+  done
+  [[ "$held" != "$dir" ]] || die "the backup folder cannot be the install folder itself ($dir); give --backup-out another folder. Nothing was changed"
+  [[ "$held" != "$dir"/* ]] || KEEP_DIRS+=("${held#"$dir"/}")
+  held=""
+  [[ ! -f "$dir/var/last-update" ]] || held=$(record_field "$dir/var/last-update" backup)
+  [[ "$held" != "$dir"/* ]] || KEEP_EXACT+=("${held#"$dir"/}")
 
   local tmp
   tmp=$(mktemp -d)

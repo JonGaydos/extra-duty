@@ -346,4 +346,23 @@ describe("scripts/revert.sh", () => {
     expect(r.out).toContain("scripts/update.sh --yes --no-backup --source var/revert-release.tar.gz");
     expect(existsSync(join(install, "var/revert-release.tar.gz"))).toBe(true);
   });
+
+  test("when the old release's updater is already back, the command to finish gives it only options it knows", () => {
+    updated();
+    // The saved release carries an older updater, which has no --no-backup.
+    const archive = join(install, "var/previous-release.tar.gz");
+    const unpacked = join(root, "saved");
+    mkdirSync(unpacked);
+    expect(spawnSync("tar", ["-xzf", archive, "-C", unpacked]).status).toBe(0);
+    writeFileSync(join(unpacked, "scripts/update.sh"), "#!/bin/sh\n# Options: --yes --source --build --image\nexit 1\n");
+    expect(spawnSync("tar", ["-czf", archive, "-C", unpacked, "."]).status).toBe(0);
+    const sum = spawnSync("sh", ["-c", `sha256sum "${archive}" | cut -d' ' -f1`], { encoding: "utf8" }).stdout.trim();
+    writeFileSync(`${archive}.sha256`, `${sum}  previous-release.tar.gz\n`);
+
+    const r = revert(["--yes", "--key", key], "", { FAKE_DOCKER_FAIL_ON: "compose up -d --build" });
+    expect(r.code).not.toBe(0);
+    expect(read("scripts/update.sh")).toContain("# Options:");
+    expect(r.out).toContain("then run: scripts/update.sh --yes --source var/revert-release.tar.gz --build");
+    expect(r.out).not.toContain("--no-backup --source");
+  });
 });

@@ -640,6 +640,32 @@ describe("scripts/update.sh", () => {
       expect(listed).toContain("src/app/old-page/page.tsx");
     });
 
+    test("a backup folder inside the install is never removed as a file the release lacks, even on a later retry", () => {
+      makeInstall();
+      put(install, { "local-backups/older.tar.age": "an older backup\n" });
+      const tarball = makeTarball();
+      const first = run(["--yes", "--backup-out", "local-backups", "--source", tarball], "", install, { FAKE_DOCKER_FAIL: "compose up -d --build" });
+      expect(first.code).not.toBe(0);
+      expect(first.out).not.toContain("- local-backups/");
+      expect(read("local-backups/older.tar.age")).toBe("an older backup\n");
+      const kept = record().backup;
+      expect(kept.startsWith(`${install}/local-backups/pre-update-`), kept).toBe(true);
+      // The interrupted update's backup, wherever the retry's own backups go.
+      put(install, { [kept.slice(install.length + 1)]: "the first backup\n" });
+      const again = run(["--yes", "--source", tarball]);
+      expect(again.code, again.out).toBe(0);
+      expect(readFileSync(kept, "utf8")).toBe("the first backup\n");
+      expect(record().backup).toBe(kept);
+    });
+
+    test("refuses the install folder itself as the backup folder", () => {
+      makeInstall();
+      const r = run(["--yes", "--backup-out", ".", "--source", makeTarball()]);
+      expect(r.code).not.toBe(0);
+      expect(r.out).toContain("cannot be the install folder itself");
+      expect(backupCalls()).toHaveLength(0);
+    });
+
     test("a finished update is marked so, and the next one backs up again", () => {
       makeInstall();
       const tarball = makeTarball();
