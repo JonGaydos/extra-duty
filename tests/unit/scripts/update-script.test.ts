@@ -680,6 +680,27 @@ describe("scripts/update.sh", () => {
       expect(read("backups-link/nested/older.tar.age")).toBe("an older backup\n");
     });
 
+    test("a chain of symlinks on the way to a backup folder is kept, every link in it", () => {
+      makeInstall();
+      put(install, { "actual/nested/older.tar.age": "an older backup\n" });
+      symlinkSync("second", join(install, "first"));
+      symlinkSync("actual", join(install, "second"));
+      const r = run(["--yes", "--backup-out", "first/nested", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).not.toMatch(/^- (first|second|actual)/m);
+      expect(lstatSync(join(install, "first")).isSymbolicLink()).toBe(true);
+      expect(lstatSync(join(install, "second")).isSymbolicLink()).toBe(true);
+      expect(read("first/nested/older.tar.age")).toBe("an older backup\n");
+    });
+
+    test("a symlink loop on the way to a backup folder does not hang the update", () => {
+      makeInstall();
+      symlinkSync("loop-b", join(install, "loop-a"));
+      symlinkSync("loop-a", join(install, "loop-b"));
+      const r = run(["--dry-run", "--backup-out", "loop-a/nested", "--source", makeTarball()]);
+      expect(r.out).not.toMatch(/^- loop-/m);
+    });
+
     test("a backup folder through a symlink then .. is where the kernel puts it, not where the text points", () => {
       makeInstall();
       mkdirSync(join(root, "elsewhere/jobs"), { recursive: true });

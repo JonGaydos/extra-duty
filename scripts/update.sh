@@ -368,11 +368,24 @@ main() {
     die "the backup folder cannot be the install folder itself ($dir); give --backup-out another folder. Nothing was changed"
   fi
   [[ "$backup_named" != "$dir"/* ]] || KEEP_DIRS+=("${backup_named#"$dir"/}")
-  # Each symlink inside the install on the way to it is kept too, so the folder stays reachable by the name given.
-  local step=$backup_named
-  while [[ "$step" == "$dir"/* ]]; do
-    [[ ! -L "$step" ]] || KEEP_EXACT+=("${step#"$dir"/}")
-    step=$(dirname -- "$step")
+  # Each symlink inside the install on the way to it is kept too, so the folder stays reachable by the name given,
+  # and so is each one on the way through a link's target (a chain of links). At most 40 paths, as the kernel allows.
+  local -a ways=("$backup_named")
+  local way step target walked=0
+  while [[ ${#ways[@]} -gt 0 && $walked -lt 40 ]]; do
+    way=${ways[0]}
+    ways=("${ways[@]:1}")
+    walked=$((walked + 1))
+    step=$way
+    while [[ "$step" == "$dir"/* ]]; do
+      if [[ -L "$step" ]]; then
+        KEEP_EXACT+=("${step#"$dir"/}")
+        target=$(readlink -- "$step")
+        [[ "$target" == /* ]] || target="$(dirname -- "$step")/$target"
+        ways+=("$(realpath -m -s -- "$target${way#"$step"}")")
+      fi
+      step=$(dirname -- "$step")
+    done
   done
   [[ "$backup_out" != "$real_dir"/* ]] || KEEP_DIRS+=("${backup_out#"$real_dir"/}")
   held=""
