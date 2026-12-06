@@ -11,7 +11,8 @@ export const dynamic = "force-dynamic";
 /**
  * The agency logo, public so sign-in and printed pages can show it. Serves only the file the settings name as
  * the logo (always a PNG), never any other stored file. The route reads no session for access, but a viewer
- * practicing in training gets training's own logo (owner, 2026-12-05), kept out of shared caches.
+ * practicing in training gets training's own logo (owner, 2026-12-05), never cached: the same browser can switch
+ * back to live with the same cookie, and a kept copy would then show the practice logo there.
  */
 export const GET = apiHandler(routes["GET /agency/logo"], async ({ req, run }) => {
   const context = await getRequestContext(req.headers).catch(() => null);
@@ -21,7 +22,7 @@ export const GET = apiHandler(routes["GET /agency/logo"], async ({ req, run }) =
   return new Response(new Uint8Array(logo.body), {
     headers: {
       "Content-Type": "image/png",
-      "Cache-Control": practicing ? "private, max-age=300" : "public, max-age=300",
+      "Cache-Control": practicing ? "private, no-store" : "public, max-age=300",
       "X-Content-Type-Options": "nosniff",
       ETag: `"${logo.id}"`,
     },

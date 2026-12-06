@@ -13,7 +13,7 @@ import { closeDb, currentMode, dbFor, liveDb, runInMode, runnerFor, type Db } fr
 import { buildDemoData, seedDemo } from "@/db/demo-seed";
 import { runMigrations } from "@/db/migrate";
 import { seed } from "@/db/seed";
-import { assignments, invoices, jobPositions, jobs, jobTypes, positionTypes, pushSubscriptions, ranks, sessions, trainingOutbox, users, vendors } from "@/db/schema";
+import { assignments, files, invoices, jobPositions, jobs, jobTypes, positionTypes, pushSubscriptions, ranks, sessions, trainingOutbox, users, vendors } from "@/db/schema";
 import { dropOwnPushAction } from "@/ui/shell/device-actions";
 import { runInRequest } from "@/ui/shell/request";
 import type { Actor } from "@/domain/actor";
@@ -23,7 +23,7 @@ import { ForbiddenError, ValidationError } from "@/domain/errors";
 import { queueInvoiceEmail } from "@/domain/invoices/email";
 import { buildInvoicePdfData } from "@/domain/invoices/invoices";
 import { createJob, type JobInput } from "@/domain/jobs/jobs";
-import { readAgencyLogo, removeAgencyLogo, setAgencyLogo } from "@/domain/settings/logo";
+import { agencyLogoInfo, readAgencyLogo, removeAgencyLogo, setAgencyLogo } from "@/domain/settings/logo";
 import { updateSettings } from "@/domain/settings/settings";
 import { contextForSession, practiceActor, switchMode, type PracticeRole } from "@/domain/training/mode";
 import { canOpenOutbox, listOutbox } from "@/domain/training/outbox";
@@ -36,6 +36,7 @@ import { runTick, SCHEDULE } from "@/jobs/schedule";
 import { getAuth } from "@/lib/auth";
 import { encryptSecret } from "@/lib/crypto/secrets";
 import { outboxSender } from "@/lib/email/outbox";
+import { getStorage } from "@/lib/storage";
 import { senderFromSettings } from "@/lib/email/provider";
 import { getEmailSender, setEmailSender } from "@/lib/email/sender";
 import { createMemorySender } from "@/lib/email/types";
@@ -415,8 +416,8 @@ describe("training mode", () => {
       const practicing = await fetchLogo(await cookieFor("training"));
       expect(practicing.status).toBe(200);
       expect(Buffer.from(await practicing.arrayBuffer()).equals(training.body)).toBe(true);
-      // A practice logo is the viewer's own: no shared cache may keep it for others.
-      expect(practicing.headers.get("cache-control")).toContain("private");
+      // A practice logo is the viewer's own and only while practicing: no cache, shared or the browser's, keeps it.
+      expect(practicing.headers.get("cache-control")).toBe("private, no-store");
 
       const signedOut = await fetchLogo();
       expect(Buffer.from(await signedOut.arrayBuffer()).equals(live.body)).toBe(true);
@@ -425,6 +426,7 @@ describe("training mode", () => {
     });
 
     test("a reset gives training the live logo, and no logo when live has none; live is untouched", async () => {
+      await runnerFor("live")(async (tx) => setAgencyLogo(admin(), tx, { filename: "live.png", body: await png("#2a6f3b") }));
       const live = (await logoOf("live"))!;
       await runnerFor("training")((tx) => resetTrainingData("system", tx, today));
       const copied = (await logoOf("training"))!;
@@ -435,6 +437,16 @@ describe("training mode", () => {
       await runnerFor("live")((tx) => removeAgencyLogo(admin(), tx));
       await runnerFor("training")((tx) => resetTrainingData("system", tx, today));
       expect(await logoOf("training")).toBeNull();
+    });
+
+    test("a reset leaves training without a logo, and still finishes, when the live logo's stored file is missing", async () => {
+      await runnerFor("live")(async (tx) => setAgencyLogo(admin(), tx, { filename: "live.png", body: await png("#6b2a6f") }));
+      const { fileId } = (await runnerFor("live")((tx) => agencyLogoInfo(tx)))!;
+      const [row] = await liveDb.select().from(files).where(eq(files.id, fileId));
+      await runnerFor("live")(async () => getStorage().remove(row.storageKey));
+      await runnerFor("training")((tx) => resetTrainingData("system", tx, today));
+      expect(await logoOf("training")).toBeNull();
+      await runnerFor("live")((tx) => removeAgencyLogo(admin(), tx));
     });
   });
 });

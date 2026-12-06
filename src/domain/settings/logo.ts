@@ -5,7 +5,7 @@ import { files } from "@/db/schema";
 import { getStorage, type Storage } from "@/lib/storage";
 import type { Actor } from "../actor";
 import { assertCan } from "../auth/policy";
-import { ValidationError } from "../errors";
+import { NotFoundError, ValidationError } from "../errors";
 import { storeFile, type FileRow } from "../files/files";
 import { getSettings, setLogoBySystem, updateSettings } from "./settings";
 
@@ -199,8 +199,17 @@ export async function readAgencyLogo(tx: Tx, storage?: Storage): Promise<{ id: s
 export async function copyLiveLogoToTraining(tx: Tx): Promise<boolean> {
   const live = await runnerFor("live")(async (liveTx) => {
     const info = await agencyLogoInfo(liveTx);
-    const logo = info && (await readAgencyLogo(liveTx));
-    return info && logo ? { info, body: logo.body } : null;
+    // The bytes of the file these sizes describe, not the logo as it is by now (an upload can land in between).
+    const file = info && (await logoFile(liveTx, info.fileId));
+    if (!info || !file) return null;
+    // A logo whose stored file is missing leaves training without one, rather than failing the reset.
+    const body = await getStorage()
+      .get(file.storageKey)
+      .catch((err: unknown) => {
+        if (err instanceof NotFoundError) return null;
+        throw err;
+      });
+    return body ? { info, body } : null;
   });
   if (!live) return false;
   const row = await storeFile("system", tx, { kind: "attachment", filename: "logo.png", contentType: "image/png", body: live.body }, { only: "png" });

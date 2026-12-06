@@ -215,6 +215,49 @@ describe("scripts/revert.sh", () => {
     expect(read("var/last-update")).toBe(before);
   });
 
+  test("refuses, changing nothing, when the saved release does not match its checksum", () => {
+    updated();
+    writeFileSync(join(install, "var/previous-release.tar.gz"), "damaged");
+    const r = revert(["--yes", "--key", key]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("does not match its checksum");
+    expect(r.out).toContain("Nothing was changed");
+    expect(calls()).toEqual([]);
+  });
+
+  test("a stop that fails starts the site again and changes nothing", () => {
+    updated();
+    const r = revert(["--yes", "--key", key], "", { FAKE_DOCKER_FAIL_ON: "compose stop" });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("the database and files were not changed");
+    expect(calls()).toContain("compose start web worker");
+    expect(log()).not.toContain("pg_restore");
+  });
+
+  test("a failure before the files are restored says the files are not back yet, and how to restore them", () => {
+    for (const failOn of ["extra_duty_training", "--entrypoint tar"]) {
+      rmSync(install, { recursive: true, force: true });
+      rmSync(backups, { recursive: true, force: true });
+      mkdirSync(install);
+      updated();
+      const r = revert(["--yes", "--key", key], "", { FAKE_DOCKER_FAIL_ON: failOn });
+      expect(r.code, failOn).not.toBe(0);
+      expect(r.out, failOn).toContain("The database is back as it was before the update, but the stored files are not");
+      expect(r.out, failOn).not.toContain("The database and files are back");
+      expect(r.out, failOn).toContain("docs/self-hosting.md, section 7");
+      expect(r.out, failOn).toContain("scripts/update.sh --yes --no-backup --source var/revert-release.tar.gz");
+    }
+  });
+
+  test("an install switched to published images still goes back to a release built from source", () => {
+    updated();
+    writeFileSync(join(install, ".env"), "UPDATE_FROM=image\n");
+    const r = revert(["--yes", "--key", key]);
+    expect(r.code, r.out).toBe(0);
+    expect(calls()).toContain("compose up -d --build");
+    expect(read("src/app/kept/page.tsx")).toBe("old body\n");
+  });
+
   test("a failure after the database is back says how to finish", () => {
     updated();
     const r = revert(["--yes", "--key", key], "", { FAKE_DOCKER_FAIL_ON: "compose up -d --build" });

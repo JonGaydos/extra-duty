@@ -304,7 +304,13 @@ main() {
       --backup-out | --backup-key)
         local flag=$1 value=${2:-}
         [[ -n "$value" ]] || die "$flag needs a value"
-        if [[ "$flag" == --backup-out ]]; then backup_out=$value; else backup_key=$value; fi
+        # The backup's folder is recorded for scripts/revert.sh, which may run from another folder: made absolute.
+        if [[ "$flag" == --backup-out ]]; then
+          [[ "$value" == /* ]] || value="$PWD/$value"
+          backup_out=$value
+        else
+          backup_key=$value
+        fi
         shift
         ;;
       --source)

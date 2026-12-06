@@ -550,6 +550,14 @@ describe("scripts/update.sh", () => {
       expect(r.out).toContain("sudo scripts/revert.sh");
     });
 
+    test("records a backup folder given as a relative path as an absolute one, so revert can find it from anywhere", () => {
+      makeInstall();
+      const r = run(["--yes", "--backup-out", "local-backups", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(backupCalls()[0]).toContain(` --out ${install}/local-backups `);
+      expect(record().backup.startsWith(`${install}/local-backups/pre-update-`), record().backup).toBe(true);
+    });
+
     test("keeps the old release's files as var/previous-release.tar.gz with its checksum, without the install's own files", () => {
       makeInstall();
       const r = run(["--yes", "--source", makeTarball()]);
