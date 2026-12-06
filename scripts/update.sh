@@ -154,6 +154,35 @@ is_kept() {
 }
 
 # Every file and link under a folder, relative to it, sorted.
+# An absolute path with its "." and ".." parts and doubled slashes taken out, read from the text alone (the folder may
+# not exist yet), so it compares with the paths list_files gives.
+tidy_path() {
+  local -a parts=() out=()
+  local part
+  IFS=/ read -ra parts <<< "$1"
+  for part in "${parts[@]}"; do
+    case "$part" in
+      "" | .) ;;
+      ..) [[ ${#out[@]} -eq 0 ]] || out=("${out[@]:0:${#out[@]}-1}") ;;
+      *) out+=("$part") ;;
+    esac
+  done
+  local IFS=/
+  printf '/%s\n' "${out[*]}"
+}
+
+# Where a path really is on disk: a folder through every symlink, anything else through its folder's. Prints nothing
+# when it cannot tell.
+real_path() {
+  local folder
+  if [[ -d "$1" ]]; then
+    (cd "$1" 2>/dev/null && pwd -P) || true
+    return 0
+  fi
+  folder=$(cd "$(dirname -- "$1")" 2>/dev/null && pwd -P) || return 0
+  printf '%s/%s\n' "${folder%/}" "$(basename -- "$1")"
+}
+
 list_files() {
   local dir=$1
   (cd "$dir" && find . \( -type f -o -type l \) -print | sed 's|^\./||' | LC_ALL=C sort)
@@ -307,7 +336,7 @@ main() {
         # The backup's folder is recorded for scripts/revert.sh, which may run from another folder: made absolute.
         if [[ "$flag" == --backup-out ]]; then
           [[ "$value" == /* ]] || value="$PWD/$value"
-          backup_out=$value
+          backup_out=$(tidy_path "$value")
         else
           backup_key=$value
         fi
@@ -356,18 +385,25 @@ main() {
       *) ;;
     esac
   done <<< "$inside"
-  # A backup folder inside the install belongs to the install: this update's, and that of an update that did not
-  # finish, whose backup is still the one scripts/revert.sh goes back to.
-  local held=$backup_out
-  while [[ "$held" == ?*/ || "$held" == */. ]]; do
-    held=${held%/}
-    held=${held%/.}
-  done
-  [[ "$held" != "$dir" ]] || die "the backup folder cannot be the install folder itself ($dir); give --backup-out another folder. Nothing was changed"
-  [[ "$held" != "$dir"/* ]] || KEEP_DIRS+=("${held#"$dir"/}")
+  # Backups inside the install belong to the install: this update's folder, and the backup of an update that did not
+  # finish, which is still the one scripts/revert.sh goes back to. Each is kept as given and, through any symlink,
+  # where it really is.
+  local real_dir held real
+  real_dir=$(cd "$dir" && pwd -P)
+  real=$(real_path "$backup_out")
+  if [[ "$backup_out" == "$dir" || "$real" == "$real_dir" ]]; then
+    die "the backup folder cannot be the install folder itself ($dir); give --backup-out another folder. Nothing was changed"
+  fi
+  [[ "$backup_out" != "$dir"/* ]] || KEEP_DIRS+=("${backup_out#"$dir"/}")
+  [[ "$real" != "$real_dir"/* ]] || KEEP_DIRS+=("${real#"$real_dir"/}")
   held=""
   [[ ! -f "$dir/var/last-update" ]] || held=$(record_field "$dir/var/last-update" backup)
-  [[ "$held" != "$dir"/* ]] || KEEP_EXACT+=("${held#"$dir"/}")
+  if [[ "$held" == /* ]]; then
+    held=$(tidy_path "$held")
+    real=$(real_path "$held")
+    [[ "$held" != "$dir"/* ]] || KEEP_EXACT+=("${held#"$dir"/}")
+    [[ "$real" != "$real_dir"/* ]] || KEEP_EXACT+=("${real#"$real_dir"/}")
+  fi
 
   local tmp
   tmp=$(mktemp -d)

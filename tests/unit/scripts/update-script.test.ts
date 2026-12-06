@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -644,7 +644,7 @@ describe("scripts/update.sh", () => {
       makeInstall();
       put(install, { "local-backups/older.tar.age": "an older backup\n" });
       const tarball = makeTarball();
-      const first = run(["--yes", "--backup-out", "local-backups", "--source", tarball], "", install, { FAKE_DOCKER_FAIL: "compose up -d --build" });
+      const first = run(["--yes", "--backup-out", "./local-backups/", "--source", tarball], "", install, { FAKE_DOCKER_FAIL: "compose up -d --build" });
       expect(first.code).not.toBe(0);
       expect(first.out).not.toContain("- local-backups/");
       expect(read("local-backups/older.tar.age")).toBe("an older backup\n");
@@ -656,6 +656,17 @@ describe("scripts/update.sh", () => {
       expect(again.code, again.out).toBe(0);
       expect(readFileSync(kept, "utf8")).toBe("the first backup\n");
       expect(record().backup).toBe(kept);
+    });
+
+    test("a backup folder reached through a symlink inside the install is kept, the link and the folder", () => {
+      makeInstall();
+      put(install, { "real-backups/older.tar.age": "an older backup\n" });
+      symlinkSync("real-backups", join(install, "backups-link"));
+      const r = run(["--yes", "--backup-out", "backups-link", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).not.toMatch(/^- (real-backups|backups-link)/m);
+      expect(read("real-backups/older.tar.age")).toBe("an older backup\n");
+      expect(lstatSync(join(install, "backups-link")).isSymbolicLink()).toBe(true);
     });
 
     test("refuses the install folder itself as the backup folder", () => {

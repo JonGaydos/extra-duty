@@ -347,6 +347,16 @@ describe("scripts/revert.sh", () => {
     expect(existsSync(join(install, "var/revert-release.tar.gz"))).toBe(true);
   });
 
+  test("a backup folder inside the install survives the revert's own update", () => {
+    updated(["--backup-out", "./local-backups"]);
+    const backup = fields("var/last-update").backup;
+    expect(backup.startsWith(`${install}/local-backups/pre-update-`), backup).toBe(true);
+    const r = revert(["--yes", "--key", key]);
+    expect(r.code, r.out).toBe(0);
+    expect(existsSync(backup)).toBe(true);
+    expect(read("src/app/kept/page.tsx")).toBe("old body\n");
+  });
+
   test("when the old release's updater is already back, the command to finish gives it only options it knows", () => {
     updated();
     // The saved release carries an older updater, which has no --no-backup.

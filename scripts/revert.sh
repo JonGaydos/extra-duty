@@ -151,7 +151,10 @@ main() {
   rm -rf "$tmp/release"
   # The old release's image is pulled when the install uses published images and the release names a valid one; any
   # other release (one built from source) is built again, even when .env says UPDATE_FROM=image.
+  # The backup's folder is named too, so that update keeps it when it is inside the install (the updater refuses the
+  # install folder itself, which no update records).
   local -a update_args=(--yes --no-backup --source "$dir/var/revert-release.tar.gz")
+  [[ "$(dirname -- "$backup")" == "$dir" ]] || update_args+=(--backup-out "$(dirname -- "$backup")")
   local image_ref pull=""
   image_ref=$(tar -xzOf "$archive" release-image 2>/dev/null | awk 'NR == 1 { print $1 }') || image_ref=""
   if [[ "$image_ref" =~ ^ghcr\.io/[a-z0-9._-]+/[a-z0-9._/-]+@sha256:[0-9a-f]{64}$ && "$(env_value "$dir/.env" UPDATE_FROM)" == image ]]; then
@@ -246,10 +249,14 @@ main() {
     # The update may already have put back the old release's own updater: the command to finish gives it only the
     # options it knows.
     local -a known=()
-    local a
-    for a in "${update_args[@]}"; do
-      [[ "$a" != --* ]] || grep -q -- "$a" "$dir/scripts/update.sh" || continue
-      known+=("$a")
+    local i
+    for ((i = 0; i < ${#update_args[@]}; i++)); do
+      if grep -q -- "${update_args[i]}" "$dir/scripts/update.sh"; then
+        known+=("${update_args[i]}")
+        [[ "${update_args[i]}" != --source && "${update_args[i]}" != --backup-out ]] || known+=("${update_args[i + 1]}")
+      fi
+      # An option's value goes with it.
+      [[ "${update_args[i]}" != --source && "${update_args[i]}" != --backup-out ]] || i=$((i + 1))
     done
     die "$finish Fix what stopped the update above, then run: scripts/update.sh ${known[*]/#"$dir"\//}"
   fi
