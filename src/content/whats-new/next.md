@@ -5,3 +5,5 @@
 - Uploads: files over 10 MB, up to the 20 MB limit (contracts, ops plans, W-9s), now upload whole instead of failing.
 - App icon: the "ED" placeholder is replaced by the Signal 90 radar logo in blue and red, on the home screen, the browser tab and notifications. A phone that already has Signal 90 on its home screen may keep the old icon until the app is removed and added again.
 - Documents for deputies: a vendor or coordinator can add PDFs to a detail, such as a security log form or a site map. Deputies open them under Documents on the detail. Vendors add them when requesting a detail (up to 5) or later on the detail; coordinators under Attachments in Manage this detail. Deputies still never see the contract.
+- Profile, W-9: a Download W-9 link opens the blank form from the IRS, with a note to upload page 1 only; pages 2 through 6 are instructions and are not needed.
+- Addresses: an address typed in lowercase saves with capitals, such as "10 Maple Test Rd, Anytown, FL 00000", on Profile, vendor locations and officer safety. Words already typed with capitals are kept as typed.

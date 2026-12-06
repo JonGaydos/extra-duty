@@ -22,6 +22,13 @@ describe("own contact details", () => {
     expect(audits[0].entityId).toBe(actor.userId);
   });
 
+  test("a mailing address typed in lowercase saves with capitals", async () => {
+    const { actor } = await makeUser(get().db, "personnel", "contact-case@example.test");
+    await get().db.transaction((tx) => updateOwnContact(actor, tx, { phone: null, mailingAddress: "10 maple test rd, anytown, fl 00000" }));
+    const [row] = await get().db.select().from(users).where(eq(users.id, actor.userId));
+    expect(row.mailingAddress).toBe("10 Maple Test Rd, Anytown, FL 00000");
+  });
+
   test("blank values clear, long values are refused, vendors are refused", async () => {
     const { actor } = await makeUser(get().db, "personnel", "contact2@example.test");
     await get().db.transaction((tx) => updateOwnContact(actor, tx, { phone: "  ", mailingAddress: "" }));

@@ -82,3 +82,47 @@ export function matchLabel(item: NominatimItem): string | null {
   if (!display) return null;
   return display.replace(/,\s*(United States of America|United States|USA)\s*$/i, "");
 }
+
+const STATE_CODES = new Set(Object.values(STATES));
+/** Directions and road prefixes that read in capitals: N, NE, PO Box, US 1, SR 20, CR 280. */
+const CAPITALS = new Set(["n", "s", "e", "w", "ne", "nw", "se", "sw", "po", "us", "sr", "cr"]);
+/** Short words that stay lowercase inside a part of the address, as in "Avenue of the Americas". */
+const SMALL = new Set(["of", "the", "and", "at", "by", "on", "in", "to"]);
+const ORDINAL = /^\d+(?:st|nd|rd|th)$/;
+
+function tidyWord(w: string, first: boolean, stateSpot: boolean): string {
+  if (/\p{Lu}/u.test(w) || !/\p{L}/u.test(w)) return w;
+  if (/^\d/.test(w)) return ORDINAL.test(w) ? w : w.toUpperCase();
+  if (stateSpot && STATE_CODES.has(w)) return w.toUpperCase();
+  if (CAPITALS.has(w)) return w.toUpperCase();
+  if (!first && SMALL.has(w)) return w;
+  return w.charAt(0).toUpperCase() + w.slice(1);
+}
+
+function tidyLine(line: string): string {
+  const words = [...line.matchAll(/[\p{L}\p{N}]+/gu)];
+  let out = "";
+  let last = 0;
+  let partHasWord = false;
+  words.forEach((m, i) => {
+    const at = m.index;
+    const between = line.slice(last, at);
+    if (between.includes(",")) partHasWord = false;
+    const next = words[i + 1];
+    const beforeZip = !!next && /^\d{5}$/.test(next[0]) && !line.slice(at + m[0].length, next.index).includes(",");
+    out += between + tidyWord(m[0], !partHasWord, !next || beforeZip);
+    if (/\p{L}/u.test(m[0])) partHasWord = true;
+    last = at + m[0].length;
+  });
+  return out + line.slice(last);
+}
+
+/**
+ * An address kept as typed, with words typed all in lowercase capitalized: "10 maple test rd, anytown, fl 00000"
+ * saves as "10 Maple Test Rd, Anytown, FL 00000" (owner decision 2026-12-06). A word with any capital letter is
+ * left as typed (McAllister, LaVista, an all-capitals address). A two-letter state code is capitalized only where a
+ * state goes: before the ZIP or at the end.
+ */
+export function tidyAddress(text: string): string {
+  return text.split("\n").map(tidyLine).join("\n");
+}
