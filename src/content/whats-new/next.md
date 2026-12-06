@@ -3,4 +3,4 @@
 - Agency logo: logo files can be up to 20 MB (was 2 MB). The app still keeps only a small copy.
 - Updating a server: set UPDATE_SOURCE in .env to the latest release's address, and a plain scripts/update.sh updates to the newest release, with its checksum checked. The update to this version still needs its own address once.
 - Uploads: files over 10 MB, up to the 20 MB limit (contracts, ops plans, W-9s), now upload whole instead of failing.
-- App icon: the "ED" placeholder is replaced by the Signal 90 radar logo, on the home screen, the browser tab and notifications. A phone that already has Signal 90 on its home screen may keep the old icon until the app is removed and added again.
+- App icon: the "ED" placeholder is replaced by the Signal 90 radar logo in blue and red, on the home screen, the browser tab and notifications. A phone that already has Signal 90 on its home screen may keep the old icon until the app is removed and added again.
