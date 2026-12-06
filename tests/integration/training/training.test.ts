@@ -429,7 +429,7 @@ describe("training mode", () => {
       await runnerFor("live")(async (tx) => setAgencyLogo(admin(), tx, { filename: "live.png", body: await png("#1f4e79") }));
       const live = (await logoOf("live"))!;
       const at = (v?: string, cookie?: string) =>
-        getLogo(new Request(`http://localhost/api/v1/agency/logo${v ? `?v=${v}` : ""}`, { headers: cookie ? { cookie } : {} }), { params: Promise.resolve({}) });
+        getLogo(new Request("http://localhost/api/v1/agency/logo" + (v ? "?v=" + v : ""), { headers: cookie ? { cookie } : {} }), { params: Promise.resolve({}) });
 
       expect((await at(live.id)).headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
       expect((await at()).headers.get("cache-control")).toBe("public, max-age=300");

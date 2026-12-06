@@ -74,6 +74,11 @@ describe("users", () => {
     await expect(db.transaction((tx) => createUser(coordinator, tx, { ...input, email: "vendor-addr@example.test", role: "vendor", useAgencyAddress: true }))).rejects.toThrow(
       "Vendor accounts do not take the agency address.",
     );
+    // The copy is held to the mailing address's own limit, so the person can save their Profile unchanged later.
+    await db.transaction((tx) => updateSettings(admin, tx, { agency: { address: `Office ${"x".repeat(500)}` } }));
+    await expect(db.transaction((tx) => createUser(coordinator, tx, { ...input, email: "long-addr@example.test", useAgencyAddress: true }))).rejects.toThrow(
+      "Mailing address must be 500 characters or fewer.",
+    );
     await db.transaction((tx) => updateSettings(admin, tx, { agency: { address: "  " } }));
     await expect(db.transaction((tx) => createUser(coordinator, tx, { ...input, email: "none-set@example.test", useAgencyAddress: true }))).rejects.toThrow(
       "The agency has no address to copy. Add it under Agency settings first.",

@@ -101,8 +101,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           name="signal-90-${GITHUB_REF_NAME}"
+          files=("$name.tar.gz" "$name.tar.gz.sha256" signal-90.tar.gz signal-90.tar.gz.sha256)
+          flags=()
+          # A test tag (v1.2.0-rc.1) is a pre-release: never the latest release, and without the shared-name files.
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            files=("$name.tar.gz" "$name.tar.gz.sha256")
+            flags=(--prerelease)
+          fi
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$name.tar.gz" "$name.tar.gz.sha256" signal-90.tar.gz signal-90.tar.gz.sha256 --clobber
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "$name.tar.gz" "$name.tar.gz.sha256" signal-90.tar.gz signal-90.tar.gz.sha256 --title "$GITHUB_REF_NAME" --notes-file "$NOTES"
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" "${flags[@]}" --title "$GITHUB_REF_NAME" --notes-file "$NOTES"
           fi

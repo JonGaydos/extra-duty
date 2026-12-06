@@ -274,7 +274,8 @@ no backup of its own on its next update: that one time, run `sudo scripts/backup
 - To update to the newest release without its address each time, set `UPDATE_SOURCE` in `.env` to the latest
   release's tarball, `https://github.com/<owner>/<repository>/releases/latest/download/signal-90.tar.gz`. Each release
   publishes its tarball under that shared name too, with its `.sha256`, so a plain `scripts/update.sh` takes the newest
-  release, checksum checked as above. `--source` still picks another release for one run. The update to the first
+  release, checksum checked as above. When that release is the version already installed, it changes nothing; when it
+  is older, it stops with "Nothing was changed". `--source` still picks any release for one run. The update to the first
   release with this (0.15.0) is made by the old updater, so that one time give its address with `--source`.
 - Each release publishes its tarball, `signal-90-<version>.tar.gz`, with its SHA-256 checksum beside it,
   `signal-90-<version>.tar.gz.sha256` (on the repository's Releases page), and the same pair as `signal-90.tar.gz` and

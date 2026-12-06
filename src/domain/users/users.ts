@@ -15,6 +15,7 @@ import { cleanChangedPhone, cleanPhone } from "../phone";
 import { getSettings } from "../settings/settings";
 import { shiftChoiceText } from "../shifts/manage";
 import { endOpenShiftRequests } from "../shifts/shift-request-end";
+import { cleanMailingAddress } from "./contact";
 import { endOpenHireDateRequests } from "./hire-date";
 import { parseLastDay, signupsAfter, unbilledWork, unpaidInvoices, type DepartureChecklist, type DepartureInvoice, type DepartureSignup, type DepartureUnbilled } from "./departure";
 
@@ -78,7 +79,8 @@ async function shiftOnCreate(tx: Tx, input: CreateUserInput): Promise<{ shiftTea
 /** The agency's address for a new staff account that asked for it: a one-time copy, not a link to the setting. */
 async function agencyAddressOnCreate(tx: Tx, role: Role): Promise<string> {
   if (role === "vendor") throw new ValidationError("Vendor accounts do not take the agency address.");
-  const address = (await getSettings(tx)).agency.address.trim();
+  // Held to the mailing address's own rules, so the person can later save their Profile unchanged.
+  const address = cleanMailingAddress((await getSettings(tx)).agency.address);
   if (!address) throw new ValidationError("The agency has no address to copy. Add it under Agency settings first.");
   return address;
 }

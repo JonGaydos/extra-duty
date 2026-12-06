@@ -15,6 +15,10 @@ const nextConfig = {
   experimental: {
     // forbidden(): System screens and actions answer coordinators with a real 403.
     authInterrupts: true,
+    // src/proxy.ts runs on /api, and Next passes it a request body cut at this size (10 MB unless set), so a larger
+    // upload would reach its route cut short. Room for the largest upload, 20 MB, and its form envelope; each route
+    // still refuses past its own limit.
+    proxyClientMaxBodySize: 21 * 1024 * 1024,
   },
   // Old staff paths, still in emails and alerts already sent, open the shared Details pages. The query string comes
   // along; the browser keeps the #section.

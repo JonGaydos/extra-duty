@@ -146,7 +146,11 @@ export function InviteUser({ canInviteAdmins, ranks, flags, shifts, agencyAddres
         {agencyAddress ? (
           <Check
             label="Use the agency address"
-            hint={`Sets their mailing address to ${agencyAddress}. They can change it later. Left unchecked, it starts blank.`}
+            hint={`Sets their mailing address to ${agencyAddress
+              .split("\n")
+              .map((line) => line.trim())
+              .filter(Boolean)
+              .join(", ")}. They can change it later. Left unchecked, it starts blank.`}
             checked={useAgencyAddress}
             onChange={setUseAgencyAddress}
           />
