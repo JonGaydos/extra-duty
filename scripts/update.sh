@@ -157,9 +157,9 @@ is_kept() {
 # An absolute path with its "." and ".." parts and doubled slashes taken out, read from the text alone (the folder may
 # not exist yet), so it compares with the paths list_files gives.
 tidy_path() {
+  local path=$1 part
   local -a parts=() out=()
-  local part
-  IFS=/ read -ra parts <<< "$1"
+  IFS=/ read -ra parts <<< "$path"
   for part in "${parts[@]}"; do
     case "$part" in
       "" | .) ;;
@@ -174,13 +174,13 @@ tidy_path() {
 # Where a path really is on disk: a folder through every symlink, anything else through its folder's. Prints nothing
 # when it cannot tell.
 real_path() {
-  local folder
-  if [[ -d "$1" ]]; then
-    (cd "$1" 2>/dev/null && pwd -P) || true
+  local path=$1 folder
+  if [[ -d "$path" ]]; then
+    (cd "$path" 2>/dev/null && pwd -P) || true
     return 0
   fi
-  folder=$(cd "$(dirname -- "$1")" 2>/dev/null && pwd -P) || return 0
-  printf '%s/%s\n' "${folder%/}" "$(basename -- "$1")"
+  folder=$(cd "$(dirname -- "$path")" 2>/dev/null && pwd -P) || return 0
+  printf '%s/%s\n' "${folder%/}" "$(basename -- "$path")"
 }
 
 list_files() {
