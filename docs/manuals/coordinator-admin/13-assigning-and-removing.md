@@ -6,7 +6,7 @@
 
    ![Staffing on a detail](../images/coordinator-admin/13-assigning-and-removing-1-desktop.webp)
 
-The person gets **A coordinator assigns you** or **A coordinator removes you**.
+The person gets a **You were assigned** alert, unless you untick **Tell the person**. A removed person gets **You were removed from a detail**, with your reason.
 
 ## Offered spots
 
@@ -14,9 +14,11 @@ Deputies cannot drop a detail. They give the spot away and stay on it, responsib
 
 - **Assign a replacement**: pick the person. They are assigned under the usual rules (a broken rule needs an override reason) and replace the deputy. Both are told.
 - **Cancel the offer**: the deputy keeps the spot and is told.
+
+These two choices go away once the detail starts.
 - **Remove**: take the deputy off outright, with a reason. It counts as **Removed by coordinator**.
 
-Each of these is audited. An offered spot nobody has taken inside the late cancellation window (Management, Settings) shows on To-do as **Offered spot not taken**, with the deputy, the detail number and the date, and the deputy gets a reminder. Nothing is removed automatically. A confidential detail is never offered, so for one of those, remove the deputy and assign someone yourself.
+Each of these is audited. An offered spot nobody has taken inside the late cancellation window (**Management**, **Billing and invoices**, **Late cancellation window**) shows on To-do as **Offered spot not taken**, with the deputy, the detail number and the date, and the deputy gets a reminder. Nothing is removed automatically. A confidential detail is never offered, so for one of those, remove the deputy and assign someone yourself.
 
 ## Backup turns
 

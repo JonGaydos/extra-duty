@@ -2,7 +2,7 @@
 
 A lock stops new sign-ups until you catch up on billing or your W-9. It never removes you from details you are already on.
 
-1. **Unbilled details.** If a past detail is not billed in time, the **Sign up** card shows a red cross, such as **Bill 1 past detail to sign up again**. Home shows the detail under **Ready to bill**.
+1. **Unbilled details.** If a past detail is not billed in time (24 hours after it ends, by default), the **Sign up** card shows a red cross, such as **Bill 1 past detail to sign up again**. Home shows the detail under **Ready to bill**.
 
    A banner at the top of **Home** says what needs you, for example "You have 2 worked details to bill. Billing them keeps your sign-ups open." or "1 invoice needs your attention." (a payment the vendor reported, to confirm, or an invoice sent back to fix). Once the lock is on it says "Sign-ups are locked until you bill these." **Go to billing** opens **Billing** at what needs action. The banner cannot be closed; it goes away by itself once nothing needs action. It shows for everyone who bills, coordinators and admins included.
 

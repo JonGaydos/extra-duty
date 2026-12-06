@@ -2,7 +2,7 @@
 
 A coordinator can bring back a canceled detail before its end time, for example when the vendor's event is back on.
 
-1. You get the alert **A canceled detail you were on is back on**.
+1. You get the alert **Detail back on**.
 2. Open the detail. It starts fresh, with an empty roster. Nobody is put back on it automatically.
 3. If you still want to work it, sign up again as usual. It opens under the normal release rules.
 

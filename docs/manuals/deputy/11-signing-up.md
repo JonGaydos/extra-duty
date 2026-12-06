@@ -8,26 +8,26 @@ Sign-up is first come, first served. Signal 90 checks every rule for you and sho
 
    ![The Sign up card](../images/deputy/11-signing-up-1-phone.webp)
 
-4. If a warning shows, such as officer safety information or a policy to accept, read it and choose **Accept and sign up**.
+4. A **Before you sign up** box shows the agency's sign-up warning. Read it and choose **Accept and sign up**, or **Not now** to stop. When the detail has an **Officer safety** card, read it too.
 
 ## When a detail opens for you
 
 New details open for sign-up at the agency's release time. Before then they show **Not released yet** and the time they open, and the sign-up rules say "Not open for sign-up".
 
-If your agency opens details earlier by years of service, the time is your own, such as "opens for you Feb 15, 2035 at 3:50 PM", and you can sign up from then. It depends on your approved date of hire on **Profile**; with no approved date you open at the normal time. See [Your profile, date of hire and W-9](03-profile-and-w9.md). If you watch a detail, the alert comes at your own time.
+If your agency opens details earlier by years of service, the time is your own, such as "opens for you Feb 15, 2035 at 3:50 PM", and you can sign up from then. It depends on your approved date of hire on **Profile**; with no approved date you open at the normal time. See [Your profile, date of hire and W-9](03-profile-and-w9.md). To be told when a detail opens, turn on **Alert me if it opens** on it; the alert comes at your own time.
 
 ## Flexible and shorter times
 
 Some details let you pick your own hours inside a window.
 
 1. Pick your **Start** and **End**. The card says the window, such as "Move within 8:00 AM to 4:00 PM in 15-minute steps."
-2. A shift shorter than the full detail stays pending until 24 hours before the start. If the spot is still open then, it is confirmed and you get an alert.
+2. If the detail allows shorter shifts, one shorter than the full detail stays pending until 24 hours before the start. If it does not, the card says to keep the full hours. If the spot is still open then, it is confirmed and you get an alert.
 
    ![Choosing start and end times](../images/deputy/11-signing-up-2-phone.webp)
 
 ## Backups
 
-When a detail is **Full**, choose **Join backup list**. If a spot opens, backups are offered it in order and get the alert **A backup spot is offered to you**. The detail then says **A spot is open for you. Take it before your turn ends.** Accept it before the time runs out. The alert gives the deadline. Turns are longer when the detail is far away and shorter as it gets close, and a coordinator can change one; you are told the new deadline. While you wait, the detail is listed under **On backup** on **Home**, apart from **My Schedule**.
+When a detail is **Full**, choose **Join backup list**. If a spot opens, backups are offered it in order and get a **Spot available** alert with the deadline. The detail then says **A spot is open for you. Take it before your turn ends.** Choose **Take the open spot** before the time runs out. Close to the start (the last 12 hours, unless your agency changed it), an open spot goes to whoever takes it first. Turns are longer when the detail is far away and shorter as it gets close, and a coordinator can change one; you are told the new deadline. While you wait, the detail is listed under **On backup** on **Home**, apart from **My Schedule**.
 
 ![Join backup list on a full detail](../images/deputy/11-signing-up-3-phone.webp)
 

@@ -1,6 +1,6 @@
 # Alerts and your alert choices
 
-1. Choose the bell to open **Alerts**. Openings, changes, billing reminders and payments show here.
+1. Choose the bell to open **Alerts**. On a phone it is at the top of **Home**; on a computer it is in the top bar. Openings, changes, billing reminders and payments show here.
 
    ![Alerts](../images/deputy/21-alerts-and-notification-preferences-1-phone.webp)
 

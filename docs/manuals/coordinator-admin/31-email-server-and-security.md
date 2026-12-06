@@ -2,7 +2,7 @@
 
 These pages are for admins only. Coordinators cannot open them.
 
-1. Open **Management** and choose **System**. It links to **Email**, **Security**, **Blocked addresses** and **API access**.
+1. Open **Management**. The **System** section, shown only to admins, links to **Email**, **Security**, **Blocked addresses** and **API access**.
 
    ![System](../images/coordinator-admin/31-email-server-and-security-1-desktop.webp)
 

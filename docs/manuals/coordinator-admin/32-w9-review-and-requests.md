@@ -4,12 +4,12 @@ W-9s hold Social Security numbers. Every W-9 is stored encrypted, and every time
 
 ## Turning W-9s off
 
-If your agency does not collect W-9s, an admin can turn them off: **Management**, **Settings**, **Reminders and locks**, then turn off **Use W-9s**.
+If your agency does not collect W-9s, a coordinator or admin can turn them off: **Management**, **Reminders and locks**, then turn off **Use W-9s**.
 
 While W-9s are off:
 
 - Nobody needs a W-9 to sign up.
-- W-9 cards, columns, filters, To-do items, reminders and requests are hidden, and **W-9 requests** says "This agency does not use W-9s."
+- W-9 cards, columns, filters, To-do items, reminders and requests are hidden. The **W-9s** link leaves Management, and the W-9s page says "This agency does not use W-9s."
 - Bills, invoice approval and batch sends offer no W-9, and no invoice email carries one.
 - No W-9 alerts go out, and **Management**, **Notifications** hides the W-9 alert rows. Their switches are kept.
 

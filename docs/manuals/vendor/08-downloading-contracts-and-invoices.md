@@ -1,6 +1,6 @@
 # Downloading contracts and invoices
 
-1. Open **Contracts** (under **More** on a phone). Your agreements with the agency are listed. Choose one to download it. To add or replace a contract, send it to the coordinators.
+1. Open **Contracts** (under **More** on a phone). Your agreements with the agency are listed, each with when it was signed and when it expires, if known. One past its expiration date shows **Expired**. Choose one to download it; a link opens in a new tab. To add or replace a contract, send it to the coordinators.
 
    ![The Contracts page](../images/vendor/08-downloading-contracts-and-invoices-1-phone.webp)
 

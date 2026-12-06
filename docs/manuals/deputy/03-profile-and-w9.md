@@ -6,7 +6,7 @@ If your agency does not use W-9s, Profile has no **W-9** card and you can skip t
 
 1. Open **Profile**.
 2. Find the **W-9** card. It says whether a W-9 is on file and where its review stands.
-3. Under **Upload your W-9**, choose your W-9 file. It must be a PDF.
+3. Under **Upload your W-9** (**Replace your W-9** when one is on file), choose your W-9 file. It must be a PDF of 20 MB or less.
 4. Choose **Upload W-9**.
 
    ![The W-9 card on Profile](../images/deputy/03-profile-and-w9-1-phone.webp)

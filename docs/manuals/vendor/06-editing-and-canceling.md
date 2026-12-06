@@ -21,6 +21,6 @@ What you can change depends on how close the detail is and whether anyone has si
 - **Within 24 hours of the start:** no changes. Call the coordinators.
 - **Canceling:** you can cancel until 24 hours before the start. After that, call the coordinators. A cancellation that late is usually paid to the deputies at the minimum hours.
 - **After it starts:** it cannot be changed or canceled.
-- **Payment hold:** if your account is on payment hold, upcoming details are locked until the hold is resolved.
+- **Payment hold:** if your account is on payment hold, upcoming details are locked, and new requests and changes are paused, until the hold is resolved. An upcoming detail opens as **Detail locked**. Call the coordinators.
 
 These hours are your agency's settings and may differ. The **Changes** card always shows the rule that applies.

@@ -14,7 +14,7 @@ On **Details** and **Calendar**, your vendors' details show **Manage**.
 
 1. On **Manage** or **Details** (List, Calendar or Map), choose **New detail**. Only your vendors are offered.
 2. Fill in the place, title, times, rate and description. The rate must be inside the agency range; only a coordinator can approve an exception.
-3. Under **Positions**, choose who can sign up: **School Resource Deputy** for people with that flag only, or **Deputy Sheriff** for everyone eligible.
+3. Under **Positions**, pick each position and its **Count**. A position such as **School Resource Deputy** is open only to people with that qualification; **Deputy Sheriff** is open to everyone eligible.
 4. Tick **Hold** to keep it off the open lists until you release it. Choose the dates and **Create detail**.
 
 ## Managing a detail
@@ -31,4 +31,4 @@ A confidential detail of your vendor is not yours to manage: you cannot edit, re
 
 ![Managing a detail](../images/deputy/24-managing-vendors-2-desktop.webp)
 
-You get the alerts coordinators get about your vendors' details, such as a new request. To choose email or push for them, open **Profile** and find **Alerts**. Everything you do is kept in the audit log under your name. You do not see W-9s, other people's payments, other vendors, staff reports or **Management**.
+You get two alerts about your vendors: **A vendor sends a detail request** and **A vendor changes a request or detail**. To choose email or push for them, open **Profile** and find **Alerts**. Everything you do is kept in the audit log under your name. You do not see W-9s, other people's payments, other vendors, staff reports or **Management**.

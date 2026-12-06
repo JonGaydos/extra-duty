@@ -19,6 +19,7 @@ Coordinators and admins see the same tabs and pages as deputies: **Home**, **Det
 3. A line such as "3 invoices scheduled to send Fri, Dec 4" tells you about invoices queued for a vendor's send day that is still ahead. It is for information only and is not counted in the to-do total; it links to **Send invoices**. On the send day the vendor moves to the **Send invoices** group.
 4. **Date of hire to approve** lists each deputy who entered their date of hire, with the years of service it gives today. Add an optional **Note** and choose **Approve** to set it, or **Deny** to send it back; the deputy is told either way, with your note, and can enter it again after a denial. To set a different date yourself, open the person and use **Date of hire** on their page. See [Users and ranks](24-users-and-ranks.md).
 5. Choose **New detail** to post a detail. When the **Sign-up locks** group lists you, its **Open my billing** button takes you to the details to bill or the payments to confirm.
+6. **Deputy notes to review** lists the notes deputies wrote for future deputies. Vendors never see them. Choose **Approve** to share a note as written, or **Edit** to change it and then **Approve with changes**. **Deny** opens an optional **Reason for the author**; choose **Deny note**. The deputy is told either way.
 
 ## Your staff controls on the shared pages
 
@@ -29,7 +30,7 @@ Coordinators and admins see the same tabs and pages as deputies: **Home**, **Det
 
 ## On a phone
 
-The bottom bar has **Home**, **Details**, **Calendar**, **Billing** and **More**. **More** lists **Map**, **Messages**, **Profile** and **Help**, then your staff sections (**To-do**, **Payments**, **Vendors**, **Reports** and **Management**) and the training switch. Reach To-do from the card at the top of **Home**.
+The bottom bar has **Home**, **Details**, **Calendar**, **Billing** and **More**. **More** starts with the training switch, then lists **Map**, **Messages**, **Profile** and **Help**, and your staff sections (**To-do**, **Payments**, **Vendors**, **Reports** and **Management**). Reach To-do from the card at the top of **Home**.
 
    ![More on a phone](../images/coordinator-admin/01-to-do-2-phone.webp)
 

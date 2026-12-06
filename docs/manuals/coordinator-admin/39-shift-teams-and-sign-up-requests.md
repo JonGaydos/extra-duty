@@ -31,7 +31,7 @@ Going ahead leaves those sign-ups as they are. Handle each one on its detail, fo
 
 ## Requiring a shift to sign up
 
-**Management**, **Sign-up**, **Require a shift to sign up** (off by default): while it is on, and the agency has at least one team and one shift time, nobody can sign up, join a backup list or take an offered spot without a shift. The rule reads "Set your shift on Profile before you sign up.", or "Your shift request is waiting for a coordinator's approval." once they have asked. It cannot be approved past with **Request approval**. Deputies with no shift see the same words on **Home**, with **Open Profile**.
+**Management**, **Sign-up**, **Require a shift to sign up** (off by default): while it is on, and the agency has at least one team and one shift time, nobody can sign up, join a backup list or take an offered spot without a shift. The rule reads "Set your shift on Profile before you sign up." (coordinators and admins see "Set your shift on your user page before you sign up."), or "Your shift request is waiting for a coordinator's approval." once they have asked. It cannot be approved past with **Request approval**. Deputies with no shift see the same words on **Home**, with **Open Profile**.
 
 ## Shift requests
 

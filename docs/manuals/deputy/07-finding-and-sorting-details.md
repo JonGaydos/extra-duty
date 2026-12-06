@@ -10,7 +10,7 @@
 
 3. The list, the **Calendar** and the **Map** share the same filters. Switch views with the **List**, **Calendar** and **Map** buttons and your filters come along.
 4. Tick **Remember my filters** to keep them for next time, in all three views. **Reset** clears them. Filters change only your own view.
-5. On **Home**, **Open for you** has quick filters: **This week**, **Flexible times** and **Only details I can work**. **See all** opens the full list.
+5. On **Home**, **Open for you** has quick filters: **This week**, **Flexible times** and **Only details I can work**. **See all** opens **Details** with **Open spots only** ticked.
 
    ![Open for you on Home](../images/deputy/07-finding-and-sorting-details-3-phone.webp)
 
@@ -25,5 +25,6 @@ Every detail has a number, shown as **#9** beside its title and as **Detail #9**
 - **Flexible times**: you may pick your own start and end inside a window.
 - **Officer safety info**: read the safety notes before you go.
 - **Not released yet**: you can see it, but sign-up opens at the time shown.
+- **Held**: a coordinator has paused sign-ups on it for now.
 
 > **Only details I can work** needs your schedule in Profile. See [Your work schedule](05-work-schedule-and-calendar-link.md).
