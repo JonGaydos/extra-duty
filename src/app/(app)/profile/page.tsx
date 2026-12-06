@@ -189,6 +189,9 @@ function CalendarLinkCard({ feed, origin }: Readonly<{ feed: Awaited<ReturnType<
   );
 }
 
+/** The IRS's current blank Form W-9 (owner decision 2026-12-06). */
+const IRS_W9_URL = "https://www.irs.gov/pub/irs-pdf/fw9.pdf";
+
 /** The W-9 on file and its review, with download and upload. A newer upload waiting for review does not replace an approved one. */
 function W9Card({ w9 }: Readonly<{ w9: { latest: W9Row | null; approved: W9Row | null; requests: W9Request[]; lock: W9Lock } }>) {
   const { latest, approved, requests, lock } = w9;
@@ -222,6 +225,16 @@ function W9Card({ w9 }: Readonly<{ w9: { latest: W9Row | null; approved: W9Row |
         </Notice>
       ))}
       {lock.locked ? <Notice tone="danger">{lock.message}.</Notice> : null}
+      <div className="flex flex-col gap-1 border-t border-divider pt-3 text-sm">
+        <a href={IRS_W9_URL} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-11 w-fit items-center gap-1 font-semibold">
+          <Icon name="download" size={16} />
+          Download W-9
+          <span className="sr-only">, the blank form from the IRS, opens in a new tab</span>
+        </a>
+        <p className="m-0 max-w-[70ch] text-muted">
+          The blank form comes from the IRS website. Please upload only page 1, completed and signed. Pages 2 through 6 are IRS instructions and do not need to be submitted.
+        </p>
+      </div>
       <W9Upload hasW9={latest !== null} />
     </Card>
   );
