@@ -1,8 +1,11 @@
 import EmbeddedPostgres from "embedded-postgres";
+import { execFile, type ChildProcess } from "node:child_process";
+import { once } from "node:events";
 import { createServer } from "node:net";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { runMigrations } from "../../src/db/migrate";
 
 export interface TestDb {
@@ -43,6 +46,27 @@ function cluster(dir: string, port: number, persistent = false): EmbeddedPostgre
   });
 }
 
+/**
+ * Stops a cluster. On Windows, embedded-postgres force-kills the server tree (taskkill /f /t) and returns once the
+ * server process is gone, while its child processes can still be running and holding the port and the data files.
+ * pg_ctl shuts the server down cleanly and returns only when every process has exited; the forced stop is kept as a
+ * fallback.
+ */
+async function stopCluster(pg: EmbeddedPostgres, dir: string): Promise<void> {
+  if (process.platform !== "win32") return pg.stop();
+  const binaries = "@embedded-postgres/windows-x64";
+  const { pg_ctl } = (await import(binaries)) as { pg_ctl: string };
+  await promisify(execFile)(pg_ctl, ["stop", "-D", dir, "-m", "fast", "-w", "-t", "60"]).catch(() => {});
+  const inner = pg as unknown as { process?: ChildProcess };
+  const child = inner.process;
+  if (child && child.exitCode === null && child.signalCode === null) {
+    await Promise.race([once(child, "exit"), new Promise((r) => setTimeout(r, 5000))]);
+  }
+  if (child && child.exitCode === null && child.signalCode === null) return pg.stop();
+  // Already stopped: embedded-postgres would otherwise wait for an exit that has happened.
+  inner.process = undefined;
+}
+
 const urlFor = (port: number, database: string) => `postgres://postgres:postgres@127.0.0.1:${port}/${database}`;
 
 /**
@@ -61,7 +85,7 @@ export async function startTestDb(opts: { port?: number } = {}): Promise<TestDb>
     await pg.createDatabase("test");
     await runMigrations(urlFor(port, "test"));
   } catch (err) {
-    await pg.stop().catch(() => {});
+    await stopCluster(pg, dir).catch(() => {});
     await rm(dir, { recursive: true, force: true });
     throw err;
   }
@@ -70,7 +94,7 @@ export async function startTestDb(opts: { port?: number } = {}): Promise<TestDb>
     dir,
     async stop() {
       try {
-        await pg.stop();
+        await stopCluster(pg, dir);
       } finally {
         await rm(dir, { recursive: true, force: true });
       }
@@ -89,7 +113,7 @@ export async function buildDataDir(dir: string, port: number, prepare: (url: (da
   try {
     await prepare((database) => urlFor(port, database), pg);
   } finally {
-    await pg.stop();
+    await stopCluster(pg, dir);
   }
 }
 
@@ -106,7 +130,7 @@ export async function startCopiedDb(source: string, opts: { port: number; databa
   try {
     await pg.start();
   } catch (err) {
-    await pg.stop().catch(() => {});
+    await stopCluster(pg, dir).catch(() => {});
     await rm(dir, { recursive: true, force: true });
     throw err;
   }
@@ -115,7 +139,7 @@ export async function startCopiedDb(source: string, opts: { port: number; databa
     dir,
     async stop() {
       try {
-        await pg.stop();
+        await stopCluster(pg, dir);
       } finally {
         await rm(dir, { recursive: true, force: true });
       }
