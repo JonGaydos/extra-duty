@@ -669,6 +669,16 @@ describe("scripts/update.sh", () => {
       expect(lstatSync(join(install, "backups-link")).isSymbolicLink()).toBe(true);
     });
 
+    test("a backup folder through a symlink then .. is where the kernel puts it, not where the text points", () => {
+      makeInstall();
+      mkdirSync(join(root, "elsewhere/jobs"), { recursive: true });
+      symlinkSync(join(root, "elsewhere/jobs"), join(install, "backup-link"));
+      const r = run(["--yes", "--backup-out", "backup-link/../snapshots", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(backupCalls()[0]).toContain(` --out ${root}/elsewhere/snapshots `);
+      expect(record().backup.startsWith(`${root}/elsewhere/snapshots/pre-update-`), record().backup).toBe(true);
+    });
+
     test("refuses the install folder itself as the backup folder", () => {
       makeInstall();
       const r = run(["--yes", "--backup-out", ".", "--source", makeTarball()]);

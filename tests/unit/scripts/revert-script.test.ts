@@ -357,6 +357,14 @@ describe("scripts/revert.sh", () => {
     expect(read("src/app/kept/page.tsx")).toBe("old body\n");
   });
 
+  test("the command to finish quotes a backup folder with a space, so it copies as one argument", () => {
+    const copies = join(root, "backup copies");
+    updated(["--backup-out", copies]);
+    const r = revert(["--yes", "--key", key], "", { FAKE_DOCKER_FAIL_ON: "compose up -d --build" });
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain(`--backup-out ${root}/backup\\ copies`);
+  });
+
   test("when the old release's updater is already back, the command to finish gives it only options it knows", () => {
     updated();
     // The saved release carries an older updater, which has no --no-backup.

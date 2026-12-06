@@ -43,6 +43,17 @@ env_value() {
   printf '%s' "$value" | tr -d "\"' \t"
 }
 
+# The scripts/update.sh command to run from the install folder, each argument quoted for the shell (so a path with a
+# space copies as one), and paths inside the install given relative to it.
+update_command() {
+  local dir=$1 arg line="scripts/update.sh"
+  shift
+  for arg in "$@"; do
+    line+=" $(printf '%q' "${arg#"$dir"/}")"
+  done
+  echo "$line"
+}
+
 # The SHA-256 of a file, in lowercase hex (sha256sum on Linux, shasum on macOS).
 sha256_of() {
   local file=$1
@@ -163,7 +174,8 @@ main() {
   else
     update_args+=(--build)
   fi
-  local resume="scripts/update.sh ${update_args[*]/#"$dir"\//}"
+  local resume
+  resume=$(update_command "$dir" "${update_args[@]}")
   [[ -r "$key" ]] || die "cannot read the backup's secret key $key. Put it back from the password manager (chmod 600) and run this as root (sudo). Nothing was changed"
   command -v age >/dev/null 2>&1 || die "age is not installed (see docs/self-hosting.md, section 5). Nothing was changed"
 
@@ -258,7 +270,7 @@ main() {
       # An option's value goes with it.
       [[ "${update_args[i]}" != --source && "${update_args[i]}" != --backup-out ]] || i=$((i + 1))
     done
-    die "$finish Fix what stopped the update above, then run: scripts/update.sh ${known[*]/#"$dir"\//}"
+    die "$finish Fix what stopped the update above, then run: $(update_command "$dir" "${known[@]}")"
   fi
   rm -f "$dir/var/revert-release.tar.gz" "$dir/var/revert-release.tar.gz.sha256"
   echo "Reverted to $from. The database from before the revert is kept as $keep_db; once the site is checked, drop it:"

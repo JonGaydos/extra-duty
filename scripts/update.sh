@@ -154,35 +154,6 @@ is_kept() {
 }
 
 # Every file and link under a folder, relative to it, sorted.
-# An absolute path with its "." and ".." parts and doubled slashes taken out, read from the text alone (the folder may
-# not exist yet), so it compares with the paths list_files gives.
-tidy_path() {
-  local path=$1 part
-  local -a parts=() out=()
-  IFS=/ read -ra parts <<< "$path"
-  for part in "${parts[@]}"; do
-    case "$part" in
-      "" | .) ;;
-      ..) [[ ${#out[@]} -eq 0 ]] || out=("${out[@]:0:${#out[@]}-1}") ;;
-      *) out+=("$part") ;;
-    esac
-  done
-  local IFS=/
-  printf '/%s\n' "${out[*]}"
-}
-
-# Where a path really is on disk: a folder through every symlink, anything else through its folder's. Prints nothing
-# when it cannot tell.
-real_path() {
-  local path=$1 folder
-  if [[ -d "$path" ]]; then
-    (cd "$path" 2>/dev/null && pwd -P) || true
-    return 0
-  fi
-  folder=$(cd "$(dirname -- "$path")" 2>/dev/null && pwd -P) || return 0
-  printf '%s/%s\n' "${folder%/}" "$(basename -- "$path")"
-}
-
 list_files() {
   local dir=$1
   (cd "$dir" && find . \( -type f -o -type l \) -print | sed 's|^\./||' | LC_ALL=C sort)
@@ -321,7 +292,7 @@ place() {
 }
 
 main() {
-  local dry_run=0 yes=0 source="" no_checksum=0 from="" no_backup=0 backup_out=/var/backups/extra-duty backup_key=""
+  local dry_run=0 yes=0 source="" no_checksum=0 from="" no_backup=0 backup_out=/var/backups/extra-duty backup_named=/var/backups/extra-duty backup_key=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --dry-run) dry_run=1 ;;
@@ -333,10 +304,13 @@ main() {
       --backup-out | --backup-key)
         local flag=$1 value=${2:-}
         [[ -n "$value" ]] || die "$flag needs a value"
-        # The backup's folder is recorded for scripts/revert.sh, which may run from another folder: made absolute.
+        # The backup's folder is recorded for scripts/revert.sh, which may run from another folder: made absolute, as
+        # it really is (symlinks resolved before any "..", as the kernel reads it), so it names where the backup lands.
+        # As given, without "." or "..", it is kept too, for a symlink inside the install that leads there.
         if [[ "$flag" == --backup-out ]]; then
           [[ "$value" == /* ]] || value="$PWD/$value"
-          backup_out=$(tidy_path "$value")
+          backup_named=$(realpath -m -s -- "$value")
+          backup_out=$(realpath -m -- "$value")
         else
           backup_key=$value
         fi
@@ -388,21 +362,20 @@ main() {
   # Backups inside the install belong to the install: this update's folder, and the backup of an update that did not
   # finish, which is still the one scripts/revert.sh goes back to. Each is kept as given and, through any symlink,
   # where it really is.
-  local real_dir held real
-  real_dir=$(cd "$dir" && pwd -P)
-  real=$(real_path "$backup_out")
-  if [[ "$backup_out" == "$dir" || "$real" == "$real_dir" ]]; then
+  local real_dir held named
+  real_dir=$(realpath -m -- "$dir")
+  if [[ "$backup_named" == "$dir" || "$backup_out" == "$real_dir" ]]; then
     die "the backup folder cannot be the install folder itself ($dir); give --backup-out another folder. Nothing was changed"
   fi
-  [[ "$backup_out" != "$dir"/* ]] || KEEP_DIRS+=("${backup_out#"$dir"/}")
-  [[ "$real" != "$real_dir"/* ]] || KEEP_DIRS+=("${real#"$real_dir"/}")
+  [[ "$backup_named" != "$dir"/* ]] || KEEP_DIRS+=("${backup_named#"$dir"/}")
+  [[ "$backup_out" != "$real_dir"/* ]] || KEEP_DIRS+=("${backup_out#"$real_dir"/}")
   held=""
   [[ ! -f "$dir/var/last-update" ]] || held=$(record_field "$dir/var/last-update" backup)
   if [[ "$held" == /* ]]; then
-    held=$(tidy_path "$held")
-    real=$(real_path "$held")
-    [[ "$held" != "$dir"/* ]] || KEEP_EXACT+=("${held#"$dir"/}")
-    [[ "$real" != "$real_dir"/* ]] || KEEP_EXACT+=("${real#"$real_dir"/}")
+    named=$(realpath -m -s -- "$held")
+    held=$(realpath -m -- "$held")
+    [[ "$named" != "$dir"/* ]] || KEEP_EXACT+=("${named#"$dir"/}")
+    [[ "$held" != "$real_dir"/* ]] || KEEP_EXACT+=("${held#"$real_dir"/}")
   fi
 
   local tmp
