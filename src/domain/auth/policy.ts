@@ -91,6 +91,8 @@ const RULES = {
   "opsPlan.submit": { min: "personnel" },
   /** Coordinators and admins upload, add as agreed and review any ops plan (owner decision 2026-12-02). */
   "opsPlan.manage": { min: "coordinator" },
+  /** List stored files and delete those no longer needed (owner decision 2026-12-06). */
+  "files.manage": { min: "coordinator" },
   "deputyNote.submit": { min: "personnel" },
   "deputyNote.manage": { min: "coordinator" },
   "apiKey.manage": { min: "admin" },

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, lt, ne, or, sql, isNull } from "drizzle-orm";
 import { confidentialVisible } from "../jobs/confidential";
 import type { Tx } from "@/db/client";
 import { files, jobs, opsPlanVersions, opsPlans, users, vendors } from "@/db/schema";
@@ -54,7 +54,8 @@ function agreedPlans(tx: Tx, now: Date) {
     where nv.ops_plan_id = ${opsPlanVersions.opsPlanId} and nv.decision = 'agreed'
       and (nv.submitted_at, nv.id) > (${opsPlanVersions.submittedAt}, ${opsPlanVersions.id}))`;
   return {
-    conds: [eq(opsPlanVersions.decision, "agreed"), lt(jobs.endAt, now), ne(jobs.state, "canceled"), newerAgreed],
+    // A plan whose file was deleted (Management, Files) leaves the library.
+    conds: [eq(opsPlanVersions.decision, "agreed"), lt(jobs.endAt, now), ne(jobs.state, "canceled"), newerAgreed, isNull(files.deletedAt)],
     query: tx
       .select(summaryColumns)
       .from(opsPlanVersions)

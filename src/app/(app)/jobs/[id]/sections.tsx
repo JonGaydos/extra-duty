@@ -219,10 +219,14 @@ function OpsVersionRow({ v, superseded }: Readonly<{ v: OpsVersion; superseded: 
       </span>
       <span className="flex items-center gap-2">
         <Chip tone={chip.tone}>{chip.text}</Chip>
-        <a href={`/api/v1/ops-plans/versions/${v.id}/file`} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold" aria-label={`Download ${v.filename}`}>
-          <Icon name="download" size={16} />
-          Download
-        </a>
+        {v.fileDeletedAt ? (
+          <span className="text-sm text-muted">File deleted {dateLabel(v.fileDeletedAt)}</span>
+        ) : (
+          <a href={`/api/v1/ops-plans/versions/${v.id}/file`} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold" aria-label={`Download ${v.filename}`}>
+            <Icon name="download" size={16} />
+            Download
+          </a>
+        )}
       </span>
     </li>
   );

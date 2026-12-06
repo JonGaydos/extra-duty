@@ -171,6 +171,7 @@ export default async function ManagementPage() {
               { title: "Map", href: "/admin/settings/map", meta: `Opens at ${s.mapDefaultCenter.lat}, ${s.mapDefaultCenter.lng}` },
               { title: "What's new", href: "/admin/settings/updates", meta: s.deputiesSeeWhatsNew ? "Deputies see the update banner and What's new" : "Only coordinators and admins see What's new" },
               { title: "Audit log", href: "/admin/audit", meta: "Every change, newest first" },
+              { title: "Files", href: "/admin/files", meta: "Stored documents, contracts and ops plans. Delete those no longer needed" },
             ]}
           />
           {actor.role === "admin" ? (
