@@ -32,6 +32,7 @@ import { jobHref } from "@/domain/links";
 import { jobHrefById } from "@/domain/link-lookup";
 import { containsPattern } from "@/lib/like";
 import { livePositionsOf } from "./live-position";
+import { sourceFields, type CreationSource } from "./creation-source";
 
 export type Job = typeof jobs.$inferSelect;
 type JobPosition = typeof jobPositions.$inferSelect;
@@ -211,12 +212,38 @@ function opsDue(required: boolean, due: Date | null, startAt: Date, hours: numbe
   return due ?? new Date(startAt.getTime() - hours * 3_600_000);
 }
 
-export async function createJob(actor: Actor, tx: Tx, input: JobInput): Promise<Job> {
-  return createJobInSeries(actor, tx, input, null);
+export async function createJob(actor: Actor, tx: Tx, input: JobInput, source?: CreationSource): Promise<Job> {
+  return createJobInSeries(actor, tx, input, null, source ? { source } : {});
 }
 
 /** For vendor requests: the caller has authorized the actor, and the job starts `requested` for a coordinator's decision. */
-export type CreateOptions = { authorized?: boolean; state?: "requested"; requestedByUserId?: string };
+export type CreateOptions = {
+  authorized?: boolean;
+  state?: "requested";
+  requestedByUserId?: string;
+  source?: CreationSource;
+  /** Coordinator saves: refuse a detail with the same vendor, place, start and end as one not canceled or declined, until they choose to save anyway. */
+  refuseDuplicate?: boolean;
+};
+
+/** Refuses a new detail that repeats a live one: same vendor, location (or none), start and end. */
+async function refuseDuplicate(tx: Tx, input: JobInput): Promise<void> {
+  const [same] = await tx
+    .select({ number: jobs.number })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.vendorId, input.vendorId),
+        input.locationId ? eq(jobs.locationId, input.locationId) : isNull(jobs.locationId),
+        eq(jobs.startAt, input.startAt),
+        eq(jobs.endAt, input.endAt),
+        notInArray(jobs.state, ["canceled", "declined"]),
+      ),
+    )
+    .orderBy(asc(jobs.number))
+    .limit(1);
+  if (same) throw new RuleViolation([{ check: "job.duplicate", ok: false, message: `Detail #${same.number} already has this vendor, place, start and end` }]);
+}
 
 /** createJob's body, shared with bulk creation, which puts every job in one series. */
 export async function createJobInSeries(actor: Actor, tx: Tx, input: JobInput, seriesId: string | null, opts: CreateOptions = {}): Promise<Job> {
@@ -226,6 +253,7 @@ export async function createJobInSeries(actor: Actor, tx: Tx, input: JobInput, s
   const settings = await getSettings(tx);
   const vendor = await assertRefs(tx, input.vendorId, input.locationId, input.typeId);
   assertTimes(input.startAt, input.endAt, input.flex ?? null);
+  if (opts.refuseDuplicate) await refuseDuplicate(tx, input);
   const rate = resolveRate(input.rateCents, vendor.defaultRateCents, settings.agencyDefaultRateCents);
   assertRate(rate);
   // Only a single detail made by a coordinator or admin may carry an override; a series, copy or vendor request never does.
@@ -268,7 +296,7 @@ export async function createJobInSeries(actor: Actor, tx: Tx, input: JobInput, s
     .returning();
   await tx.insert(jobPositions).values(positions.map((p) => ({ jobId: row.id, ...p })));
   if (input.safety) await applySafety(actor, tx, row.id, input.safety);
-  await recordAudit(tx, { actor, action: "job.create", entityType: "job", entityId: row.id, before: null, after: { ...row, positions } });
+  await recordAudit(tx, { actor, action: "job.create", entityType: "job", entityId: row.id, before: null, after: { ...row, positions, ...(opts.source ? sourceFields(opts.source) : {}) } });
   if (override) {
     await recordAudit(tx, { actor, action: "job.rate_override", entityType: "job", entityId: row.id, before: null, after: { rateCents: rate, ...override }, reason: override.rateOverrideReason });
   }

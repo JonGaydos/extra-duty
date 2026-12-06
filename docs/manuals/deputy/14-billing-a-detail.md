@@ -16,7 +16,7 @@ After a detail ends, you bill the vendor from Signal 90. If you bill the schedul
 
    ![The rest of the bill form](../images/deputy/14-billing-a-detail-3-phone.webp)
 
-6. Choose **Send invoice** (or **Submit for review**). It moves to **Waiting** until you are paid. Its label there says what happened:
+6. Choose **Send invoice** (or **Submit for review**). You need a mailing address in **Profile** first; it prints on the invoice. The invoice moves to **Waiting** until you are paid. If you ticked **Paid at the detail**, it goes straight to **Paid** instead, unless a coordinator reviews it first. Its label there says what happened:
    - **Vendor's turn**: it went to the vendor by email.
    - **Queued to send**: your agency sends this vendor's invoices weekly or monthly, so it goes with the next batch. Under **Waiting** it reads, for example, "Scheduled to send Fri, Dec 4, with the weekly send."
    - **Approved, not sent**: this vendor does not get invoices by email, so it was approved but not sent. If the vendor pays you anyway, mark it received to close it.
@@ -27,3 +27,12 @@ After a detail ends, you bill the vendor from Signal 90. If you bill the schedul
 > Nothing can be billed before the detail's scheduled end time, and the end time you bill cannot be later than now. Times well past the schedule, or times that overlap another detail you billed, go to a coordinator for review.
 
 > On the night clocks fall back, 1:00 to 1:59 AM happens twice, so a start or end in that hour cannot be billed. Enter 2:00 AM or later (or 12:59 AM or earlier) and say why in the reason.
+
+## Notes for future deputies
+
+Once a detail you are signed up for has started, you can leave a note for the next deputies, such as parking, check-in or what to bring.
+
+1. Open the detail. Under **Deputy notes**, choose **Add a note for future deputies**.
+2. Write the **Note for future deputies**. No personal details.
+3. If the detail has a location, pick what it **Applies to**: **This location** or **Every detail for this vendor**.
+4. Choose **Send for review**. A coordinator reviews it before other deputies see it, and you are told whether it was approved. Vendors never see it.

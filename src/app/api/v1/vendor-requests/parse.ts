@@ -106,7 +106,7 @@ function newLocationOf(w: VendorRequestWire) {
 }
 
 /** Checks the shape of the wire and turns it into the service's input, using the coordinator form's time rules. */
-export function parseVendorRequest(raw: unknown, file?: ContractFile): VendorRequestInput {
+export function parseVendorRequest(raw: unknown, file?: ContractFile, documents: ContractFile[] = []): VendorRequestInput {
   if (!isObj(raw)) throw new ValidationError(BAD);
   if (!Array.isArray(raw.positions) || !Array.isArray(raw.dates ?? []) || !Array.isArray(raw.safetyAddresses ?? [])) throw new ValidationError(BAD);
   const w = raw as unknown as VendorRequestWire;
@@ -140,6 +140,8 @@ export function parseVendorRequest(raw: unknown, file?: ContractFile): VendorReq
     contactPhone: job.contactPhone,
     ...(newContact ? { newContact } : {}),
     ...(contract ? { contract } : {}),
+    // Documents for deputies arrive beside the wire; each takes its file name as its label.
+    ...(documents.length ? { documents: documents.map((d) => ({ label: "", file: d })) } : {}),
     ...(all.length > 1 ? { dates: { kind: "dates" as const, dates: all }, overrides } : {}),
   };
 }

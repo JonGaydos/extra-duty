@@ -8,6 +8,8 @@ import { effectiveSchedule, nextSendDay, sendDayLabel, sendName, type SendSchedu
 export type SendLineInvoice = Pick<Invoice, "status" | "sentAt" | "readyAt" | "paidSendQueued"> & {
   /** It went in a batch email. */
   batched: boolean;
+  /** The billed times differ from the planned ones. */
+  hoursChanged: boolean;
   /** The payee's billing sent it (no review); otherwise a coordinator's approval did. */
   sentByPayee: boolean;
   vendorName: string;
@@ -51,7 +53,8 @@ type Queued = ReturnType<typeof queuedSendOf>;
 function beforeSendLine(inv: SendLineInvoice, s: Settings, queued: Queued, ofAgency: string, now: Date): string | null {
   switch (inv.status) {
     case "pending_review":
-      return `Waiting for review${REVIEW_REASON[s.invoiceReviewMode]}`;
+      // Held for another reason (an overlap, time past the allowance, a re-bill): the timeline gives it.
+      return s.invoiceReviewMode === "changed_hours_only" && !inv.hoursChanged ? "Waiting for review" : `Waiting for review${REVIEW_REASON[s.invoiceReviewMode]}`;
     case "returned":
       return "Sent back to the deputy: it goes again when they bill it";
     case "approved_unsent": {

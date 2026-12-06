@@ -3,7 +3,7 @@
 The calendar shows every detail you are allowed to see, by day.
 
 1. Open **Calendar**. From **Details**, the **List**, **Calendar** and **Map** buttons switch between the three views.
-2. Pick **Day**, **Week**, **Month** or **List**. Use the arrows to move between months. On a phone, tap a day to see its details.
+2. Pick **Day**, **Week**, **Month** or **List**. Use the arrows to move to the previous or next day, week or month. **List** shows the details ahead, with no arrows. On a phone, tap a day to see its details.
 
    ![The month calendar](../images/deputy/08-calendar-1-phone.webp)
 

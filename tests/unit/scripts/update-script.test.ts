@@ -397,6 +397,80 @@ describe("scripts/update.sh", () => {
     expect(read("src/app/kept/page.tsx")).toBe("new body\n");
   });
 
+  test("with no --source, UPDATE_SOURCE in .env names the release, checksum and all; --source still wins", () => {
+    makeInstall();
+    const web = join(root, "web");
+    mkdirSync(web);
+    const tarball = makeTarball();
+    writeFileSync(join(web, "signal-90.tar.gz"), readFileSync(tarball));
+    writeFileSync(join(web, "signal-90.tar.gz.sha256"), `${sha256(tarball)}  signal-90.tar.gz\n`);
+    fakeCurl(web);
+    const latest = "https://example.test/signal-90.tar.gz";
+    writeFileSync(join(install, ".env"), `FILES_PATH=${join(install, "uploads")}\nUPDATE_SOURCE = "${latest}"\n`);
+
+    // --source wins: a missing file there stops the run, whatever .env says.
+    const given = run(["--yes", "--source", join(root, "nowhere.tar.gz")]);
+    expect(given.code).not.toBe(0);
+    expect(given.out).toContain("nowhere.tar.gz");
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+
+    const r = run(["--yes"]);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain(`Release from UPDATE_SOURCE in .env: ${latest}`);
+    expect(r.out).toContain(`Checksum matches ${latest}.sha256`);
+    expect(read("src/app/kept/page.tsx")).toBe("new body\n");
+  });
+
+  /** Serves a release at https://example.test/signal-90.tar.gz with its checksum, and names it in .env as given. */
+  function serveLatest(envLine: (url: string) => string, files: Record<string, string> = {}): string {
+    const web = join(root, "web");
+    mkdirSync(web, { recursive: true });
+    const tarball = makeTarball(files);
+    writeFileSync(join(web, "signal-90.tar.gz"), readFileSync(tarball));
+    writeFileSync(join(web, "signal-90.tar.gz.sha256"), `${sha256(tarball)}  signal-90.tar.gz\n`);
+    fakeCurl(web);
+    const url = "https://example.test/signal-90.tar.gz";
+    writeFileSync(join(install, ".env"), `FILES_PATH=${join(install, "uploads")}\n${envLine(url)}`);
+    return url;
+  }
+
+  test("UPDATE_SOURCE takes a .env saved with Windows line endings and a comment after the value", () => {
+    makeInstall();
+    serveLatest((url) => `UPDATE_SOURCE="${url}" # the newest release\r\n`);
+    const r = run(["--yes"]);
+    expect(r.code, r.out).toBe(0);
+    expect(read("src/app/kept/page.tsx")).toBe("new body\n");
+  });
+
+  test("from UPDATE_SOURCE, the version already installed changes nothing, and an older one is refused", () => {
+    makeInstall();
+    serveLatest((url) => `UPDATE_SOURCE=${url}\n`, { "package.json": '{ "name": "extra-duty", "version": "1.1.0" }\n' });
+    const same = run(["--yes"]);
+    expect(same.code, same.out).toBe(0);
+    expect(same.out).toContain("Already on version 1.1.0");
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+    expect(backupCalls()).toEqual([]);
+    expect(dockerCalls()).toEqual([]);
+
+    serveLatest((url) => `UPDATE_SOURCE=${url}\n`, { "package.json": '{ "name": "extra-duty", "version": "1.0.9" }\n' });
+    const older = run(["--yes"]);
+    expect(older.code).not.toBe(0);
+    expect(older.out).toContain("1.0.9 is older than this install's 1.1.0");
+    expect(older.out).toContain("Nothing was changed");
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+    expect(dockerCalls()).toEqual([]);
+  });
+
+  test("UPDATE_SOURCE is held to the same rules as --source: an http:// address is refused", () => {
+    makeInstall();
+    writeFileSync(join(install, ".env"), `FILES_PATH=${join(install, "uploads")}\nUPDATE_SOURCE=http://example.test/signal-90.tar.gz\n`);
+    const r = run(["--yes"]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toContain("https://");
+    expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+    expect(dockerCalls()).toEqual([]);
+  });
+
   test("a download is checked against <address>.sha256, and refused when that is missing or wrong", () => {
     makeInstall();
     const web = join(root, "web");

@@ -59,7 +59,7 @@ export function LogoUpload({ logo, initials }: Readonly<{ logo: AgencyLogoData |
           );
         }}
       >
-        <FormField label="Logo file" hint="PNG, SVG, JPG or WebP, up to 2 MB. Empty margins are trimmed; wide logos get a wider slot.">
+        <FormField label="Logo file" hint="PNG, SVG, JPG or WebP, up to 20 MB. Empty margins are trimmed; wide logos get a wider slot.">
           <Input type="file" name="logo" accept="image/png,image/svg+xml,image/jpeg,image/webp,.png,.svg,.jpg,.jpeg,.webp" onChange={(e) => setChosen(!!e.target.files?.length)} className="py-2" />
         </FormField>
         <div className="flex flex-wrap gap-2">

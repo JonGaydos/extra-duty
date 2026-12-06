@@ -19,6 +19,8 @@ const RULES = {
   "job.read": { min: "personnel", vendorScoped: true },
   "job.create": { min: "coordinator", managerScoped: true },
   "job.update": { min: "coordinator", managerScoped: true },
+  /** Add or remove a PDF for deputies on one detail, such as a security log form or a site map (owner decision 2026-12-06). */
+  "job.document": { min: "coordinator", vendorScoped: true, managerScoped: true },
   "job.cancel": { min: "coordinator", managerScoped: true },
   "job.reactivate": { min: "coordinator", managerScoped: true },
   /** Mark a detail Confidential or not (owner decision 2026-11-27): never a vendor manager. */
@@ -89,6 +91,8 @@ const RULES = {
   "opsPlan.submit": { min: "personnel" },
   /** Coordinators and admins upload, add as agreed and review any ops plan (owner decision 2026-12-02). */
   "opsPlan.manage": { min: "coordinator" },
+  /** List stored files and delete those no longer needed (owner decision 2026-12-06). */
+  "files.manage": { min: "coordinator" },
   "deputyNote.submit": { min: "personnel" },
   "deputyNote.manage": { min: "coordinator" },
   "apiKey.manage": { min: "admin" },

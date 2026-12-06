@@ -29,6 +29,7 @@ import {
   editDetailAction,
   waiveLateCancelAction,
 } from "../../../coordinate/_coordinator/actions";
+import { DuplicateNotice } from "../../../coordinate/_coordinator/DuplicateNotice";
 import { DatesStep } from "../../../coordinate/_coordinator/DatesStep";
 import { SafetyAddressFields, safetyRows, safetyWire, type SafetyAddressWire } from "../../../coordinate/_coordinator/DetailFields";
 import { seriesEditTimes, type DetailWire } from "../../../coordinate/_coordinator/detail-input";
@@ -580,19 +581,22 @@ function copiesText(n: number): string {
 export function CopyDetail({ jobId, today, weekStartsOn }: Readonly<{ jobId: string; today: string; weekStartsOn: number }>) {
   const router = useRouter();
   const [dates, setDates] = useState<string[]>([]);
-  const { run, busy } = useCoordAction();
+  const { run, busy, error } = useCoordAction();
+  const copy = (allowDuplicate: boolean) =>
+    run(() => copyDetailAction({ jobId, dates, allowDuplicate }), (r) => r.value && router.push(`/jobs/${r.value}?tab=manage`), { refresh: false });
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => copyDetailAction({ jobId, dates }), (r) => r.value && router.push(`/jobs/${r.value}?tab=manage`), { refresh: false });
+        copy(false);
       }}
     >
       <DatesStep today={today} weekStartsOn={weekStartsOn} onDates={setDates} modes={["pick", "range"]} initial="pick" minDate={today} />
       <p className="m-0 text-sm text-muted" aria-live="polite">
         {copiesText(dates.length)}
       </p>
+      <DuplicateNotice result={error} busy={busy} label={dates.length > 1 ? `Make ${dates.length} copies anyway` : "Make copy anyway"} onSave={() => copy(true)} />
       <p className="m-0 max-w-[70ch] text-sm text-muted">Each copy brings the detail and its attachments, contract included. Nobody signed up here is copied; each copy opens with an empty roster.</p>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" busy={busy} disabled={dates.length === 0}>

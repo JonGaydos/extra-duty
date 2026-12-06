@@ -138,6 +138,24 @@ describe("management read models and services", () => {
     expect(await db.transaction((tx) => readAgencyLogo(tx, storage))).toBeNull();
   });
 
+  test("a logo file up to 20 MB is taken and stored as the small PNG; a larger one is refused", async () => {
+    const { db } = get();
+    // A full-size logo of about 3 MB: random pixels do not compress.
+    const big = await sharp(Buffer.from(Array.from({ length: 1000 * 1000 * 3 }, () => Math.floor(Math.random() * 256))), { raw: { width: 1000, height: 1000, channels: 3 } })
+      .png({ compressionLevel: 0 })
+      .toBuffer();
+    expect(big.length).toBeGreaterThan(2 * 1024 * 1024);
+    const row = await db.transaction((tx) => setAgencyLogo(coordinator, tx, { filename: "full-size.png", body: big }, storage));
+    const kept = await db.transaction((tx) => readAgencyLogo(tx, storage));
+    expect(kept?.id).toBe(row.id);
+    expect(kept!.body.length).toBeLessThan(big.length);
+    expect(Math.max(kept!.width, kept!.height)).toBe(512);
+
+    await expect(db.transaction((tx) => setAgencyLogo(coordinator, tx, { filename: "huge.png", body: Buffer.alloc(20 * 1024 * 1024 + 1) }, storage))).rejects.toThrow(
+      "The logo can be at most 20 MB.",
+    );
+  });
+
   test("an uploaded logo keeps its trimmed size in settings, for the square or wide slot", async () => {
     const { db } = get();
     const wide = await sharp({ create: { width: 900, height: 500, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })

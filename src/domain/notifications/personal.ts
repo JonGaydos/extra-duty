@@ -26,7 +26,8 @@ const WORK_ALERTS: PersonalAlertType[] = [
   { type: "invoice.vendor_paid", label: "A vendor reports paying you" },
   { type: "payment_issue.waiting_on", label: "A payment issue needs you" },
   { type: "job.cancel_request_decided", label: "Your cancellation request is decided" },
-  { type: "ops_plan.due", label: "An ops plan is due" },
+  { type: "ops_plan.due_soon", label: "An ops plan is due soon" },
+  { type: "ops_plan.overdue", label: "An ops plan is overdue" },
   { type: "message.received", label: "You get a message" },
 ];
 

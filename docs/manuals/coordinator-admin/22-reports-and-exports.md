@@ -7,4 +7,6 @@
 
    ![Reports](../images/coordinator-admin/22-reports-and-exports-1-desktop.webp)
 
+5. For one person's pay, use the **A deputy's earnings** card: choose a **Deputy**, then **Open earnings and tax summary**.
+
 Dates and months are grouped in the agency time zone (Central unless an admin changed it). Reports on details, sign-ups and invoices include confidential details; **Group by** **Confidential** sets them apart.

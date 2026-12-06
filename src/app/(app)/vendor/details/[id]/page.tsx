@@ -20,6 +20,9 @@ import { StatusChip } from "../../_vendor/DetailRows";
 import { vendorActor } from "../../_vendor/session";
 import { spanInputs } from "../../_vendor/span";
 import { DetailActions } from "./DetailActions";
+import { MAX_FILE_BYTES } from "@/domain/files/files";
+import { AddDeputyDocument } from "../../../_personnel/DeputyDocumentActions";
+import { DeputyDocumentList } from "../../../_personnel/DeputyDocuments";
 import { keyedByContent } from "@/lib/list-keys";
 
 export const metadata: Metadata = { title: "Detail" };
@@ -230,6 +233,12 @@ export default async function VendorDetailPage({ params }: Readonly<Props>) {
               </ul>
             </Card>
           ) : null}
+          <Card>
+            <CardTitle>Documents for deputies</CardTitle>
+            <p className="m-0 text-sm text-muted">PDFs the deputies working this detail can open, such as a security log form or a site map. They never see the contract.</p>
+            <DeputyDocumentList jobId={view.id} docs={job.attachments.filter((a) => !a.isContract)} canRemove />
+            <AddDeputyDocument jobId={view.id} maxBytes={MAX_FILE_BYTES} />
+          </Card>
         </div>
       </div>
     </div>

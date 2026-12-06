@@ -360,7 +360,7 @@ export type JobOpsPlan = {
   opsPlanId: string | null;
   dueAt: Date | null;
   incidentCommanderId: string | null;
-  versions: (OpsPlanVersion & { filename: string })[];
+  versions: (OpsPlanVersion & { filename: string; fileDeletedAt: Date | null })[];
 };
 
 /** A job's ops plan state and every version, oldest first. Personnel, coordinators and admins; never vendors. */
@@ -372,7 +372,7 @@ export async function getJobOpsPlan(actor: Actor, tx: Tx, jobId: string): Promis
   const ic = await currentIcInfo(tx, jobId);
   const versions = plan
     ? await tx
-        .select({ v: opsPlanVersions, filename: files.filename })
+        .select({ v: opsPlanVersions, filename: files.filename, fileDeletedAt: files.deletedAt })
         .from(opsPlanVersions)
         .innerJoin(files, eq(files.id, opsPlanVersions.fileId))
         .where(eq(opsPlanVersions.opsPlanId, plan.id))
@@ -383,7 +383,7 @@ export async function getJobOpsPlan(actor: Actor, tx: Tx, jobId: string): Promis
     opsPlanId: plan?.id ?? null,
     dueAt: ic ? opsPlanDueAt(job, ic.assignedAt) : job.opsPlanDueAt,
     incidentCommanderId: ic?.userId ?? null,
-    versions: versions.map((r) => ({ ...r.v, filename: r.filename })),
+    versions: versions.map((r) => ({ ...r.v, filename: r.filename, fileDeletedAt: r.fileDeletedAt })),
   };
 }
 

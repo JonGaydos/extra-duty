@@ -11,6 +11,7 @@ import { keyedByContent } from "@/lib/list-keys";
 import { clock, dateLabel, dateTime, dayLabel, hoursText, timeRange } from "../../_personnel/format";
 import { jobChips } from "../../_personnel/JobRow";
 import { DeputyNoteForm } from "./DeputyNoteForm";
+import { DeputyDocumentList } from "../../_personnel/DeputyDocuments";
 import type { JobPageData } from "./load";
 import { OpsPlanUpload } from "./OpsPlanUpload";
 import { SafetyMap } from "./SafetyMap";
@@ -164,6 +165,18 @@ export function AboutCard({ job }: Readonly<{ job: Job }>) {
   );
 }
 
+/** The PDFs for deputies on this detail (a security log form, a site map), when there are any. Never the contract. */
+export function DocumentsCard({ job }: Readonly<{ job: Job }>) {
+  const docs = job.attachments.filter((a) => !a.isContract);
+  if (docs.length === 0) return null;
+  return (
+    <Card>
+      <CardTitle>Documents</CardTitle>
+      <DeputyDocumentList jobId={job.id} docs={docs} canRemove={false} />
+    </Card>
+  );
+}
+
 /** Filled over requested, and the staffing grid. */
 export function StaffingCard({ card }: Readonly<{ card: JobCard }>) {
   return (
@@ -206,10 +219,14 @@ function OpsVersionRow({ v, superseded }: Readonly<{ v: OpsVersion; superseded: 
       </span>
       <span className="flex items-center gap-2">
         <Chip tone={chip.tone}>{chip.text}</Chip>
-        <a href={`/api/v1/ops-plans/versions/${v.id}/file`} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold" aria-label={`Download ${v.filename}`}>
-          <Icon name="download" size={16} />
-          Download
-        </a>
+        {v.fileDeletedAt ? (
+          <span className="text-sm text-muted">File deleted {dateLabel(v.fileDeletedAt)}</span>
+        ) : (
+          <a href={`/api/v1/ops-plans/versions/${v.id}/file`} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold" aria-label={`Download ${v.filename}`}>
+            <Icon name="download" size={16} />
+            Download
+          </a>
+        )}
       </span>
     </li>
   );

@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, isNull, lte, or, gte, isNotNull } from "drizzle-orm";
+import { tidyAddress } from "@/lib/address-match";
 import type { Tx } from "@/db/client";
 import { users, vendorDocuments, vendorHolds, vendorLocations, vendors, vendorTypes, vendorUsers } from "@/db/schema";
 import type { Actor } from "../actor";
@@ -331,12 +332,17 @@ function checkCoords(lat: number, lng: number): void {
   }
 }
 
+/** A location's address with words typed all in lowercase capitalized (tidyAddress). */
+function tidied(address: string | null): string | null {
+  return address === null ? null : tidyAddress(address);
+}
+
 /** Coordinators, admins and the vendor's own users. The address is geocoded; a failed lookup leaves the pin empty. */
 export async function addLocation(actor: Actor, tx: Tx, vendorId: string, input: LocationInput): Promise<VendorLocation> {
   await authorizeVendor(actor, tx, vendorId, "vendorLocation.manageOwn");
   const name = input.name.trim();
   if (!name) throw new ValidationError("Location name is required.");
-  const address = cleanText(input.address);
+  const address = tidied(cleanText(input.address));
   const [row] = await tx
     .insert(vendorLocations)
     .values({ vendorId, name, address, ...(await pinFor(tx, address, input.pin)), notes: cleanText(input.notes) })
@@ -356,7 +362,9 @@ export async function updateLocation(actor: Actor, tx: Tx, locationId: string, i
     patch.name = name;
   }
   if (input.notes !== undefined) patch.notes = cleanText(input.notes);
-  const address = input.address === undefined ? before.address : cleanText(input.address);
+  // Tidied only when changed, so saving other fields never moves a pin placed by hand.
+  const typed = input.address === undefined ? before.address : cleanText(input.address);
+  const address = typed === before.address ? typed : tidied(typed);
   if (address !== before.address) {
     // A new address makes the old pin (automatic or manual) stale.
     Object.assign(patch, { address, ...(await pinFor(tx, address, input.pin)) });

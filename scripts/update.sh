@@ -28,7 +28,8 @@ usage() {
 Usage: scripts/update.sh [--dry-run] [--yes] [--source <release tarball URL or file>] [--no-checksum] [--image | --build]
   --dry-run      Show what would change, change nothing.
   --yes          Do not ask before applying.
-  --source       The release tarball (a https:// address or a file). Needed unless the install is a git clone.
+  --source       The release tarball (a https:// address or a file). Default: UPDATE_SOURCE in .env, such as
+                 the latest release's address. Needed with neither, unless the install is a git clone.
                  Its SHA-256 checksum must be published beside it as <tarball>.sha256.
   --no-checksum  Do not check the tarball's checksum. Only for a source that publishes none.
   --image        Pull the release's published image instead of building (UPDATE_FROM=image in .env does this always).
@@ -185,10 +186,17 @@ verify_checksum() {
 # also when unset). Quotes and spaces around the value are ignored; anything else is printed as it is, for the caller
 # to refuse.
 update_from_setting() {
-  local file=$1/.env value=""
-  [[ -f "$file" ]] && value=$(awk '/^[[:space:]]*UPDATE_FROM[[:space:]]*=/ { v = substr($0, index($0, "=") + 1) } END { print v }' "$file")
-  value=$(printf '%s' "$value" | tr -d "\"' \t")
+  local value
+  value=$(env_setting "$1" UPDATE_FROM)
   echo "${value:-build}"
+}
+
+# A setting's last value in the install's .env, with a comment after it (space then #), quotes, spaces and a Windows
+# line ending removed; empty when it is not set.
+env_setting() {
+  local file=$1/.env name=$2 value=""
+  [[ -f "$file" ]] && value=$(awk -v name="$name" '$0 ~ "^[[:space:]]*" name "[[:space:]]*=" { v = substr($0, index($0, "=") + 1); sub(/[[:space:]]+#.*$/, "", v) } END { print v }' "$file")
+  printf '%s' "$value" | tr -d "\"' \t\r"
 }
 
 # The image the release publishes, from its release-image file: a ghcr.io image pinned by its digest. The file is
@@ -263,6 +271,24 @@ package_version() {
   echo "${v:-unknown}"
 }
 
+# For a release UPDATE_SOURCE named (the latest release, unchecked by a person): the installed version again changes
+# nothing, unless the last update did not finish, and an older one is refused, since its code would run on a database
+# the newer version already changed. --source takes any version, as scripts/revert.sh needs.
+check_newer() {
+  local dir=$1 release=$2 have want
+  have=$(package_version "$dir")
+  want=$(package_version "$release")
+  [[ "$have" == unknown || "$want" == unknown ]] && return 0
+  if [[ "$have" == "$want" ]]; then
+    grep -qx 'status=started' "$dir/var/last-update" 2>/dev/null && return 0
+    echo "Already on version $have. Nothing to update."
+    exit 0
+  fi
+  if [[ "$(printf '%s\n%s\n' "$have" "$want" | sort -V | head -n 1)" == "$want" ]]; then
+    die "the release at UPDATE_SOURCE, version $want is older than this install's $have. Nothing was changed. To go back on purpose, give it with --source, or use scripts/revert.sh"
+  fi
+}
+
 # One field of var/last-update (lines of name=value).
 record_field() {
   local file=$1 name=$2
@@ -333,6 +359,19 @@ main() {
     esac
     shift
   done
+  local dir
+  dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+  # No --source: UPDATE_SOURCE in .env names the release, such as the repository's latest release tarball. A file
+  # there is read from the install folder.
+  local from_setting=0
+  if [[ -z "$source" ]]; then
+    source=$(env_setting "$dir" UPDATE_SOURCE)
+    if [[ -n "$source" ]]; then
+      from_setting=1
+      echo "Release from UPDATE_SOURCE in .env: $source"
+      [[ "$source" == *://* || "$source" == /* ]] || source="$dir/$source"
+    fi
+  fi
   # A clear-text download could be swapped on the way, so only HTTPS is taken.
   local scheme=${source%%://*}
   [[ "$source" == *://* && "${scheme,,}" == http ]] && die "give the release as an https:// address; nothing was changed"
@@ -340,8 +379,6 @@ main() {
     source=$(cd "$(dirname "$source")" && pwd)/$(basename "$source")
   fi
 
-  local dir
-  dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
   if ! looks_like_app "$dir" || [[ ! -f "$dir/app.env" && ! -f "$dir/.env" ]]; then
     die "$dir does not look like a Signal 90 install (it needs docker-compose.yml, Dockerfile, package.json and app.env); nothing was changed"
   fi
@@ -403,6 +440,7 @@ main() {
   RELEASE=""
   UPSTREAM=""
   fetch_release "$dir" "$source" "$tmp" "$no_checksum"
+  [[ $from_setting -eq 1 ]] && check_newer "$dir" "$RELEASE"
   local image="" target=""
   if [[ "$from" == image ]]; then
     image=$(release_image "$RELEASE")

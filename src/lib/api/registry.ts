@@ -209,7 +209,7 @@ export const routes = define({
 
   // Agency
   "GET /agency/logo": { tag: "Agency", summary: "The agency logo (PNG)", public: true, response: file("image/png", "The logo.") },
-  "POST /agency/logo": { tag: "Agency", summary: "Upload the agency logo", form: { logo: "PNG, SVG, JPG or WebP, up to 2 MB." }, response: z.object({ message: text }) },
+  "POST /agency/logo": { tag: "Agency", summary: "Upload the agency logo", form: { logo: "PNG, SVG, JPG or WebP, up to 20 MB." }, response: z.object({ message: text }) },
   "GET /agency/notifications": {
     tag: "Agency",
     summary: "The agency's notification switches",
@@ -302,6 +302,20 @@ export const routes = define({
     form: { label: "What the contract is.", file: "A PDF, DOCX, JPG or PNG up to 20 MB.", url: "Or an https link instead of a file." },
     response: record("The attachment."),
     status: 201,
+  },
+  "POST /jobs/{id}/documents": {
+    tag: "Jobs",
+    summary: "Add a document for deputies to one detail",
+    description: "Coordinators, admins and the detail's vendor. A PDF the deputies can open from the detail, such as a security log form or a site map. Never a contract.",
+    form: { file: "A PDF up to 20 MB.", label: "Optional. What it is, as it shows on the detail; the file name when blank." },
+    response: record("The attachment."),
+    status: 201,
+  },
+  "DELETE /jobs/{id}/documents/{attachmentId}": {
+    tag: "Jobs",
+    summary: "Remove a document for deputies from one detail",
+    description: "Coordinators, admins and the detail's vendor. Contracts are not removed here.",
+    response: ok,
   },
   "GET /jobs/{id}/attachments/{attachmentId}/file": {
     tag: "Jobs",
@@ -503,8 +517,9 @@ export const routes = define({
   "POST /users": {
     tag: "Users",
     summary: "Invite a user",
-    description: "Optional `shiftTeamId` and `shiftTimeId` put a staff member on an agency shift: give both or neither. Vendor accounts have no shift.",
-    body: z.object({ email: text, name: text, phone: z.string().nullable().default(null), role: z.enum(["admin", "coordinator", "personnel", "vendor"]), rankId: z.string().nullable().default(null), badgeNumber: z.string().nullable().default(null), qualificationIds: ids.optional(), shiftTeamId: z.string().nullable().optional(), shiftTimeId: z.string().nullable().optional() }),
+    description:
+      "Optional `shiftTeamId` and `shiftTimeId` put a staff member on an agency shift: give both or neither. Vendor accounts have no shift. `useAgencyAddress: true` copies the agency's address into a staff member's mailing address once; left out, the address starts blank.",
+    body: z.object({ email: text, name: text, phone: z.string().nullable().default(null), role: z.enum(["admin", "coordinator", "personnel", "vendor"]), rankId: z.string().nullable().default(null), badgeNumber: z.string().nullable().default(null), qualificationIds: ids.optional(), shiftTeamId: z.string().nullable().optional(), shiftTimeId: z.string().nullable().optional(), useAgencyAddress: z.boolean().optional() }),
     response: record("The user."),
     status: 201,
   },
@@ -654,7 +669,11 @@ export const routes = define({
   "POST /vendor-requests": {
     tag: "Vendors",
     summary: "A vendor requests a detail",
-    form: { request: "The request as JSON.", contractFile: "An optional contract file up to 20 MB." },
+    form: {
+      request: "The request as JSON.",
+      contractFile: "An optional contract file up to 20 MB.",
+      documentFile: "Optional, up to five: a PDF for the deputies (a security log form, a site map), up to 20 MB together with the contract.",
+    },
     response: z.object({ id: text, number: z.number().int(), count: z.number().int() }),
     status: 201,
   },

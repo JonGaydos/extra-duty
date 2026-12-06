@@ -37,4 +37,10 @@ describe("the alert types on a person's own Alerts list", () => {
       expect(types).toContain("job.cancel_request_decided");
     }
   });
+
+  test("the ops plan switches are the alerts that are sent: due soon and overdue", () => {
+    const types = personalAlertTypes(deputy).map((t) => t.type);
+    expect(types).toEqual(expect.arrayContaining(["ops_plan.due_soon", "ops_plan.overdue"]));
+    expect(types).not.toContain("ops_plan.due");
+  });
 });

@@ -11,7 +11,7 @@
 
    ![Users](../images/coordinator-admin/24-users-and-ranks-1-desktop.webp)
 
-3. Choose **Invite user**. Enter the name, email, phone, **Role** (Personnel, Coordinator or Admin), **Rank** and **Badge number**. Once the agency has shift teams, you can also pick their **Team** and **Shift time**, or leave both on None and set them later. Choose **Send invite**. The link to set a password works for 7 days, and stops working once they set a password another way, such as with a reset link. Someone who already has a password gets no invite; send a password reset instead.
+3. Choose **Invite user**. Enter the name, email, phone, **Role** (Personnel, Coordinator or Admin), **Rank** and **Badge number**. Once the agency has shift teams, you can also pick their **Team** and **Shift time**, or leave both on None and set them later. Once the agency's address is set, tick **Use the agency address** to start their mailing address as the agency's; left unchecked, it starts blank. They can change it on their Profile, and a later change to the agency's address does not change theirs. Choose **Send invite**. The link to set a password works for 7 days, and stops working once they set a password another way, such as with a reset link. Someone who already has a password gets no invite; send a password reset instead.
 4. Open a person to edit them, add or fix their **Mailing address** (the same address field as their own Profile), put them on a **Shift** (see [Shift teams and sign-up requests](39-shift-teams-and-sign-up-requests.md)), set or correct their **Date of hire** (see below), grant **Special flags** (such as Incident Commander), choose the vendors a deputy manages (see [Vendor managers](34-vendor-managers.md)), review or upload their **W-9** (see [W-9 review and requests](32-w9-review-and-requests.md)), **Resend invite**, suspend them, or **Deactivate user**. Only admins can change admin accounts. Nothing is deleted; history stays.
 5. Under **Access**, **Reset password** emails them the usual link to choose a new password. You never see or set their password. It is not sent to a turned-off account, and only admins can send it to an admin. **Sign them out everywhere** ends their sessions on every device. Both ask first and go in the audit log.
 
@@ -35,6 +35,14 @@ Every change is kept in the audit log as **Date of hire changed**. No date, or o
    ![Bulk change](../images/coordinator-admin/24-users-and-ranks-4-desktop.webp)
 
 Only admins change anyone to or from admin, nobody changes their own role, and the last active admin stays an admin.
+
+## Special flags
+
+1. Open **Management**, then **Special flags**. **Flags** lists each flag with how many people hold it.
+2. To add one, enter the **Flag name** under **Add a flag** and choose **Add flag**.
+3. Open a flag to see **People who hold it**. Under **Grant this flag**, pick the **Person** and choose **Grant flag**. **Revoke** beside a person takes it away. Only admins change an admin's flags; coordinators see **Admin account** there.
+
+Deputies can ask for a flag on their **Profile**. Each request shows under **Flag requests** on **To-do**, and **Special flags** shows how many wait. Choose **Grant**, or **Deny** with an optional **Reason** that the deputy sees on their Profile, then **Deny request**.
 
 ## Access review
 

@@ -271,8 +271,15 @@ no backup of its own on its next update: that one time, run `sudo scripts/backup
 - Otherwise, give it the release tarball, as an address or a downloaded file:
   `scripts/update.sh --source https://<address of the release tarball>`. It downloads over HTTPS only and refuses an
   `http://` address.
+- To update to the newest release without its address each time, set `UPDATE_SOURCE` in `.env` to the latest
+  release's tarball, `https://github.com/<owner>/<repository>/releases/latest/download/signal-90.tar.gz`. Each release
+  publishes its tarball under that shared name too, with its `.sha256`, so a plain `scripts/update.sh` takes the newest
+  release, checksum checked as above. When that release is the version already installed, it changes nothing; when it
+  is older, it stops with "Nothing was changed". `--source` still picks any release for one run. The update to the first
+  release with this (0.15.0) is made by the old updater, so that one time give its address with `--source`.
 - Each release publishes its tarball, `signal-90-<version>.tar.gz`, with its SHA-256 checksum beside it,
-  `signal-90-<version>.tar.gz.sha256` (on the repository's Releases page). Before unpacking, the updater checks the
+  `signal-90-<version>.tar.gz.sha256` (on the repository's Releases page), and the same pair as `signal-90.tar.gz` and
+  `signal-90.tar.gz.sha256` for the latest-release address. Before unpacking, the updater checks the
   tarball against that checksum: for an address it downloads `<address>.sha256`, and for a downloaded file it reads
   the `.sha256` file in the same folder. When the checksum is missing or does not match, it stops with "Nothing was
   changed". `--no-checksum` skips the check; use it only for a source that publishes no checksum (such as a code

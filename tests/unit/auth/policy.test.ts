@@ -63,6 +63,7 @@ const unscoped: Array<[Action, boolean, boolean, boolean, boolean]> = [
   ["message.requireAck", true, true, false, false],
   ["opsPlan.submit", true, true, true, false],
   ["opsPlan.manage", true, true, false, false],
+  ["files.manage", true, true, false, false],
   ["deputyNote.submit", true, true, true, false],
   ["deputyNote.manage", true, true, false, false],
   ["apiKey.manage", true, false, false, false],
@@ -113,6 +114,15 @@ describe("vendor-scoped actions", () => {
     expect(can(personnel, "vendor.read")).toBe(false);
     expect(can(coordinator, "vendor.read")).toBe(true);
     expect(can(admin, "vendor.read")).toBe(true);
+  });
+
+  test("job.document: coordinators and admins for any vendor, the detail's vendor for its own, never personnel", () => {
+    expect(can(vendor, "job.document", { vendorId: "v1" })).toBe(true);
+    expect(can(vendor, "job.document", { vendorId: "v2" })).toBe(false);
+    expect(can(vendor, "job.document")).toBe(false);
+    expect(can(personnel, "job.document", { vendorId: "v1" })).toBe(false);
+    expect(can(coordinator, "job.document", { vendorId: "v2" })).toBe(true);
+    expect(can(admin, "job.document")).toBe(true);
   });
 
   test("vendorContact.manage: coordinators and admins for any vendor, a vendor for its own", () => {
@@ -177,7 +187,7 @@ describe("vendor manager scope (owner decision 2026-11-27)", () => {
   const managed: Action[] = [
     "job.create", "job.update", "job.cancel", "job.reactivate",
     "assignment.assign", "assignment.remove",
-    "vendorRequest.decide", "vendorLocation.manageOwn", "vendorContact.manage", "vendor.read",
+    "vendorRequest.decide", "vendorLocation.manageOwn", "vendorContact.manage", "vendor.read", "job.document",
   ];
 
   test("never marks a detail confidential, even for a vendor they manage", () => {
@@ -196,7 +206,7 @@ describe("vendor manager scope (owner decision 2026-11-27)", () => {
   test.each([
     "assignment.noShow", "assignment.writeOff", "invoice.review", "invoice.quote", "billing.overrideLock", "w9.uploadFor", "w9.review", "address.review",
     "user.manage", "vendor.manage", "vendor.paymentHold", "vendorRestriction.manage", "lateCancel.waive",
-    "audit.read", "settings.read", "report.run", "paymentIssue.manage", "training.switch", "opsPlan.manage",
+    "audit.read", "settings.read", "report.run", "paymentIssue.manage", "training.switch", "opsPlan.manage", "files.manage",
   ] as const)("%s stays with coordinators, even for a managed vendor", (action) => {
     expect(can(manager, action, { vendorId: "v1" })).toBe(false);
   });
@@ -223,7 +233,7 @@ describe("coverage", () => {
       ...unscoped.map((r) => r[0]),
       "w9.read", "w9.uploadOwn", "invoice.billOwn", "invoice.markPaidOwn", "assignment.cancelOwn", "earnings.read", "planning.manageOwn", "profile.updateOwn",
       "job.read", "vendor.read", "vendorLocation.manageOwn", "vendorContact.manage", "invoice.vendorMarkPaid",
-      "vendorRequest.submit", "vendorJob.view", "vendorJob.edit", "vendorJob.cancel",
+      "vendorRequest.submit", "vendorJob.view", "vendorJob.edit", "vendorJob.cancel", "job.document",
     ]);
     expect([...ACTIONS].filter((a) => !covered.has(a))).toEqual([]);
     expect([...covered].filter((a) => !(ACTIONS as readonly string[]).includes(a))).toEqual([]);

@@ -15,10 +15,15 @@ The agency sends you an invite email. Use its link to set your password. After t
 - Forgot your password: choose **Forgot password?** and follow the email.
 - Your invite link expired: ask the coordinators to send a new invite.
 - "Too many failed sign-ins from this network": too many wrong passwords were entered from your network, on any account. Wait the time shown and try again.
+- An account not signed in for 3 months is locked. Your agency may set a different time; the **Sign in** page shows it.
+- "This account is locked": Signal 90 emails you a link to reset your password. Set a new password, then sign in with it and the 6-digit code.
+- "This account is deactivated": contact the coordinators.
 
 ## Signing out
 
-On a computer, choose **Sign out** in the top bar. On a phone, open **Profile** and choose **Sign out** under **This device**. **Profile** also lists where you are signed in under **Signed in on**; **Sign out other devices** signs out everywhere except the device you are using. With no connection, Signal 90 hides your screens at once and finishes signing you out as soon as the device is back online.
+On a computer, choose **Sign out** in the top bar. On a phone, open **More**, then **Profile**, and choose **Sign out** under **This device**. **Profile** also lists where you are signed in under **Signed in on**; **Sign out other devices** signs out everywhere except the device you are using. With no connection, Signal 90 hides your screens at once and finishes signing you out as soon as the device is back online.
+
+**Profile** also has **Maps** (the app **Open in Maps** uses) and **Theme**. On a phone or tablet, **Layout** under **This device** switches between **Automatic** and **Desktop**.
 
 ## Help
 

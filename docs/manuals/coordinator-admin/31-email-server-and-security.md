@@ -2,11 +2,18 @@
 
 These pages are for admins only. Coordinators cannot open them.
 
-1. Open **Management** and choose **System**. It links to **Email**, **Security**, **Blocked addresses** and **API access**.
+1. Open **Management**. The **System** section, shown only to admins, links to **Email**, **Security**, **Blocked addresses** and **API access**.
 
    ![System](../images/coordinator-admin/31-email-server-and-security-1-desktop.webp)
 
 2. **Email** sets the mail server Signal 90 sends from. Choose the **Provider** and fill in the server details, then send a **Test email** after any change. **From address** is the address mail comes from, such as noreply@agency.gov. **Sender name** is the name people see on every email; leave it blank to use the agency name (or "Signal 90" when no agency name is set). Changing the SMTP **Host** removes the saved **Password**, so enter the new server's password with it. For Amazon SES, enter the **API key** as ACCESS_KEY_ID:SECRET_ACCESS_KEY, or save no key to send with the server's own AWS role (ask the person who runs the server which one to use). Without **Use TLS from the start**, the server must switch the connection to TLS before anything is sent, or the mail is refused; only a server on the same machine as Signal 90 may skip TLS.
+   **Pause outgoing email**, on the same page, stops email for the whole agency, for example while the mail server is being changed. Switch it on and the page and Management show **Paused**. While paused:
+   - Sign-in codes, invites and password resets still go out, so everyone can sign in. A **Test email** also still goes out.
+   - Alerts, reminders and other messages are kept in the **Outbox** (under **More** on a phone) instead of sent. They are not sent later.
+   - Invoices are not emailed. Each one fails with the reason "Outgoing email is paused" and can be sent again once email is back on.
+   - Push notifications still arrive.
+
+   Switch it off to send email again. Each change is recorded in the audit log.
 3. **Security** sets sign-in rules, such as how long a sign-in code lasts, how long a trusted device stays signed in, and **Lock accounts unused for (days)**: an account not signed in for that long must reset its password.
 4. Under **Require emailed sign-in codes**, each role has a switch: **Coordinators**, **Deputies** and **Vendors**. All are on to start. **Admins** always need a code and cannot be switched off, because admins can change the email server and security settings and export all data. To turn a role off, switch it off and choose **Save sign-in codes**. A warning explains that the site holds W-9s with Social Security numbers and pay records; choose **Turn off codes** to confirm or **Keep codes on**. The change applies at each person's next sign-in, people already signed in stay signed in, and it is recorded in the audit log. A person who signs in without a code stays signed in for 12 hours at most.
 

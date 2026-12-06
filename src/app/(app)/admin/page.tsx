@@ -71,6 +71,14 @@ function w9Links(on: boolean, w9: { pending: number; open: number }): Link[] {
   ];
 }
 
+/** The System, Email row: not set up, paused, or the provider it sends with. */
+function emailLink(problem: ReturnType<typeof emailConfigProblem>, email: Awaited<ReturnType<typeof getSettings>>["email"]): Link {
+  const link = { title: "Email", href: "/admin/system/email" };
+  if (problem) return { ...link, meta: `Not ready: set ${problem.what}`, flag: <Chip tone="danger">Not set up</Chip> };
+  if (email.paused) return { ...link, meta: "Paused: only sign-in email goes out", flag: <Chip tone="warning">Paused</Chip> };
+  return { ...link, meta: `${PROVIDER_LABEL[email.provider]}, sending as ${email.from}`, flag: <Chip tone="success">Ready</Chip> };
+}
+
 /** Every rule, list and person the agency manages, each with its current state in one line. */
 export default async function ManagementPage() {
   const actor = await managementActor();
@@ -171,18 +179,15 @@ export default async function ManagementPage() {
               { title: "Map", href: "/admin/settings/map", meta: `Opens at ${s.mapDefaultCenter.lat}, ${s.mapDefaultCenter.lng}` },
               { title: "What's new", href: "/admin/settings/updates", meta: s.deputiesSeeWhatsNew ? "Deputies see the update banner and What's new" : "Only coordinators and admins see What's new" },
               { title: "Audit log", href: "/admin/audit", meta: "Every change, newest first" },
+              { title: "Ops plans", href: "/coordinate/ops-plans", meta: "Plans overdue or waiting for review, and the library of past plans" },
+              { title: "Files", href: "/admin/files", meta: "Stored documents, contracts and ops plans. Delete those no longer needed" },
             ]}
           />
           {actor.role === "admin" ? (
             <Group
               title="System"
               links={[
-                {
-                  title: "Email",
-                  href: "/admin/system/email",
-                  meta: emailProblem ? `Not ready: set ${emailProblem.what}` : `${PROVIDER_LABEL[s.email.provider]}, sending as ${s.email.from}`,
-                  flag: emailProblem ? <Chip tone="danger">Not set up</Chip> : <Chip tone="success">Ready</Chip>,
-                },
+                emailLink(emailProblem, s.email),
                 { title: "Security", href: "/admin/system/security", meta: `Codes last ${s.security.emailCodeMinutes} minutes. Trusted devices ${s.security.trustedDeviceDays} days` },
                 {
                   title: "Blocked addresses",

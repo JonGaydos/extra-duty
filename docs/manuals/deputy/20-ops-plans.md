@@ -13,4 +13,4 @@ Some details need an operations plan. When you sign up as the **Incident Command
 
    ![The Ops plan card](../images/deputy/20-ops-plans-2-phone.webp)
 
-You get the alert **An ops plan is due** as the deadline nears.
+You get the alert **Ops plan due soon** about a day before the deadline, and **Ops plan overdue** if it passes.

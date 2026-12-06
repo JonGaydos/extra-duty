@@ -95,6 +95,26 @@ test("a coordinator-created detail this month is open for sign-up without any st
   await deputy.close();
 });
 
+test("a new detail that repeats one already saved is held back until the coordinator saves it anyway", async ({ page, context }) => {
+  await makeJob("Duplicate check, existing", 2);
+  const existing = await one<{ number: number }>("select number from jobs where title = $1", ["Duplicate check, existing"]);
+  const key = dayKey(2);
+  await signInAs(context, "coordinator");
+  await page.setViewportSize(DESKTOP);
+  await page.goto("/jobs/new");
+  await page.getByLabel("Vendor", { exact: true }).selectOption({ label: COORD.vendor });
+  await page.getByLabel("Title", { exact: true }).fill("Duplicate check, second");
+  await page.getByLabel("Start time").fill("17:00");
+  await page.getByLabel("End time").fill("21:00");
+  await page.getByRole("tab", { name: "Range" }).click();
+  await page.getByLabel("From", { exact: true }).fill(key);
+  await page.getByLabel("To", { exact: true }).fill(key);
+  await page.getByRole("button", { name: "Create detail" }).click();
+  await expect(page.getByText(`Detail #${existing.number} already has this vendor, place, start and end. Nothing was saved.`)).toBeVisible();
+  await page.getByRole("button", { name: "Create detail anyway" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Duplicate check, second" })).toBeVisible();
+});
+
 test("Hold and Release now on the detail page, at phone size", async ({ page, context }) => {
   const id = await makeJob("Hold and release check", 30, { releaseInFuture: true });
   await signInAs(context, "coordinator");

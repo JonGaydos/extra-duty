@@ -6,7 +6,7 @@
 
    ![Edit detail above the detail](../images/coordinator-admin/08-quick-and-bulk-edit-1-desktop.webp)
 
-2. Choose **Edit detail**. Every field is in this one form: **Title**, **Location**, **Type**, **Date**, **Start time**, **End time**, **Rate per hour** (blank uses the vendor's default), the positions with their counts (**Add position** and **Remove**), **Description**, the site contact, **Ops plan required** and the reminders. Officer safety has its own card, and hold, release and cancel stay in **Manage**.
+2. Choose **Edit detail**. Most fields are in this one form: **Title**, **Location**, **Type**, **Date**, **Start time**, **End time**, **Rate per hour** (blank uses the vendor's default), the positions with their counts (**Add position** and **Remove**), **Description**, the site contact, **Ops plan required** and the reminders. **Flexible times**, **Notes for deputies** and the vendor cannot be changed after the detail is created. Officer safety has its own card, and hold, release and cancel stay in **Manage**.
 3. Change what you need and choose **Save changes**. The form closes and the page shows the new values. **Close** leaves without saving.
 
    ![The edit form](../images/coordinator-admin/08-quick-and-bulk-edit-3-desktop.webp)

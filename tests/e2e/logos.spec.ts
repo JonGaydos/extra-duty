@@ -63,7 +63,7 @@ async function measure(page: Page, scope: string) {
   return { shape: await plate.getAttribute("data-logo-shape"), box, natural, light: (r + g + b) / 3 > 200 };
 }
 
-test("a wide logo takes the wide slot on sign-in, in the header and on the invoice; a round one the square slot; only opaque logos keep the night plate", async ({ page, context, browser }) => {
+test("a wide logo takes the wide slot on sign-in, in the header and on the invoice; a round one the square slot; every logo sits on a white tile, day and night", async ({ page, context, browser }) => {
   await signInAs(context, "admin");
   await page.setViewportSize(DESKTOP);
   await upload(page, "wordmark.png", "image/png", await wideLogo());
@@ -79,8 +79,8 @@ test("a wide logo takes the wide slot on sign-in, in the header and on the invoi
       expect(m.box.width).toBeLessThanOrEqual(240.5);
       expect(m.box.height).toBeLessThanOrEqual(88.5);
       expect(Math.abs(m.box.width / m.box.height - m.natural.w / m.natural.h)).toBeLessThan(0.05);
-      // White by day; at night a transparent logo has no plate.
-      expect(m.light).toBe(theme.name === "day");
+      // A white tile by day and at night, transparent logo or not.
+      expect(m.light).toBe(true);
       await p.screenshot({ path: `${E2E.screenshotDir}/logo-wide-signin-${size}-${theme.name}.png` });
       await expectNoSeriousA11yIssues(p);
     }
@@ -101,20 +101,20 @@ test("a wide logo takes the wide slot on sign-in, in the header and on the invoi
   }
   await page.setViewportSize(DESKTOP);
 
-  // The app header: desktop top nav and the staff phone header, in night mode with no plate behind a transparent logo.
+  // The app header: desktop top nav and the staff phone header, in night mode, with the white tile behind a transparent logo.
   const staff = await browser.newContext({ colorScheme: "dark" });
   await signInAs(staff, "coordinator");
   const s = await staff.newPage();
   await s.setViewportSize(DESKTOP);
   await s.goto("/coordinate");
   let m = await measure(s, "header[data-shell=top-nav]");
-  expect(m).toMatchObject({ shape: "wide", light: false });
+  expect(m).toMatchObject({ shape: "wide", light: true });
   expect(m.box.width).toBeLessThanOrEqual(96.5);
   expect(m.box.height).toBeLessThanOrEqual(40.5);
   await s.screenshot({ path: `${E2E.screenshotDir}/logo-wide-header-desktop-night.png` });
   await s.setViewportSize(PHONE);
   m = await measure(s, "header[data-shell=phone-header]");
-  expect(m).toMatchObject({ shape: "wide", light: false });
+  expect(m).toMatchObject({ shape: "wide", light: true });
   await s.screenshot({ path: `${E2E.screenshotDir}/logo-wide-header-phone-night.png` });
 
   // The invoice PDF draws the processed logo.
@@ -139,7 +139,7 @@ test("a wide logo takes the wide slot on sign-in, in the header and on the invoi
   await p.screenshot({ path: `${E2E.screenshotDir}/logo-round-signin-phone-day.png` });
   await out.close();
 
-  // In the header the round JPG is 40 px tall, and at night it keeps the light plate because it has no transparency.
+  // In the header the round JPG is 40 px tall, and at night it sits on the white tile like every logo.
   const night = await browser.newContext({ colorScheme: "dark" });
   await signInAs(night, "coordinator");
   const n = await night.newPage();

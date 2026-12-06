@@ -1,3 +1,5 @@
+import { AddDeputyDocument } from "../../../_personnel/DeputyDocumentActions";
+import { DeputyDocumentList } from "../../../_personnel/DeputyDocuments";
 import Link from "next/link";
 import type { DetailEvent } from "@/domain/assignments/history";
 import type { JobDisplayStatus } from "@/domain/jobs/status";
@@ -499,10 +501,14 @@ function OpsVersionRow({ v, number, superseded }: Readonly<{ v: OpsVersion; numb
       </span>
       <span className="flex items-center gap-2">
         <Chip tone={chip.tone}>{chip.text}</Chip>
-        <a href={`/api/v1/ops-plans/versions/${v.id}/file`} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold" aria-label={`Download ${v.filename}`}>
-          <Icon name="download" size={16} />
-          Download
-        </a>
+        {v.fileDeletedAt ? (
+          <span className="text-sm text-muted">File deleted {dateLabel(v.fileDeletedAt)}</span>
+        ) : (
+          <a href={`/api/v1/ops-plans/versions/${v.id}/file`} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold" aria-label={`Download ${v.filename}`}>
+            <Icon name="download" size={16} />
+            Download
+          </a>
+        )}
       </span>
     </li>
   );
@@ -562,53 +568,47 @@ function AttachmentLabel({ a, jobId }: Readonly<{ a: Attachment; jobId: string }
   return <span>{a.label}</span>;
 }
 
-/** The detail's attachments, whether a contract covers it, and Attach. */
+/** The detail's contract (or the vendor's on file) with Attach, and the documents for deputies with Add and Remove. */
 export function AttachmentsCard({ c }: Readonly<{ c: DetailContext }>) {
   const { job } = c.d;
+  const contracts = job.attachments.filter((a) => a.isContract);
+  const docs = job.attachments.filter((a) => !a.isContract);
+  const vendorRecord = c.coordinator ? (
+    <>
+      , or <Link href={`/coordinate/vendors/${job.vendorId}#documents`}>add one on the vendor record</Link>
+    </>
+  ) : null;
   return (
     <Card>
       <h2 id="attachments" className="m-0 scroll-mt-6 text-title font-semibold md:text-base">
         Attachments
       </h2>
-      {job.attachments.length === 0 ? (
+      <h3 className="m-0 text-body font-semibold">Contract</h3>
+      {contracts.length === 0 ? (
         <p className="m-0 text-sm text-muted">
-          None on this detail.{" "}
           {job.contractStatus === "missing" ? (
             <>
-              No vendor contract is on file either. Attach one to this detail below
-              {c.coordinator ? (
-                <>
-                  , or <Link href={`/coordinate/vendors/${job.vendorId}#documents`}>add one on the vendor record</Link>
-                </>
-              ) : null}
-              .
+              None on this detail, and no vendor contract is on file. Attach one below{vendorRecord}.
             </>
           ) : (
-            "The vendor's contract on file covers it."
+            "None on this detail. The vendor's contract on file covers it."
           )}
         </p>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-1 p-0">
-          {job.attachments.map((a) => (
+          {contracts.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center gap-2">
               <AttachmentLabel a={a} jobId={job.id} />
-              {a.isContract ? <Chip>Contract</Chip> : null}
+              <Chip>Contract</Chip>
             </li>
           ))}
         </ul>
       )}
-      {job.attachments.length > 0 && job.contractStatus === "missing" ? (
-        <p className="m-0 text-sm text-muted">
-          None of these is a contract, and no vendor contract is on file. Attach one below
-          {c.coordinator ? (
-            <>
-              , or <Link href={`/coordinate/vendors/${job.vendorId}#documents`}>add one on the vendor record</Link>
-            </>
-          ) : null}
-          .
-        </p>
-      ) : null}
       <AttachContract key={job.contractStatus ?? "none"} jobId={job.id} missing={job.contractStatus === "missing"} maxBytes={MAX_FILE_BYTES} />
+      <h3 className="m-0 border-t border-divider pt-3 text-body font-semibold">Documents for deputies</h3>
+      <p className="m-0 text-sm text-muted">Deputies see these on the detail. They never see the contract.</p>
+      <DeputyDocumentList jobId={job.id} docs={docs} canRemove />
+      <AddDeputyDocument jobId={job.id} maxBytes={MAX_FILE_BYTES} />
     </Card>
   );
 }

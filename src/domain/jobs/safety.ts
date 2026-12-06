@@ -1,4 +1,5 @@
 import { asc, eq, inArray } from "drizzle-orm";
+import { tidyAddress } from "@/lib/address-match";
 import type { Tx } from "@/db/client";
 import { jobSafety, jobSafetyAddresses, users } from "@/db/schema";
 import type { Actor, Role } from "../actor";
@@ -141,7 +142,8 @@ export async function applySafety(actor: Actor, tx: Tx, jobId: string, input: Sa
   const notes = clean(input.notes);
   let changed = await saveSafetyNotes(actor, tx, jobId, row, notes, now);
 
-  const wanted = input.addresses.filter((a) => a.address.trim());
+  // Words typed all in lowercase are capitalized (tidyAddress).
+  const wanted = input.addresses.filter((a) => a.address.trim()).map((a) => ({ ...a, address: tidyAddress(a.address.trim()) }));
   assertCount(wanted.length);
   const keep = new Set<string>();
   // Sequential: each address is matched against the ones kept before it, and writes share this transaction.

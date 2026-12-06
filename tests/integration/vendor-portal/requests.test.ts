@@ -1,3 +1,4 @@
+import { byText } from "@/lib/sort";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -194,6 +195,13 @@ describe("vendor portal", () => {
       expect(await auditActions(job.id)).toContain("job.create");
     });
 
+    test("a vendor request records that it came from a vendor request, with the address and device (owner decision 2026-12-06)", async () => {
+      const info = { saveId: "save-vr", ipAddress: "198.51.100.4", userAgent: "Safari/17" };
+      const [job] = await run((tx) => submitRequest(vendorUser, tx, baseInput(), new Date(), info));
+      const [entry] = await get().db.select().from(auditLog).where(and(eq(auditLog.action, "job.create"), eq(auditLog.entityId, job.id)));
+      expect(entry.after).toMatchObject({ createdVia: "Vendor request", saveId: "save-vr", ipAddress: "198.51.100.4", userAgent: "Safari/17" });
+    });
+
     test("a vendor cannot set the rate unless the setting allows it", async () => {
       const [a] = await run((tx) => submitRequest(vendorUser, tx, baseInput({ rateCents: 9900 })));
       expect(a.rateCents).toBe(7000);
@@ -281,6 +289,33 @@ describe("vendor portal", () => {
       expect(att).toHaveLength(2);
       expect(new Set(att.map((a) => a.fileId)).size).toBe(1);
       expect(att.every((a) => a.isContract && a.fileId)).toBe(true);
+    });
+
+    test("documents for deputies are stored once each and attached to every date, not as contracts; only PDFs", async () => {
+      const pdf = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.from("document ".repeat(20))]);
+      const base = new Date(Date.now() + 150 * HOUR);
+      const day = (n: number) => new Date(base.getTime() + n * 24 * HOUR).toISOString().slice(0, 10);
+      const created = await run((tx) =>
+        submitRequest(
+          vendorUser,
+          tx,
+          baseInput({
+            dates: { kind: "dates", dates: [day(0), day(1)] },
+            documents: [
+              { label: "Security log form", file: { body: pdf, filename: "log.pdf", contentType: "application/pdf" } },
+              { label: "", file: { body: pdf, filename: "Site map.pdf", contentType: "application/pdf" } },
+            ],
+          }),
+        ),
+      );
+      const att = await get().db.select().from(jobAttachments).where(inArray(jobAttachments.jobId, created.map((j) => j.id)));
+      expect(att.map((a) => a.label).sort(byText)).toEqual(["Security log form", "Security log form", "Site map", "Site map"]);
+      expect(att.every((a) => !a.isContract && a.fileId)).toBe(true);
+      expect(new Set(att.map((a) => a.fileId)).size).toBe(2);
+      const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+      await expect(
+        run((tx) => submitRequest(vendorUser, tx, baseInput({ documents: [{ label: "Photo", file: { body: png, filename: "a.png", contentType: "image/png" } }] }))),
+      ).rejects.toBeInstanceOf(ValidationError);
     });
 
     test("dates create one requested job per date in one series and approval covers the whole set", async () => {

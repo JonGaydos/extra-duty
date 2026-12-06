@@ -1,0 +1,20 @@
+- Invite user: a new "Use the agency address" box starts the person's mailing address as the agency's address. Left unchecked, the address starts blank, as before. They can change it later.
+- Agency logo: in dark mode every logo now sits on a white tile, as in light mode, so a white background shows no grey border and dark artwork on a transparent logo stays readable.
+- Agency logo: logo files can be up to 20 MB (was 2 MB). The app still keeps only a small copy.
+- Updating a server: set UPDATE_SOURCE in .env to the latest release's address, and a plain scripts/update.sh updates to the newest release, with its checksum checked. The update to this version still needs its own address once.
+- Uploads: files over 10 MB, up to the 20 MB limit (contracts, ops plans, W-9s), now upload whole instead of failing.
+- App icon: the "ED" placeholder is replaced by the Signal 90 radar logo in blue and red, on the home screen, the browser tab and notifications. A phone that already has Signal 90 on its home screen may keep the old icon until the app is removed and added again.
+- Documents for deputies: a vendor or coordinator can add PDFs to a detail, such as a security log form or a site map. Deputies open them under Documents on the detail. Vendors add them when requesting a detail (up to 5) or later on the detail; coordinators under Attachments in Manage this detail. Deputies still never see the contract.
+- Profile, W-9: a Download W-9 link opens the blank form from the IRS, with a note to upload page 1 only; pages 2 through 6 are instructions and are not needed.
+- Addresses: an address typed in lowercase saves with capitals, such as "10 Maple Test Rd, Anytown, FL 00000", on Profile, vendor locations and officer safety. Words already typed with capitals are kept as typed.
+- Management, Files: coordinators and admins see every stored document, contract and ops plan with where it is used and when it was last used, and can delete files no longer needed, such as a site map after the retention period. Files on a detail that has not ended cannot be deleted; W-9s and the agency logo are not listed.
+- Details, how each was made: every new detail records whether it came from the new detail form, a copy, a repeat, a vendor request or an API key, with the IP address, browser and a save ID shared by everything made in one save. Coordinators see it on the detail's Activity and in the audit log, to trace a duplicate detail to its cause.
+- Management, System, Email: admins can pause outgoing email for the whole agency. Sign-in codes, invites and password resets still go out; alerts are kept in the Outbox instead of sent; invoices fail with the reason and can be sent again once email is back on.
+- New detail and Copy to other dates: a detail with the same vendor, location, start and end as one that is not canceled is held back, with a note naming that detail. Choose Create detail anyway (or Make copy anyway) when the second detail is meant.
+- Profile, Flags: deputies see the agency's flags, which ones they hold, and can request any other; a coordinator grants or denies it from Flag requests on To-do.
+- Profile, Alerts: "An ops plan is due" is replaced by "An ops plan is due soon" and "An ops plan is overdue", the alerts that are actually sent. Anyone who had turned the old one off has both turned off.
+- Management, Ops plans: a link to overdue plans, plans waiting for review and the library, always there (To-do shows it only while plans need you). Plans waiting for review now name who submitted them.
+- Vendors list and vendor locations: the counts of upcoming details and details at each location showed 0; they now count.
+- Vendors on a phone: the alerts bell is at the top of every page.
+- Payments, invoice held for review: the line no longer says the billed hours were changed when they were not.
+- People, Access: Send invite is no longer offered for someone who has already signed in.

@@ -30,6 +30,10 @@ import { ThemeToggle } from "@/ui/theme";
 import { dateLabel, dateTime, dayLabel, hhmmText, monthDay } from "../_personnel/format";
 import { HideVendorButton } from "../_personnel/HideVendorButton";
 import { FeedCard } from "./FeedCard";
+import { myFlags, type MyFlag } from "@/domain/jobs/qualifications";
+import type { Actor } from "@/domain/actor";
+import type { Tx } from "@/db/client";
+import { Chip } from "@/ui/components/Chip";
 import {
   AlertPrefs,
   CalendarLinkForm,
@@ -38,6 +42,7 @@ import {
   GoalForm,
   HireDateForm,
   QuietHoursForm,
+  RequestFlag,
   RemoveException,
   ScheduleEditor,
   ShiftRequestForm,
@@ -189,6 +194,9 @@ function CalendarLinkCard({ feed, origin }: Readonly<{ feed: Awaited<ReturnType<
   );
 }
 
+/** The IRS's current blank Form W-9 (owner decision 2026-12-06). */
+const IRS_W9_URL = "https://www.irs.gov/pub/irs-pdf/fw9.pdf";
+
 /** The W-9 on file and its review, with download and upload. A newer upload waiting for review does not replace an approved one. */
 function W9Card({ w9 }: Readonly<{ w9: { latest: W9Row | null; approved: W9Row | null; requests: W9Request[]; lock: W9Lock } }>) {
   const { latest, approved, requests, lock } = w9;
@@ -222,6 +230,16 @@ function W9Card({ w9 }: Readonly<{ w9: { latest: W9Row | null; approved: W9Row |
         </Notice>
       ))}
       {lock.locked ? <Notice tone="danger">{lock.message}.</Notice> : null}
+      <div className="flex flex-col gap-1 border-t border-divider pt-3 text-sm">
+        <a href={IRS_W9_URL} target="_blank" rel="noreferrer noopener" className="inline-flex min-h-11 w-fit items-center gap-1 font-semibold">
+          <Icon name="download" size={16} />
+          Download W-9
+          <span className="sr-only">, the blank form from the IRS, opens in a new tab</span>
+        </a>
+        <p className="m-0 max-w-[70ch] text-muted">
+          The blank form comes from the IRS website. Please upload only page 1, completed and signed. Pages 2 through 6 are IRS instructions and do not need to be submitted.
+        </p>
+      </div>
       <W9Upload hasW9={latest !== null} />
     </Card>
   );
@@ -323,6 +341,39 @@ function HireDateCard({ data, deputy, today, now, userId }: Readonly<{ data: Hir
 }
 
 /** The W-9 card, only for an agency that uses W-9s. */
+/** Deputies only: staff grant flags on the user page. */
+function flagsOnProfile(actor: Actor, tx: Tx): Promise<MyFlag[] | null> {
+  return actor.role === "personnel" ? myFlags(actor, tx) : Promise.resolve(null);
+}
+
+/** A deputy's flags: the ones they hold, and a request for any other active flag (a coordinator decides on To-do). */
+function FlagsCard({ flags }: Readonly<{ flags: MyFlag[] | null }>) {
+  if (!flags) return null;
+  return (
+    <Card id="flags" className="scroll-mt-24">
+      <CardTitle>Flags</CardTitle>
+      {flags.length === 0 ? (
+        <p className="m-0 text-sm text-muted">The agency has no flags.</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-col gap-2.5 p-0" aria-label="Flags">
+          {flags.map((f) => (
+            <li key={f.id} className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex flex-col">
+                <span>{f.name}</span>
+                {f.state === "denied" ? <span className="text-sm text-muted">Not approved{f.reason ? `: ${f.reason}` : ""}</span> : null}
+              </span>
+              {f.state === "held" ? <Chip tone="success">You have this flag</Chip> : null}
+              {f.state === "requested" ? <Chip tone="attention">Requested</Chip> : null}
+              {f.state === "none" || f.state === "denied" ? <RequestFlag qualificationId={f.id} name={f.name} /> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="m-0 text-xs text-muted">Flags mark training or skills a detail can ask for. A coordinator approves each request.</p>
+    </Card>
+  );
+}
+
 function ProfileW9({ on, w9 }: Readonly<{ on: boolean; w9: React.ComponentProps<typeof W9Card>["w9"] }>) {
   return on ? <W9Card w9={w9} /> : null;
 }
@@ -375,6 +426,7 @@ export default async function ProfilePage() {
           goal: await getEarningsGoal(actor, tx, actor.userId),
           hidden: await listHiddenVendors(actor, tx, actor.userId),
           alerts: await alertSettings(actor, tx),
+          flags: await flagsOnProfile(actor, tx),
         };
       });
 
@@ -456,6 +508,8 @@ export default async function ProfilePage() {
               <HireDateCard data={data.hire} deputy={actor.role === "personnel"} today={today} now={now} userId={actor.userId} />
 
               <ProfileW9 on={w9Enabled} w9={data.w9} />
+
+              <FlagsCard flags={data.flags} />
 
               <Card id="goal">
                 <CardTitle>Goal and hidden vendors</CardTitle>

@@ -20,6 +20,6 @@ When a deputy or a vendor saves an address that is **Not verified** (a mailing a
 
 1. Read the address and who kept it.
 2. Choose **Approve** to keep it as saved.
-3. Or choose **Correct**. It opens the person's page or the vendor's page. Fix the address there and save it. That closes the review, and the deputy or the vendor gets an **Address corrected** alert.
+3. Or choose **Correct**. It opens the person's page or the vendor's page. Fix the address there and save it. That closes the review. The deputy gets a **Mailing address corrected** alert, or the vendor gets **Address corrected** with the location name.
 
 Every approval and correction is kept in the audit log.

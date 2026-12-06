@@ -23,7 +23,7 @@ import { renderBatchCoverPdf } from "@/lib/pdf/batch-cover-pdf";
 import { formatMoney, renderInvoicePdf } from "@/lib/pdf/invoice-pdf";
 import type { Storage } from "@/lib/storage";
 import type { Cents } from "../types";
-import { assertInvoiceEmailReady, invoiceSettingsProblem } from "./email";
+import { assertInvoiceEmailReady, invoiceSettingsProblem, refuseWhilePaused } from "./email";
 import { buildInvoicePdfData, formatInvoiceNumber, loadAgencyHeader, type Invoice } from "./invoices";
 import { effectiveSchedule, isSendDay, nextSendDay, queuedSendText, type ScheduleAnchors, type SendSchedule } from "./send-schedule";
 import { assertW9sInUse } from "../w9/in-use";
@@ -647,6 +647,7 @@ export async function deliverInvoiceBatchEmail(batchId: string, o: { finalAttemp
       const [b] = await tx.select({ s: invoiceBatches.emailStatus }).from(invoiceBatches).where(eq(invoiceBatches.id, batchId));
       // Only a queued batch is sent: a sent, failed (requeued) or skipped one is finished.
       if (b?.s !== "queued") return "skip";
+      await refuseWhilePaused(tx);
       await tx.select({ id: invoices.id }).from(invoices).where(eq(invoices.batchId, batchId)).orderBy(asc(invoices.id)).for("share");
       const msg = await buildBatchMessage(tx, batchId, o.storage, reads);
       if (!msg) return "empty";

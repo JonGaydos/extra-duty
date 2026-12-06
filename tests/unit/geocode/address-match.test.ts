@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { addressDecision, matchLabel, sameAddress } from "@/lib/address-match";
+import { addressDecision, matchLabel, sameAddress, tidyAddress } from "@/lib/address-match";
 
 describe("sameAddress", () => {
   test.each([
@@ -70,5 +70,26 @@ describe("withUnit", () => {
     const { addressDecision, withUnit } = await import("@/lib/address-match");
     const typed = "174 Lakeview Blvd E, Suite 200, Gulf Haven, FL 32400";
     expect(addressDecision(typed, { label: withUnit(typed, label) })).toBe("verified");
+  });
+});
+
+describe("tidyAddress", () => {
+  test("capitalizes words typed in lowercase, with state codes and directions in capitals", () => {
+    expect(tidyAddress("10 maple test rd, anytown, fl 00000")).toBe("10 Maple Test Rd, Anytown, FL 00000");
+    expect(tidyAddress("174 lakeview blvd ne, gulf haven, florida 32400")).toBe("174 Lakeview Blvd NE, Gulf Haven, Florida 32400");
+    expect(tidyAddress("9 n main st apt 4b, tallahassee, fl")).toBe("9 N Main St Apt 4B, Tallahassee, FL");
+    expect(tidyAddress("po box 12, bayside, fl 32400")).toBe("PO Box 12, Bayside, FL 32400");
+    expect(tidyAddress("1st ave & 2nd st, miami fl 33101")).toBe("1st Ave & 2nd St, Miami FL 33101");
+  });
+
+  test("leaves words that already have a capital letter, and lines across several rows", () => {
+    expect(tidyAddress("100 McAllister Way, LaVista Grove, FL 00000")).toBe("100 McAllister Way, LaVista Grove, FL 00000");
+    expect(tidyAddress("10 EXAMPLE RD")).toBe("10 EXAMPLE RD");
+    expect(tidyAddress("10 main st\nbayside, fl 32400")).toBe("10 Main St\nBayside, FL 32400");
+  });
+
+  test("does not read every two-letter word as a state", () => {
+    expect(tidyAddress("2 in the pines rd, ok, ok 73001")).toBe("2 In the Pines Rd, Ok, OK 73001");
+    expect(tidyAddress("")).toBe("");
   });
 });

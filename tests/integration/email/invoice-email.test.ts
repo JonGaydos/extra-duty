@@ -49,7 +49,7 @@ describe("invoice email delivery", () => {
     mail.clear();
     setEmailSender(mail);
     await db.transaction((tx) =>
-      updateSettings(admin, tx, { email: GOOD_EMAIL, billingReplyToEmail: "billing@sheriff.example", invoiceNumberPrefix: "ED-" }),
+      updateSettings(admin, tx, { email: { ...GOOD_EMAIL, paused: false }, billingReplyToEmail: "billing@sheriff.example", invoiceNumberPrefix: "ED-" }),
     );
     await drain();
   });
@@ -176,6 +176,18 @@ describe("invoice email delivery", () => {
     for (const n of alerts) expect(n.body).not.toContain("secret-host");
     const audit = await db.execute(sql`select after from audit_log where action = 'invoice.email_failed' and entity_id = ${inv.id}`);
     expect(JSON.stringify(audit.rows[0].after)).toContain("secret-host");
+  });
+
+  test("while outgoing email is paused an invoice is not emailed: it fails at once with the reason (owner decision 2026-12-06)", async () => {
+    const { db } = get();
+    await db.transaction((tx) => updateSettings(admin, tx, { email: { paused: true } }));
+    const { inv } = await mkInvoice(false);
+    await db.transaction((tx) => queueInvoiceEmail(tx, inv.id));
+    await drain();
+    expect(mail.sent).toHaveLength(0);
+    expect(await status(inv.id)).toBe("failed");
+    const audit = await db.execute(sql`select after from audit_log where action = 'invoice.email_failed' and entity_id = ${inv.id}`);
+    expect(JSON.stringify(audit.rows[0].after)).toContain("Outgoing email is paused");
   });
 
   test("a failure is recorded even when its alert cannot be saved", async () => {

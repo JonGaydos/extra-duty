@@ -28,6 +28,15 @@ describe("security headers", () => {
     expect((await loadConfig()).poweredByHeader).toBe(false);
   });
 
+  test("the request proxy passes on the largest upload whole: Next cuts bodies past its limit (10 MB unless set)", async () => {
+    const { MAX_FILE_BYTES } = await import("@/domain/files/files");
+    const { MAX_LOGO_BYTES } = await import("@/domain/settings/logo");
+    const { UPLOAD_ENVELOPE } = await import("@/app/api/v1/files");
+    const limit = (await loadConfig()).experimental?.proxyClientMaxBodySize;
+    expect(typeof limit).toBe("number");
+    expect(limit).toBeGreaterThanOrEqual(Math.max(MAX_FILE_BYTES, MAX_LOGO_BYTES) + UPLOAD_ENVELOPE);
+  });
+
   test("next.config sends no HSTS of its own: the app's comes from the proxy, for its public host only, with Caddy's value", async () => {
     const rules = await (await loadConfig()).headers!();
     // A rule keyed on X-Forwarded-Proto would pin any host that reaches the app over HTTPS, an alias included.

@@ -16,6 +16,7 @@ import {
   assignments,
   auditLog,
   invoiceBatches,
+  invoiceEvents,
   invoices,
   jobPositions,
   jobs,
@@ -85,6 +86,8 @@ export type DemoData = {
   invoices: DemoInvoice[];
   paymentIssues: WithId<Ins<typeof paymentIssues>>[];
   paymentIssueNotes: Ins<typeof paymentIssueNotes>[];
+  /** Invoice timeline entries the real flow writes alongside a payment issue and its notes. */
+  invoiceEvents: Ins<typeof invoiceEvents>[];
   opsPlans: DemoOpsPlan[];
   w9s: DemoW9[];
   audit: DemoAudit[];
@@ -198,6 +201,7 @@ export function buildDemoData(today: Date): DemoData {
     invoices: [],
     paymentIssues: [],
     paymentIssueNotes: [],
+    invoiceEvents: [],
     opsPlans: [],
     w9s: [],
     audit: [],
@@ -472,6 +476,10 @@ export function buildDemoData(today: Date): DemoData {
           createdAt: opened,
         });
         d.paymentIssueNotes.push({ issueId: id, authorUserId: coordinator.id, note: "Called vendor, left message", visibility: "deputy", createdAt: opened });
+        d.invoiceEvents.push(
+          { invoiceId: inv.id, actorUserId: inv.payeeUserId, event: "issue_opened", party: "deputy", note: "Vendor has not paid after repeated requests", vendorVisible: false, at: opened },
+          { invoiceId: inv.id, actorUserId: coordinator.id, event: "issue_note", party: "coordinator", note: "Called vendor, left message", vendorVisible: false, at: opened },
+        );
         return inv;
       }
       case "late_cancel": {
@@ -504,9 +512,12 @@ export function buildDemoData(today: Date): DemoData {
         return b;
       }
       case "canceled_early": {
-        const b = job(start, 4, { positions: [["CSO", 2]], extra: { state: "canceled", canceledAt: new Date(start.getTime() - 6 * DAY), cancelReason: "Vendor rescheduled the event" } });
-        assign(b, 0, "canceled");
-        return assign(b, 0, "canceled");
+        const canceledAt = new Date(start.getTime() - 6 * DAY);
+        const b = job(start, 4, { positions: [["CSO", 2]], extra: { state: "canceled", canceledAt, cancelReason: "Vendor rescheduled the event" } });
+        const one = assign(b, 0, "canceled");
+        const two = assign(b, 0, "canceled");
+        for (const x of [one, two]) d.audit.push({ action: "assignment.job_canceled", entityType: "assignment", entityId: x.a.id, actorUserId: coordinator.id, at: canceledAt, reason: "Vendor rescheduled the event" });
+        return two;
       }
       case "batched": {
         const b = job(start, 4, { vendor: batchVendor, positions: [["Deputy Sheriff", 1], ["CSO", 1]] });
@@ -526,8 +537,12 @@ export function buildDemoData(today: Date): DemoData {
       case "unbilled":
         // Worked, not billed yet: the deputy's "Bill this detail" example.
         return assign(job(start, 4, { positions: [["Deputy Sheriff", 1]] }), 0, "signed_up", me);
-      case "pending_review":
-        return worked(job(start, 4, { positions: [["Deputy Sheriff", 1]] }), 0, "pending_review", me);
+      case "pending_review": {
+        // Held because the deputy billed longer than scheduled, as the agency's review setting asks.
+        const b = job(start, 4, { positions: [["Deputy Sheriff", 1]] });
+        const x = assign(b, 0, "billed", me, { actualEndAt: new Date(b.job.endAt.getTime() + 30 * 60_000), hoursChangeReason: "Stayed for load-out" });
+        return invoice(b, x, "pending_review", { minutes: 270 });
+      }
       case "ready_to_send":
         return worked(job(start, 4, { vendor: batchVendor, positions: [["CSO", 1]] }), 0, "ready_to_send");
       case "approved_unsent":
@@ -585,9 +600,11 @@ export function buildDemoData(today: Date): DemoData {
       case "reactivated": {
         // Canceled, then brought back with an empty roster; the history shows both.
         const b = job(start, 4, { positions: [["Deputy Sheriff", 2]] });
-        assign(b, 0, "canceled", undefined, { removalReason: "Detail canceled" });
-        assign(b, 0, "canceled", undefined, { removalReason: "Detail canceled" });
         const canceledAt = new Date(today.getTime() - 5 * DAY);
+        for (let i = 0; i < 2; i++) {
+          const x = assign(b, 0, "canceled", undefined, { removalReason: "Detail canceled" });
+          d.audit.push({ action: "assignment.job_canceled", entityType: "assignment", entityId: x.a.id, actorUserId: coordinator2.id, at: canceledAt, reason: "Vendor asked to cancel" });
+        }
         d.audit.push(
           { action: "job.cancel", entityType: "job", entityId: b.job.id, actorUserId: coordinator2.id, at: canceledAt, reason: "Vendor asked to cancel", before: { state: "scheduled" }, after: { state: "canceled" } },
           { action: "job.reactivate", entityType: "job", entityId: b.job.id, actorUserId: coordinator.id, at: new Date(canceledAt.getTime() + DAY), reason: "Vendor confirmed the event is back on", before: { state: "canceled" }, after: { state: "scheduled" } },
@@ -717,6 +734,7 @@ export async function loadDemoData(tx: Tx, data: DemoData): Promise<void> {
   await chunks(invoiceRows, (part) => tx.insert(invoices).values(part));
   if (data.paymentIssues.length) await tx.insert(paymentIssues).values(data.paymentIssues);
   if (data.paymentIssueNotes.length) await tx.insert(paymentIssueNotes).values(data.paymentIssueNotes);
+  await chunks(data.invoiceEvents, (part) => tx.insert(invoiceEvents).values(part));
   // Sequential: each plan and its file are written in this transaction, the version after its plan.
   for (const { version, ...plan } of data.opsPlans) {
     await tx.insert(opsPlans).values(plan);

@@ -159,6 +159,7 @@ const PREFIX_GROUP: Record<string, AuditGroup> = {
   job: "details",
   jobs: "details",
   job_attachment: "details",
+  file: "details",
   series: "details",
   ops_plan: "details",
   deputy_note: "details",

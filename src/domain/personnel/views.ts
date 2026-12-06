@@ -491,6 +491,19 @@ const YOUR_ASSIGNMENT_ACTIONS: Record<string, string> = {
   "assignment.taken_over": "gave your spot away",
 };
 
+/** How the detail was made, as its job.create entry recorded it (details made before 2026-12-06 have none). */
+function createdViaOf(after: unknown): string | null {
+  const v = after && typeof after === "object" ? (after as Record<string, unknown>).createdVia : null;
+  return typeof v === "string" && v ? v : null;
+}
+
+/** Who did what to the detail; staff also see how a new detail was made. */
+function jobActionText(r: { action: string; actorName: string | null; after: unknown }, staff: boolean): string {
+  const text = `${r.actorName ?? "The system"} ${JOB_ACTIONS[r.action]}`;
+  const via = staff && r.action === "job.create" ? createdViaOf(r.after) : null;
+  return via ? `${text} (${via})` : text;
+}
+
 /**
  * The job's history from the audit log, newest first, as plain sentences. Reasons and before and after values
  * stay out: personnel see who did what and when, not why someone canceled. Coordinators and admins also get each
@@ -502,7 +515,7 @@ export async function jobActivity(actor: Actor, tx: Tx, jobId: string, limit = 3
   if (!(await maySeeDetail(tx, actor, jobId))) throw new NotFoundError("Job not found.");
   const mine = tx.select({ id: assignments.id }).from(assignments).where(eq(assignments.jobId, jobId));
   const rows = await tx
-    .select({ id: auditLog.id, at: auditLog.at, action: auditLog.action, entityType: auditLog.entityType, entityId: auditLog.entityId, actorName: users.name, actorId: auditLog.actorUserId, reason: auditLog.reason })
+    .select({ id: auditLog.id, at: auditLog.at, action: auditLog.action, entityType: auditLog.entityType, entityId: auditLog.entityId, actorName: users.name, actorId: auditLog.actorUserId, reason: auditLog.reason, after: auditLog.after })
     .from(auditLog)
     .leftJoin(users, eq(users.id, auditLog.actorUserId))
     .where(
@@ -528,7 +541,7 @@ export async function jobActivity(actor: Actor, tx: Tx, jobId: string, limit = 3
   return rows.map((r) => {
     if (r.entityType === "job") {
       const kind = JOB_EVENTS[r.action];
-      const text = anonymous && kind ? `The detail was ${kind}` : `${r.actorName ?? "The system"} ${JOB_ACTIONS[r.action]}`;
+      const text = anonymous && kind ? `The detail was ${kind}` : jobActionText(r, staff);
       return staff && kind ? { id: r.id, at: r.at, text, event: { kind, by: r.actorName, at: r.at, reason: r.reason } } : { id: r.id, at: r.at, text };
     }
     const owner = ownerById.get(r.entityId ?? "");

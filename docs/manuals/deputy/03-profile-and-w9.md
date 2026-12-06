@@ -1,4 +1,4 @@
-# Your profile, date of hire and W-9
+# Your profile, date of hire, flags and W-9
 
 You need an approved W-9 on file to sign up for details. Vendors also often ask for one with your first invoice.
 
@@ -6,8 +6,9 @@ If your agency does not use W-9s, Profile has no **W-9** card and you can skip t
 
 1. Open **Profile**.
 2. Find the **W-9** card. It says whether a W-9 is on file and where its review stands.
-3. Under **Upload your W-9**, choose your W-9 file. It must be a PDF.
-4. Choose **Upload W-9**.
+3. For a blank form, choose **Download W-9**; it opens the IRS form in a new tab. Fill in and sign page 1. Upload page 1 only: pages 2 through 6 are IRS instructions and do not need to be submitted.
+4. Under **Upload your W-9** (**Replace your W-9** when one is on file), choose your W-9 file. It must be a PDF of 20 MB or less.
+5. Choose **Upload W-9**.
 
    ![The W-9 card on Profile](../images/deputy/03-profile-and-w9-1-phone.webp)
 
@@ -50,3 +51,12 @@ Your agency may open details earlier for people with more years of service. Year
 4. You get an alert when a coordinator answers. If it was not approved, the card says so, with their note, and you can enter it again.
 
 Once approved, the card shows your date of hire and years of service, and you can no longer change it. If it is wrong, ask a coordinator to correct it.
+
+## Flags
+
+Flags mark training or skills a detail can ask for, such as K9 or Incident Commander. Some details only take people who hold a flag.
+
+1. Open **Profile** and find the **Flags** card. It lists each of your agency's flags.
+2. A flag you hold says **You have this flag**.
+3. For a flag you lack, choose **Request**. The flag shows **Requested** while a coordinator decides.
+4. When a coordinator approves it, the card says **You have this flag**. If it was not approved, the card says so, with their note, and you can choose **Request** again.

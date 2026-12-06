@@ -15,6 +15,7 @@ const inv = (o: Partial<SendLineInvoice> = {}): SendLineInvoice => ({
   vendorName: "Harborview Bank",
   vendorSchedule: null,
   sendByDefault: true,
+  hoursChanged: false,
   ...o,
 });
 
@@ -49,7 +50,7 @@ describe("how and when an invoice goes to the vendor (staff only)", () => {
 
   test("waiting for review, by the agency's review setting", () => {
     expect(sendLine(inv({ status: "pending_review", sentAt: null }), { ...s, invoiceReviewMode: "all" }, NOW)).toBe("Waiting for review (agency reviews every invoice)");
-    expect(sendLine(inv({ status: "pending_review", sentAt: null }), { ...s, invoiceReviewMode: "changed_hours_only" }, NOW)).toBe("Waiting for review (the billed hours were changed)");
+    expect(sendLine(inv({ status: "pending_review", sentAt: null, hoursChanged: true }), { ...s, invoiceReviewMode: "changed_hours_only" }, NOW)).toBe("Waiting for review (the billed hours were changed)");
     expect(sendLine(inv({ status: "pending_review", sentAt: null }), { ...s, invoiceReviewMode: "immediate" }, NOW)).toBe("Waiting for review");
   });
 
@@ -64,5 +65,9 @@ describe("how and when an invoice goes to the vendor (staff only)", () => {
   test("what approving will do", () => {
     expect(approveLine(inv({ status: "pending_review" }), { ...s, invoiceSendSchedule: "immediate" }, NOW)).toBe("Approve and send: goes to Harborview Bank now.");
     expect(approveLine(inv({ status: "pending_review", vendorSchedule: "weekly" }), s, NOW)).toBe("Approve for the next send: the weekly send on Fri, Dec 4.");
+  });
+
+  test("an invoice held for another reason does not claim its hours were changed", () => {
+    expect(sendLine(inv({ status: "pending_review", sentAt: null, hoursChanged: false }), { ...s, invoiceReviewMode: "changed_hours_only" }, NOW)).toBe("Waiting for review");
   });
 });

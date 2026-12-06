@@ -66,7 +66,7 @@ const STAFF_ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "coordinator", "p
 
 export type UserFields = { name: string; email: string; phone: string; role: Role; rankId: string; badgeNumber: string };
 
-export async function inviteUserAction(input: UserFields & { qualificationIds: string[]; shiftTeamId?: string; shiftTimeId?: string }): Promise<ActionResult> {
+export async function inviteUserAction(input: UserFields & { qualificationIds: string[]; shiftTeamId?: string; shiftTimeId?: string; useAgencyAddress?: boolean }): Promise<ActionResult> {
   return act(async (actor, tx) => {
     if (!STAFF_ROLES.has(input.role)) throw new ValidationError("Choose a role.");
     const u = await createUser(actor, tx, {
@@ -79,6 +79,7 @@ export async function inviteUserAction(input: UserFields & { qualificationIds: s
       qualificationIds: input.qualificationIds,
       shiftTeamId: blank(input.shiftTeamId),
       shiftTimeId: blank(input.shiftTimeId),
+      useAgencyAddress: input.useAgencyAddress === true,
     });
     return { ok: true, value: u.id, message: `Invite sent to ${u.email}.` };
   });

@@ -84,7 +84,7 @@ export default async function OpsPlansPage({ searchParams }: Readonly<Props>) {
                 key={o.jobId}
                 title={`${o.title}, version ${o.version}`}
                 href={jobHref({ number: o.jobNumber }, "?tab=manage#ops-plan")}
-                meta={`${o.vendorName}. Submitted ${o.waitingSince ? dateTime(o.waitingSince) : ""}${prefixed(" by IC ", o.icName)}.`}
+                meta={`${o.vendorName}. Submitted ${o.waitingSince ? dateTime(o.waitingSince) : ""}${prefixed(" by ", o.submittedByName)}${prefixed(". IC ", o.icName)}.`}
                 actions={o.canReview && o.opsPlanId && o.versionId ? <OpsPlanReview opsPlanId={o.opsPlanId} versionId={o.versionId} /> : <Chip>Another reviewer</Chip>}
               />
             ))}

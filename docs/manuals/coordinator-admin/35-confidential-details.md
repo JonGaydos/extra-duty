@@ -5,7 +5,7 @@ Mark a detail **Confidential** when only the people working it should know about
 ## Making a detail confidential
 
 1. On **New detail**, under **Ops plan and release**, tick **Confidential** and give the **Reason for making it confidential**. A copy of a confidential detail starts with the box ticked and needs its own reason.
-2. On an existing detail, open **Manage this detail** and choose **Make it confidential** under **Manage**. Give the reason and choose **Make it confidential** again.
+2. On an existing detail, open **Manage this detail** and choose **Make it confidential** under **Manage**. Give the reason and choose **Make it confidential** again. You can change it only before the detail starts.
 
    ![Manage on a confidential detail](../images/coordinator-admin/35-confidential-details-1-desktop.webp)
 

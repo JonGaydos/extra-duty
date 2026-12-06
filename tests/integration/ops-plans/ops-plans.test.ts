@@ -17,6 +17,7 @@ import {
   opsPlans,
   qualifications,
   userQualifications,
+  users,
   vendors,
 } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
@@ -35,6 +36,7 @@ import { searchLibrary } from "@/domain/ops-plans/library";
 import { updateSettings } from "@/domain/settings/settings";
 import { agencyInstant } from "@/domain/time/agency-time";
 import { opsPlanRemindersTick } from "@/jobs/ops-plan-reminders";
+import { opsPlanQueue } from "@/domain/coordinator/views";
 import { createLocalStorage } from "@/lib/storage/local";
 import type { Storage } from "@/lib/storage/storage";
 
@@ -683,5 +685,16 @@ describe("ops plans", () => {
         expect((await run((tx) => readOpsPlanVersion(fx.coord, tx, version.id, storage))).body.equals(PDF)).toBe(true);
       }
     });
+  });
+
+  test("the review list names who submitted the plan, not the Incident Commander", async () => {
+    const m = await mkOpsJob();
+    const { ic } = await mkIc(m);
+    await submit(fx.coord, m.job.id);
+    const names = async (id: string) => (await get().db.select({ name: users.name }).from(users).where(eq(users.id, id)))[0].name;
+    const queue = await run((tx) => opsPlanQueue(fx.coord, tx));
+    const row = queue.waiting.find((r) => r.jobId === m.job.id);
+    expect(row?.submittedByName).toBe(await names(fx.coord.userId));
+    expect(row?.icName).toBe(await names(ic.userId));
   });
 });

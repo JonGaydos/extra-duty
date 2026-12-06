@@ -425,6 +425,19 @@ describe("training mode", () => {
       expect(Buffer.from(await inLive.arrayBuffer()).equals(live.body)).toBe(true);
     });
 
+    test("the current logo's own address is cached for a year; any other address keeps 5 minutes, and practicing none", async () => {
+      await runnerFor("live")(async (tx) => setAgencyLogo(admin(), tx, { filename: "live.png", body: await png("#1f4e79") }));
+      const live = (await logoOf("live"))!;
+      const at = (v?: string, cookie?: string) =>
+        getLogo(new Request("http://localhost/api/v1/agency/logo" + (v ? "?v=" + v : ""), { headers: cookie ? { cookie } : {} }), { params: Promise.resolve({}) });
+
+      expect((await at(live.id)).headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+      expect((await at()).headers.get("cache-control")).toBe("public, max-age=300");
+      // An address naming an older upload serves today's logo, so it must not be kept for long.
+      expect((await at("00000000-0000-0000-0000-000000000000")).headers.get("cache-control")).toBe("public, max-age=300");
+      expect((await at(live.id, await cookieFor("training"))).headers.get("cache-control")).toBe("private, no-store");
+    });
+
     test("a reset gives training the live logo, and no logo when live has none; live is untouched", async () => {
       await runnerFor("live")(async (tx) => setAgencyLogo(admin(), tx, { filename: "live.png", body: await png("#2a6f3b") }));
       const live = (await logoOf("live"))!;

@@ -9,7 +9,7 @@ import { Card } from "@/ui/components/Card";
 import { Notice } from "@/ui/components/Notice";
 import { PageTitle } from "../../../_personnel/TabLinks";
 import { systemActor } from "../../_admin/session";
-import { EmailSettingsForm, TestEmail } from "./EmailForm";
+import { EmailSettingsForm, PauseEmail, TestEmail } from "./EmailForm";
 
 export const metadata: Metadata = { title: "Email" };
 
@@ -28,6 +28,11 @@ export default async function EmailPage() {
         <Link href="/admin/system">System</Link>
       </p>
       <PageTitle sub="Sign-in codes, invites, invoices and alerts all go out through this provider.">Email</PageTitle>
+      {e.paused ? (
+        <Notice tone="warning">
+          Outgoing email is paused. Only sign-in email goes out. <Link href="/coordinate/outbox">Open the Outbox</Link> to see what was kept.
+        </Notice>
+      ) : null}
       {problem ? <Notice tone="warning">Email cannot go out yet: set {problem.what}.</Notice> : null}
       <div className="grid items-start gap-4.5 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card>
@@ -36,7 +41,10 @@ export default async function EmailPage() {
             secrets={{ passwordSet: !!e.smtp.passwordEnc, apiKeySet: !!e.apiKeyEnc }}
           />
         </Card>
-        <TestEmail to={me.email} />
+        <div className="flex flex-col gap-4.5">
+          <PauseEmail paused={e.paused} />
+          <TestEmail to={me.email} />
+        </div>
       </div>
     </div>
   );

@@ -17,6 +17,7 @@ import { changeRequestVendorId, jobVendorId, rowVendorId } from "../auth/scope";
 import { assertCan, type Action } from "../auth/policy";
 import { ForbiddenError, NotFoundError, RuleViolation, ValidationError, type CheckResult } from "../errors";
 import { uploadFile } from "../files/files";
+import { storeDeputyDocument, type DeputyDocumentInput } from "../jobs/attachments";
 import { createJobsOnDates } from "../jobs/copy";
 import {
   jobFieldsFor,
@@ -45,6 +46,7 @@ import { cancelRequestReason, VENDOR_FILLED, vendorEditAllowed, type VendorChang
 import { jobHref } from "@/domain/links";
 import { jobHrefById } from "@/domain/link-lookup";
 import { livePositionsOf } from "@/domain/jobs/live-position";
+import type { RequestInfo } from "@/domain/jobs/creation-source";
 
 export { isJobLocked, lockedDetailsForTodo } from "./holds";
 
@@ -120,6 +122,8 @@ export type VendorRequestInput = {
   /** Look pins up first with resolveSafetyPins, outside the transaction. */
   safety?: SafetyInput;
   contract?: { label: string; url?: string; file?: { body: Buffer; filename: string; contentType: string } };
+  /** PDFs for the deputies (a security log form, a site map), attached to every date. Never contracts. */
+  documents?: DeputyDocumentInput[];
   contactName?: string | null;
   contactPhone?: string | null;
   /** "Add a new contact": saved to the vendor for future details and copied onto these details. */
@@ -151,6 +155,9 @@ function givenPositions(given: VendorRequestInput["positions"], settings: Agency
   return [{ positionTypeId: settings.defaultPositionTypeId, count: 1 }];
 }
 
+/** How many documents for deputies one request may carry. */
+export const MAX_REQUEST_DOCUMENTS = 5;
+
 /** The request's contract: a stored file or a link, with its label. */
 async function requestContract(
   actor: Actor,
@@ -171,7 +178,7 @@ async function requestContract(
  * A vendor (or a coordinator for it) asks for a detail. The jobs start `requested` and go to the
  * coordinators; refused inside the minimum notice, for unrequestable positions and while the vendor is on hold.
  */
-export async function submitRequest(actor: Actor, tx: Tx, input: VendorRequestInput, now: Date = new Date()): Promise<Job[]> {
+export async function submitRequest(actor: Actor, tx: Tx, input: VendorRequestInput, now: Date = new Date(), info?: RequestInfo): Promise<Job[]> {
   const vendor = await requestVendor(actor, tx, input);
   const vendorId = vendor.id;
 
@@ -188,6 +195,10 @@ export async function submitRequest(actor: Actor, tx: Tx, input: VendorRequestIn
   const contact = input.newContact ? await addVendorContact(actor, tx, vendorId, input.newContact) : null;
 
   const contract = input.contract ? await requestContract(actor, tx, input.contract) : null;
+  const documents = input.documents ?? [];
+  if (documents.length > MAX_REQUEST_DOCUMENTS) throw new ValidationError(`Add at most ${MAX_REQUEST_DOCUMENTS} documents for deputies to a request.`);
+  const stored: Array<{ label: string; fileId: string }> = [];
+  for (const d of documents) stored.push(await storeDeputyDocument(actor, tx, d));
 
   const job: JobInput = {
     vendorId,
@@ -208,12 +219,15 @@ export async function submitRequest(actor: Actor, tx: Tx, input: VendorRequestIn
     flex: input.flex ?? null,
     safety: input.safety,
   };
-  const create = { authorized: true, state: "requested" as const, requestedByUserId: actor.userId };
+  const create = { authorized: true, state: "requested" as const, requestedByUserId: actor.userId, ...(info ? { source: { ...info, via: "vendor_request" as const } } : {}) };
   const created = dates
     ? await createJobsOnDates(actor, tx, job, dates, input.overrides, { create })
     : [await createJobInSeries(actor, tx, job, null, create)];
   if (contract) {
     await tx.insert(jobAttachments).values(created.map((j) => ({ jobId: j.id, label: contract.label, fileId: contract.fileId, url: contract.url, isContract: true })));
+  }
+  if (stored.length) {
+    await tx.insert(jobAttachments).values(created.flatMap((j) => stored.map((d) => ({ jobId: j.id, label: d.label, fileId: d.fileId, isContract: false }))));
   }
 
   const first = created[0];

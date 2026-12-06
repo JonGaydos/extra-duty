@@ -7,6 +7,7 @@ import { afterAddressSave } from "../addresses/review";
 import { assertCan } from "../auth/policy";
 import { NotFoundError, ValidationError } from "../errors";
 import { cleanChangedPhone } from "../phone";
+import { tidyAddress } from "@/lib/address-match";
 
 export type OwnContact = { name: string; email: string; phone: string | null; mailingAddress: string | null };
 
@@ -19,7 +20,11 @@ function clean(v: string | null | undefined, max: number, label: string): string
 }
 
 /** The mailing address as stored, the same check for the person's own Profile and for staff. Blank is null. */
-export const cleanMailingAddress = (v: string | null | undefined) => clean(v, MAX_ADDRESS, "Mailing address");
+/** Words typed all in lowercase are capitalized (tidyAddress). */
+export const cleanMailingAddress = (v: string | null | undefined) => {
+  const address = clean(v, MAX_ADDRESS, "Mailing address");
+  return address === null ? null : tidyAddress(address);
+};
 
 /** The signed-in person's own contact details. Email is the sign-in name and changes only through a coordinator. */
 export async function getOwnContact(actor: Actor, tx: Tx): Promise<OwnContact> {

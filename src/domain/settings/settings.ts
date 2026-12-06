@@ -119,6 +119,11 @@ export const agencySettingsSchema = z.object({
     }),
     apiKeyEnc: z.string(),
     region: z.string(),
+    /**
+     * Pause outgoing email (owner decision 2026-12-06): sign-in email and an admin's test still go out, invoices
+     * fail with the reason so they can be sent again, and everything else is kept in the Outbox instead of sent.
+     */
+    paused: z.boolean().default(false),
   }),
   unbilledReminderFrequency: z.enum(["daily", "every_other_day", "weekly"]),
   unbilledGraceHours: hours,
@@ -249,10 +254,13 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function deepMerge(base: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
+const PROTOTYPE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+/** Merges a patch onto settings. A __proto__, constructor or prototype key in the patch is ignored. */
+export function deepMerge(base: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = { ...base };
   for (const [k, v] of Object.entries(patch)) {
-    if (v === undefined) continue;
+    if (v === undefined || PROTOTYPE_KEYS.has(k)) continue;
     const cur = out[k];
     out[k] = isPlainObject(v) && isPlainObject(cur) ? deepMerge(cur, v) : v;
   }

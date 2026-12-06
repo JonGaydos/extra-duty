@@ -48,14 +48,33 @@ export async function ensureTemplate(port: number): Promise<string> {
     }
   });
   writeFileSync(join(building, "KEY"), key);
-  rmSync(TEMPLATE, { recursive: true, force: true });
-  try {
-    renameSync(building, TEMPLATE);
-  } catch {
-    // Another server moved its own copy into place first; that one is the same.
-    rmSync(building, { recursive: true, force: true });
-  }
+  await moveIntoPlace(building, key);
   return join(TEMPLATE, "data");
+}
+
+const current = (key: string) => existsSync(join(TEMPLATE, "KEY")) && readFileSync(join(TEMPLATE, "KEY"), "utf8") === key;
+
+/**
+ * Replaces the template with the one just built. Windows refuses a rename while a file in either folder is still
+ * open (a virus scanner, or a Postgres process on its way out), so a refused move is tried again for a while. When
+ * another server has moved its own copy into place first, that one is the same and ours is dropped.
+ */
+async function moveIntoPlace(building: string, key: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    if (current(key)) {
+      rmSync(building, { recursive: true, force: true });
+      return;
+    }
+    try {
+      rmSync(TEMPLATE, { recursive: true, force: true });
+      renameSync(building, TEMPLATE);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (attempt >= 20 || (code !== "EPERM" && code !== "EBUSY" && code !== "EACCES" && code !== "ENOTEMPTY" && code !== "EEXIST")) throw err;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
 }
 
 /** A Postgres for one e2e server, on `port`, from a copy of the template. Its URL is the live "test" database. */

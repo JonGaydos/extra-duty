@@ -8,6 +8,7 @@ import { jobVendorId } from "../auth/scope";
 import { NotFoundError, ValidationError } from "../errors";
 import { getSettings } from "../settings/settings";
 import { agencyDayKey } from "../time/agency-time";
+import type { RequestInfo } from "./creation-source";
 import { createJobInSeries, type CreateOptions, type Job, type JobInput } from "./jobs";
 import { expandDates, MAX_BULK_DATES, previewBulk, type DateSelection, type Recurrence, type TimeOverrides } from "./recurrence";
 import { loadSafety, resolveSafetyPins } from "./safety";
@@ -64,6 +65,12 @@ export async function createJobsOnDates(actor: Actor, tx: Tx, input: JobInput, d
     [{ id: seriesId }] = await tx.insert(jobSeries).values({ name: input.title?.trim() || null }).returning({ id: jobSeries.id });
     created = true;
   }
+  // A form opened from another detail names it in the record of how each new detail was made.
+  let create = opts.create;
+  if (create?.source && opts.attachmentsFromJobId && !create.source.fromJobNumber) {
+    const [from] = await tx.select({ number: jobs.number }).from(jobs).where(eq(jobs.id, opts.attachmentsFromJobId));
+    create = { ...create, source: { ...create.source, fromJobNumber: from?.number } };
+  }
   const startMs = input.startAt.getTime();
   const endMs = input.endAt.getTime();
   const out: Job[] = [];
@@ -87,7 +94,7 @@ export async function createJobsOnDates(actor: Actor, tx: Tx, input: JobInput, d
         opsPlanDueAt: shift(input.opsPlanDueAt, startMs, p.startAt) ?? null,
       },
       seriesId,
-      opts.create,
+      create,
     );
     if (opts.attachmentsFromJobId) await copyAttachments(tx, opts.attachmentsFromJobId, job.id);
     out.push(job);
@@ -147,6 +154,10 @@ export type CopyResult = { jobs: Job[] };
 export type CopyOptions = {
   /** Test hook; defaults to the current time. */
   now?: Date;
+  /** Where the save came from, for the record of how each copy was made. */
+  info?: RequestInfo;
+  /** Refuse a copy that repeats a live detail (see CreateOptions.refuseDuplicate). */
+  refuseDuplicate?: boolean;
 };
 
 /**
@@ -165,7 +176,9 @@ export async function copyJob(actor: Actor, tx: Tx, sourceId: string, selection:
   // A pattern starts on the source's own date, which already has the job.
   if (selection.kind === "pattern") dates = dates.filter((d) => d !== firstDate);
   refusePastDates(dates, now);
-  const created = await createJobsOnDates(actor, tx, input, dates, undefined, { attachmentsFromJobId: sourceId });
+  const source = opts.info ? { ...opts.info, via: "copy" as const, fromJobNumber: job.number } : undefined;
+  const create = { ...(source ? { source } : {}), ...(opts.refuseDuplicate ? { refuseDuplicate: true } : {}) };
+  const created = await createJobsOnDates(actor, tx, input, dates, undefined, { attachmentsFromJobId: sourceId, create });
   await keepDifferentials(tx, sourceId, created);
   return { jobs: created };
 }
@@ -202,7 +215,7 @@ async function keepDifferentials(tx: Tx, sourceId: string, copies: Job[]): Promi
  * it joins the series (when it has none) and only the later dates are created. Like any copy, it carries the detail
  * and its attachments with the source's rate differentials, never the people, and refuses past dates.
  */
-export async function createRecurringJobs(actor: Actor, tx: Tx, sourceId: string, r: Recurrence, now: Date = new Date()): Promise<Job[]> {
+export async function createRecurringJobs(actor: Actor, tx: Tx, sourceId: string, r: Recurrence, now: Date = new Date(), info?: RequestInfo): Promise<Job[]> {
   assertCan(actor, "job.create", { vendorId: await jobVendorId(tx, sourceId) });
   const { job, input } = await loadSource(tx, sourceId);
   const firstDate = agencyDayKey(job.startAt);
@@ -216,7 +229,8 @@ export async function createRecurringJobs(actor: Actor, tx: Tx, sourceId: string
     await tx.update(jobs).set({ seriesId }).where(eq(jobs.id, job.id));
     await recordAudit(tx, { actor, action: "job.series_attached", entityType: "job", entityId: job.id, before: { seriesId: null }, after: { seriesId } });
   }
-  const out = await createJobsOnDates(actor, tx, input, dates, undefined, { seriesId, attachmentsFromJobId: sourceId });
+  const source = info ? { ...info, via: "repeat" as const, fromJobNumber: job.number } : undefined;
+  const out = await createJobsOnDates(actor, tx, input, dates, undefined, { seriesId, attachmentsFromJobId: sourceId, ...(source ? { create: { source } } : {}) });
   await keepDifferentials(tx, sourceId, out);
   if (newSeries) {
     await recordAudit(tx, { actor, action: "series.created", entityType: "job_series", entityId: seriesId, before: null, after: { dates: [firstDate, ...dates], jobIds: [job.id, ...out.map((j) => j.id)] } });

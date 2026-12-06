@@ -17,6 +17,6 @@ Training mode lets you practice on made-up data as a deputy, coordinator, admin 
 
 ## Resetting training
 
-Training data goes back to the starting demo data every night. To reset it now, open the **Outbox** while in training and choose **Reset training data**. This affects everyone practicing.
+Training data goes back to the starting demo data every night at 3:00 AM, unless an admin turned off **Reset training data to the demo data every night at 3:00 AM** under **Management**, **Reminders and locks**. To reset it now, practice as a coordinator or admin, open the **Outbox** and choose **Reset training data**. This affects everyone practicing.
 
 > Training is a good place to try a feature before you use it for real, or to show a new deputy around.

@@ -149,6 +149,17 @@ export async function saveEmailAction(f: EmailForm): Promise<ActionResult> {
   });
 }
 
+/** Pauses or resumes outgoing email (owner decision 2026-12-06). Audited with the other settings changes. */
+export async function setEmailPausedAction(paused: boolean): Promise<ActionResult> {
+  return systemAct(async (actor, tx) => {
+    await updateSettings(actor, tx, { email: { paused } });
+    return {
+      ok: true,
+      message: paused ? "Outgoing email is paused. Sign-in email still goes out." : "Outgoing email is back on. Email kept in the Outbox while paused was not sent.",
+    };
+  });
+}
+
 export async function sendTestEmailAction(): Promise<ActionResult> {
   return systemAct(async (actor) => {
     const to = await sendTestEmail(actor, withTx);

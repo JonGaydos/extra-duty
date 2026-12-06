@@ -15,11 +15,21 @@ Every unpaid invoice is someone's turn: the vendor's, the deputy's or a coordina
 
    ![Payments](../images/coordinator-admin/20-payment-responsibility-and-issues-1-desktop.webp)
 
-3. Choose an invoice number to open its timeline and actions, shown above the lists.
+3. Choose an invoice number to open its timeline, shown above the lists. Choose **Work this invoice** for its actions.
 
    ![An invoice opened on Payments](../images/coordinator-admin/20-payment-responsibility-and-issues-2-desktop.webp)
 
-4. When a deputy reports non-payment, an issue opens. Add a note and set **Waiting on** to the person who must act next. Notes are optional; note presets fill in common text.
-5. To finish it, choose **Resolve issue** and pick the **Outcome**: **Paid**, **Resolved, the invoice continues** or **Written off**. The button then reads **Resolve issue**, **Close as paid** or **Write off** to match.
+4. When a deputy reports non-payment, an issue opens. Choose **Change whose turn**, set **Waiting on** to the person who must act next (the vendor is emailed), add an optional **Note** and choose **Save**. To add a note on its own, choose **Add a note**; tick **Staff only (the deputy does not see it)** to keep it from the deputy.
+5. To finish it, choose **Close issue** and pick the **Outcome**: **Paid**, **Resolved, the invoice continues** or **Written off**. The button then reads **Close as paid**, **Resolve issue** or **Write off** to match. A write-off needs a **Reason**.
+6. An invoice with no open issue, sent or approved without sending, has **Close**. Pick the **Outcome** (**Paid** or **Written off**), give a **Reason** and choose **Close as paid** or **Write off**.
 
 Overdue vendors can be put on a payment hold. See [Vendors and payment holds](16-vendors-and-payment-holds.md).
+
+## Response times and reminders
+
+**Management**, **Billing and invoices** sets how long each side has before its turn is overdue: **Vendor response time on payment issues (days)** (30 by default), **Deputy response time on payment issues (days)** (30) and **Coordinator response time on payment issues (days)** (7). When the coordinators' turn is overdue, every coordinator and admin gets an alert.
+
+**Management**, **Reminders and locks** has two more settings:
+
+- **Remind vendors about unpaid invoices** (off by default): when the vendor's turn is overdue, its billing emails get one reminder. The invoice's timeline says whether it went.
+- **Lock sign-up until a deputy confirms payment**: **Never**, **When the vendor reports paying** (the default) or **For every invoice**. With **When the vendor reports paying**, a deputy who has not confirmed a payment the vendor reported within the deputy response time cannot sign up. **For every invoice** also locks them when a sent invoice has no payment from either side within the vendor and deputy response times added together. An open issue never locks.

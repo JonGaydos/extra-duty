@@ -15,6 +15,9 @@ export const files = pgTable("files", {
   encrypted: boolean("encrypted").notNull().default(false),
   ownerUserId: text("owner_user_id").references(() => users.id),
   kind: fileKind("kind").notNull(),
+  /** Deleted from storage by a coordinator or admin (Management, Files). The row stays so history still names it. */
+  deletedAt: tstz("deleted_at"),
+  deletedBy: text("deleted_by").references(() => users.id),
   ...timestamps,
 });
 

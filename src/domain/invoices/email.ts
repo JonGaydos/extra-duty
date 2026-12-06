@@ -10,7 +10,7 @@ import { DomainError, NotFoundError, ValidationError } from "@/domain/errors";
 import { getSettings } from "@/domain/settings/settings";
 import { readW9ForInvoiceEmail, type W9ReadAudit } from "@/domain/w9/w9";
 import { queueInvoiceJob } from "@/jobs/boss";
-import { emailConfigProblem, REPLY_TO_PROBLEM, settingsProblemMessage, type SettingsProblem } from "@/lib/email/provider";
+import { EMAIL_PAUSED_MESSAGE, emailConfigProblem, REPLY_TO_PROBLEM, settingsProblemMessage, type SettingsProblem } from "@/lib/email/provider";
 import { outboxActive } from "@/lib/email/outbox";
 import { getEmailSender } from "@/lib/email/sender";
 import { invoiceEmailValues } from "@/lib/email/templates/invoice";
@@ -216,6 +216,7 @@ export async function deliverInvoiceEmail(invoiceId: string, o: { finalAttempt: 
       // A queued job for an invoice sent back in the meantime must not email it. A resend (`to`) goes even though
       // the invoice was sent before.
       if (!inv || (inv.s === "sent" && !o.to) || inv.status === "returned") return false;
+      await refuseWhilePaused(tx);
       const built = await buildInvoiceMessage(tx, invoiceId, o.storage, { noW9: o.noW9, w9ReadBy: o.w9ReadBy, reads });
       await recordW9Reads(reads);
       await getEmailSender().send(o.to ? { ...built, to: o.to } : built);
@@ -232,6 +233,14 @@ export async function deliverInvoiceEmail(invoiceId: string, o: { finalAttempt: 
     console.error(`Invoice ${invoiceId} was emailed; closing its hold failed afterwards:`, errorForLog(err));
   }
   await recordSent(`Invoice ${invoiceId}`, () => markSent(invoiceId), () => alertNotMarked(invoiceId));
+}
+
+/**
+ * While outgoing email is paused an invoice is not kept in the outbox, where it would count as sent: it fails at once
+ * with the reason, and can be sent again once email is back on. Training mode and staging keep it in the outbox.
+ */
+export async function refuseWhilePaused(tx: Tx): Promise<void> {
+  if (!outboxActive() && (await getSettings(tx)).email.paused) throw new ValidationError(EMAIL_PAUSED_MESSAGE);
 }
 
 /** A send that did not reach the vendor: a DomainError fails at once; anything else retries until the final attempt. */

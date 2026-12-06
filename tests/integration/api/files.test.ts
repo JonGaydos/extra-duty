@@ -7,13 +7,16 @@ import { auditLog, jobAttachments, vendorUsers } from "@/db/schema";
 import type { Actor } from "@/domain/actor";
 import { ForbiddenError, ValidationError } from "@/domain/errors";
 import { uploadFile } from "@/domain/files/files";
-import { attachContractToJob } from "@/domain/jobs/attachments";
+import { addDeputyDocument, attachContractToJob } from "@/domain/jobs/attachments";
+import { getJob } from "@/domain/jobs/jobs";
 import { addVendorDocument } from "@/domain/vendors/vendors";
 import { resetGeocoder } from "@/domain/vendors/geocode";
 import { GET as vendorDocFile } from "@/app/api/v1/vendors/[id]/documents/[documentId]/file/route";
 import { POST as addDocument } from "@/app/api/v1/vendors/[id]/documents/route";
 import { GET as attachmentFile } from "@/app/api/v1/jobs/[id]/attachments/[attachmentId]/file/route";
 import { POST as attachRoute } from "@/app/api/v1/jobs/[id]/attachments/route";
+import { POST as addDocumentRoute } from "@/app/api/v1/jobs/[id]/documents/route";
+import { DELETE as removeDocumentRoute } from "@/app/api/v1/jobs/[id]/documents/[attachmentId]/route";
 import { POST as vendorRequest } from "@/app/api/v1/vendor-requests/route";
 
 // Fake fetches are async to match fetch; they answer at once.
@@ -125,6 +128,57 @@ describe("vendor documents and detail contracts", () => {
     const f = await fx.run((tx) => uploadFile(fx.coord, tx, { kind: "attachment", filename: "map.pdf", contentType: "application/pdf", body: PDF }));
     const [plain] = await db.insert(jobAttachments).values({ jobId, label: "Site map", fileId: f.id }).returning();
     expect((await call(attachmentFile, `/api/v1/jobs/${jobId}/attachments/${plain.id}/file`, { headers: bearer(tokens.deputy), params: { id: jobId, attachmentId: plain.id } })).status).toBe(200);
+  });
+
+  test("a coordinator adds a PDF for deputies, audited; deputies see and download it; only PDFs", async () => {
+    const { db } = get();
+    const doc = await fx.run((tx) => addDeputyDocument(fx.coord, tx, jobId, { label: "Security log form", file: { body: PDF, filename: "log.pdf", contentType: "application/pdf" } }));
+    expect(doc).toMatchObject({ jobId, label: "Security log form", isContract: false });
+    const audit = await db.select().from(auditLog).where(and(eq(auditLog.action, "job_attachment.create"), eq(auditLog.entityId, doc.id)));
+    expect(audit).toHaveLength(1);
+    expect((await fx.run((tx) => getJob(deputy, tx, jobId))).attachments.map((a) => a.label)).toContain("Security log form");
+    const params = { id: jobId, attachmentId: doc.id };
+    expect((await call(attachmentFile, `/api/v1/jobs/${jobId}/attachments/${doc.id}/file`, { headers: bearer(tokens.deputy), params })).status).toBe(200);
+
+    // A blank label takes the file name without .pdf.
+    const named = await fx.run((tx) => addDeputyDocument(fx.coord, tx, jobId, { label: " ", file: { body: PDF, filename: "Site map.pdf", contentType: "application/pdf" } }));
+    expect(named.label).toBe("Site map");
+
+    const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+    await expect(fx.run((tx) => addDeputyDocument(fx.coord, tx, jobId, { label: "Photo", file: { body: PNG, filename: "a.png", contentType: "image/png" } }))).rejects.toBeInstanceOf(ValidationError);
+    await expect(fx.run((tx) => addDeputyDocument(deputy, tx, jobId, { label: "X", file: { body: PDF, filename: "x.pdf", contentType: "application/pdf" } }))).rejects.toBeInstanceOf(ForbiddenError);
+  });
+
+  test("the documents routes: the detail's vendor adds and removes its own; another vendor and personnel cannot; a contract stays", async () => {
+    const { db } = get();
+    const send = async (who: keyof typeof tokens) => {
+      const form = new FormData();
+      form.set("label", "Parking map");
+      form.set("file", new File([PDF], "parking.pdf", { type: "application/pdf" }));
+      const body = new Response(form);
+      const buf = new Uint8Array(await body.arrayBuffer());
+      return call(addDocumentRoute, `/api/v1/jobs/${jobId}/documents`, {
+        method: "POST",
+        headers: { ...bearer(tokens[who]), "content-type": body.headers.get("content-type")!, "content-length": String(buf.byteLength) },
+        body: buf,
+        params: { id: jobId },
+      });
+    };
+    const res = await send("vendor");
+    expect(res.status).toBe(201);
+    const added = (await res.json()).data;
+    expect(added).toMatchObject({ label: "Parking map", isContract: false });
+    for (const who of ["otherVendor", "deputy"] as const) expect((await send(who)).status, who).toBe(403);
+
+    const remove = (who: keyof typeof tokens, attachmentId: string) =>
+      call(removeDocumentRoute, `/api/v1/jobs/${jobId}/documents/${attachmentId}`, { method: "DELETE", headers: bearer(tokens[who]), params: { id: jobId, attachmentId } });
+    for (const who of ["otherVendor", "deputy"] as const) expect((await remove(who, added.id)).status, who).toBe(403);
+    expect((await remove("vendor", added.id)).status).toBe(200);
+    expect(await db.select().from(jobAttachments).where(eq(jobAttachments.id, added.id))).toHaveLength(0);
+    expect(await db.select().from(auditLog).where(and(eq(auditLog.action, "job_attachment.delete"), eq(auditLog.entityId, added.id)))).toHaveLength(1);
+
+    const [contract] = await db.select().from(jobAttachments).where(and(eq(jobAttachments.jobId, jobId), eq(jobAttachments.isContract, true)));
+    expect((await remove("coord", contract.id)).status).toBe(404);
   });
 
   test("a vendor request from someone who cannot send one is refused before any address lookup", async () => {

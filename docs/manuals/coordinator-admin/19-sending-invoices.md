@@ -7,8 +7,10 @@ Invoices can go out right away, or in a batch weekly, every two weeks or monthly
    ![A vendor's send schedule](../images/coordinator-admin/19-sending-invoices-2-desktop.webp)
 
 2. Open **Payments** and choose **Send invoices**. Each vendor with invoices ready shows its schedule, the invoices and the total. When nothing is queued, the page says which vendors are on a batched schedule, with links to **Billing settings** and to each vendor.
-3. Tick **Attach W-9s for every deputy in this batch** to send each deputy's approved W-9 with their invoice. A W-9 waiting for review, rejected, or (for a vendor that needs one signed this year) signed in an earlier year never goes; **No W-9 that can go** names those deputies.
-4. On the send day, batches go out by themselves. To send before the day, type a **Reason for sending early** and choose **Send early**.
+3. Switch on **Attach W-9s for every deputy in this batch** to send each deputy's approved W-9 with their invoice. A W-9 waiting for review, rejected, or (for a vendor that needs one signed this year) signed in an earlier year never goes; **No W-9 that can go** names those deputies. Choose **Send their invoices without a W-9** or **Hold their invoices for a later send**.
+4. An invoice marked **Held for the detail** waits until every deputy on its detail has billed and none of their invoices is in review. This follows **Hold a detail's invoices until every deputy has billed** under **Billing and invoices** (on by default). The batch says what each detail is waiting on. To send those too, turn on **Also send the invoices on hold** and give a **Reason for sending early**.
+5. Batches do not go out by themselves. On the send day, coordinators get an alert, "Invoices are ready to send". Choose **Send (number) invoices to (vendor)**. Before the send day the button reads **Send early (number) invoices to (vendor)**, and you type a **Reason for sending early** first.
+6. Check the count, the total, the vendor and the W-9s, then choose **Send now**, or **Back** to change something.
 
    ![Send invoices](../images/coordinator-admin/19-sending-invoices-1-desktop.webp)
 
@@ -18,7 +20,7 @@ Each batch goes in one email with a cover sheet that lists every invoice and the
 
 Some vendors ask ahead of time who is working a detail, so they can prepare checks, cash or payroll. A quote shows what each deputy's invoice would say if they work their scheduled hours.
 
-1. Open the detail. In **Manage**, choose **Print quote**. It shows for a detail that has not ended, with at least one deputy signed up. A detail on hold or not yet released can still be quoted; a canceled one cannot.
+1. Open the detail. In **Manage this detail**, choose **Print quote**. It shows for a detail that has not ended, with at least one deputy signed up. A detail on hold or not yet released can still be quoted; a canceled one cannot.
 2. To add each deputy's W-9, tick **Include W-9s** first. It shows only when the agency uses W-9s. Only an approved W-9 that an invoice to this vendor could carry is added; a deputy without one gets **No W-9 on file** on their page. For a vendor that needs a W-9 signed this year, an older one is not added and the page says so.
 3. The PDF downloads. The first page lists the detail, the vendor and a line per deputy with the amount, and the total. Then each deputy has a page laid out like their invoice, titled **Quote** and marked **Quote for detail #** with the detail number. Their W-9 follows their page when you asked for it.
 

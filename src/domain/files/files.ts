@@ -141,5 +141,6 @@ export async function uploadFile(actor: Actor, tx: Tx, input: UploadInput, stora
 export async function readStoredFile(tx: Tx, fileId: string, storage: Storage = getStorage()): Promise<{ row: FileRow; body: Buffer }> {
   const [row] = await tx.select().from(files).where(eq(files.id, fileId));
   if (!row || row.kind === "w9" || row.encrypted) throw new NotFoundError("File not found.");
+  if (row.deletedAt) throw new NotFoundError("This file was deleted from the server.");
   return { row, body: await storage.get(row.storageKey) };
 }

@@ -3,7 +3,9 @@ name: Release
 # On a version tag (v1.2.0): builds the release tarball from the tagged commit and publishes it on the GitHub release
 # with its SHA-256 checksum, as signal-90-<tag>.tar.gz and signal-90-<tag>.tar.gz.sha256. scripts/update.sh checks a
 # tarball against the .sha256 beside it before unpacking, and refuses it when the checksum is missing or differs. The
-# release text is the version's What's new notes (src/content/whats-new/<version>.md); a tag without them fails.
+# release text is the version's What's new notes (src/content/whats-new/<version>.md); a tag without them fails. The
+# same tarball is also published as signal-90.tar.gz (and its .sha256), a name every release shares, so
+# releases/latest/download/signal-90.tar.gz is always the newest release (UPDATE_SOURCE in an install's .env).
 #
 # It also builds the app's Docker image and publishes it on GitHub's registry as ghcr.io/<owner>/<repo>:<tag> (and
 # :latest). The tarball carries the image's digest in release-image, so the tarball's checksum covers it: an install
@@ -91,13 +93,23 @@ jobs:
           gzip -n "$name.tar"
           sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
           cat "$name.tar.gz.sha256"
+          # The same file under the name every release shares, for the latest-release address.
+          cp "$name.tar.gz" signal-90.tar.gz
+          sha256sum signal-90.tar.gz > signal-90.tar.gz.sha256
       - name: Publish them on the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           name="signal-90-${GITHUB_REF_NAME}"
+          files=("$name.tar.gz" "$name.tar.gz.sha256" signal-90.tar.gz signal-90.tar.gz.sha256)
+          flags=()
+          # A test tag (v1.2.0-rc.1) is a pre-release: never the latest release, and without the shared-name files.
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            files=("$name.tar.gz" "$name.tar.gz.sha256")
+            flags=(--prerelease)
+          fi
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$name.tar.gz" "$name.tar.gz.sha256" --clobber
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "$name.tar.gz" "$name.tar.gz.sha256" --title "$GITHUB_REF_NAME" --notes-file "$NOTES"
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" "${flags[@]}" --title "$GITHUB_REF_NAME" --notes-file "$NOTES"
           fi

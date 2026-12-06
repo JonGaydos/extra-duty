@@ -10,4 +10,9 @@ A position can pay more than the detail's rate, such as an Incident Commander at
 
    ![Editing a position type](../images/coordinator-admin/03-position-rate-differentials-2-desktop.webp)
 
+3. The same form has these options:
+   - **Special flags required**: tick each flag a person must hold to fill it. It shows once the agency has special flags.
+   - **Vendors can request it**: the position shows on the vendor's request form.
+   - **Incident commander**: the person in this spot commands the detail and cannot review its ops plan.
+
 The change applies to new details. Details already posted keep their pay.

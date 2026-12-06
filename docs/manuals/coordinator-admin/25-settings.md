@@ -3,16 +3,17 @@
 The agency's rules are settings, so changing one needs no programmer. Every change is kept in the audit log.
 
 1. Open **Management**. The sections are:
-   - **People**: **Users**, **Ranks**, **Special flags** and **Access review**.
+   - **People**: **Users**, **Ranks**, **Special flags**, **W-9s** (while the agency uses W-9s) and **Access review**.
    - **Sign-up rules**: **Seasons and caps**, **Release** (the monthly release day and time, and earlier sign-up by years of service), **Sign-up**, **Vendor limits** and **Ops plan review**.
    - **Billing**: **Billing and invoices** and **Reminders and locks**.
-   - **Lists**: **Position types**, **Job types**, **Vendor types**, **Payment methods** and **Note presets**.
-   - **Agency**: **Agency profile** and **Notifications**.
+   - **Lists**: **Position types**, **Shift teams**, **Job types**, **Vendor types**, **Payment methods** and **Note presets**.
+   - **Agency**: **Agency profile**, **Notifications**, **Map**, **What's new** and **Audit log**.
+   - **System** (admins only): **Email**, **Security**, **Blocked addresses** and **API access**.
 
    ![Management](../images/coordinator-admin/25-settings-1-desktop.webp)
 
 2. Open a section, change the values and save. Each field says what it does.
-3. **Seasons and caps** sets the hour caps: any 24 hours, the week and the month, per season. Seasons cannot overlap.
+3. **Seasons and caps** sets the hour caps: a rolling cap (any 24 hours by default; set under **Sign-up**, **Rolling cap window (hours)**), the week and the month, per season. Seasons cannot overlap.
 
    ![Seasons and caps](../images/coordinator-admin/25-settings-2-desktop.webp)
 
@@ -64,6 +65,21 @@ Set dates of hire on each person's page; see [Users and ranks](24-users-and-rank
 - **Take over the given-away spot first**: the new person replaces the deputy giving their spot away at once, and the empty spots stay open. With several, the oldest offer goes first.
 
 A coordinator's **Assign someone** always fills an empty spot; use **Assign a replacement** on an offered row to replace that deputy.
+
+## Vendor limits
+
+**Management**, **Vendor limits** sets what vendors may request, change and see:
+
+| Setting                                           | Default                                 |
+|---------------------------------------------------|-----------------------------------------|
+| **Minimum notice for a request (hours)**          | 72                                      |
+| **No vendor changes within (hours of the start)** | 24                                      |
+| **Vendor changes after someone signs up**         | **None** (or **Adding positions only**) |
+| **Vendors can cancel until (hours before)**       | 24                                      |
+| **Vendors can set the rate**                      | Off                                     |
+| **Vendors see who is assigned**                   | On                                      |
+
+Choose **Save vendor limits**.
 
 ## Map provider
 

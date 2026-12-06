@@ -25,10 +25,8 @@
   --color-field: light-dark(#838c9a, #687283);
   --color-ink: light-dark(#14181f, #e8ecf1);
   --color-muted: light-dark(#5b6472, #9aa4b2);
-  /* Behind the agency logo: white by day, a light plate at night for logos with no transparency (JPG, white-backed PNG) */
-  --color-logo-plate: light-dark(#ffffff, #eef0f3);
-  /* Behind a transparent logo: white by day, nothing at night so it sits on the dark header */
-  --color-logo-clear: light-dark(#ffffff, transparent);
+  /* Behind the agency logo, by day and at night: a white tile, so any logo reads on the dark surface */
+  --color-logo-plate: #ffffff;
 
   /* Accent: one blue for actions, selection and links */
   --color-accent: light-dark(#2147c2, #3d6bf0);
