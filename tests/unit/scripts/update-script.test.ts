@@ -693,6 +693,19 @@ describe("scripts/update.sh", () => {
       expect(read("first/nested/older.tar.age")).toBe("an older backup\n");
     });
 
+    test("a link whose target goes .. through another link keeps both links, as the kernel resolves them", () => {
+      makeInstall();
+      put(install, { "elsewhere/inner/.keep": "", "elsewhere/actual/nested/older.tar.age": "an older backup\n" });
+      symlinkSync("elsewhere/inner", join(install, "pivot"));
+      symlinkSync("pivot/../actual", join(install, "first"));
+      const r = run(["--yes", "--backup-out", "first/nested", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).not.toMatch(/^- (first|pivot|elsewhere\/actual)/m);
+      expect(lstatSync(join(install, "first")).isSymbolicLink()).toBe(true);
+      expect(lstatSync(join(install, "pivot")).isSymbolicLink()).toBe(true);
+      expect(read("first/nested/older.tar.age")).toBe("an older backup\n");
+    });
+
     test("a symlink loop on the way to a backup folder does not hang the update", () => {
       makeInstall();
       symlinkSync("loop-b", join(install, "loop-a"));

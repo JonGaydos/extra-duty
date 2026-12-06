@@ -292,7 +292,7 @@ place() {
 }
 
 main() {
-  local dry_run=0 yes=0 source="" no_checksum=0 from="" no_backup=0 backup_out=/var/backups/extra-duty backup_named=/var/backups/extra-duty backup_key=""
+  local dry_run=0 yes=0 source="" no_checksum=0 from="" no_backup=0 backup_out=/var/backups/extra-duty backup_named=/var/backups/extra-duty backup_given=/var/backups/extra-duty backup_key=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --dry-run) dry_run=1 ;;
@@ -309,6 +309,7 @@ main() {
         # As given, without "." or "..", it is kept too, for a symlink inside the install that leads there.
         if [[ "$flag" == --backup-out ]]; then
           [[ "$value" == /* ]] || value="$PWD/$value"
+          backup_given=$value
           backup_named=$(realpath -m -s -- "$value")
           backup_out=$(realpath -m -- "$value")
         else
@@ -368,25 +369,23 @@ main() {
     die "the backup folder cannot be the install folder itself ($dir); give --backup-out another folder. Nothing was changed"
   fi
   [[ "$backup_named" != "$dir"/* ]] || KEEP_DIRS+=("${backup_named#"$dir"/}")
-  # Each symlink inside the install on the way to it is kept too, so the folder stays reachable by the name given,
-  # and so is each one on the way through a link's target (a chain of links). At most 40 paths, as the kernel allows.
-  local -a ways=("$backup_named")
-  local way step target walked=0
-  while [[ ${#ways[@]} -gt 0 && $walked -lt 40 ]]; do
-    way=${ways[0]}
-    ways=("${ways[@]:1}")
-    walked=$((walked + 1))
-    step=$way
-    while [[ "$step" == "$dir"/* ]]; do
-      if [[ -L "$step" ]]; then
-        KEEP_EXACT+=("${step#"$dir"/}")
-        target=$(readlink -- "$step")
-        [[ "$target" == /* ]] || target="$(dirname -- "$step")/$target"
-        ways+=("$(realpath -m -s -- "$target${way#"$step"}")")
-      fi
-      step=$(dirname -- "$step")
-    done
-  done
+  # Every link inside the install the path as given passes through is kept too, as for the files path, so the
+  # folder stays reachable by that name.
+  local way=""
+  if [[ "$backup_given" == "$dir"/* ]]; then
+    way=${backup_given#"$dir"/}
+  elif [[ "$backup_named" == "$dir"/* ]]; then
+    way=${backup_named#"$dir"/}
+  fi
+  if [[ -n "$way" ]]; then
+    while IFS= read -r kept; do
+      case "$kept" in
+        "tree "?*) KEEP_DIRS+=("${kept#tree }") ;;
+        "exact "?*) KEEP_EXACT+=("${kept#exact }") ;;
+        *) ;;
+      esac
+    done < <(links_on_path "$dir" "$way")
+  fi
   [[ "$backup_out" != "$real_dir"/* ]] || KEEP_DIRS+=("${backup_out#"$real_dir"/}")
   held=""
   [[ ! -f "$dir/var/last-update" ]] || held=$(record_field "$dir/var/last-update" backup)
