@@ -226,6 +226,33 @@ describe("scripts/revert.sh", () => {
     expect(calls()).toEqual([]);
   });
 
+  test("refuses, changing nothing, when the saved release cannot be unpacked or is not a release", () => {
+    for (const label of ["unpack fails", "not a release"]) {
+      rmSync(install, { recursive: true, force: true });
+      rmSync(backups, { recursive: true, force: true });
+      rmSync(join(fakeBin, "tar"), { force: true });
+      mkdirSync(install);
+      updated();
+      const archive = join(install, "var/previous-release.tar.gz");
+      if (label === "unpack fails") {
+        // Listing works, unpacking does not (as when the temporary folder is full).
+        writeFileSync(join(fakeBin, "tar"), `#!/bin/sh\ncase "$*" in *-xzf*previous-release*) exit 1 ;; esac\nexec "${spawnSync("sh", ["-c", "command -v tar"], { encoding: "utf8" }).stdout.trim()}" "$@"\n`);
+        chmodSync(join(fakeBin, "tar"), 0o755);
+      } else {
+        const other = join(root, "other");
+        put(other, { "README.md": "not a release\n" });
+        expect(spawnSync("tar", ["-czf", archive, "-C", other, "README.md"]).status).toBe(0);
+        const sum = spawnSync("sh", ["-c", `sha256sum "${archive}" | cut -d' ' -f1`], { encoding: "utf8" }).stdout.trim();
+        writeFileSync(`${archive}.sha256`, `${sum}  previous-release.tar.gz\n`);
+      }
+      const r = revert(["--yes", "--key", key]);
+      expect(r.code, label).not.toBe(0);
+      expect(r.out, label).toContain(label === "unpack fails" ? "cannot be unpacked" : "is not a Signal 90 release");
+      expect(r.out, label).toContain("Nothing was changed");
+      expect(calls(), label).toEqual([]);
+    }
+  });
+
   test("a stop that fails starts the site again and changes nothing", () => {
     updated();
     const r = revert(["--yes", "--key", key], "", { FAKE_DOCKER_FAIL_ON: "compose stop" });

@@ -138,7 +138,17 @@ main() {
   expected=$(awk 'NR == 1 { print tolower($1) }' "$archive.sha256")
   actual=$(sha256_of "$archive")
   [[ "$expected" =~ ^[0-9a-f]{64}$ && "$actual" == "$expected" ]] || die "the release before the update ($archive) does not match its checksum, so it cannot be put back. Nothing was changed"
-  tar -tzf "$archive" >/dev/null 2>&1 || die "the release before the update ($archive) cannot be unpacked, so it cannot be put back. Nothing was changed"
+  local tmp
+  tmp=$(mktemp -d)
+  # shellcheck disable=SC2064 # expand now: tmp is local
+  trap "rm -rf '$tmp'" EXIT
+  chmod 700 "$tmp"
+  # Unpacked once here, as scripts/update.sh unpacks it after the swap, so a release that cannot be unpacked stops the
+  # revert before anything changes. The copy is removed again to leave the space to the update.
+  mkdir "$tmp/release"
+  tar -xzf "$archive" -C "$tmp/release" >/dev/null 2>&1 || die "the release before the update ($archive) cannot be unpacked, so it cannot be put back. Nothing was changed"
+  [[ -f "$tmp/release/docker-compose.yml" && -f "$tmp/release/Dockerfile" && -f "$tmp/release/package.json" ]]     || die "the release before the update ($archive) is not a Signal 90 release (no docker-compose.yml, Dockerfile and package.json). Nothing was changed"
+  rm -rf "$tmp/release"
   # The old release's image is pulled when the install uses published images and the release names a valid one; any
   # other release (one built from source) is built again, even when .env says UPDATE_FROM=image.
   local -a update_args=(--yes --no-backup --source "$dir/var/revert-release.tar.gz")
@@ -191,11 +201,6 @@ main() {
     docker pull "$pull" || die "could not pull $pull, the image of $from. Nothing was changed. Check the server can reach ghcr.io"
   fi
 
-  local tmp
-  tmp=$(mktemp -d)
-  # shellcheck disable=SC2064 # expand now: tmp is local
-  trap "rm -rf '$tmp'" EXIT
-  chmod 700 "$tmp"
   mkdir "$tmp/restore"
   echo "Decrypting $backup"
   age -d -i "$key" "$backup" | tar -C "$tmp/restore" -xf - || die "could not decrypt $backup with $key (is it the key the backups are made for?). Nothing was changed"
