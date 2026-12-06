@@ -1,3 +1,4 @@
+import { byText } from "@/lib/sort";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -308,7 +309,7 @@ describe("vendor portal", () => {
         ),
       );
       const att = await get().db.select().from(jobAttachments).where(inArray(jobAttachments.jobId, created.map((j) => j.id)));
-      expect(att.map((a) => a.label).sort()).toEqual(["Security log form", "Security log form", "Site map", "Site map"]);
+      expect(att.map((a) => a.label).sort(byText)).toEqual(["Security log form", "Security log form", "Site map", "Site map"]);
       expect(att.every((a) => !a.isContract && a.fileId)).toBe(true);
       expect(new Set(att.map((a) => a.fileId)).size).toBe(2);
       const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);

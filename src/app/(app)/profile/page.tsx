@@ -31,6 +31,8 @@ import { dateLabel, dateTime, dayLabel, hhmmText, monthDay } from "../_personnel
 import { HideVendorButton } from "../_personnel/HideVendorButton";
 import { FeedCard } from "./FeedCard";
 import { myFlags, type MyFlag } from "@/domain/jobs/qualifications";
+import type { Actor } from "@/domain/actor";
+import type { Tx } from "@/db/client";
 import { Chip } from "@/ui/components/Chip";
 import {
   AlertPrefs,
@@ -339,8 +341,14 @@ function HireDateCard({ data, deputy, today, now, userId }: Readonly<{ data: Hir
 }
 
 /** The W-9 card, only for an agency that uses W-9s. */
+/** Deputies only: staff grant flags on the user page. */
+function flagsOnProfile(actor: Actor, tx: Tx): Promise<MyFlag[] | null> {
+  return actor.role === "personnel" ? myFlags(actor, tx) : Promise.resolve(null);
+}
+
 /** A deputy's flags: the ones they hold, and a request for any other active flag (a coordinator decides on To-do). */
-function FlagsCard({ flags }: Readonly<{ flags: MyFlag[] }>) {
+function FlagsCard({ flags }: Readonly<{ flags: MyFlag[] | null }>) {
+  if (!flags) return null;
   return (
     <Card id="flags" className="scroll-mt-24">
       <CardTitle>Flags</CardTitle>
@@ -418,7 +426,7 @@ export default async function ProfilePage() {
           goal: await getEarningsGoal(actor, tx, actor.userId),
           hidden: await listHiddenVendors(actor, tx, actor.userId),
           alerts: await alertSettings(actor, tx),
-          flags: actor.role === "personnel" ? await myFlags(actor, tx) : null,
+          flags: await flagsOnProfile(actor, tx),
         };
       });
 
@@ -501,7 +509,7 @@ export default async function ProfilePage() {
 
               <ProfileW9 on={w9Enabled} w9={data.w9} />
 
-              {data.flags ? <FlagsCard flags={data.flags} /> : null}
+              <FlagsCard flags={data.flags} />
 
               <Card id="goal">
                 <CardTitle>Goal and hidden vendors</CardTitle>

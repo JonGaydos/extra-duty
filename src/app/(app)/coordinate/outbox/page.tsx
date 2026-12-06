@@ -25,10 +25,13 @@ export default async function OutboxPage() {
   if (!canOpenOutbox(actor, training ? "training" : "live")) redirect("/");
   const rows = await withTx((tx) => listOutbox(actor, tx));
 
+  let when = "while outgoing email was paused";
+  if (training) when = "in training";
+  else if (appEnvFromProcess() === "staging") when = "on this site";
   return (
     <div className="flex flex-col gap-5.5">
       <PageTitle
-        sub={`Email the app would have sent ${training ? "in training" : appEnvFromProcess() === "staging" ? "on this site" : "while outgoing email was paused"}. Nothing here was sent to anyone. The newest ${OUTBOX_PAGE_SIZE} are shown.`}
+        sub={`Email the app would have sent ${when}. Nothing here was sent to anyone. The newest ${OUTBOX_PAGE_SIZE} are shown.`}
         action={training ? <ResetTrainingButton /> : null}
       >
         Outbox

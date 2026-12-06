@@ -52,7 +52,7 @@ export function FilesTable({ rows }: Readonly<{ rows: FileRowView[] }>) {
               setConfirming(false);
             }}
           />
-          Select all shown
+          <span>Select all shown</span>
         </label>
         <span className="text-sm text-muted" data-numeric>
           {chosen.length ? `${plural(chosen.length, "file")} selected, ${sizeText(bytes)}` : "None selected"}
@@ -113,7 +113,7 @@ export function FilesTable({ rows }: Readonly<{ rows: FileRowView[] }>) {
                 {r.uses.length === 0
                   ? "Not used anywhere."
                   : r.uses.map((u, i) => (
-                      <span key={`${u.text}-${i}`}>
+                      <span key={`${u.href ?? ""}|${u.text}`}>
                         {i > 0 ? "; " : ""}
                         {u.href ? <Link href={u.href}>{u.text}</Link> : u.text}
                       </span>

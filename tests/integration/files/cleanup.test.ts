@@ -1,3 +1,4 @@
+import { byText } from "@/lib/sort";
 import { beforeAll, describe, expect, test } from "vitest";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -68,7 +69,7 @@ describe("stored files: list and delete (owner decision 2026-12-06)", () => {
     const docs = await fx.run((tx) => listStoredFiles(fx.coord, tx, { category: "document" }));
     expect(docs.files.every((f) => f.category === "document")).toBe(true);
     const old = await fx.run((tx) => listStoredFiles(fx.coord, tx, { usedBefore: new Date(Date.now() - 3 * YEAR) }));
-    expect(old.files.map((f) => f.id).sort()).toEqual([ids.oldContract, ids.oldMap].sort());
+    expect(old.files.map((f) => f.id).sort(byText)).toEqual([ids.oldContract, ids.oldMap].sort(byText));
     expect(old.totalBytes).toBe(2 * PDF.length);
   });
 

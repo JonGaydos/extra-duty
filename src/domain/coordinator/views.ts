@@ -183,6 +183,14 @@ async function positionSummary(tx: Tx, jobIds: string[]): Promise<Map<string, st
   return new Map([...out].map(([k, v]) => [k, v.join(", ")]));
 }
 
+/** People's names by id, for the ids given. */
+async function namesById(tx: Tx, ids: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Map();
+  const rows = await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, unique));
+  return new Map(rows.map((u) => [u.id, u.name]));
+}
+
 /** Plans that need a coordinator: overdue (no plan in, past due, detail not over) and versions waiting for review. */
 export async function opsPlanQueue(actor: Actor, tx: Tx, now: Date = new Date()): Promise<{ overdue: OpsRow[]; waiting: OpsRow[] }> {
   assertCan(actor, "job.update");
@@ -212,10 +220,7 @@ export async function opsPlanQueue(actor: Actor, tx: Tx, now: Date = new Date())
   const versions = planIds.length
     ? await tx.select().from(opsPlanVersions).where(inArray(opsPlanVersions.opsPlanId, planIds)).orderBy(desc(opsPlanVersions.submittedAt), desc(opsPlanVersions.id))
     : [];
-  const submitterIds = [...new Set(versions.flatMap((v) => (v.submittedBy ? [v.submittedBy] : [])))];
-  const submitters = new Map(
-    submitterIds.length ? (await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, submitterIds))).map((u) => [u.id, u.name]) : [],
-  );
+  const submitters = await namesById(tx, versions.flatMap((v) => (v.submittedBy ? [v.submittedBy] : [])));
   for (const { job, vendorName, plan } of rows) {
     const ic = icOf(job.id);
     const dueAt = ic ? opsPlanDueAt(job, ic.icAssignedAt ?? ic.createdAt) : job.opsPlanDueAt;
@@ -225,7 +230,7 @@ export async function opsPlanQueue(actor: Actor, tx: Tx, now: Date = new Date())
     if (plan?.status === "submitted" && latest?.decision === "pending") {
       // Coordinators and admins review any plan; a listed reviewer never their own upload or a detail they command.
       const canReview = mayReview(actor, settings.opsPlanReviewerUserIds, latest.submittedBy, ic?.userId ?? null);
-      waiting.push({ ...base, waitingSince: latest.submittedAt, submittedByName: latest.submittedBy ? (submitters.get(latest.submittedBy) ?? null) : null, canReview, versionId: latest.id });
+      waiting.push({ ...base, waitingSince: latest.submittedAt, submittedByName: submitters.get(latest.submittedBy ?? "") ?? null, canReview, versionId: latest.id });
     } else if (plan?.status !== "agreed" && plan?.status !== "submitted" && dueAt && dueAt.getTime() < now.getTime()) {
       overdue.push({ ...base, waitingSince: null, submittedByName: null, canReview: false, versionId: latest?.id ?? null });
     }

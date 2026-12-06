@@ -497,6 +497,13 @@ function createdViaOf(after: unknown): string | null {
   return typeof v === "string" && v ? v : null;
 }
 
+/** Who did what to the detail; staff also see how a new detail was made. */
+function jobActionText(r: { action: string; actorName: string | null; after: unknown }, staff: boolean): string {
+  const text = `${r.actorName ?? "The system"} ${JOB_ACTIONS[r.action]}`;
+  const via = staff && r.action === "job.create" ? createdViaOf(r.after) : null;
+  return via ? `${text} (${via})` : text;
+}
+
 /**
  * The job's history from the audit log, newest first, as plain sentences. Reasons and before and after values
  * stay out: personnel see who did what and when, not why someone canceled. Coordinators and admins also get each
@@ -534,8 +541,7 @@ export async function jobActivity(actor: Actor, tx: Tx, jobId: string, limit = 3
   return rows.map((r) => {
     if (r.entityType === "job") {
       const kind = JOB_EVENTS[r.action];
-      const via = staff && r.action === "job.create" ? createdViaOf(r.after) : null;
-      const text = anonymous && kind ? `The detail was ${kind}` : `${r.actorName ?? "The system"} ${JOB_ACTIONS[r.action]}${via ? ` (${via})` : ""}`;
+      const text = anonymous && kind ? `The detail was ${kind}` : jobActionText(r, staff);
       return staff && kind ? { id: r.id, at: r.at, text, event: { kind, by: r.actorName, at: r.at, reason: r.reason } } : { id: r.id, at: r.at, text };
     }
     const owner = ownerById.get(r.entityId ?? "");

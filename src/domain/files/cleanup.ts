@@ -43,8 +43,8 @@ const CLOSED_STATES = new Set(["canceled", "declined"]);
 
 /** Every use of the given files, by file id. */
 async function usesOf(tx: Tx, fileIds: string[], now: Date): Promise<Map<string, FileUse[]>> {
+  if (fileIds.length === 0) return new Map();
   const out = new Map<string, FileUse[]>(fileIds.map((id) => [id, []]));
-  if (fileIds.length === 0) return out;
   const live = (state: string, endAt: Date) => !CLOSED_STATES.has(state) && endAt.getTime() > now.getTime();
 
   const attached = await tx

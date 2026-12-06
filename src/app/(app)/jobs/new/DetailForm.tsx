@@ -15,6 +15,7 @@ import { FlexFields, PreviewRow, SafetyAddressFields, safetyRows, safetyWire, ty
 import type { DetailWire } from "../../coordinate/_coordinator/detail-input";
 import { useCoordAction } from "../../coordinate/_coordinator/status";
 import { DuplicateNotice } from "../../coordinate/_coordinator/DuplicateNotice";
+import type { ActionResult } from "../../_personnel/result";
 import { AddPositionRow } from "../../coordinate/_coordinator/EditPanel";
 import { RateRangeNotice } from "../../coordinate/_coordinator/RateRangeNotice";
 import { ReminderFields } from "../../coordinate/_coordinator/ReminderFields";
@@ -99,7 +100,7 @@ function EachEarns({ low, high }: Readonly<{ low: Summary["low"]; high: Summary[
 }
 
 /** The summary beside the form: release, pay, dates with their own times, the vendor total, and Create. */
-function SummaryCard({ releaseText, summary, n, overrides, chosen, busy, duplicate }: Readonly<{ releaseText: string; summary: Summary; n: number; overrides: Record<string, Override>; chosen: string[]; busy: boolean; duplicate: React.ReactNode }>) {
+function SummaryCard({ releaseText, summary, n, overrides, chosen, busy, refused, saveAnyway }: Readonly<{ releaseText: string; summary: Summary; n: number; overrides: Record<string, Override>; chosen: string[]; busy: boolean; refused: ActionResult | null; saveAnyway: () => void }>) {
   return (
     <Card tone="accent" className="md:sticky md:top-6">
       <CardTitle>Summary</CardTitle>
@@ -135,7 +136,7 @@ function SummaryCard({ releaseText, summary, n, overrides, chosen, busy, duplica
         </div>
       </dl>
       <p className="m-0 text-sm text-muted">No alert goes out when it posts. Deputies find it in the app once it opens.</p>
-      {duplicate}
+      <DuplicateNotice result={refused} busy={busy} label={n <= 1 ? "Create detail anyway" : `Create ${n} details anyway`} onSave={saveAnyway} />
       <Button type="submit" size="lg" full busy={busy} disabled={n === 0}>
         {n <= 1 ? "Create detail" : `Create ${n} details`}
       </Button>
@@ -424,7 +425,7 @@ export function DetailForm({ coordinator = false, options, initial, today, fromJ
         </Card>
       </div>
 
-      <SummaryCard releaseText={releaseText} summary={summary} n={n} overrides={overrides} chosen={chosen} busy={busy} duplicate={<DuplicateNotice result={error} busy={busy} label={n <= 1 ? "Create detail anyway" : `Create ${n} details anyway`} onSave={() => save(true)} />} />
+      <SummaryCard releaseText={releaseText} summary={summary} n={n} overrides={overrides} chosen={chosen} busy={busy} refused={error} saveAnyway={() => save(true)} />
     </form>
   );
 }

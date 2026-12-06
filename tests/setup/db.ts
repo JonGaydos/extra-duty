@@ -59,10 +59,10 @@ async function stopCluster(pg: EmbeddedPostgres, dir: string): Promise<void> {
   await promisify(execFile)(pg_ctl, ["stop", "-D", dir, "-m", "fast", "-w", "-t", "60"]).catch(() => {});
   const inner = pg as unknown as { process?: ChildProcess };
   const child = inner.process;
-  if (child && child.exitCode === null && child.signalCode === null) {
+  if (child?.exitCode === null && child.signalCode === null) {
     await Promise.race([once(child, "exit"), new Promise((r) => setTimeout(r, 5000))]);
   }
-  if (child && child.exitCode === null && child.signalCode === null) return pg.stop();
+  if (child?.exitCode === null && child.signalCode === null) return pg.stop();
   // Already stopped: embedded-postgres would otherwise wait for an exit that has happened.
   inner.process = undefined;
 }

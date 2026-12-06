@@ -57,7 +57,7 @@ export default async function FilesPage({ searchParams }: Readonly<Props>) {
     filename: f.filename,
     size: f.size,
     type: TYPES[f.category],
-    uploaded: `${dateLabel(f.uploadedAt)}${f.uploadedBy ? ` by ${f.uploadedBy}` : ""}`,
+    uploaded: f.uploadedBy ? `${dateLabel(f.uploadedAt)} by ${f.uploadedBy}` : dateLabel(f.uploadedAt),
     lastUsed: dateLabel(f.lastUsed),
     uses: f.uses.map(useText),
     protected: f.protected,

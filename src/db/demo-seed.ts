@@ -734,7 +734,7 @@ export async function loadDemoData(tx: Tx, data: DemoData): Promise<void> {
   await chunks(invoiceRows, (part) => tx.insert(invoices).values(part));
   if (data.paymentIssues.length) await tx.insert(paymentIssues).values(data.paymentIssues);
   if (data.paymentIssueNotes.length) await tx.insert(paymentIssueNotes).values(data.paymentIssueNotes);
-  if (data.invoiceEvents.length) await tx.insert(invoiceEvents).values(data.invoiceEvents);
+  await chunks(data.invoiceEvents, (part) => tx.insert(invoiceEvents).values(part));
   // Sequential: each plan and its file are written in this transaction, the version after its plan.
   for (const { version, ...plan } of data.opsPlans) {
     await tx.insert(opsPlans).values(plan);
