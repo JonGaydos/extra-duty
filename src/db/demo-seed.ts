@@ -123,7 +123,7 @@ const VENDOR_NAMES = [
 ];
 const STREETS = ["Harbor Blvd", "Coastal Hwy", "County Rd 100", "Bayshore Dr", "Main St", "Cypress Ave", "Live Oak Ln", "Magnolia St", "Gulf Pkwy", "Pine Ridge Rd"];
 
-const phone = (n: number) => `850-555-${String(100 + n).padStart(4, "0")}`;
+const phone = (n: number) => `555-555-${String(100 + n).padStart(4, "0")}`;
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
 /** A tiny PDF for the demo ops plans. */
@@ -646,7 +646,7 @@ export function buildDemoData(today: Date): DemoData {
       name: "Bayside County Sheriff's Office",
       sheriffName: "Sheriff Jordan Example",
       address: "100 Example Way, Bayside, FL 32400",
-      phone: "850-555-0100",
+      phone: "555-555-0100",
       email: "office@training.example",
       website: "https://bayside.example",
     },

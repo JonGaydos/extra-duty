@@ -213,6 +213,25 @@ describe("scripts/backup.sh", () => {
     expect(statSync(join(out, "notes.txt")).mode & 0o777).toBe(0o644);
   });
 
+  test("--name publishes <name>.tar.age, so the nightly backup never replaces a backup made before an update", () => {
+    mkdirSync(out);
+    const day = today();
+    writeFileSync(join(out, `${day}.tar.age`), "the nightly backup\n");
+    const r = run("", ["--out", out, "--key", key, "--name", "pre-update-2026-12-05-210000"]);
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain(`Backup written: ${out}/pre-update-2026-12-05-210000.tar.age`);
+    expect(listed(out)).toEqual([".lock", `${day}.tar.age`, "pre-update-2026-12-05-210000.tar.age"]);
+    expect(readFileSync(join(out, `${day}.tar.age`), "utf8")).toBe("the nightly backup\n");
+    expect(listed(tmp)).toEqual([]);
+  });
+
+  test.each(["../escape", ".hidden", "a/b", "", "with space"])("refuses the name %j before anything runs", (name) => {
+    const r = run("", ["--out", out, "--key", key, "--name", name]);
+    expect(r.code).not.toBe(0);
+    expect(r.out).toMatch(/--name/);
+    expect(calls()).toEqual([]);
+  });
+
   test("--help prints the options and does nothing", () => {
     const r = run("", ["--help"]);
     expect(r.code).toBe(0);

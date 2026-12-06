@@ -2,7 +2,7 @@ import type { Tx } from "@/db/client";
 import type { Actor } from "@/domain/actor";
 import { DomainError, RuleViolation, UnauthenticatedError } from "@/domain/errors";
 import { requestContext, runInRequest, withTx } from "@/ui/shell/request";
-import { isBusy, LOCK_BUSY_MESSAGE } from "@/lib/db-errors";
+import { isBusy, LOCK_BUSY_MESSAGE, refusalMessage } from "@/lib/db-errors";
 
 /** What a server action tells the screen: done (with an optional message or value) or why not. */
 export type ActionResult =
@@ -11,8 +11,8 @@ export type ActionResult =
 
 /**
  * Runs one service call in a transaction as the signed-in person (in training mode, the demo user, on the training
- * database). Domain errors become messages for the screen (a rule violation lists each failing rule); anything else
- * is a real failure and is rethrown.
+ * database). Domain errors and values the database refused become messages for the screen (a rule violation lists
+ * each failing rule); anything else is a real failure and is rethrown.
  */
 export function act(fn: (actor: Actor, tx: Tx) => Promise<ActionResult | void>): Promise<ActionResult> {
   return actOutsideTx((actor) => withTx((tx) => fn(actor, tx)));
@@ -33,6 +33,9 @@ export async function actOutsideTx(fn: (actor: Actor) => Promise<ActionResult | 
     if (e instanceof DomainError) return { ok: false, error: e.message };
     // The database gave up waiting for a row someone else is saving (lock timeout or deadlock): the person tries again.
     if (isBusy(e)) return { ok: false, error: LOCK_BUSY_MESSAGE };
+    // A value the database refused, such as a name someone else saved at the same moment: a message, not a 500.
+    const refused = refusalMessage(e);
+    if (refused) return { ok: false, error: refused };
     throw e;
   }
 }

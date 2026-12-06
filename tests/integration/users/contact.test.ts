@@ -11,12 +11,12 @@ describe("own contact details", () => {
 
   test("a deputy updates their own phone and mailing address, audited", async () => {
     const { actor } = await makeUser(get().db, "personnel", "contact1@example.test");
-    await get().db.transaction((tx) => updateOwnContact(actor, tx, { phone: " 850-555-0101 ", mailingAddress: "PO Box 9, Pine Harbor, FL 32401" }));
+    await get().db.transaction((tx) => updateOwnContact(actor, tx, { phone: " 555-555-0101 ", mailingAddress: "PO Box 9, Pine Harbor, FL 32401" }));
     const [row] = await get().db.select().from(users).where(eq(users.id, actor.userId));
-    expect(row.phone).toBe("850-555-0101");
+    expect(row.phone).toBe("555-555-0101");
     expect(row.mailingAddress).toBe("PO Box 9, Pine Harbor, FL 32401");
     const contact = await get().db.transaction((tx) => getOwnContact(actor, tx));
-    expect(contact).toMatchObject({ email: "contact1@example.test", phone: "850-555-0101", mailingAddress: "PO Box 9, Pine Harbor, FL 32401" });
+    expect(contact).toMatchObject({ email: "contact1@example.test", phone: "555-555-0101", mailingAddress: "PO Box 9, Pine Harbor, FL 32401" });
     const audits = await get().db.select().from(auditLog).where(eq(auditLog.action, "user.contact_update"));
     expect(audits).toHaveLength(1);
     expect(audits[0].entityId).toBe(actor.userId);

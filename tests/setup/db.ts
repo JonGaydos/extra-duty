@@ -34,7 +34,9 @@ function cluster(dir: string, port: number, persistent = false): EmbeddedPostgre
     password: "postgres",
     port,
     persistent,
-    initdbFlags: ["--no-sync"],
+    // UTF-8 with C ordering, as CI's Linux clusters and scripts/preview.sh use: on Windows initdb would otherwise pick
+    // the system code page (WIN1252), which cannot store characters the server stores.
+    initdbFlags: ["--no-sync", "--encoding=UTF8", "--locale=C"],
     postgresFlags: ["-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"],
     onLog: () => {},
     onError: (err) => console.error(err),

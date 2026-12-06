@@ -9,7 +9,7 @@ import { DomainError, ForbiddenError, NotFoundError, RuleViolation, Unauthentica
 import { sessions } from "@/db/schema";
 import { and, eq, gt } from "drizzle-orm";
 import type { RouteDef } from "./registry";
-import { LOCK_BUSY_MESSAGE, pgCode } from "@/lib/db-errors";
+import { isBusy, LOCK_BUSY_MESSAGE, refusalMessage } from "@/lib/db-errors";
 
 export type { TxRunner } from "@/db/client";
 
@@ -78,26 +78,10 @@ const STATUS: Record<string, number> = {
 
 /** A database refusal the caller caused, as a domain error; anything else is left alone (a 500). */
 function fromDatabase(e: unknown): DomainError | null {
-  switch (pgCode(e)) {
-    case "23505":
-      return new ValidationError("That is already in use. Choose a different value.");
-    case "23503":
-      return new ValidationError("A record this refers to does not exist.");
-    case "23514":
-    case "23502":
-      return new ValidationError("A value is missing or not allowed.");
-    case "22P02":
-    case "22007":
-    case "22008":
-    case "22003":
-      return new ValidationError("A value is not in the right format.");
-    // A save that waited too long on a row someone else is saving (lock timeout), or a deadlock: try again.
-    case "55P03":
-    case "40P01":
-      return new RuleViolation([{ check: "db.busy", ok: false, message: LOCK_BUSY_MESSAGE }], LOCK_BUSY_MESSAGE);
-    default:
-      return null;
-  }
+  // A save that waited too long on a row someone else is saving (lock timeout), or a deadlock: try again.
+  if (isBusy(e)) return new RuleViolation([{ check: "db.busy", ok: false, message: LOCK_BUSY_MESSAGE }], LOCK_BUSY_MESSAGE);
+  const refused = refusalMessage(e);
+  return refused ? new ValidationError(refused) : null;
 }
 
 function json(status: number, body: unknown, headers: HeadersInit = {}): Response {

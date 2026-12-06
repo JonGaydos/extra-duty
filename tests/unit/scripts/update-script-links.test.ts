@@ -57,8 +57,9 @@ function makeTarball(files: Record<string, string>, links: Record<string, string
   return tarball;
 }
 
+/** Without the backup made first: update-script.test.ts covers it, and these installs have no scripts/backup.sh. */
 function run(args: string[]) {
-  const r = spawnSync("bash", [join(install, "scripts/update.sh"), ...args], {
+  const r = spawnSync("bash", [join(install, "scripts/update.sh"), "--no-backup", ...args], {
     cwd: install,
     encoding: "utf8",
     env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}`, FAKE_COMPOSE_CONFIG: composeConfig },

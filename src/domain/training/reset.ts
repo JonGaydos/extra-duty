@@ -8,6 +8,7 @@ import { recordAudit } from "@/domain/audit/audit";
 import { assertCan } from "@/domain/auth/policy";
 import { loadActiveActor } from "@/domain/auth/sign-in-policy";
 import { ValidationError } from "@/domain/errors";
+import { copyLiveLogoToTraining } from "@/domain/settings/logo";
 
 /** The database name in a Postgres URL. */
 function databaseName(url: string | undefined): string | null {
@@ -33,9 +34,9 @@ async function assertTrainingDatabase(tx: Tx): Promise<void> {
 }
 
 /**
- * Wipes the training database and reloads the built-in seed and the demo data for `now`. Coordinators and admins
- * (practicing in training), or the nightly job ("system"). Never on the live database. Audited as the same demo
- * person after the reload (their row is recreated).
+ * Wipes the training database and reloads the built-in seed, the demo data for `now` and the live logo.
+ * Coordinators and admins (practicing in training), or the nightly job ("system"). Never on the live database.
+ * Audited as the same demo person after the reload (their row is recreated).
  */
 export async function resetTrainingData(actor: Actor | "system", tx: Tx, now: Date = new Date()): Promise<void> {
   if (actor !== "system") assertCan(actor, "training.reset");
@@ -52,12 +53,14 @@ export async function resetTrainingData(actor: Actor | "system", tx: Tx, now: Da
   await seedInTx(tx);
   const data = buildDemoData(now);
   await loadDemoData(tx, data);
+  // Training keeps a practice logo until the next reset, which brings back the live one (owner, 2026-12-05).
+  const logo = await copyLiveLogoToTraining(tx);
   const by = email ? data.users.find((u) => u.email === email) : undefined;
   await recordAudit(tx, {
     actor: (by && (await loadActiveActor(tx, by.id))) || "system",
     action: "training.reset",
     entityType: "training",
     entityId: "training",
-    after: { jobs: data.jobs.length, invoices: data.invoices.length, users: data.users.length },
+    after: { jobs: data.jobs.length, invoices: data.invoices.length, users: data.users.length, liveLogo: logo },
   });
 }

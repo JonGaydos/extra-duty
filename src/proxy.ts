@@ -39,6 +39,9 @@ const NOTHING_ALLOWED = "default-src 'none'; base-uri 'none'; form-action 'none'
  * too: Next.js reads the nonce from it and puts it on its own scripts, and layouts read it from `x-nonce`.
  */
 export function proxy(request: NextRequest): NextResponse {
+  // A null character in the address is refused here: the database cannot store or compare one, so a search for it
+  // was a server error (security scan 2026-12-05).
+  if (/%00/i.test(request.url) || request.url.includes("\0")) return new NextResponse("Bad request", { status: 400 });
   const path = request.nextUrl.pathname;
   // API routes and static files: HSTS only, for the public host (security scan 2026-12-02). Their policies stay
   // their own (the W-9 file sets its own; a page policy would bind the service worker).

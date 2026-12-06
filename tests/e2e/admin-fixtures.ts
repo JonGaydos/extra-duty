@@ -47,7 +47,7 @@ export async function seedAdmin(db: Db): Promise<void> {
   const endAt = agencyInstant(p.year, p.month + 3, 10, 22, 0);
   const [type] = await db.select().from(jobTypes).limit(1);
   const [pos] = await db.select().from(positionTypes).where(eq(positionTypes.name, "Deputy Sheriff"));
-  const [vendor] = await db.insert(vendors).values({ name: ADMIN.vendor, billingEmails: ["office@market.example", "books@market.example"], defaultRateCents: 6500, contactName: "John Smith", phone: "8505550148" }).returning();
+  const [vendor] = await db.insert(vendors).values({ name: ADMIN.vendor, billingEmails: ["office@market.example", "books@market.example"], defaultRateCents: 6500, contactName: "John Smith", phone: "5555550148" }).returning();
   const [job] = await db
     .insert(jobs)
     .values({ vendorId: vendor.id, typeId: type.id, title: ADMIN.releaseJob, startAt, endAt, rateCents: 6500, state: "scheduled", releaseAt: releaseAt(startAt, { releaseDayOfMonth: 15, releaseTime: "16:00" }) })

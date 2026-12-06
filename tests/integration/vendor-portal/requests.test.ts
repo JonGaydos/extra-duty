@@ -61,7 +61,7 @@ import { createMemorySender } from "@/lib/email/types";
 
 const HOUR = 3_600_000;
 const GOOD_EMAIL = { provider: "smtp" as const, from: "Sheriff <no-reply@sheriff.example>", smtp: { host: "smtp.test" } };
-const nominatim = () => new Response(JSON.stringify([{ lat: "30.5", lon: "-86.1" }]), { status: 200 });
+const nominatim = () => new Response(JSON.stringify([{ lat: "25.5", lon: "-80.1" }]), { status: 200 });
 
 describe("vendor portal", () => {
   const get = useTestDb();

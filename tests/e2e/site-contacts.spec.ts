@@ -44,15 +44,15 @@ test("a coordinator keeps a vendor's site contacts, and the detail form fills th
   await section.getByRole("button", { name: "Add a contact" }).click();
   const add = section.getByRole("form", { name: "New contact" });
   await add.getByLabel("Name").fill("Gym office");
-  await add.getByLabel("Phone").fill("8505550160");
+  await add.getByLabel("Phone").fill("5555550160");
   await add.getByLabel("Notes").fill("Ask for the athletic director.");
   await add.getByRole("button", { name: "Add contact" }).click();
-  await expect(section.getByRole("link", { name: "850-555-0160" })).toBeVisible();
+  await expect(section.getByRole("link", { name: "555-555-0160" })).toBeVisible();
   await expect(section.getByText("Ask for the athletic director.")).toBeVisible();
 
   await section.getByRole("button", { name: "Add a contact" }).click();
   await add.getByLabel("Name").fill("Old front desk");
-  await add.getByLabel("Phone").fill("8505550169");
+  await add.getByLabel("Phone").fill("5555550169");
   await add.getByRole("button", { name: "Add contact" }).click();
   await section.getByRole("button", { name: "Deactivate Old front desk" }).click();
   await expect(section.getByRole("button", { name: "Reactivate Old front desk" })).toBeVisible();
@@ -68,8 +68,8 @@ test("a coordinator keeps a vendor's site contacts, and the detail form fills th
   await page.getByLabel("Vendor", { exact: true }).selectOption({ label: COORD.vendor });
   await expect(picker.locator("option")).toHaveText(["No site contact", "Gym office", "Add a new contact"]);
   await picker.selectOption({ label: "Gym office" });
-  await expect(page.getByLabel("Contact phone")).toHaveValue("850-555-0160");
-  await page.getByLabel("Contact phone").fill("8505550161");
+  await expect(page.getByLabel("Contact phone")).toHaveValue("555-555-0160");
+  await page.getByLabel("Contact phone").fill("5555550161");
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("Start time").fill("18:00");
   await page.getByLabel("End time").fill("22:00");
@@ -79,27 +79,27 @@ test("a coordinator keeps a vendor's site contacts, and the detail form fills th
   await page.getByRole("button", { name: "Create detail" }).click();
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   const [job] = await rows<{ id: string; contact_name: string; contact_phone: string }>("select id, contact_name, contact_phone from jobs where title = $1", [title]);
-  expect(job).toMatchObject({ contact_name: "Gym office", contact_phone: "850-555-0161" });
-  expect(await rows("select phone from vendor_contacts where name = 'Gym office'")).toEqual([{ phone: "850-555-0160" }]);
+  expect(job).toMatchObject({ contact_name: "Gym office", contact_phone: "555-555-0161" });
+  expect(await rows("select phone from vendor_contacts where name = 'Gym office'")).toEqual([{ phone: "555-555-0160" }]);
 
   // The edit form shows the chosen contact, and a new contact added there is saved to the vendor.
   await page.getByRole("button", { name: "Edit detail" }).click();
   const edit = page.getByRole("form", { name: "Edit detail" });
   await expect(edit.getByLabel("Site contact", { exact: true })).toHaveValue(/.+/);
   await expect(edit.getByLabel("Site contact", { exact: true }).locator("option:checked")).toHaveText("Gym office");
-  await expect(edit.getByLabel("Contact phone")).toHaveValue("850-555-0161");
+  await expect(edit.getByLabel("Contact phone")).toHaveValue("555-555-0161");
   await edit.getByLabel("Site contact", { exact: true }).selectOption({ label: "Add a new contact" });
   await edit.getByLabel("Contact name").fill("Concession stand");
-  await edit.getByLabel("Contact phone").fill("8505550162");
+  await edit.getByLabel("Contact phone").fill("5555550162");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Saved." })).toBeVisible();
-  expect(await rows("select contact_name, contact_phone from jobs where id = $1", [job.id])).toEqual([{ contact_name: "Concession stand", contact_phone: "850-555-0162" }]);
-  expect(await rows("select phone, active from vendor_contacts where name = 'Concession stand' and vendor_id = $1", [vid])).toEqual([{ phone: "850-555-0162", active: true }]);
+  expect(await rows("select contact_name, contact_phone from jobs where id = $1", [job.id])).toEqual([{ contact_name: "Concession stand", contact_phone: "555-555-0162" }]);
+  expect(await rows("select phone, active from vendor_contacts where name = 'Concession stand' and vendor_id = $1", [vid])).toEqual([{ phone: "555-555-0162", active: true }]);
 });
 
 test("a vendor manages its own site contacts on Locations and never sees another vendor's", async ({ page, context }) => {
   const other = await vendorId(COORD.vendor);
-  await rows("insert into vendor_contacts (id, vendor_id, name, phone) values (gen_random_uuid()::text, $1, 'School resource desk', '850-555-0170')", [other]);
+  await rows("insert into vendor_contacts (id, vendor_id, name, phone) values (gen_random_uuid()::text, $1, 'School resource desk', '555-555-0170')", [other]);
   await signInAs(context, "vendor");
   await page.setViewportSize(PHONE);
   await page.goto("/vendor/locations");
@@ -108,17 +108,17 @@ test("a vendor manages its own site contacts on Locations and never sees another
   await section.getByRole("button", { name: "Add a contact" }).click();
   const add = section.getByRole("form", { name: "New contact" });
   await add.getByLabel("Name").fill("Box office");
-  await add.getByLabel("Phone").fill("8505550171");
+  await add.getByLabel("Phone").fill("5555550171");
   await add.getByLabel("Email").fill("boxoffice@lakeview.example");
   await add.getByRole("button", { name: "Add contact" }).click();
-  await expect(section.getByRole("link", { name: "850-555-0171" })).toBeVisible();
+  await expect(section.getByRole("link", { name: "555-555-0171" })).toBeVisible();
   await expect(section.getByRole("link", { name: "boxoffice@lakeview.example" })).toBeVisible();
 
   await section.getByRole("button", { name: "Edit Box office" }).click();
   const edit = section.getByRole("form", { name: "Edit Box office" });
-  await edit.getByLabel("Phone").fill("8505550172");
+  await edit.getByLabel("Phone").fill("5555550172");
   await edit.getByRole("button", { name: "Save contact" }).click();
-  await expect(section.getByRole("link", { name: "850-555-0172" })).toBeVisible();
+  await expect(section.getByRole("link", { name: "555-555-0172" })).toBeVisible();
   await expectNoSeriousA11yIssues(page);
 
   await page.goto("/vendor/request");
@@ -126,7 +126,7 @@ test("a vendor manages its own site contacts on Locations and never sees another
   await expect(picker.locator("option")).toContainText(["No site contact", "Box office", "Add a new contact"]);
   await expect(picker.locator("option", { hasText: "School resource desk" })).toHaveCount(0);
   await picker.selectOption({ label: "Box office" });
-  await expect(page.getByLabel("Contact phone")).toHaveValue("850-555-0172");
+  await expect(page.getByLabel("Contact phone")).toHaveValue("555-555-0172");
 
   await page.goto("/vendor/locations");
   await section.getByRole("button", { name: "Deactivate Box office" }).click();

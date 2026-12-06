@@ -1,7 +1,5 @@
 # Signal 90 · Extra Duty
 
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=JonGaydos_extra-duty&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=JonGaydos_extra-duty)
-
 Signal 90 is Extra Duty scheduling: it schedules and bills off-duty details for a law enforcement agency. Vendors (businesses, churches,
 schools and event organizers) request officers for an event or a job site. Deputies sign up first come, first
 served under the agency's rank, hour-cap and billing rules. After the detail, the deputy bills the vendor with an
@@ -56,8 +54,10 @@ Requires a Linux machine with Docker Engine and the Compose plugin.
     # Fill in .env and app.env: domain, secrets and the first admin's email address.
     docker compose up -d --build
 
-Then sign in as the first admin, set up email, and fill in the agency profile (name, sheriff, address, phone and
-logo) under Admin. Every agency-specific value is a setting.
+Sign-in codes are emailed, so save the email server first, from the command line (docs/self-hosting.md, section 4).
+Then choose "Forgot password" on the sign-in page with the first admin's address, set a password and sign in. Fill
+in the agency profile (name, sheriff, address, phone and logo) under Management. Every agency-specific value is a
+setting.
 
 - [docs/self-hosting.md](docs/self-hosting.md): install, first sign-in, HTTPS, backups, updates, restore and key
   rotation.

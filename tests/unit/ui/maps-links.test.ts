@@ -17,7 +17,7 @@ describe("maps links", () => {
   });
 
   test("coordinates without an address still name the place for Apple Maps", () => {
-    expect(mapsUrls({ address: null, lat: 30.5, lng: -86.1 }).apple).toBe("https://maps.apple.com/?q=30.5%2C-86.1&ll=30.5,-86.1");
+    expect(mapsUrls({ address: null, lat: 25.5, lng: -80.1 }).apple).toBe("https://maps.apple.com/?q=25.5%2C-80.1&ll=25.5,-80.1");
   });
 
   test("three apps, in a fixed order, with their names", () => {

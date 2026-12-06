@@ -57,7 +57,7 @@ export async function seedPersonnel(db: Db): Promise<void> {
   const pos = Object.fromEntries((await db.select().from(positionTypes)).map((p) => [p.name, p.id]));
   const [deputy] = await db.select().from(users).where(eq(users.email, "deputy@e2e.test"));
   const [coordinator] = await db.select().from(users).where(eq(users.email, "coordinator@e2e.test"));
-  await db.update(users).set({ mailingAddress: "PO Box 12, Gulf Haven, FL 32400", phone: "850-555-0142" }).where(eq(users.id, deputy.id));
+  await db.update(users).set({ mailingAddress: "PO Box 12, Gulf Haven, FL 32400", phone: "555-555-0142" }).where(eq(users.id, deputy.id));
   const [capped] = await db.insert(users).values({ ...FIXTURE.capped, emailVerified: true, role: "personnel", rankId: rank.id }).returning();
 
   // The signup warning shown in the acceptance dialog.
@@ -103,7 +103,7 @@ export async function seedPersonnel(db: Db): Promise<void> {
       flexAllowShorter: true,
       rateCents: 7000,
       contactName: "Rowan Fairley",
-      contactPhone: "850-555-0199",
+      contactPhone: "555-555-0199",
     },
     [["Deputy Sheriff", 2], ["CSO", 1]],
   );

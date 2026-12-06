@@ -13,7 +13,7 @@ export const VENDOR = {
   address: "174 Lakeview Blvd E, Gulf Haven, FL 32400",
   filledJob: "Town Center gate, tomorrow",
   invoicedJob: "Farmers market lot",
-  deputy: { email: "avery.harmon@e2e.test", name: "Avery Harmon", phone: "850-555-0177" },
+  deputy: { email: "avery.harmon@e2e.test", name: "Avery Harmon", phone: "555-555-0177" },
   contract: "2026 detail agreement",
   /**
    * Fixed months for the calendar layout check, whatever today is: March 2031 spans six weeks, February 2032 five

@@ -3,8 +3,10 @@
 # both into one file with age, and only then publishes it as <out>/<YYYY-MM-DD>.tar.age. Run it as root, nightly from
 # root's crontab.
 #
-#   scripts/backup.sh [--install <folder>] [--out <folder>] [--key <public key file>]
+#   scripts/backup.sh [--install <folder>] [--out <folder>] [--key <public key file>] [--name <name>]
 #
+# With --name the backup is published as <out>/<name>.tar.age instead of the date: scripts/update.sh names the one it
+# makes before an update this way, so the nightly backup never replaces it.
 # Each step must succeed before the next runs. A failed run publishes nothing and leaves an earlier backup for the
 # same date as it was; the unencrypted copies and the unfinished file are removed however the run ends. A run started
 # while another is going waits for it (a lock on <out>/.lock) and takes the date once it has the lock, so the newest
@@ -18,10 +20,11 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: scripts/backup.sh [--install <folder>] [--out <folder>] [--key <public key file>]
+Usage: scripts/backup.sh [--install <folder>] [--out <folder>] [--key <public key file>] [--name <name>]
   --install  The install folder, where docker compose runs. Default: the folder above scripts/.
   --out      Where the encrypted backups go. Default: /var/backups/extra-duty
   --key      The age public key the backups are encrypted to. Default: /root/extra-duty-backup.pub
+  --name     Publish as <out>/<name>.tar.age instead of <out>/<YYYY-MM-DD>.tar.age (letters, digits, . _ and -).
 Environment:
   BACKUP_S3_URI  Optional, such as s3://my-backups/extra-duty: also copy each new backup there with the aws tool.
 EOF
@@ -41,16 +44,17 @@ cleanup() {
 }
 
 main() {
-  local dir out=/var/backups/extra-duty key=/root/extra-duty-backup.pub s3=${BACKUP_S3_URI:-}
+  local dir out=/var/backups/extra-duty key=/root/extra-duty-backup.pub name="" s3=${BACKUP_S3_URI:-}
   dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --install | --out | --key)
+      --install | --out | --key | --name)
         local flag=$1 value=${2:-}
         [[ -n "$value" ]] || die "$flag needs a value"
         case "$flag" in
           --install) dir=$value ;;
           --out) out=$value ;;
+          --name) name=$value ;;
           *) key=$value ;;
         esac
         shift
@@ -67,6 +71,10 @@ main() {
     shift
   done
 
+  # A plain file name in the backups folder: no folders, no hidden files.
+  if [[ -n "$name" && ! "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+    die "--name must be letters, digits, dots, dashes and underscores, starting with a letter or digit (got \"$name\"); nothing was backed up"
+  fi
   # Checked before anything runs: without the public key nothing can be encrypted.
   [[ -s "$key" ]] || die "no age public key at $key; nothing was backed up. On a new machine, make it from the backup's secret key: age-keygen -y <secret key file> > $key (self-hosting.md, section 7)"
   if [[ -n "$s3" && "$s3" != s3://?* ]]; then die "BACKUP_S3_URI must look like s3://bucket/prefix (got \"$s3\"); nothing was backed up"; fi
@@ -84,7 +92,7 @@ main() {
   exec 9>"$out/.lock"
   flock 9
   local day
-  day=$(date +%Y-%m-%d)
+  day=${name:-$(date +%Y-%m-%d)}
   WORK=$(mktemp -d)
   PARTIAL=$(mktemp "$out/.$day.tar.age.XXXXXX")
 

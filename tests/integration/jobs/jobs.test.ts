@@ -100,7 +100,7 @@ describe("jobs", () => {
 
   beforeEach(() => {
     resetGeocoder({ intervalMs: 0 });
-    fetchMock = vi.fn(() => Promise.resolve(nominatim("30.5", "-86.1")));
+    fetchMock = vi.fn(() => Promise.resolve(nominatim("25.5", "-80.1")));
     vi.stubGlobal("fetch", fetchMock);
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -207,8 +207,8 @@ describe("jobs", () => {
       const detail = await run((tx) => getJob(coord, tx, job.id));
       expect(detail.safety!.addresses).toHaveLength(2);
       for (const a of detail.safety!.addresses) {
-        expect(a.lat).toBeCloseTo(30.5, 10);
-        expect(a.lng).toBeCloseTo(-86.1, 10);
+        expect(a.lat).toBeCloseTo(25.5, 10);
+        expect(a.lng).toBeCloseTo(-80.1, 10);
         expect(a.addedBy).toBe(coord.userId);
         expect(a.addedByName).toBe("jcoord");
         expect(a.addedByRole).toBe("coordinator");

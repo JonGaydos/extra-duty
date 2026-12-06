@@ -6,12 +6,19 @@
 # and never runs `docker compose down`.
 #
 #   scripts/update.sh [--dry-run] [--yes] [--source <release tarball URL or file>] [--no-checksum] [--image | --build]
+#                     [--backup-out <folder>] [--backup-key <public key file>] [--no-backup]
 #
 # In a git clone it takes the branch's upstream (git fetch); otherwise give the release tarball with --source. A
 # tarball must match the SHA-256 checksum published beside it (<tarball>.sha256, at the same address or in the same
 # folder) before it is unpacked; --no-checksum skips that, for a source that publishes none.
 # Kept as they are: .env, app.env, docker-compose.override.yml, the files folder (files/, or FILES_PATH when it is
 # inside the install), backups/, backup.sh, var/, .git and any *.local file.
+#
+# Before changing any file it backs up the database and files with scripts/backup.sh (as root, through sudo when
+# needed), as <backup folder>/pre-update-<date>-<time>.tar.age, and stops if that fails. It keeps the old release's
+# files as var/previous-release.tar.gz (with its checksum) and writes var/last-update, so scripts/revert.sh can put the
+# old version and that backup back. When the last update did not finish, its backup and saved release stay: they are
+# still the state before it.
 #
 # Everything runs inside main, which bash reads whole before it starts: the update may replace this file.
 set -euo pipefail
@@ -26,6 +33,9 @@ Usage: scripts/update.sh [--dry-run] [--yes] [--source <release tarball URL or f
   --no-checksum  Do not check the tarball's checksum. Only for a source that publishes none.
   --image        Pull the release's published image instead of building (UPDATE_FROM=image in .env does this always).
   --build        Build the image here, even when .env says UPDATE_FROM=image.
+  --backup-out   Where the backup made before the update goes. Default: /var/backups/extra-duty
+  --backup-key   The age public key that backup is encrypted to. Default: scripts/backup.sh's own.
+  --no-backup    Do not back up first. scripts/revert.sh can then not undo the update.
 EOF
 }
 
@@ -246,6 +256,28 @@ fetch_release() {
   looks_like_app "$RELEASE" || die "${source:-$UPSTREAM} is not a Signal 90 release (no docker-compose.yml, Dockerfile and package.json); nothing was changed"
 }
 
+# The "version" in a folder's package.json, or "unknown".
+package_version() {
+  local v
+  v=$(grep -o '"version"[[:space:]]*:[[:space:]]*"[^"]*"' "$1/package.json" 2>/dev/null | head -n 1 | cut -d'"' -f4)
+  echo "${v:-unknown}"
+}
+
+# One field of var/last-update (lines of name=value).
+record_field() {
+  local file=$1 name=$2
+  sed -n "s/^$name=//p" "$file" | head -n 1
+}
+
+# Writes var/last-update in one step: when the update ran, the versions, the backup made first (or "none"), the saved
+# old release, and whether the update finished. scripts/revert.sh reads it.
+write_record() {
+  local file=$1
+  printf 'date=%s\nfrom_version=%s\nto_version=%s\nbackup=%s\nprevious_release=var/previous-release.tar.gz\nstatus=%s\n' \
+    "$2" "$3" "$4" "$5" "$6" > "$file.new"
+  mv -f "$file.new" "$file"
+}
+
 # Copies one file over its place in the install in one step (written beside it, then renamed).
 place() {
   local from=$1 to=$2
@@ -260,7 +292,7 @@ place() {
 }
 
 main() {
-  local dry_run=0 yes=0 source="" no_checksum=0 from=""
+  local dry_run=0 yes=0 source="" no_checksum=0 from="" no_backup=0 backup_out=/var/backups/extra-duty backup_named=/var/backups/extra-duty backup_given=/var/backups/extra-duty backup_key=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --dry-run) dry_run=1 ;;
@@ -268,6 +300,23 @@ main() {
       --no-checksum) no_checksum=1 ;;
       --image) from=image ;;
       --build) from=build ;;
+      --no-backup) no_backup=1 ;;
+      --backup-out | --backup-key)
+        local flag=$1 value=${2:-}
+        [[ -n "$value" ]] || die "$flag needs a value"
+        # The backup's folder is recorded for scripts/revert.sh, which may run from another folder: made absolute, as
+        # it really is (symlinks resolved before any "..", as the kernel reads it), so it names where the backup lands.
+        # As given, without "." or "..", it is kept too, for a symlink inside the install that leads there.
+        if [[ "$flag" == --backup-out ]]; then
+          [[ "$value" == /* ]] || value="$PWD/$value"
+          backup_given=$value
+          backup_named=$(realpath -m -s -- "$value")
+          backup_out=$(realpath -m -- "$value")
+        else
+          backup_key=$value
+        fi
+        shift
+        ;;
       --source)
         [[ $# -ge 2 ]] || die "--source needs a URL or a file"
         source=$2
@@ -296,6 +345,9 @@ main() {
   if ! looks_like_app "$dir" || [[ ! -f "$dir/app.env" && ! -f "$dir/.env" ]]; then
     die "$dir does not look like a Signal 90 install (it needs docker-compose.yml, Dockerfile, package.json and app.env); nothing was changed"
   fi
+  if [[ $no_backup -ne 1 && ! -f "$dir/scripts/backup.sh" ]]; then
+    die "$dir/scripts/backup.sh is missing, so no backup can be made first; nothing was changed. Run again with --no-backup to update without one"
+  fi
   [[ -n "$from" ]] || from=$(update_from_setting "$dir")
   [[ "$from" == image || "$from" == build ]] || die "UPDATE_FROM in .env is \"$from\"; use image or build. Nothing was changed"
   local inside kept
@@ -308,6 +360,41 @@ main() {
       *) ;;
     esac
   done <<< "$inside"
+  # Backups inside the install belong to the install: this update's folder, and the backup of an update that did not
+  # finish, which is still the one scripts/revert.sh goes back to. Each is kept as given and, through any symlink,
+  # where it really is.
+  local real_dir held named
+  real_dir=$(realpath -m -- "$dir")
+  if [[ "$backup_named" == "$dir" || "$backup_out" == "$real_dir" ]]; then
+    die "the backup folder cannot be the install folder itself ($dir); give --backup-out another folder. Nothing was changed"
+  fi
+  [[ "$backup_named" != "$dir"/* ]] || KEEP_DIRS+=("${backup_named#"$dir"/}")
+  # Every link inside the install the path as given passes through is kept too, as for the files path, so the
+  # folder stays reachable by that name.
+  local way=""
+  if [[ "$backup_given" == "$dir"/* ]]; then
+    way=${backup_given#"$dir"/}
+  elif [[ "$backup_named" == "$dir"/* ]]; then
+    way=${backup_named#"$dir"/}
+  fi
+  if [[ -n "$way" ]]; then
+    while IFS= read -r kept; do
+      case "$kept" in
+        "tree "?*) KEEP_DIRS+=("${kept#tree }") ;;
+        "exact "?*) KEEP_EXACT+=("${kept#exact }") ;;
+        *) ;;
+      esac
+    done < <(links_on_path "$dir" "$way")
+  fi
+  [[ "$backup_out" != "$real_dir"/* ]] || KEEP_DIRS+=("${backup_out#"$real_dir"/}")
+  held=""
+  [[ ! -f "$dir/var/last-update" ]] || held=$(record_field "$dir/var/last-update" backup)
+  if [[ "$held" == /* ]]; then
+    named=$(realpath -m -s -- "$held")
+    held=$(realpath -m -- "$held")
+    [[ "$named" != "$dir"/* ]] || KEEP_EXACT+=("${named#"$dir"/}")
+    [[ "$held" != "$real_dir"/* ]] || KEEP_EXACT+=("${held#"$real_dir"/}")
+  fi
 
   local tmp
   tmp=$(mktemp -d)
@@ -385,6 +472,7 @@ main() {
   for p in "${changed[@]}"; do echo "~ $p"; done
   echo "${#added[@]} added, ${#changed[@]} changed, ${#removed[@]} removed. Kept as they are: .env, app.env, docker-compose.override.yml, the files folder, backups and *.local files."
   [[ "$from" == image ]] && echo "Then pulls $image and runs it as $target, without building."
+  [[ $no_backup -eq 1 ]] || echo "Backs up the database and files first (scripts/backup.sh, into $backup_out)."
 
   if [[ $dry_run -eq 1 ]]; then
     echo "Dry run: nothing was changed."
@@ -412,6 +500,44 @@ main() {
     echo "Pulling $image"
     docker pull "$image" || die "could not pull $image; nothing was changed. Check the server can reach ghcr.io, or run again with --build"
   fi
+
+  # The backup and the old release's files come before any file changes, so scripts/revert.sh can undo the update.
+  # After an update that did not finish, the install is part way to the new release (its database may be too), so the
+  # backup and files saved before that one stay the ones to go back to.
+  local record="$dir/var/last-update" archive="$dir/var/previous-release.tar.gz" to_version
+  to_version=$(package_version "$RELEASE")
+  mkdir -p "$dir/var"
+  if [[ -f "$record" && -f "$archive" ]] && grep -qx 'status=started' "$record"; then
+    echo "The last update did not finish: its backup and the release before it stay the ones scripts/revert.sh puts back."
+    write_record "$record" "$(record_field "$record" date)" "$(record_field "$record" from_version)" "$to_version" \
+      "$(record_field "$record" backup)" started
+  else
+    local backup=none stamp
+    stamp=$(date +%Y-%m-%d-%H%M%S)
+    if [[ $no_backup -eq 1 ]]; then
+      echo "Not backing up first (--no-backup). scripts/revert.sh cannot undo this update."
+    else
+      local -a backup_args=(--install "$dir" --out "$backup_out")
+      [[ -n "$backup_key" ]] && backup_args+=(--key "$backup_key")
+      backup_args+=(--name "pre-update-$stamp")
+      echo "Backing up the database and files first (scripts/backup.sh)."
+      local ok=1
+      if [[ $EUID -eq 0 ]]; then
+        bash "$dir/scripts/backup.sh" "${backup_args[@]}" || ok=0
+      else
+        sudo bash "$dir/scripts/backup.sh" "${backup_args[@]}" || ok=0
+      fi
+      [[ $ok -eq 1 ]] || die "the backup failed, so the update stopped; nothing was changed. Fix the backup, or run again with --no-backup to update without one"
+      backup="$backup_out/pre-update-$stamp.tar.age"
+    fi
+    # The install's own files (everything the update could replace or remove), packed like a release.
+    list_files "$dir" | while IFS= read -r p; do is_kept "$p" || printf '%s\n' "$p"; done > "$tmp/previous-files"
+    tar -czf "$archive.part" -C "$dir" -T "$tmp/previous-files" || die "could not save the current release's files to $archive; nothing was changed"
+    mv -f "$archive.part" "$archive"
+    echo "$(sha256_of "$archive")  previous-release.tar.gz" > "$archive.sha256"
+    write_record "$record" "$(date +%Y-%m-%dT%H:%M:%S%z)" "$(package_version "$dir")" "$to_version" "$backup" started
+  fi
+  echo "Saved the release before this one in var/previous-release.tar.gz. To undo this update: sudo scripts/revert.sh"
 
   # Caddy reads its config only when it starts, and Compose does not recreate it for a changed file in its mounted
   # folder, so a release that changes docker/caddy restarts it (security scan 2026-12-02). The marker is written before
@@ -460,7 +586,9 @@ main() {
     (cd "$dir" && docker compose restart caddy)
     rm -f "$pending"
   fi
-  echo "Done. Check: docker compose ps, and docker compose logs migrate."
+  write_record "$record" "$(record_field "$record" date)" "$(record_field "$record" from_version)" "$to_version" \
+    "$(record_field "$record" backup)" finished
+  echo "Done. Check: docker compose ps, and docker compose logs migrate. To undo this update: sudo scripts/revert.sh"
 }
 
 main "$@"

@@ -489,20 +489,20 @@ test("phone fields format while typing and save as ###-###-####", async ({ page,
     await page.goto("/admin/agency");
     const phone = page.getByLabel("Phone", { exact: true });
     await phone.fill("");
-    await phone.pressSequentially("8505550148");
-    await expect(phone).toHaveValue("850-555-0148");
+    await phone.pressSequentially("5555550148");
+    await expect(phone).toHaveValue("555-555-0148");
     await phone.press("Backspace");
-    await expect(phone).toHaveValue("850-555-014");
+    await expect(phone).toHaveValue("555-555-014");
     await phone.fill("");
-    await phone.pressSequentially("85055");
-    await expect(phone).toHaveValue("850-55");
+    await phone.pressSequentially("55555");
+    await expect(phone).toHaveValue("555-55");
     await page.getByRole("button", { name: "Save agency profile" }).click();
     await expect(page.getByText("Enter a 10-digit phone number.")).toBeVisible();
-    await phone.fill("+1 (850) 555-0148");
-    await expect(phone).toHaveValue("850-555-0148");
+    await phone.fill("+1 (555) 555-0148");
+    await expect(phone).toHaveValue("555-555-0148");
     await page.getByRole("button", { name: "Save agency profile" }).click();
     await expect(page.getByRole("status")).toContainText("Agency profile saved.");
-    expect((await one<{ p: string }>("select value->'agency'->>'phone' as p from settings")).p).toBe("850-555-0148");
+    expect((await one<{ p: string }>("select value->'agency'->>'phone' as p from settings")).p).toBe("555-555-0148");
   } finally {
     await rows("delete from settings");
     for (const s of before) await rows("insert into settings (id, value) values ($1, $2)", [s.id, JSON.stringify(s.value)]);
@@ -517,7 +517,7 @@ test("the vendor record lists contact details one per line with links", async ({
     await page.goto(`/coordinate/vendors/${v.id}`);
     const list = page.locator("dl").first();
     await expect(list.locator("dt")).toHaveText(["Contact", "Phone", "Billing emails", "Default rate", "Invoices go", "Email approved invoices", "W-9"]);
-    await expect(list.getByRole("link", { name: "850-555-0148" })).toHaveAttribute("href", "tel:+18505550148");
+    await expect(list.getByRole("link", { name: "555-555-0148" })).toHaveAttribute("href", "tel:+15555550148");
     await expect(list.getByRole("link", { name: "office@market.example" })).toHaveAttribute("href", "mailto:office@market.example");
     await expect(list.getByRole("link", { name: "books@market.example" })).toBeVisible();
     await expect(list.getByText("$65/hr")).toBeVisible();

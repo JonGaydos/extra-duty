@@ -210,7 +210,7 @@ test.describe("addresses, maps and the site contact", () => {
     await signInAs(context, "deputy");
     await page.goto(`/jobs/${job.id}`);
     const contact = page.getByRole("main").getByRole("definition").filter({ hasText: "Rowan Fairley" });
-    await expect(contact.getByRole("link", { name: "850-555-0199" })).toHaveAttribute("href", "tel:+18505550199");
+    await expect(contact.getByRole("link", { name: "555-555-0199" })).toHaveAttribute("href", "tel:+15555550199");
     await expect(contact.locator("svg")).toHaveCount(1);
 
     await sql("update jobs set contact_name = '123', contact_phone = '13' where id = $1", [job.id]);

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -16,6 +16,7 @@ let install: string;
 let dockerLog: string;
 let fakeBin: string;
 let composeConfig: string;
+let backupLog: string;
 
 /**
  * What `docker compose config` prints for the files mount: a host folder (a bind mount) or the named volume. Compose
@@ -39,8 +40,22 @@ function put(dir: string, files: Record<string, string>): void {
 const APP = {
   "docker-compose.yml": "services: {}\n",
   Dockerfile: "FROM node\n",
-  "package.json": '{ "name": "extra-duty" }\n',
+  "package.json": '{ "name": "extra-duty", "version": "1.1.0" }\n',
 };
+
+/**
+ * A stand-in scripts/backup.sh: logs its arguments (with "sudo" first when it ran through sudo) and whether the old
+ * release's files were still in place when it ran, and fails when FAKE_BACKUP_FAIL is set.
+ */
+const FAKE_BACKUP = [
+  "#!/bin/sh",
+  'args="$*"; install=""',
+  'while [ $# -gt 0 ]; do case "$1" in --install) install=$2; shift ;; esac; shift; done',
+  'state=updated; [ -e "$install/src/app/old-page/page.tsx" ] && state=old',
+  'echo "${FAKE_VIA_SUDO:+sudo }$args state=$state" >> "$FAKE_BACKUP_LOG"',
+  '[ -z "$FAKE_BACKUP_FAIL" ]',
+  "",
+].join("\n");
 
 /** The old release, as an install that has been running a while. */
 function makeInstall(): void {
@@ -65,6 +80,8 @@ function makeInstall(): void {
   mkdirSync(join(install, "scripts"), { recursive: true });
   writeFileSync(join(install, "scripts/update.sh"), readFileSync(SCRIPT));
   chmodSync(join(install, "scripts/update.sh"), 0o755);
+  writeFileSync(join(install, "scripts/backup.sh"), FAKE_BACKUP);
+  chmodSync(join(install, "scripts/backup.sh"), 0o755);
 }
 
 /** The new release as a tarball with one top folder, like a code host's download. */
@@ -73,6 +90,8 @@ function makeTarball(files: Record<string, string> = {}): string {
   const top = join(rel, "extra-duty-1.2.0");
   put(top, {
     ...APP,
+    "package.json": '{ "name": "extra-duty", "version": "1.2.0" }\n',
+    "scripts/backup.sh": FAKE_BACKUP,
     "src/app/kept/page.tsx": "new body\n",
     "src/same.ts": "same\n",
     "src/app/new-page/page.tsx": "added\n",
@@ -104,13 +123,14 @@ function run(args: string[], input = "", cwd = install, env: Record<string, stri
     cwd,
     input,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}`, FAKE_DOCKER_LOG: dockerLog, FAKE_COMPOSE_CONFIG: composeConfig, ...env },
+    env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}`, FAKE_DOCKER_LOG: dockerLog, FAKE_COMPOSE_CONFIG: composeConfig, FAKE_BACKUP_LOG: backupLog, ...env },
   });
   return { code: r.status, out: `${r.stdout}${r.stderr}` };
 }
 
 const read = (path: string) => readFileSync(join(install, path), "utf8");
 const dockerCalls = () => (existsSync(dockerLog) ? readFileSync(dockerLog, "utf8").trim().split("\n") : []);
+const backupCalls = () => (existsSync(backupLog) ? readFileSync(backupLog, "utf8").trim().split("\n") : []);
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "ed-update-"));
@@ -118,8 +138,12 @@ beforeEach(() => {
   fakeBin = join(root, "bin");
   dockerLog = join(root, "docker.log");
   composeConfig = join(root, "compose-config.yml");
+  backupLog = join(root, "backup.log");
   mkdirSync(install);
   mkdirSync(fakeBin);
+  // The tests do not run as root, so the backup goes through sudo: this one marks the call and runs it.
+  writeFileSync(join(fakeBin, "sudo"), '#!/bin/sh\nFAKE_VIA_SUDO=1 exec "$@"\n');
+  chmodSync(join(fakeBin, "sudo"), 0o755);
   writeFileSync(
     join(fakeBin, "docker"),
     '#!/bin/sh\nif [ "$1 $2" = "compose config" ]; then cat "$FAKE_COMPOSE_CONFIG" 2>/dev/null; exit; fi\necho "$*" >> "$FAKE_DOCKER_LOG"\nif [ -n "$FAKE_DOCKER_FAIL" ] && [ "$*" = "$FAKE_DOCKER_FAIL" ]; then exit 1; fi\n',
@@ -269,9 +293,10 @@ describe("scripts/update.sh", () => {
     mkdirSync(work);
     git(root, "init", "-q", "--bare", origin);
     git(root, "clone", "-q", origin, work);
-    put(work, { ...APP, "src/app/old-page/page.tsx": "old\n", "src/keep.ts": "v1\n", ".gitignore": ".env\napp.env\n" });
+    put(work, { ...APP, "src/app/old-page/page.tsx": "old\n", "src/keep.ts": "v1\n", ".gitignore": ".env\napp.env\nvar/\n" });
     mkdirSync(join(work, "scripts"));
     writeFileSync(join(work, "scripts/update.sh"), readFileSync(SCRIPT));
+    writeFileSync(join(work, "scripts/backup.sh"), FAKE_BACKUP);
     git(work, "add", "-A");
     git(work, "commit", "-q", "-m", "v1");
     git(work, "push", "-q", "origin", "HEAD:main");
@@ -486,6 +511,241 @@ describe("scripts/update.sh", () => {
       expect(r.code, r.out).toBe(0);
       expect(r.out).toContain(`Then pulls ${IMAGE}`);
       expect(dockerCalls()).toEqual([]);
+    });
+  });
+
+  describe("backs up first, so an update can be undone", () => {
+    const NAME = /^sudo --install (\S+) --out \/var\/backups\/extra-duty --name (pre-update-\d{4}-\d{2}-\d{2}-\d{6}) state=old$/;
+    const record = () =>
+      Object.fromEntries(
+        read("var/last-update")
+          .trim()
+          .split("\n")
+          .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
+      );
+
+    test("backs up the database and files before changing any file, under a name the nightly backup never reuses", () => {
+      makeInstall();
+      const r = run(["--yes", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      const calls = backupCalls();
+      expect(calls).toHaveLength(1);
+      const m = NAME.exec(calls[0]);
+      expect(m, calls[0]).not.toBeNull();
+      expect(m![1]).toBe(install);
+      expect(existsSync(join(install, "src/app/old-page"))).toBe(false);
+    });
+
+    test("records the versions and the backup in var/last-update, and prints how to undo it", () => {
+      makeInstall();
+      const r = run(["--yes", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      const name = NAME.exec(backupCalls()[0])![2];
+      const rec = record();
+      expect(rec.from_version).toBe("1.1.0");
+      expect(rec.to_version).toBe("1.2.0");
+      expect(rec.backup).toBe(`/var/backups/extra-duty/${name}.tar.age`);
+      expect(rec.previous_release).toBe("var/previous-release.tar.gz");
+      expect(rec.date).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+      expect(r.out).toContain("sudo scripts/revert.sh");
+    });
+
+    test("records a backup folder given as a relative path as an absolute one, so revert can find it from anywhere", () => {
+      makeInstall();
+      const r = run(["--yes", "--backup-out", "local-backups", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(backupCalls()[0]).toContain(` --out ${install}/local-backups `);
+      expect(record().backup.startsWith(`${install}/local-backups/pre-update-`), record().backup).toBe(true);
+    });
+
+    test("keeps the old release's files as var/previous-release.tar.gz with its checksum, without the install's own files", () => {
+      makeInstall();
+      const r = run(["--yes", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      const archive = join(install, "var/previous-release.tar.gz");
+      const listed = spawnSync("tar", ["-tzf", archive], { encoding: "utf8" }).stdout.trim().split("\n").map((l) => l.replace(/^\.\//, ""));
+      for (const p of ["src/app/old-page/page.tsx", "src/gone/deep/er/file.ts", "src/app/kept/page.tsx", "package.json", "scripts/update.sh"]) {
+        expect(listed, p).toContain(p);
+      }
+      for (const p of listed) {
+        expect(p, p).not.toMatch(/^(\.env|app\.env|docker-compose\.override\.yml|backup\.sh|files\/|uploads\/|backups\/|var\/)|\.local$/);
+      }
+      const old = spawnSync("tar", ["-xzOf", archive, "./src/app/kept/page.tsx"], { encoding: "utf8" });
+      expect(old.stdout || spawnSync("tar", ["-xzOf", archive, "src/app/kept/page.tsx"], { encoding: "utf8" }).stdout).toBe("old body\n");
+      expect(read("var/previous-release.tar.gz.sha256").split(/\s+/)[0]).toBe(sha256(archive));
+    });
+
+    test("a failed backup stops the update before anything changes", () => {
+      makeInstall();
+      const r = run(["--yes", "--source", makeTarball()], "", install, { FAKE_BACKUP_FAIL: "1" });
+      expect(r.code).not.toBe(0);
+      expect(r.out).toContain("the backup failed");
+      expect(r.out).toContain("nothing was changed");
+      expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+      expect(read("src/app/kept/page.tsx")).toBe("old body\n");
+      expect(existsSync(join(install, "var/last-update"))).toBe(false);
+      expect(dockerCalls()).toEqual([]);
+    });
+
+    test("--backup-out and --backup-key go to the backup", () => {
+      makeInstall();
+      const r = run(["--yes", "--backup-out", "/srv/other-backups", "--backup-key", "/root/other.pub", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(backupCalls()[0]).toMatch(/^sudo --install \S+ --out \/srv\/other-backups --key \/root\/other\.pub --name pre-update-\S+ state=old$/);
+      expect(record().backup).toMatch(/^\/srv\/other-backups\/pre-update-\S+\.tar\.age$/);
+    });
+
+    test("--no-backup skips it with a warning, and the record says there is none", () => {
+      makeInstall();
+      const r = run(["--yes", "--no-backup", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(backupCalls()).toEqual([]);
+      expect(r.out).toContain("Not backing up first (--no-backup)");
+      expect(record().backup).toBe("none");
+      expect(existsSync(join(install, "var/previous-release.tar.gz"))).toBe(true);
+    });
+
+    test("an install without scripts/backup.sh is refused unless --no-backup is given", () => {
+      makeInstall();
+      rmSync(join(install, "scripts/backup.sh"));
+      const r = run(["--yes", "--source", makeTarball()]);
+      expect(r.code).not.toBe(0);
+      expect(r.out).toContain("--no-backup");
+      expect(read("src/app/old-page/page.tsx")).toBe("removed in the new release\n");
+      expect(dockerCalls()).toEqual([]);
+    });
+
+    test("a dry run says it would back up first, and does not", () => {
+      makeInstall();
+      const r = run(["--dry-run", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).toContain("Backs up the database and files first");
+      expect(backupCalls()).toEqual([]);
+      expect(existsSync(join(install, "var/last-update"))).toBe(false);
+    });
+
+    test("after an update that did not finish, the next run keeps the first backup and the old release", () => {
+      makeInstall();
+      const tarball = makeTarball();
+      const first = run(["--yes", "--source", tarball], "", install, { FAKE_DOCKER_FAIL: "compose up -d --build" });
+      expect(first.code).not.toBe(0);
+      expect(record().status).toBe("started");
+      const before = record();
+      const again = run(["--yes", "--source", tarball]);
+      expect(again.code, again.out).toBe(0);
+      expect(again.out).toContain("The last update did not finish");
+      expect(backupCalls()).toHaveLength(1);
+      expect(record()).toEqual({ ...before, status: "finished" });
+      const listed = spawnSync("tar", ["-tzf", join(install, "var/previous-release.tar.gz")], { encoding: "utf8" }).stdout;
+      expect(listed).toContain("src/app/old-page/page.tsx");
+    });
+
+    test("a backup folder inside the install is never removed as a file the release lacks, even on a later retry", () => {
+      makeInstall();
+      put(install, { "local-backups/older.tar.age": "an older backup\n" });
+      const tarball = makeTarball();
+      const first = run(["--yes", "--backup-out", "./local-backups/", "--source", tarball], "", install, { FAKE_DOCKER_FAIL: "compose up -d --build" });
+      expect(first.code).not.toBe(0);
+      expect(first.out).not.toContain("- local-backups/");
+      expect(read("local-backups/older.tar.age")).toBe("an older backup\n");
+      const kept = record().backup;
+      expect(kept.startsWith(`${install}/local-backups/pre-update-`), kept).toBe(true);
+      // The interrupted update's backup, wherever the retry's own backups go.
+      put(install, { [kept.slice(install.length + 1)]: "the first backup\n" });
+      const again = run(["--yes", "--source", tarball]);
+      expect(again.code, again.out).toBe(0);
+      expect(readFileSync(kept, "utf8")).toBe("the first backup\n");
+      expect(record().backup).toBe(kept);
+    });
+
+    test("a backup folder reached through a symlink inside the install is kept, the link and the folder", () => {
+      makeInstall();
+      put(install, { "real-backups/older.tar.age": "an older backup\n" });
+      symlinkSync("real-backups", join(install, "backups-link"));
+      const r = run(["--yes", "--backup-out", "backups-link", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).not.toMatch(/^- (real-backups|backups-link)/m);
+      expect(read("real-backups/older.tar.age")).toBe("an older backup\n");
+      expect(lstatSync(join(install, "backups-link")).isSymbolicLink()).toBe(true);
+    });
+
+    test("a symlink on the way to a backup folder below it is kept, so the folder stays reachable by that name", () => {
+      makeInstall();
+      put(install, { "real-backups/nested/older.tar.age": "an older backup\n" });
+      symlinkSync("real-backups", join(install, "backups-link"));
+      const r = run(["--yes", "--backup-out", "backups-link/nested", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).not.toMatch(/^- (real-backups|backups-link)/m);
+      expect(lstatSync(join(install, "backups-link")).isSymbolicLink()).toBe(true);
+      expect(read("backups-link/nested/older.tar.age")).toBe("an older backup\n");
+    });
+
+    test("a chain of symlinks on the way to a backup folder is kept, every link in it", () => {
+      makeInstall();
+      put(install, { "actual/nested/older.tar.age": "an older backup\n" });
+      symlinkSync("second", join(install, "first"));
+      symlinkSync("actual", join(install, "second"));
+      const r = run(["--yes", "--backup-out", "first/nested", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).not.toMatch(/^- (first|second|actual)/m);
+      expect(lstatSync(join(install, "first")).isSymbolicLink()).toBe(true);
+      expect(lstatSync(join(install, "second")).isSymbolicLink()).toBe(true);
+      expect(read("first/nested/older.tar.age")).toBe("an older backup\n");
+    });
+
+    test("a link whose target goes .. through another link keeps both links, as the kernel resolves them", () => {
+      makeInstall();
+      put(install, { "elsewhere/inner/.keep": "", "elsewhere/actual/nested/older.tar.age": "an older backup\n" });
+      symlinkSync("elsewhere/inner", join(install, "pivot"));
+      symlinkSync("pivot/../actual", join(install, "first"));
+      const r = run(["--yes", "--backup-out", "first/nested", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).not.toMatch(/^- (first|pivot|elsewhere\/actual)/m);
+      expect(lstatSync(join(install, "first")).isSymbolicLink()).toBe(true);
+      expect(lstatSync(join(install, "pivot")).isSymbolicLink()).toBe(true);
+      expect(read("first/nested/older.tar.age")).toBe("an older backup\n");
+    });
+
+    test("a symlink loop on the way to a backup folder does not hang the update", () => {
+      makeInstall();
+      symlinkSync("loop-b", join(install, "loop-a"));
+      symlinkSync("loop-a", join(install, "loop-b"));
+      const r = run(["--dry-run", "--backup-out", "loop-a/nested", "--source", makeTarball()]);
+      expect(r.out).not.toMatch(/^- loop-/m);
+    });
+
+    test("a backup folder through a symlink then .. is where the kernel puts it, not where the text points", () => {
+      makeInstall();
+      mkdirSync(join(root, "elsewhere/jobs"), { recursive: true });
+      symlinkSync(join(root, "elsewhere/jobs"), join(install, "backup-link"));
+      const r = run(["--yes", "--backup-out", "backup-link/../snapshots", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(backupCalls()[0]).toContain(` --out ${root}/elsewhere/snapshots `);
+      expect(record().backup.startsWith(`${root}/elsewhere/snapshots/pre-update-`), record().backup).toBe(true);
+    });
+
+    test("refuses the install folder itself as the backup folder", () => {
+      makeInstall();
+      const r = run(["--yes", "--backup-out", ".", "--source", makeTarball()]);
+      expect(r.code).not.toBe(0);
+      expect(r.out).toContain("cannot be the install folder itself");
+      expect(backupCalls()).toHaveLength(0);
+    });
+
+    test("a finished update is marked so, and the next one backs up again", () => {
+      makeInstall();
+      const tarball = makeTarball();
+      expect(run(["--yes", "--source", tarball]).code).toBe(0);
+      expect(record().status).toBe("finished");
+      expect(run(["--yes", "--source", tarball]).code).toBe(0);
+      expect(backupCalls()).toHaveLength(2);
+      expect(record().from_version).toBe("1.2.0");
+    });
+
+    test("a no at the question makes no backup", () => {
+      makeInstall();
+      run(["--source", makeTarball()], "n\n");
+      expect(backupCalls()).toEqual([]);
     });
   });
 });

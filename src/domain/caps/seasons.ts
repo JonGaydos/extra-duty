@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import type { Tx } from "@/db/client";
 import { seasons } from "@/db/schema";
 import type { Actor } from "../actor";
@@ -71,7 +71,12 @@ function validate(input: SeasonInput): SeasonInput {
   return { ...input, name };
 }
 
+/**
+ * Refuses a season whose dates overlap another. Season saves run one at a time (a transaction lock), so two people
+ * adding overlapping seasons at the same moment cannot both pass the check (many-user run 2026-12-05).
+ */
 async function assertNoOverlap(tx: Tx, candidate: SeasonInput, ignoreId?: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('seasons', 0))`);
   const others = (await tx.select().from(seasons)).filter((s) => s.id !== ignoreId);
   const clash = others.find((s) => overlaps(candidate, s));
   if (clash) {

@@ -5,8 +5,8 @@ import { GEOCODE_ANSWER_WITHIN_MS, GEOCODE_CACHE_MAX, GEOCODE_MAX_WAITING, GEOCO
 
 const HOUR = 3_600_000;
 const item = (o: Record<string, unknown> = {}) => ({
-  lat: "30.4",
-  lon: "-86.2",
+  lat: "25.4",
+  lon: "-80.2",
   display_name: "12615, US 1, Pine Harbor, Bayside County, Florida, 32401, United States",
   address: { house_number: "12615", road: "US 1", town: "Pine Harbor", state: "Florida", "ISO3166-2-lvl4": "US-FL", postcode: "32401", country: "United States" },
   ...o,
@@ -29,7 +29,7 @@ describe("geocoder", () => {
   test("a match carries a short label and the point; the request names no person", async () => {
     vi.stubEnv("NOMINATIM_URL", "http://nominatim.test/search");
     const r = await lookupAddress("12615 US-1, Pine Harbor FL");
-    expect(r).toEqual({ status: "match", match: { label: "12615 US 1, Pine Harbor, FL 32401", lat: 30.4, lng: -86.2 } });
+    expect(r).toEqual({ status: "match", match: { label: "12615 US 1, Pine Harbor, FL 32401", lat: 25.4, lng: -80.2 } });
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url.startsWith("http://nominatim.test/search?")).toBe(true);
     expect(url).toContain("addressdetails=1");
@@ -106,7 +106,7 @@ describe("geocoder", () => {
 
   test("geocodeAddress still answers a point or null", async () => {
     resetGeocoder({ intervalMs: 0 });
-    expect(await geocodeAddress("12615 US-1")).toEqual({ lat: 30.4, lng: -86.2 });
+    expect(await geocodeAddress("12615 US-1")).toEqual({ lat: 25.4, lng: -80.2 });
     fetchMock.mockRejectedValueOnce(new Error("offline"));
     expect(await geocodeAddress("Offline St")).toBeNull();
   });

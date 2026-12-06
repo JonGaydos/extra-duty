@@ -260,9 +260,11 @@ and break the build. Then it restarts the app on the new version, in one of two 
 `--image` or `--build` chooses for one run, whatever `.env` says.
 
     cd /opt/extra-duty
-    sudo scripts/backup.sh
     scripts/update.sh --dry-run
     scripts/update.sh
+
+The updater of the version you are on runs the update, so an install on a version without `scripts/revert.sh` makes
+no backup of its own on its next update: that one time, run `sudo scripts/backup.sh` first.
 
 - In a git clone (step 2), it fetches the branch's upstream and makes the folder match it; the clone is left clean.
   Commits made in the clone itself stop it.
@@ -277,10 +279,19 @@ and break the build. Then it restarts the app on the new version, in one of two 
   host's automatic source archive), and only from an address you trust.
 - It lists every file it would add (`+`), change (`~`) and remove (`-`), then asks before changing anything.
   `--dry-run` lists and stops; `--yes` skips the question (for a script).
+- Before it changes any file, it backs up the database and files with `scripts/backup.sh` (through `sudo` when it is
+  not run as root), as `/var/backups/extra-duty/pre-update-<date>-<time>.tar.age`, so the nightly backup never
+  replaces it. If the backup fails, it stops with "nothing was changed". When the crontab line gives `backup.sh`
+  another `--out` or `--key`, give the same with `--backup-out <folder>` and `--backup-key <file>`. `--no-backup`
+  skips the backup; the update then cannot be undone with `scripts/revert.sh`. Delete old `pre-update-` backups on
+  the same schedule as the nightly ones.
+- It keeps the release it replaces as `var/previous-release.tar.gz` and writes `var/last-update`: the two versions,
+  the backup, and whether the update finished. Run again after an update that did not finish, it keeps that first
+  backup and saved release, since they are still the state before it.
 - It never touches these: `.env`, `app.env`, `docker-compose.override.yml`, the `files` folder (and the
   `FILES_PATH` folder when it is inside the install, as `docker compose config` reports it; it stops if Compose
-  cannot read the settings), `backups`, `backup.sh`, `var`, `.git` and any file ending in
-  `.local`. Put any other file of your own outside the install folder, or it is removed.
+  cannot read the settings), `backups`, a `--backup-out` folder inside the install, `backup.sh`, `var`, `.git` and
+  any file ending in `.local`. Put any other file of your own outside the install folder, or it is removed.
 - It refuses to run in a folder that does not look like an install, with a download that is not a release, or with
   a tarball that does not match its checksum. With `UPDATE_FROM=image` it also refuses a release with no published
   image, or one that is not a ghcr.io image pinned by digest; run it with `--build` to build that release instead.
@@ -292,10 +303,38 @@ The `migrate` container runs once with the new version (database updates), then 
 Check `docker compose logs migrate` and the site. If you run a staging copy, update it first and check it there
 (see operations.md, "Release path").
 
+**Undoing an update.** If the new version does not work, `scripts/revert.sh` puts back the version that ran before
+the last update, with the database and files from the backup that update made first. Everything entered on the site
+since that backup is lost, so decide soon after the update. Put the backup's secret key back in
+`/root/extra-duty-backup.key` from the password manager (`chmod 600`), then:
+
+    cd /opt/extra-duty
+    sudo scripts/revert.sh
+    sudo shred -u /root/extra-duty-backup.key
+
+- It shows the two versions and the backup it will use, and asks first (`--yes` skips the question; `--key <file>`
+  reads the secret key from another file).
+- On an install that pulls published images (`UPDATE_FROM=image`), it pulls the old version's image first, so a
+  pull that fails changes nothing.
+- It stops `web` and `worker` and restores the backup into a new database, which then takes the live one's place.
+  The database as it was is kept as `extra_duty_before_revert_<date>_<time>`; once the site is checked, drop it with
+  the command the script prints. Until that swap, a failure starts the site again on the new version and changes
+  nothing.
+- It empties the training database, which the release step fills again with demo data, and puts the backup's files
+  back. If either step fails, fix the cause and run `sudo scripts/revert.sh` again: it finishes without restoring the
+  database a second time.
+- With S3 storage (`STORAGE_DRIVER=s3`), backups do not hold the stored files, so the revert leaves them as they
+  are. To put them back as they were before the update, restore them from the bucket's versioning.
+- Then it runs `scripts/update.sh` with the saved release, which restarts the app on the old version. If that step
+  fails, the database and files are already back: fix the cause and run the command the script prints.
+
+An update made with `--no-backup` cannot be undone this way; restore an earlier backup by hand (section 7).
+
 ## 7. Restore
 
 To bring the site back from a backup (for example after a disk failure, on a new machine set up through step 2),
-you need the backup file and, from the password manager, `.env`, `app.env` and the backup's secret key.
+you need the backup file and, from the password manager, `.env`, `app.env` and the backup's secret key. To undo an
+update, use `scripts/revert.sh` instead (section 6, "Undoing an update").
 
 1. Put `.env` and `app.env` back in `/opt/extra-duty` from the password manager (`chmod 600 .env app.env`). Their
    `FILE_MASTER_KEY` and `SECRETS_KEY` must be the ones in use when the backup was made.
@@ -524,6 +563,29 @@ Attach an Elastic IP to the instance, and in the domain's Route 53 hosted zone a
 pointing at it. Set `SITE_DOMAIN` in `.env` to the name. The instance's security group must let in TCP 80 and 443
 and UDP 443 from anywhere (Caddy needs port 80 to get the certificate); allow SSH only from your own address, or use
 Session Manager instead.
+
+**Cloudflare in front of the instance.** When the name's DNS is in Cloudflare instead of Route 53, Cloudflare can
+block addresses before they reach the server: a blocked visitor gets Cloudflare's page and the instance sees nothing.
+Signal 90's own block after 15 failed sign-ins stays as it is; Cloudflare's blocks are separate and do not show in
+Signal 90. Set it up this way:
+
+- In Cloudflare, an `A` record for the name pointing at the Elastic IP, **Proxied** (orange cloud). "DNS only" blocks
+  nothing and shows everyone the instance's address.
+- SSL/TLS mode **Full (strict)**: Cloudflare reaches Caddy over HTTPS and checks its certificate ("Flexible" makes
+  an endless redirect). Leave "Always Use HTTPS" off: Caddy already sends visitors to HTTPS, and it gets its
+  certificate over port 80 through Cloudflare.
+- `CADDY_TRUSTED_PROXIES` in `.env`: Cloudflare's published ranges ("The visitor's address behind Cloudflare" in
+  section 2). Without it every visitor has Cloudflare's address, and 15 failed sign-ins among all of them block
+  everyone.
+- The security group: TCP 80 and 443 only from Cloudflare's IPv4 and IPv6 ranges (https://www.cloudflare.com/ips/),
+  not from anywhere, and no UDP 443. Otherwise anyone can skip Cloudflare, and its blocks, by going to the Elastic IP.
+  A customer-managed prefix list holding the ranges keeps them in one place for every app on the server. Check the
+  list against Cloudflare's now and then; it changes rarely.
+- Blocks, in Cloudflare's Security settings: IP Access Rules block an address, a range, a network (ASN) or a
+  country until someone removes them, which makes them the place for known threats and for permanent bans. A rate
+  limiting rule on `POST /api/auth/sign-in/email` slows guessing before it reaches the server. Test before turning on
+  Bot Fight Mode or a challenge on every page: calendar subscriptions (`/api/v1/calendar.ics`) and scripts using an
+  API key are not browsers and would be refused.
 
 **Email with Amazon SES and the role.** In SES, verify the sending domain (SES can add its DKIM records to Route 53
 for you), then request production access: in the SES sandbox mail goes only to verified addresses, so deputies and

@@ -22,7 +22,7 @@ describe("the OpenStreetMap fallback after a refused key", () => {
       "fetch",
       vi.fn((url: string, init: RequestInit) => {
         // Google refuses after 4 seconds; OpenStreetMap never answers, so only a deadline ends a lookup there.
-        if (url.startsWith("http://google.test")) return new Promise((r) => setTimeout(() => r(answer({ status: "REQUEST_DENIED" })), 4000));
+        if (new URL(url).host === "google.test") return new Promise((r) => setTimeout(() => r(answer({ status: "REQUEST_DENIED" })), 4000));
         return new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(new Error("aborted"))));
       }),
     );
@@ -50,7 +50,7 @@ describe("the OpenStreetMap fallback after a refused key", () => {
 
   test("a fallback whose wait fits the time left still gets its turn", async () => {
     vi.mocked(fetch).mockImplementation((url: string | URL | Request) =>
-      Promise.resolve(hrefOf(url).startsWith("http://google.test") ? answer({ status: "REQUEST_DENIED" }) : answer([{ lat: "30.4", lon: "-86.2", display_name: "1 Main St, Town, Florida, United States", address: { state: "Florida" } }])),
+      Promise.resolve(new URL(hrefOf(url)).host === "google.test" ? answer({ status: "REQUEST_DENIED" }) : answer([{ lat: "25.4", lon: "-80.2", display_name: "1 Main St, Town, Florida, United States", address: { state: "Florida" } }])),
     );
     const r = lookupAddress("Quick Way", { provider: GOOGLE });
     await vi.advanceTimersByTimeAsync(2000);

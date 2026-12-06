@@ -296,7 +296,7 @@ async function person(p: { name: string; email: string; role: "personnel" | "coo
       role: p.role,
       rankId: rank?.id ?? null,
       mailingAddress: p.role === "personnel" ? "PO Box 31, Gulf Haven, FL 32400" : null,
-      phone: p.role === "personnel" ? "850-555-0131" : null,
+      phone: p.role === "personnel" ? "555-555-0131" : null,
     })
     .returning();
   passwordHash ??= hashPassword(PASSWORD);
