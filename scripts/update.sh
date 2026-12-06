@@ -368,6 +368,12 @@ main() {
     die "the backup folder cannot be the install folder itself ($dir); give --backup-out another folder. Nothing was changed"
   fi
   [[ "$backup_named" != "$dir"/* ]] || KEEP_DIRS+=("${backup_named#"$dir"/}")
+  # Each symlink inside the install on the way to it is kept too, so the folder stays reachable by the name given.
+  local step=$backup_named
+  while [[ "$step" == "$dir"/* ]]; do
+    [[ ! -L "$step" ]] || KEEP_EXACT+=("${step#"$dir"/}")
+    step=$(dirname -- "$step")
+  done
   [[ "$backup_out" != "$real_dir"/* ]] || KEEP_DIRS+=("${backup_out#"$real_dir"/}")
   held=""
   [[ ! -f "$dir/var/last-update" ]] || held=$(record_field "$dir/var/last-update" backup)

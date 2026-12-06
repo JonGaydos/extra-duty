@@ -669,6 +669,17 @@ describe("scripts/update.sh", () => {
       expect(lstatSync(join(install, "backups-link")).isSymbolicLink()).toBe(true);
     });
 
+    test("a symlink on the way to a backup folder below it is kept, so the folder stays reachable by that name", () => {
+      makeInstall();
+      put(install, { "real-backups/nested/older.tar.age": "an older backup\n" });
+      symlinkSync("real-backups", join(install, "backups-link"));
+      const r = run(["--yes", "--backup-out", "backups-link/nested", "--source", makeTarball()]);
+      expect(r.code, r.out).toBe(0);
+      expect(r.out).not.toMatch(/^- (real-backups|backups-link)/m);
+      expect(lstatSync(join(install, "backups-link")).isSymbolicLink()).toBe(true);
+      expect(read("backups-link/nested/older.tar.age")).toBe("an older backup\n");
+    });
+
     test("a backup folder through a symlink then .. is where the kernel puts it, not where the text points", () => {
       makeInstall();
       mkdirSync(join(root, "elsewhere/jobs"), { recursive: true });
