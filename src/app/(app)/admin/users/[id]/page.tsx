@@ -371,7 +371,7 @@ function ManageCards({ rec, today, apiKeys }: Readonly<{ rec: UserRec; today: st
       </Card>
       <Card>
         <CardTitle>Access</CardTitle>
-        <AccessActions userId={u.id} name={u.name} canResend={!rec.invite?.usedAt} sent={!!rec.invite} today={today} apiKeys={apiKeys.map((k) => ({ name: k.name, prefix: k.prefix }))} />
+        <AccessActions userId={u.id} name={u.name} canResend={!rec.invite?.usedAt && !u.lastSignInAt} sent={!!rec.invite} today={today} apiKeys={apiKeys.map((k) => ({ name: k.name, prefix: k.prefix }))} />
       </Card>
     </div>
   );

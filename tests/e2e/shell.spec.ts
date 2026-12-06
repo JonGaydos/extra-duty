@@ -234,6 +234,12 @@ test.describe("phone current tab", () => {
     await expect(current(page)).toHaveText(["More"]);
   });
 
+  test("a vendor has the alerts bell above every page", async ({ page, context }) => {
+    await signInAs(context, "vendor");
+    await page.goto("/vendor/invoices");
+    await expect(page.locator("header[data-shell=phone-header]").getByRole("link", { name: /^Alerts/ })).toBeVisible();
+  });
+
   test("a deputy on Calendar sees Calendar as current, and on Profile sees More", async ({ page, context }) => {
     await signInAs(context, "deputy");
     await page.goto("/calendar");

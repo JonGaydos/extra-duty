@@ -15,6 +15,7 @@ const paidQueued = (readyAt: Date): SendLineInvoice => ({
   vendorName: "Harborview Bank",
   vendorSchedule: "weekly",
   sendByDefault: true,
+  hoursChanged: false,
 });
 
 describe("a paid invoice queued to go marked paid", () => {

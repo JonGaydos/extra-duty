@@ -105,7 +105,8 @@ export default async function AppLayout({ children }: Readonly<{ children: React
               pushActions={{ subscribe: subscribePushAction, unsubscribe: unsubscribePushAction }}
             />
             <DesktopSiteNote layout={layout} />
-            {staff ? <PhoneHeader home={nav.home} unreadAlerts={unreadAlerts} logo={logo} /> : null}
+            {/* Deputies have the bell on Home; staff and vendors get it above every page. */}
+            {staff || actor.role === "vendor" ? <PhoneHeader home={nav.home} unreadAlerts={unreadAlerts} logo={logo} /> : null}
             {ack ? <AckBar text={ack.title} href={ack.href} /> : null}
             {updated ? <UpdateBar dismiss={dismissUpdateAction} /> : null}
             <main

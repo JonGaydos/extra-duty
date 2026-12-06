@@ -37,6 +37,7 @@ import { assertCan, isVendorManager } from "../auth/policy";
 import { jobVendorId } from "../auth/scope";
 import { lockedPeople } from "../billing/lock";
 import { isOverdue, paidLabel, responsibleDueAt, type Party } from "../billing/payments";
+import { hoursChanged } from "../billing/rules";
 import { NotFoundError } from "../errors";
 import { formatInvoiceNumber } from "../invoices/invoices";
 import { dueInvoiceBatches, QUEUED, queuedSendFor, queuedSendOf, type VendorBatch } from "../invoices/batch";
@@ -79,7 +80,7 @@ type NoteRow = { id: string; body: string; vendorName: string; locationName: str
 type FlagRequestRow = { id: string; userName: string; qualificationName: string; note: string | null; requestedAt: Date };
 type MissingContractRow = { jobId: string; number: number; title: string; vendorId: string; vendorName: string; startAt: Date };
 type IssueRow = { issueId: string; invoiceId: string; number: string; vendorName: string; payeeName: string; totalCents: Cents; since: Date; day: number; limitDays: number };
-export type OpsRow = { jobId: string; jobNumber: number; opsPlanId: string | null; title: string; vendorName: string; startAt: Date; dueAt: Date | null; icName: string | null; version: number; waitingSince: Date | null; canReview: boolean; versionId: string | null };
+export type OpsRow = { jobId: string; jobNumber: number; opsPlanId: string | null; title: string; vendorName: string; startAt: Date; dueAt: Date | null; icName: string | null; version: number; waitingSince: Date | null; submittedByName: string | null; canReview: boolean; versionId: string | null };
 type UnfilledRow = { jobId: string; number: number; title: string; vendorName: string; startAt: Date; open: number };
 type LockRow = { userId: string; name: string; unbilled: number; unacknowledged: number };
 
@@ -211,6 +212,10 @@ export async function opsPlanQueue(actor: Actor, tx: Tx, now: Date = new Date())
   const versions = planIds.length
     ? await tx.select().from(opsPlanVersions).where(inArray(opsPlanVersions.opsPlanId, planIds)).orderBy(desc(opsPlanVersions.submittedAt), desc(opsPlanVersions.id))
     : [];
+  const submitterIds = [...new Set(versions.flatMap((v) => (v.submittedBy ? [v.submittedBy] : [])))];
+  const submitters = new Map(
+    submitterIds.length ? (await tx.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, submitterIds))).map((u) => [u.id, u.name]) : [],
+  );
   for (const { job, vendorName, plan } of rows) {
     const ic = icOf(job.id);
     const dueAt = ic ? opsPlanDueAt(job, ic.icAssignedAt ?? ic.createdAt) : job.opsPlanDueAt;
@@ -220,9 +225,9 @@ export async function opsPlanQueue(actor: Actor, tx: Tx, now: Date = new Date())
     if (plan?.status === "submitted" && latest?.decision === "pending") {
       // Coordinators and admins review any plan; a listed reviewer never their own upload or a detail they command.
       const canReview = mayReview(actor, settings.opsPlanReviewerUserIds, latest.submittedBy, ic?.userId ?? null);
-      waiting.push({ ...base, waitingSince: latest.submittedAt, canReview, versionId: latest.id });
+      waiting.push({ ...base, waitingSince: latest.submittedAt, submittedByName: latest.submittedBy ? (submitters.get(latest.submittedBy) ?? null) : null, canReview, versionId: latest.id });
     } else if (plan?.status !== "agreed" && plan?.status !== "submitted" && dueAt && dueAt.getTime() < now.getTime()) {
-      overdue.push({ ...base, waitingSince: null, canReview: false, versionId: latest?.id ?? null });
+      overdue.push({ ...base, waitingSince: null, submittedByName: null, canReview: false, versionId: latest?.id ?? null });
     }
   }
   return { overdue, waiting };
@@ -803,6 +808,7 @@ export async function staffInvoice(actor: Actor, tx: Tx, id: string, now: Date =
       {
         ...r.inv,
         batched: r.inv.batchId !== null,
+        hoursChanged: r.a.actualStartAt !== null && r.a.actualEndAt !== null && hoursChanged({ startAt: r.a.plannedStartAt ?? r.job.startAt, endAt: r.a.plannedEndAt ?? r.job.endAt }, { startAt: r.a.actualStartAt, endAt: r.a.actualEndAt }),
         sentByPayee: events.find(({ e }) => e.event === "sent")?.e.actorUserId === r.inv.payeeUserId,
         vendorName: r.vendorName,
         vendorSchedule: r.vendorSchedule,
@@ -1041,7 +1047,8 @@ export async function vendorDirectory(actor: Actor, tx: Tx, now: Date = new Date
   const rows = await tx
     .select({
       v: vendors,
-      upcoming: sql<number>`(select count(*)::int from jobs j where j.vendor_id = ${vendors.id} and j.start_at > ${now.toISOString()}::timestamptz and j.state in ('scheduled','active','requested'))`,
+      // Named in full: Drizzle leaves a one-table select's columns unqualified, and a bare "id" here would be j.id.
+      upcoming: sql<number>`(select count(*)::int from jobs j where j.vendor_id = vendors.id and j.start_at > ${now.toISOString()}::timestamptz and j.state in ('scheduled','active','requested'))`,
     })
     .from(vendors)
     .orderBy(asc(vendors.name));
@@ -1069,7 +1076,7 @@ export async function vendorRecord(actor: Actor, tx: Tx, vendorId: string, now: 
   if (!vendor) throw new NotFoundError("Vendor not found.");
   const [type] = vendor.typeId ? await tx.select({ name: vendorTypes.name }).from(vendorTypes).where(eq(vendorTypes.id, vendor.typeId)) : [];
   const locations = await tx
-    .select({ l: vendorLocations, details: sql<number>`(select count(*)::int from jobs j where j.location_id = ${vendorLocations.id} and j.state not in ('declined'))` })
+    .select({ l: vendorLocations, details: sql<number>`(select count(*)::int from jobs j where j.location_id = vendor_locations.id and j.state not in ('declined'))` })
     .from(vendorLocations)
     .where(eq(vendorLocations.vendorId, vendorId))
     .orderBy(desc(vendorLocations.active), asc(vendorLocations.name));
