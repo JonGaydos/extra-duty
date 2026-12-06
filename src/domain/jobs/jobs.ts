@@ -217,7 +217,33 @@ export async function createJob(actor: Actor, tx: Tx, input: JobInput, source?: 
 }
 
 /** For vendor requests: the caller has authorized the actor, and the job starts `requested` for a coordinator's decision. */
-export type CreateOptions = { authorized?: boolean; state?: "requested"; requestedByUserId?: string; source?: CreationSource };
+export type CreateOptions = {
+  authorized?: boolean;
+  state?: "requested";
+  requestedByUserId?: string;
+  source?: CreationSource;
+  /** Coordinator saves: refuse a detail with the same vendor, place, start and end as one not canceled or declined, until they choose to save anyway. */
+  refuseDuplicate?: boolean;
+};
+
+/** Refuses a new detail that repeats a live one: same vendor, location (or none), start and end. */
+async function refuseDuplicate(tx: Tx, input: JobInput): Promise<void> {
+  const [same] = await tx
+    .select({ number: jobs.number })
+    .from(jobs)
+    .where(
+      and(
+        eq(jobs.vendorId, input.vendorId),
+        input.locationId ? eq(jobs.locationId, input.locationId) : isNull(jobs.locationId),
+        eq(jobs.startAt, input.startAt),
+        eq(jobs.endAt, input.endAt),
+        notInArray(jobs.state, ["canceled", "declined"]),
+      ),
+    )
+    .orderBy(asc(jobs.number))
+    .limit(1);
+  if (same) throw new RuleViolation([{ check: "job.duplicate", ok: false, message: `Detail #${same.number} already has this vendor, place, start and end` }]);
+}
 
 /** createJob's body, shared with bulk creation, which puts every job in one series. */
 export async function createJobInSeries(actor: Actor, tx: Tx, input: JobInput, seriesId: string | null, opts: CreateOptions = {}): Promise<Job> {
@@ -227,6 +253,7 @@ export async function createJobInSeries(actor: Actor, tx: Tx, input: JobInput, s
   const settings = await getSettings(tx);
   const vendor = await assertRefs(tx, input.vendorId, input.locationId, input.typeId);
   assertTimes(input.startAt, input.endAt, input.flex ?? null);
+  if (opts.refuseDuplicate) await refuseDuplicate(tx, input);
   const rate = resolveRate(input.rateCents, vendor.defaultRateCents, settings.agencyDefaultRateCents);
   assertRate(rate);
   // Only a single detail made by a coordinator or admin may carry an override; a series, copy or vendor request never does.

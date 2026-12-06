@@ -16,7 +16,7 @@ import { approveInvoice, editInvoice, resendInvoice, sendApprovedInvoice, sendBa
 import type { SendSchedule } from "@/domain/invoices/send-schedule";
 import { copyJob, createJobsOnDates, createRecurringJobs } from "@/domain/jobs/copy";
 import { setConfidential } from "@/domain/jobs/confidential";
-import { createJob, holdJob, reactivateJob, releaseJob, updateJob, type JobInput } from "@/domain/jobs/jobs";
+import { createJobInSeries, holdJob, reactivateJob, releaseJob, updateJob, type JobInput } from "@/domain/jobs/jobs";
 import { applyEdit, previewEdit, seriesIds, type EditPatch } from "@/domain/jobs/bulk-edit";
 import { decideQualificationRequest } from "@/domain/jobs/qualifications";
 import { addDays, expandSelection, type DateSelection, type Recurrence } from "@/domain/jobs/recurrence";
@@ -78,7 +78,7 @@ export async function suggestPlanAction(input: { vendorId: string; title: string
  * Creates one detail, or one per date as a single series (all or nothing; a failing date names itself).
  * `fromJobId` copies that job's attachments onto every new detail.
  */
-export async function createDetailsAction(input: { detail: DetailWire; dates: string[]; overrides: Record<string, { startTime?: string; endTime?: string }>; fromJobId?: string }): Promise<ActionResult> {
+export async function createDetailsAction(input: { detail: DetailWire; dates: string[]; overrides: Record<string, { startTime?: string; endTime?: string }>; fromJobId?: string; allowDuplicate?: boolean }): Promise<ActionResult> {
   return actOutsideTx(async (actor) => {
     assertCan(actor, "job.create", { vendorId: input.detail.vendorId || undefined });
     const source = { ...requestInfo(await headers()), via: "form" as const };
@@ -106,10 +106,10 @@ export async function createDetailsAction(input: { detail: DetailWire; dates: st
       if (dates.length === 1 && !input.fromJobId) {
         const o = input.overrides[dates[0]];
         const span = o ? overrideSpanOn(dates[0], o.startTime ?? input.detail.startTime, o.endTime ?? input.detail.endTime) : {};
-        const job = await createJob(actor, tx, { ...base, ...span }, source);
+        const job = await createJobInSeries(actor, tx, { ...base, ...span }, null, { source, refuseDuplicate: !input.allowDuplicate });
         return { ok: true, value: job.id, message: "Detail created." };
       }
-      const made = await createJobsOnDates(actor, tx, base, dates, input.overrides, { create: { source }, ...(input.fromJobId ? { attachmentsFromJobId: input.fromJobId } : {}) });
+      const made = await createJobsOnDates(actor, tx, base, dates, input.overrides, { create: { source, refuseDuplicate: !input.allowDuplicate }, ...(input.fromJobId ? { attachmentsFromJobId: input.fromJobId } : {}) });
       return { ok: true, value: made[0].id, message: made.length === 1 ? "Detail created." : `${made.length} details created in one series.` };
     });
   });
@@ -305,9 +305,9 @@ export async function setDetailTurnAction(input: { jobId: string; minutes: numbe
 }
 
 /** Copies a detail onto the chosen dates: the detail and its attachments, never the people (each copy starts empty). */
-export async function copyDetailAction(input: { jobId: string; dates: string[] }): Promise<ActionResult> {
+export async function copyDetailAction(input: { jobId: string; dates: string[]; allowDuplicate?: boolean }): Promise<ActionResult> {
   return act(async (actor, tx) => {
-    const r = await copyJob(actor, tx, input.jobId, { kind: "dates", dates: input.dates }, { info: requestInfo(await headers()) });
+    const r = await copyJob(actor, tx, input.jobId, { kind: "dates", dates: input.dates }, { info: requestInfo(await headers()), refuseDuplicate: !input.allowDuplicate });
     return { ok: true, value: r.jobs[0]?.id, message: `${plural(r.jobs.length, "copy", "copies")} made in one series, with no one signed up yet.` };
   });
 }

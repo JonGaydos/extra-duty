@@ -14,6 +14,7 @@ import { DatesStep, keyLabel } from "../../coordinate/_coordinator/DatesStep";
 import { FlexFields, PreviewRow, SafetyAddressFields, safetyRows, safetyWire, type TimeOverride as Override } from "../../coordinate/_coordinator/DetailFields";
 import type { DetailWire } from "../../coordinate/_coordinator/detail-input";
 import { useCoordAction } from "../../coordinate/_coordinator/status";
+import { DuplicateNotice } from "../../coordinate/_coordinator/DuplicateNotice";
 import { AddPositionRow } from "../../coordinate/_coordinator/EditPanel";
 import { RateRangeNotice } from "../../coordinate/_coordinator/RateRangeNotice";
 import { ReminderFields } from "../../coordinate/_coordinator/ReminderFields";
@@ -98,7 +99,7 @@ function EachEarns({ low, high }: Readonly<{ low: Summary["low"]; high: Summary[
 }
 
 /** The summary beside the form: release, pay, dates with their own times, the vendor total, and Create. */
-function SummaryCard({ releaseText, summary, n, overrides, chosen, busy }: Readonly<{ releaseText: string; summary: Summary; n: number; overrides: Record<string, Override>; chosen: string[]; busy: boolean }>) {
+function SummaryCard({ releaseText, summary, n, overrides, chosen, busy, duplicate }: Readonly<{ releaseText: string; summary: Summary; n: number; overrides: Record<string, Override>; chosen: string[]; busy: boolean; duplicate: React.ReactNode }>) {
   return (
     <Card tone="accent" className="md:sticky md:top-6">
       <CardTitle>Summary</CardTitle>
@@ -134,6 +135,7 @@ function SummaryCard({ releaseText, summary, n, overrides, chosen, busy }: Reado
         </div>
       </dl>
       <p className="m-0 text-sm text-muted">No alert goes out when it posts. Deputies find it in the app once it opens.</p>
+      {duplicate}
       <Button type="submit" size="lg" full busy={busy} disabled={n === 0}>
         {n <= 1 ? "Create detail" : `Create ${n} details`}
       </Button>
@@ -179,7 +181,7 @@ export function DetailForm({ coordinator = false, options, initial, today, fromJ
   const [overrides, setOverrides] = useState<Record<string, Override>>({});
   const [dateErrors, setDateErrors] = useState<Record<string, string>>({});
   const [copyAttachments, setCopyAttachments] = useState(true);
-  const { run, busy } = useCoordAction();
+  const { run, busy, error } = useCoordAction();
   const set = <K extends keyof DetailWire>(k: K, v: DetailWire[K]) => setD((x) => ({ ...x, [k]: v }));
 
   const chosen = useMemo(() => dates.filter((x) => !removed.has(x)), [dates, removed]);
@@ -207,12 +209,11 @@ export function DetailForm({ coordinator = false, options, initial, today, fromJ
   const releaseText = releaseLine(d, release);
   const n = chosen.length;
 
-  const submit = (e: React.SubmitEvent) => {
-    e.preventDefault();
+  const save = (allowDuplicate: boolean) => {
     setDateErrors({});
     run(
       async () => {
-        const r = await createDetailsAction({ detail: { ...d, safetyAddresses: safetyWire(safety) }, dates: chosen, overrides, ...(fromJobId && copyAttachments ? { fromJobId } : {}) });
+        const r = await createDetailsAction({ detail: { ...d, safetyAddresses: safetyWire(safety) }, dates: chosen, overrides, allowDuplicate, ...(fromJobId && copyAttachments ? { fromJobId } : {}) });
         const m = r.ok ? null : DATE_ERROR.exec(r.error);
         if (!m) return r;
         // The failing date gets the message beside it, and the status line names it the way the preview does.
@@ -223,6 +224,10 @@ export function DetailForm({ coordinator = false, options, initial, today, fromJ
       (r) => router.push(`/jobs/${r.value}?tab=manage`),
       { refresh: false },
     );
+  };
+  const submit = (e: React.SubmitEvent) => {
+    e.preventDefault();
+    save(false);
   };
   const clearDateError = (k: string) =>
     setDateErrors((x) => {
@@ -419,7 +424,7 @@ export function DetailForm({ coordinator = false, options, initial, today, fromJ
         </Card>
       </div>
 
-      <SummaryCard releaseText={releaseText} summary={summary} n={n} overrides={overrides} chosen={chosen} busy={busy} />
+      <SummaryCard releaseText={releaseText} summary={summary} n={n} overrides={overrides} chosen={chosen} busy={busy} duplicate={<DuplicateNotice result={error} busy={busy} label={n <= 1 ? "Create detail anyway" : `Create ${n} details anyway`} onSave={() => save(true)} />} />
     </form>
   );
 }
