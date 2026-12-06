@@ -61,7 +61,7 @@ describe("Google geocoding", () => {
 
   test("a refused key falls back to OpenStreetMap for that lookup and is remembered for staff, without the key", async () => {
     fetchMock.mockImplementation((url: string) =>
-      Promise.resolve(url.startsWith("http://google.test") ? answer({ status: "REQUEST_DENIED", error_message: `The provided API key is invalid: ${KEY}` }) : answer(NOMINATIM)),
+      Promise.resolve(new URL(url).host === "google.test" ? answer({ status: "REQUEST_DENIED", error_message: `The provided API key is invalid: ${KEY}` }) : answer(NOMINATIM)),
     );
     const r = await lookupAddress("12615 US-1 Pine Harbor", { provider: GOOGLE });
     expect(r).toMatchObject({ status: "match", match: { lat: 25.4, lng: -80.2 } });
@@ -89,7 +89,7 @@ describe("Google geocoding", () => {
       const t0 = Date.now();
       fetchMock.mockImplementation((url: string, init: RequestInit) => {
         // Google refuses after 4 seconds; OpenStreetMap never answers, so only a deadline ends it.
-        if (url.startsWith("http://google.test")) return new Promise((r) => setTimeout(() => r(answer({ status: "REQUEST_DENIED" })), 4000));
+        if (new URL(url).host === "google.test") return new Promise((r) => setTimeout(() => r(answer({ status: "REQUEST_DENIED" })), 4000));
         return new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(new Error("aborted"))));
       });
       let at = 0;
