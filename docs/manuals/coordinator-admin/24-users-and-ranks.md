@@ -42,6 +42,8 @@ Only admins change anyone to or from admin, nobody changes their own role, and t
 2. To add one, enter the **Flag name** under **Add a flag** and choose **Add flag**.
 3. Open a flag to see **People who hold it**. Under **Grant this flag**, pick the **Person** and choose **Grant flag**. **Revoke** beside a person takes it away. Only admins change an admin's flags; coordinators see **Admin account** there.
 
+Deputies can ask for a flag on their **Profile**. Each request shows under **Flag requests** on **To-do**, and **Special flags** shows how many wait. Choose **Grant**, or **Deny** with an optional **Reason** that the deputy sees on their Profile, then **Deny request**.
+
 ## Access review
 
 Once a year (Management, **Access review**) you confirm that every account still needs its access. Each row shows the role, rank and special flags, so you check access and credentials together.

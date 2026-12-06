@@ -33,9 +33,11 @@
 
 8. Check the **Summary** and choose **Create detail**. No alert goes out when it posts. Deputies find it in the app once it is released.
 
+   If a detail that is not canceled already has the same vendor, location, start and end, nothing is saved and a note names that detail. Open it to check. When the second detail is meant, choose **Create detail anyway**.
+
 ## Copying a detail
 
-Open the detail and choose **Manage this detail**. **Copy to other dates** makes copies. Pick the dates and choose **Make copy**. **Copy and change details** opens a new detail filled in from this one.
+Open the detail and choose **Manage this detail**. **Copy to other dates** makes copies. Pick the dates and choose **Make copy**. A copy onto a date that already has the same detail is held back the same way; choose **Make copy anyway** when it is meant. **Copy and change details** opens a new detail filled in from this one.
 
 A copy carries the detail itself: the vendor, location and pin, title, description, notes, positions with their rate differentials, the rate, flexible times, officer safety notes and addresses with their pins, the site contact, the reminder times and note, and the attachments, contract included. It never carries people. Nobody signed up, on the backup list or working the original is copied, and nobody gets an alert. A copy also keeps **Ops plan required** and the hold, and a copy of a confidential detail stays confidential. An approved rate exception is not copied. Each copy starts with an empty roster and releases under the normal rules unless it is held or confidential. The same holds for the later dates of a **Repeat** series.
 

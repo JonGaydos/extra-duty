@@ -1,6 +1,6 @@
 # Ops plan review and the library
 
-1. Open **To-do**. When plans need review, the **Ops plans** section lists them. Choose **Ops plans and library**. **Overdue** and **Waiting for review** list the plans that need you.
+1. Open **Management**, then **Ops plans**. When plans need review, **To-do** also has an **Ops plans** section with the link **Ops plans and library**. **Overdue** and **Waiting for review** list the plans that need you; each plan waiting for review names who submitted it and the Incident Commander.
 2. Open a plan, read it, and choose **Agree** or **Deny**. Coordinators and admins can review any plan, even when they are not on the reviewer list. **Notes** are optional for both; the Incident Commander sees them on the detail. After a denial the Incident Commander submits a new version.
 3. The **Library** keeps every agreed plan. Search by event, place or vendor and year, and choose **Download**. Use last year's plan as a starting point.
 

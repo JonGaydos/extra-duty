@@ -10,3 +10,11 @@
 - Management, Files: coordinators and admins see every stored document, contract and ops plan with where it is used and when it was last used, and can delete files no longer needed, such as a site map after the retention period. Files on a detail that has not ended cannot be deleted; W-9s and the agency logo are not listed.
 - Details, how each was made: every new detail records whether it came from the new detail form, a copy, a repeat, a vendor request or an API key, with the IP address, browser and a save ID shared by everything made in one save. Coordinators see it on the detail's Activity and in the audit log, to trace a duplicate detail to its cause.
 - Management, System, Email: admins can pause outgoing email for the whole agency. Sign-in codes, invites and password resets still go out; alerts are kept in the Outbox instead of sent; invoices fail with the reason and can be sent again once email is back on.
+- New detail and Copy to other dates: a detail with the same vendor, location, start and end as one that is not canceled is held back, with a note naming that detail. Choose Create detail anyway (or Make copy anyway) when the second detail is meant.
+- Profile, Flags: deputies see the agency's flags, which ones they hold, and can request any other; a coordinator grants or denies it from Flag requests on To-do.
+- Profile, Alerts: "An ops plan is due" is replaced by "An ops plan is due soon" and "An ops plan is overdue", the alerts that are actually sent. Anyone who had turned the old one off has both turned off.
+- Management, Ops plans: a link to overdue plans, plans waiting for review and the library, always there (To-do shows it only while plans need you). Plans waiting for review now name who submitted them.
+- Vendors list and vendor locations: the counts of upcoming details and details at each location showed 0; they now count.
+- Vendors on a phone: the alerts bell is at the top of every page.
+- Payments, invoice held for review: the line no longer says the billed hours were changed when they were not.
+- People, Access: Send invite is no longer offered for someone who has already signed in.

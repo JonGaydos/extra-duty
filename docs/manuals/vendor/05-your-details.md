@@ -10,7 +10,7 @@
 
 ## Alerts
 
-On a computer, choose the bell in the top bar to see your alerts. You get one when:
+Choose the bell to see your alerts: in the top bar on a computer, or at the top of every page on a phone. You get one when:
 
 - A coordinator approves or declines your request or change.
 - The agency cancels one of your details, or a canceled detail is back on.
