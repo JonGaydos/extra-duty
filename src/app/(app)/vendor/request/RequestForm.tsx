@@ -23,12 +23,15 @@ type Option = { id: string; name: string };
 const NEW = "new";
 // Matches what the upload accepts: legacy .doc files are refused there, so the picker does not offer them.
 const FILE_TYPES = ".pdf,.docx,.jpg,.jpeg,.png,application/pdf";
+/** Matches MAX_REQUEST_DOCUMENTS on the server. */
+const MAX_DOCUMENTS = 5;
 
 /** Sends the request as multipart (the contract file can be up to 20 MB), so it goes to the API route. */
-async function sendRequest(wire: VendorRequestWire, file: File | null): Promise<ActionResult> {
+async function sendRequest(wire: VendorRequestWire, file: File | null, documents: File[]): Promise<ActionResult> {
   const body = new FormData();
   body.set("request", JSON.stringify(wire));
   if (file) body.set("contractFile", file);
+  for (const d of documents) body.append("documentFile", d);
   const res = await fetch("/api/v1/vendor-requests", { method: "POST", body });
   const json = await res.json().catch(() => null);
   if (res.ok) return { ok: true, value: json?.data?.number === undefined ? undefined : String(json.data.number), message: "Request sent." };
@@ -95,6 +98,12 @@ export function RequestForm({
     setContractFile(null);
     setFileKey((k) => k + 1);
   };
+  const [documents, setDocuments] = useState<File[]>([]);
+  const [docKey, setDocKey] = useState(0);
+  const clearDocuments = () => {
+    setDocuments([]);
+    setDocKey((k) => k + 1);
+  };
 
   const setPosition = (i: number, patch: Partial<(typeof positions)[number]>) => setPositions(positions.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   const adding = locationId === NEW;
@@ -127,7 +136,7 @@ export function RequestForm({
       safetyAddresses: safetyOpen ? safetyWire(safetyAddresses) : [],
     };
     run(
-      () => sendRequest(wire, filesOpen ? contractFile : null),
+      () => sendRequest(wire, filesOpen ? contractFile : null, filesOpen ? documents : []),
       (r) => {
         if (r.value) router.push(vendorJobHref({ number: Number(r.value) }));
       },
@@ -324,6 +333,7 @@ export function RequestForm({
                 // A closed section sends nothing and reopens empty.
                 if (!o) {
                   removeFile();
+                  clearDocuments();
                   setContractLabel("");
                   setContractUrl("");
                 }
@@ -345,6 +355,18 @@ export function RequestForm({
                 <FormField label="Or a contract link" hint={contractFile ? "A file is attached. Remove the file to send a link instead." : "A signing service or shared drive link."}>
                   <Input type="url" value={contractUrl} onChange={(e) => setContractUrl(e.target.value)} maxLength={2000} placeholder="https://" disabled={!!contractFile} />
                 </FormField>
+                <FormField
+                  label="Documents for deputies"
+                  hint="Optional. Up to 5 PDFs the deputies can open from the detail, such as a security log form or a site map, 20 MB in all with the contract. Deputies never see the contract."
+                  error={documents.length > MAX_DOCUMENTS ? `Choose at most ${MAX_DOCUMENTS} PDFs.` : undefined}
+                >
+                  <Input key={docKey} type="file" multiple accept=".pdf,application/pdf" onChange={(e) => setDocuments(Array.from(e.target.files ?? []))} className="py-2" />
+                </FormField>
+                {documents.length ? (
+                  <Button variant="secondary" size="sm" className="w-fit" onClick={clearDocuments}>
+                    Remove {documents.length === 1 ? "document" : `${documents.length} documents`}
+                  </Button>
+                ) : null}
               </div>
             </Disclosure>
           </div>

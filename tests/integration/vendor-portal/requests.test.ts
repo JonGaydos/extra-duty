@@ -283,6 +283,33 @@ describe("vendor portal", () => {
       expect(att.every((a) => a.isContract && a.fileId)).toBe(true);
     });
 
+    test("documents for deputies are stored once each and attached to every date, not as contracts; only PDFs", async () => {
+      const pdf = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.from("document ".repeat(20))]);
+      const base = new Date(Date.now() + 150 * HOUR);
+      const day = (n: number) => new Date(base.getTime() + n * 24 * HOUR).toISOString().slice(0, 10);
+      const created = await run((tx) =>
+        submitRequest(
+          vendorUser,
+          tx,
+          baseInput({
+            dates: { kind: "dates", dates: [day(0), day(1)] },
+            documents: [
+              { label: "Security log form", file: { body: pdf, filename: "log.pdf", contentType: "application/pdf" } },
+              { label: "", file: { body: pdf, filename: "Site map.pdf", contentType: "application/pdf" } },
+            ],
+          }),
+        ),
+      );
+      const att = await get().db.select().from(jobAttachments).where(inArray(jobAttachments.jobId, created.map((j) => j.id)));
+      expect(att.map((a) => a.label).sort()).toEqual(["Security log form", "Security log form", "Site map", "Site map"]);
+      expect(att.every((a) => !a.isContract && a.fileId)).toBe(true);
+      expect(new Set(att.map((a) => a.fileId)).size).toBe(2);
+      const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
+      await expect(
+        run((tx) => submitRequest(vendorUser, tx, baseInput({ documents: [{ label: "Photo", file: { body: png, filename: "a.png", contentType: "image/png" } }] }))),
+      ).rejects.toBeInstanceOf(ValidationError);
+    });
+
     test("dates create one requested job per date in one series and approval covers the whole set", async () => {
       const base = new Date(Date.now() + 120 * HOUR);
       const d = (n: number) => new Date(base.getTime() + n * 24 * HOUR).toISOString().slice(0, 10);

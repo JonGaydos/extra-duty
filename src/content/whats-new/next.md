@@ -4,3 +4,4 @@
 - Updating a server: set UPDATE_SOURCE in .env to the latest release's address, and a plain scripts/update.sh updates to the newest release, with its checksum checked. The update to this version still needs its own address once.
 - Uploads: files over 10 MB, up to the 20 MB limit (contracts, ops plans, W-9s), now upload whole instead of failing.
 - App icon: the "ED" placeholder is replaced by the Signal 90 radar logo in blue and red, on the home screen, the browser tab and notifications. A phone that already has Signal 90 on its home screen may keep the old icon until the app is removed and added again.
+- Documents for deputies: a vendor or coordinator can add PDFs to a detail, such as a security log form or a site map. Deputies open them under Documents on the detail. Vendors add them when requesting a detail (up to 5) or later on the detail; coordinators under Attachments in Manage this detail. Deputies still never see the contract.

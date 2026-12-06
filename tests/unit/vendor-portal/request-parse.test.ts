@@ -65,6 +65,12 @@ describe("vendor request wire", () => {
     expect(parseVendorRequest(wire({ contract: { label: "", url: "" } })).contract).toBeUndefined();
   });
 
+  test("documents for deputies come beside the wire and keep their file names as labels", () => {
+    const doc = { body: Buffer.from("%PDF-1.4"), filename: "Site map.pdf", contentType: "application/pdf" };
+    expect(parseVendorRequest(wire(), undefined, [doc]).documents).toEqual([{ label: "", file: doc }]);
+    expect(parseVendorRequest(wire()).documents).toBeUndefined();
+  });
+
   test("a new location replaces the picked one", () => {
     const r = parseVendorRequest(wire({ newLocation: { name: "North lot", address: "1 Main St" } }));
     expect(r.locationId).toBeNull();

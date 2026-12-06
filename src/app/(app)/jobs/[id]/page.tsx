@@ -20,7 +20,7 @@ import { jobVendorId } from "@/domain/auth/scope";
 import type { Actor } from "@/domain/actor";
 import { loadJobPage } from "./load";
 import { ManageDetail } from "./_manage/ManageDetail";
-import { ActivityCard, AboutCard, FactsCard, NotesCard, OpsPlanCard, SafetyCard, StaffingCard } from "./sections";
+import { ActivityCard, AboutCard, DocumentsCard, FactsCard, NotesCard, OpsPlanCard, SafetyCard, StaffingCard } from "./sections";
 import { flexChoices, positionChoices } from "./sign-up-input";
 import { SignUpPanel } from "./SignUpPanel";
 
@@ -181,6 +181,7 @@ function DetailView({ data, staff, manages, userId, now }: Readonly<{ data: NonN
         </div>
         <div className="flex flex-col gap-4.5 md:col-start-1 md:row-start-2">
           <AboutCard job={job} />
+          <DocumentsCard job={job} />
           <StaffingCard card={card} />
           <Table
             caption="Roster"

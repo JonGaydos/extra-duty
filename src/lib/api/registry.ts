@@ -303,6 +303,20 @@ export const routes = define({
     response: record("The attachment."),
     status: 201,
   },
+  "POST /jobs/{id}/documents": {
+    tag: "Jobs",
+    summary: "Add a document for deputies to one detail",
+    description: "Coordinators, admins and the detail's vendor. A PDF the deputies can open from the detail, such as a security log form or a site map. Never a contract.",
+    form: { file: "A PDF up to 20 MB.", label: "Optional. What it is, as it shows on the detail; the file name when blank." },
+    response: record("The attachment."),
+    status: 201,
+  },
+  "DELETE /jobs/{id}/documents/{attachmentId}": {
+    tag: "Jobs",
+    summary: "Remove a document for deputies from one detail",
+    description: "Coordinators, admins and the detail's vendor. Contracts are not removed here.",
+    response: ok,
+  },
   "GET /jobs/{id}/attachments/{attachmentId}/file": {
     tag: "Jobs",
     summary: "Download a detail's attachment",
@@ -655,7 +669,11 @@ export const routes = define({
   "POST /vendor-requests": {
     tag: "Vendors",
     summary: "A vendor requests a detail",
-    form: { request: "The request as JSON.", contractFile: "An optional contract file up to 20 MB." },
+    form: {
+      request: "The request as JSON.",
+      contractFile: "An optional contract file up to 20 MB.",
+      documentFile: "Optional, up to five: a PDF for the deputies (a security log form, a site map), up to 20 MB together with the contract.",
+    },
     response: z.object({ id: text, number: z.number().int(), count: z.number().int() }),
     status: 201,
   },

@@ -19,6 +19,8 @@ const RULES = {
   "job.read": { min: "personnel", vendorScoped: true },
   "job.create": { min: "coordinator", managerScoped: true },
   "job.update": { min: "coordinator", managerScoped: true },
+  /** Add or remove a PDF for deputies on one detail, such as a security log form or a site map (owner decision 2026-12-06). */
+  "job.document": { min: "coordinator", vendorScoped: true, managerScoped: true },
   "job.cancel": { min: "coordinator", managerScoped: true },
   "job.reactivate": { min: "coordinator", managerScoped: true },
   /** Mark a detail Confidential or not (owner decision 2026-11-27): never a vendor manager. */

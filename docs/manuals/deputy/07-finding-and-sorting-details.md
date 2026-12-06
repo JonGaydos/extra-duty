@@ -18,6 +18,10 @@
 
 Every detail has a number, shown as **#9** beside its title and as **Detail #9** at the top of its page. Its web address uses the same number, such as /jobs/9, so you can read it out or type it. To open one, type its number in **Go to detail #** on **Details** and choose **Go**. If there is no such detail, or it is not one you can see, the page says "No detail #123 that you can see".
 
+## Documents on a detail
+
+Some details carry documents from the vendor or the coordinators, such as a security log form or a site map. They are on the detail under **Documents**. Choose one to download it.
+
 ## What the labels mean
 
 - **1 Deputy Sheriff spot left**: open spots, by position.

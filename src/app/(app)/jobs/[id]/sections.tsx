@@ -11,6 +11,7 @@ import { keyedByContent } from "@/lib/list-keys";
 import { clock, dateLabel, dateTime, dayLabel, hoursText, timeRange } from "../../_personnel/format";
 import { jobChips } from "../../_personnel/JobRow";
 import { DeputyNoteForm } from "./DeputyNoteForm";
+import { DeputyDocumentList } from "../../_personnel/DeputyDocuments";
 import type { JobPageData } from "./load";
 import { OpsPlanUpload } from "./OpsPlanUpload";
 import { SafetyMap } from "./SafetyMap";
@@ -160,6 +161,18 @@ export function AboutCard({ job }: Readonly<{ job: Job }>) {
       <CardTitle>About</CardTitle>
       {job.description?.trim() ? <p className="m-0 max-w-[70ch] whitespace-pre-line">{job.description}</p> : null}
       {job.notes?.trim() ? <p className="m-0 max-w-[70ch] whitespace-pre-line text-muted">{job.notes}</p> : null}
+    </Card>
+  );
+}
+
+/** The PDFs for deputies on this detail (a security log form, a site map), when there are any. Never the contract. */
+export function DocumentsCard({ job }: Readonly<{ job: Job }>) {
+  const docs = job.attachments.filter((a) => !a.isContract);
+  if (docs.length === 0) return null;
+  return (
+    <Card>
+      <CardTitle>Documents</CardTitle>
+      <DeputyDocumentList jobId={job.id} docs={docs} canRemove={false} />
     </Card>
   );
 }

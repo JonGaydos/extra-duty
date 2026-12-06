@@ -21,7 +21,7 @@ If your account is on payment hold, the page shows "Requests are paused" instead
 6. Under **About the detail**, give it a short **Title**, pick the **Detail type**, and describe **What the deputies will do**: where to check in, who to report to and anything they should know. **Notes** is optional. If your agency allows it, you can also enter an **Hourly rate**; the coordinator sets it when blank.
 7. Under **Contact on site**, pick the **Site contact** deputies ask for when they arrive. This is optional. See [Site contacts](03-site-contacts.md).
 8. If there is a safety concern, open **Officer safety**. Type the **Safety notes** and choose **Add an address** for any address involved. Deputies see this above everything else on the detail.
-9. Your agreement with the agency usually covers every detail. If this detail has its own contract, open **Attachments** and attach the **Contract file** or paste **Or a contract link**.
+9. Open **Attachments** for files. Your agreement with the agency usually covers every detail; if this detail has its own contract, attach the **Contract file** or paste **Or a contract link**. Under **Documents for deputies**, choose up to 5 PDFs the deputies need, such as a security log form or a site map (20 MB in all, with the contract). Each one is added to every date, and deputies never see the contract.
 
    ![Safety and attachments](../images/vendor/02-requesting-a-detail-4-phone.webp)
 
